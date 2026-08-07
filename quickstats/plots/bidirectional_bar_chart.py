@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 from matplotlib import lines
 
+from quickstats.core import mappings as mp
 from quickstats.plots import AbstractPlot
 
 
@@ -22,23 +23,28 @@ class BidirectionalBarChart(AbstractPlot):
     ``primary`` and ``secondary``, directions ``up`` and ``down``, and the
     error boxes append ``error`` (``primary.up.error``). Colors resolve
     through `color_map` by direction (``up``, ``down``, ``up.error``,
-    ``down.error``, with the dataset legend proxies under ``primary`` /
-    ``secondary``); labels through `label_map` (``up`` / ``down`` for the
+    ``down.error``); labels through `label_map` (``up`` / ``down`` for the
     variation legend, the dataset names for the dataset legend); styles
     through `styles` / `styles_map` with the artist-qualified keys ``bar``,
-    ``<dataset>.<direction>.bar``, ``error.bar``,
-    ``<dataset>.<direction>.error.bar``, and the legend entries ``legend``
-    (dataset legend) and ``updown.legend`` (variation legend).
+    ``<dataset>.<direction>.bar``, ``error.bar`` and
+    ``<dataset>.<direction>.error.bar``. The legend surfaces are ``legend``
+    (dataset legend) and ``updown.legend`` (variation legend); the legend
+    proxy lines take ``up.line`` / ``down.line`` (variation entries, colored
+    by direction) and ``primary.line`` / ``secondary.line`` (dataset
+    entries, black lines carrying each dataset's bar line style). The bar
+    handles register in the legend registry under
+    ``<dataset name>.<direction>`` (the dictionary key, or ``data`` for a
+    single-dataframe input).
 
     Parameters
     ----------
-    collective_data : pandas.DataFrame or dict of pandas.DataFrame
+    data : pandas.DataFrame or dict of pandas.DataFrame
         The input data: one dataframe, or a dictionary of dataframes keyed
         by dataset name (at most two datasets are drawn; use the `targets`
         draw option to select).
     color_map : dict, optional
         Color overrides by target (``up``, ``down``, ``up.error``,
-        ``down.error``, ``primary``, ``secondary``).
+        ``down.error``).
     label_map : dict, optional
         Label overrides: ``up`` / ``down`` for the variation legend and
         per-dataset entries (keyed by dataset name) for the dataset legend.
@@ -115,17 +121,24 @@ class BidirectionalBarChart(AbstractPlot):
         'secondary.down.error.bar': {
             'alpha': 0.4
         },
-        # the legend proxies: a thick colored line per direction, a black
-        # line per dataset carrying the dataset's bar line style
-        'updown.line': {
-            'lw': 2.5
+        # the legend proxy lines: a thick line per direction (colored via
+        # the color map), a black line per dataset carrying its bar line
+        # style
+        'up.line': {
+            'linewidth': 2.5
         },
-        'dataset.line': {
+        'down.line': {
+            'linewidth': 2.5
+        },
+        'primary.line': {
             'linewidth': 2,
-            'linestyle': '-'
+            'linestyle': '-',
+            'color': 'k'
         },
-        'secondary.dataset.line': {
-            'linestyle': '--'
+        'secondary.line': {
+            'linewidth': 2,
+            'linestyle': '--',
+            'color': 'k'
         }
     }
 
@@ -133,9 +146,7 @@ class BidirectionalBarChart(AbstractPlot):
         'up': '#F16767',
         'down': '#537FE7',
         'up.error': '#F16767',
-        'down.error': '#537FE7',
-        'primary': 'k',
-        'secondary': 'k'
+        'down.error': '#537FE7'
     }
 
     LABEL_MAP = {
@@ -146,7 +157,7 @@ class BidirectionalBarChart(AbstractPlot):
     CONFIG = {}
 
     def __init__(self,
-                 collective_data: Union[dict, pd.DataFrame],
+                 data: Union[dict, pd.DataFrame],
                  color_map: Optional[dict[str, Any]] = None,
                  label_map: Optional[dict[str, str]] = None,
                  styles: Optional[Union[dict, str]] = None,
@@ -165,16 +176,41 @@ class BidirectionalBarChart(AbstractPlot):
                          analysis_label_options=analysis_label_options,
                          template=template,
                          verbosity=verbosity)
-        if isinstance(collective_data, dict):
-            if not collective_data:
-                raise ValueError('`collective_data` must contain at least one dataset')
-            self.collective_data = {key: data.copy() for key, data in collective_data.items()}
-        elif isinstance(collective_data, pd.DataFrame):
-            self.collective_data = collective_data.copy()
+        self.load(data)
+
+    def load(self, data: Union[dict, pd.DataFrame]) -> None:
+        """
+        Load and validate the input data.
+
+        Parameters
+        ----------
+        data : pandas.DataFrame or dict of pandas.DataFrame
+            One dataframe, or a dictionary of dataframes keyed by dataset
+            name. The data is copied.
+
+        Raises
+        ------
+        TypeError
+            If the input (or a dictionary value) is not a DataFrame.
+        ValueError
+            If a dictionary input is empty.
+        """
+        if isinstance(data, dict):
+            if not data:
+                raise ValueError('`data` must contain at least one dataset')
+            for name, frame in data.items():
+                if not isinstance(frame, pd.DataFrame):
+                    raise TypeError(
+                        f'dataset "{name}" must be a pandas DataFrame, '
+                        f'got {type(frame).__name__}'
+                    )
+            self.data = {name: frame.copy() for name, frame in data.items()}
+        elif isinstance(data, pd.DataFrame):
+            self.data = data.copy()
         else:
             raise TypeError(
-                f'`collective_data` must be a DataFrame or a dict of DataFrames, '
-                f'got {type(collective_data).__name__}'
+                f'`data` must be a DataFrame or a dict of DataFrames, '
+                f'got {type(data).__name__}'
             )
 
     def draw_single_data(self, ax, width: float,
@@ -237,29 +273,37 @@ class BidirectionalBarChart(AbstractPlot):
         if (yuperrattrib is not None) and (ydownerrattrib is not None):
             yattributes.extend([yuperrattrib, ydownerrattrib])
 
-        def get_slim_df(df):
-            return df.reset_index().set_index(xattrib)[yattributes]
+        def get_slim_df(name, df):
+            frame = df.reset_index()
+            missing = [attrib for attrib in (xattrib, *yattributes)
+                       if attrib not in frame.columns]
+            if missing:
+                dataset = f'dataset "{name}"' if name else 'the input data'
+                raise ValueError(
+                    f'{dataset} is missing the column(s): {", ".join(missing)}'
+                )
+            return frame.set_index(xattrib)[yattributes]
         if targets is not None:
-            if not isinstance(self.collective_data, dict):
+            if not isinstance(self.data, dict):
                 raise RuntimeError('can not specify targets: input data is not a dictionary')
             n_target = len(targets)
             if n_target not in [1, 2]:
                 raise ValueError('only one or two target(s) should be given')
             for target in targets:
-                if target not in self.collective_data:
+                if target not in self.data:
                     raise RuntimeError(f'target "{target}" not found in input data')
-            selected_data.append([targets[0], get_slim_df(self.collective_data[targets[0]])])
+            selected_data.append([targets[0], get_slim_df(targets[0], self.data[targets[0]])])
             if n_target == 2:
-                selected_data.append([targets[1], get_slim_df(self.collective_data[targets[1]])])
+                selected_data.append([targets[1], get_slim_df(targets[1], self.data[targets[1]])])
         else:
-            if isinstance(self.collective_data, dict):
-                n_data = len(self.collective_data)
+            if isinstance(self.data, dict):
+                n_data = len(self.data)
                 if n_data > 2:
                     raise RuntimeError('targets must be specified for input data with more than 2 keys')
-                for key, data in self.collective_data.items():
-                    selected_data.append([key, get_slim_df(data)])
+                for key, data in self.data.items():
+                    selected_data.append([key, get_slim_df(key, data)])
             else:
-                selected_data.append(["", get_slim_df(self.collective_data)])
+                selected_data.append(['data', get_slim_df('', self.data)])
         if len(selected_data) == 2:
             if merge_option == "intersection":
                 common_index = selected_data[0][1].index.intersection(selected_data[1][1].index)
@@ -333,9 +377,8 @@ class BidirectionalBarChart(AbstractPlot):
                                                merge_option=merge_option)
         labels = selected_data[0][1].index.values
         n_label = len(labels)
-        x = np.arange(0, width * n_label, width) + width
-        xmin = 0
-        xmax = x[-1] + width
+        # one slot per category, half a slot of margin on each side
+        x = width * np.arange(1, n_label + 1)
 
         ax = self.draw_frame()
 
@@ -347,49 +390,71 @@ class BidirectionalBarChart(AbstractPlot):
             else:
                 yuperr, ydownerr = None, None
             dataset = 'primary' if i == 0 else 'secondary'
-            self.draw_single_data(ax, width, x,
-                                  yup=yup,
-                                  ydown=ydown,
-                                  yuperr=yuperr,
-                                  ydownerr=ydownerr,
-                                  dataset=dataset)
+            handle_up, handle_down = self.draw_single_data(
+                ax, width, x,
+                yup=yup,
+                ydown=ydown,
+                yuperr=yuperr,
+                ydownerr=ydownerr,
+                dataset=dataset)
+            self.update_legend_handles(
+                {'up': handle_up, 'down': handle_down},
+                domain=label, ax=ax,
+                labels={'up': self.get_target_label('up', label),
+                        'down': self.get_target_label('down', label)})
             target_labels.append(label)
 
-        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
-        self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax)
-        ax.set_xticks(x)
         xticklabel_styles = self.get_target_styles('xticklabel')
         if xticklabel_rotation is not None:
             xticklabel_styles['rotation'] = xticklabel_rotation
-        ax.set_xticklabels(labels, **xticklabel_styles)
+        combined_styles = mp.concat(
+            (self.styles, {'xticklabel': xticklabel_styles}), copy=True)
+        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel,
+                                  xlim=(0, width * (n_label + 1)),
+                                  xticks=list(x),
+                                  xticklabels=list(labels),
+                                  combined_styles=combined_styles)
+        self.set_axis_range(ax, ymin=ymin, ymax=ymax)
 
         # render any framework-registered artists (add_hline, ...) before the legends
         self.finalize()
 
-        # the up/down variation legend: a thick colored line per direction
-        updown_handles = []
-        updown_labels = []
-        for direction in ('up', 'down'):
-            line_styles = self.get_target_styles('line', 'updown')
-            line_styles.pop('label', None)
-            line_styles['color'] = self.get_target_color(direction)
-            updown_handles.append(lines.Line2D([0], [0], **line_styles))
-            updown_labels.append(self.get_target_label(direction))
+        updown_handles, updown_labels = self._make_direction_handles()
         updown_legend_styles = self.get_target_styles('legend', 'updown', merge=False)
         legend_updown = ax.legend(updown_handles, updown_labels,
                                   **updown_legend_styles)
 
-        # the dataset legend: a black line per dataset carrying its bar
-        # line style, drawn only when two datasets are compared
+        # the dataset legend is drawn only when two datasets are compared
         if len(target_labels) == 2:
-            dataset_handles = []
-            dataset_labels = []
-            for dataset, name in zip(('primary', 'secondary'), target_labels):
-                line_styles = self.get_target_styles('line', f'{dataset}.dataset')
-                line_styles.pop('label', None)
-                line_styles['color'] = self.get_target_color(dataset)
-                dataset_handles.append(lines.Line2D([0], [0], **line_styles))
-                dataset_labels.append(self.get_target_label(name) or name)
+            dataset_handles, dataset_labels = self._make_dataset_handles(target_labels)
             self.draw_legend(ax, handles=dataset_handles, labels=dataset_labels)
             ax.add_artist(legend_updown)
         return ax
+
+    def _make_direction_handles(self) -> tuple[list, list]:
+        """Build the variation-legend proxies: a thick line per direction,
+        colored and labelled through the maps (styles keys ``up.line`` /
+        ``down.line``)."""
+        handles = []
+        labels = []
+        for direction in ('up', 'down'):
+            # the target-resolved styles carry the mapped color and label;
+            # the label feeds the legend text, not the proxy artist
+            line_styles = self.get_target_styles('line', direction)
+            labels.append(line_styles.pop('label', None) or self.get_target_label(direction))
+            handles.append(lines.Line2D([0], [0], **line_styles))
+        return handles, labels
+
+    def _make_dataset_handles(self, names: list[str]) -> tuple[list, list]:
+        """Build the dataset-legend proxies: a black line per dataset
+        carrying its bar line style (styles keys ``primary.line`` /
+        ``secondary.line``), labelled by the dataset name through the
+        label map."""
+        handles = []
+        labels = []
+        for dataset, name in zip(('primary', 'secondary'), names):
+            line_styles = self.get_target_styles('line', dataset)
+            line_styles.pop('label', None)
+            handles.append(lines.Line2D([0], [0], **line_styles))
+            labels.append(self.get_target_label(name) or name)
+        return handles, labels

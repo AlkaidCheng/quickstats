@@ -117,8 +117,16 @@ class TestValidation:
             BidirectionalBarChart({})
 
     def test_non_dataframe_raises(self):
-        with pytest.raises(TypeError, match='collective_data'):
+        with pytest.raises(TypeError, match='data'):
             BidirectionalBarChart([1, 2, 3])
+
+    def test_dict_value_must_be_a_dataframe(self):
+        with pytest.raises(TypeError, match='dataset "B"'):
+            BidirectionalBarChart({'A': _frame(['a']), 'B': [1, 2]})
+
+    def test_missing_column_raises_with_the_dataset_name(self, data):
+        with pytest.raises(ValueError, match='dataset "A".*nope'):
+            BidirectionalBarChart(data).draw('name', 'nope', 'down')
 
     def test_disjoint_intersection_raises_clearly(self):
         data = {'A': _frame(['a', 'b']), 'B': _frame(['x', 'y'])}
@@ -130,6 +138,24 @@ class TestValidation:
         ax = BidirectionalBarChart(data).draw('name', 'up', 'down',
                                               merge_option='union')
         assert len(ax.get_xticks()) == 4
+
+    def test_bar_handles_register_under_dataset_and_direction(self, data):
+        plot = BidirectionalBarChart(data)
+        _draw(plot)
+        assert set(plot.legend_data.domains) == {'A.up', 'A.down', 'B.up', 'B.down'}
+
+    def test_single_dataframe_registers_under_the_predefined_name(self):
+        plot = BidirectionalBarChart(_frame(['a', 'b']))
+        plot.draw('name', 'up', 'down')
+        assert set(plot.legend_data.domains) == {'data.up', 'data.down'}
+
+    def test_xlim_covers_the_categories_with_margin(self, data):
+        ax = _draw(BidirectionalBarChart(data))
+        assert ax.get_xlim() == (0.0, 4.0)  # 3 categories, width 1
+
+    def test_xticklabel_rotation_override(self, data):
+        ax = _draw(BidirectionalBarChart(data), xticklabel_rotation=45)
+        assert {t.get_rotation() for t in ax.get_xticklabels()} == {45.0}
 
     def test_class_state_not_mutated(self, data):
         import copy

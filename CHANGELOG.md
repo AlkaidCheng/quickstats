@@ -53,7 +53,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- Rebuild BidirectionalBarChart on the framework maps: one <dataset>.<direction> grammar with artist-qualified bar and error-box styles keys, direction colors and legend labels in the maps (label_map now renames both legends), a dedicated updown.legend styles entry, standard constructor options, and clear errors for empty or invalid input; the color_cycle option and the CONFIG style dicts are retired. (!514)
+- Rebuild BidirectionalBarChart on the framework maps: one <dataset>.<direction> grammar with artist-qualified bar and error-box styles keys, direction colors and legend labels in the maps (label_map now renames both legends), a dedicated updown.legend styles entry, bar handles registered in the legend registry under the dataset names, a load method with typed input and column validation, standard constructor options, and clear errors for invalid input; the data argument is named data, and the color_cycle option and the CONFIG style dicts are retired. (!541)
 - Rebuild BumpHunt1DPlot on the modern resolution surfaces: colors and labels resolve through color_map and label_map with a new default palette (black data, blue reference, carmine bump edges), the panel roles follow one grammar (data, ref, bump in the main panel; significance.data, significance.ref, significance.bump in the significance panel, with artist-qualified styles keys such as significance.data.hist), the significance-panel handles register against their axis, and the constructor gains the standard color_map, styles_map, config, config_map and template options. (!511)
 - Rename BumpHunt1DPlot's sigline config option to significance_ref, the sig label key to significance, and draw's show_sig, ylim_sig and ypad_sig options to show_significance, ylim_significance and ypad_significance. (!511)
 - Retire BumpHunt1DPlot's comp.hist styles key in favour of significance.data.hist. (!511)
@@ -139,7 +139,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- BidirectionalBarChart raises a clear error when two datasets share no categories, instead of crashing with an IndexError; partial style overrides merge instead of crashing or stripping the remaining options. (!514)
+- BidirectionalBarChart raises a clear error when two datasets share no categories, instead of crashing with an IndexError; partial style overrides merge instead of crashing or stripping the remaining options. (!541)
 - HistogramPlot draws a single unnamed histogram and stacked histograms without user-supplied colors, instead of crashing. (!513)
 - Comparison panels accept the plot formats the draw path supports, so DataModelingPlot's binned comparison (declared as a histogram) draws instead of being rejected by the errorbar-only validation. (!513)
 - TwoPanel1DPlot draws the same target in both panels with panel-scoped legend entries, defaults omitted targets to all, and accepts a single-DataFrame input. (!513)

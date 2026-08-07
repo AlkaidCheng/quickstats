@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from typing import Optional, Union, Any, TypeVar
+from typing import Optional, Union, Any
+
+from quickstats.concepts import Histogram1D
 from collections.abc import Callable, Sequence
 
 from matplotlib.axes import Axes
@@ -10,7 +12,6 @@ from .core import PlotFormat, ErrorDisplayFormat
 from .histogram_plot import HistogramPlot
 from .colors import ColormapType, ColorType
 
-T = TypeVar('T')
 
 
 class DataModelingPlot(HistogramPlot):
@@ -18,16 +19,21 @@ class DataModelingPlot(HistogramPlot):
     Plot data histograms against model curves, with an optional comparison
     panel below.
 
-    Every histogram in `data_map` is a user-named target drawn in one of two
-    roles chosen at draw time: ``DATA`` (the observed points) or ``MODEL``
-    (the fitted curves). The model family is scoped by the `analytic_model`
-    flag: a ``BINNED`` model draws in histogram formats (step histogram with
-    a shaded error band) while an ``ANALYTIC`` model draws in point formats
-    (error bars for the data, a continuous line with a filled error band for
-    the model). The comparison panel is the ``COMPARISON`` role under the
-    same scopes. The role and scope words are this class's reserved domain
-    vocabulary (see ``RESERVED_NAMES``); a target may not take any of them
-    as its name.
+    Every histogram in `data_map` is a user-named target drawn in one of
+    the roles, under the scope chosen by the `analytic_model` flag:
+
+    - scopes: ``BINNED``, ``ANALYTIC``
+    - roles: ``DATA``, ``MODEL``, ``COMPARISON``
+
+    ``DATA`` holds the observed points and ``MODEL`` the fitted curves; the
+    ``BINNED`` scope draws in histogram formats (step histogram with a
+    shaded error band) while ``ANALYTIC`` draws in point formats (error
+    bars for the data, a continuous line with a filled error band for the
+    model). ``COMPARISON`` is the comparison panel under the same scopes.
+    Together they form the ``<scope>.<role>`` config domains (e.g.
+    ``BINNED.MODEL``, ``ANALYTIC.COMPARISON``). The role and scope words
+    are this class's reserved domain vocabulary (see ``RESERVED_NAMES``);
+    a target may not take any of them as its name.
 
     Styling resolves per role then per target: the ``DATA`` / ``MODEL``
     domains of ``STYLES_MAP`` carry the role defaults (data markers, model
@@ -109,7 +115,7 @@ class DataModelingPlot(HistogramPlot):
 
     def __init__(
         self,
-        data_map: Union[T, dict[str, T]],
+        data_map: Union[Histogram1D, dict[str, Histogram1D]],
         analytic_model: bool = False,
         color_map: Optional[dict[str, ColorType]] = None,
         color_cycle: Optional[ColormapType] = None,
@@ -398,8 +404,10 @@ class DataModelingPlot(HistogramPlot):
             Whether the x/y axis is logarithmic.
         mask_condition : Optional[Union[Sequence[float], Callable]], default None
             A ``(low, high)`` range or a ``f(bin_centers, bin_content)``
-            predicate masking bins from the draw; the masked section of a
-            model is drawn with the ``masked_errorbar`` styles.
+            predicate masking bins from the draw. With an ``errorbar``
+            plot format the masked section draws separately with the
+            ``masked_errorbar`` styles; with a histogram format the masked
+            bins are simply not drawn (equivalent to zero bin content).
         comparison_options : Optional[Dict[str, Any]], default None
             Options for the comparison panel; its ``components`` list the
             ``reference`` / ``target`` pairs to compare.

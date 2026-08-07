@@ -59,10 +59,10 @@ class Embedding2DPlot(AbstractPlot):
         NumPy array with shape ``(n_events, 2)``; each key must be a valid
         naming atom (no ``'.'`` or ``'*'``).
     color_map : Optional[Dict[str, ColorType]], default None
-        Explicit per-class colour overrides, keyed by class name.
+        Explicit per-class color overrides, keyed by class name.
     color_cycle : Optional[ColormapType], default None
-        Colour cycle to use when ``color_map`` does not provide a colour for
-        a given class.  Defaults to a colourblind-friendly palette.
+        Colour cycle to use when ``color_map`` does not provide a color for
+        a given class.  Defaults to a colorblind-friendly palette.
     label_map : Optional[Dict[str, str]], default None
         Mapping from class names to display labels.
     styles : Optional[Dict[str, Any]], default None
@@ -89,7 +89,7 @@ class Embedding2DPlot(AbstractPlot):
     Attributes
     ----------
     COLOR_CYCLE : ColormapType
-        Default colourblind-friendly colour cycle.
+        Default colorblind-friendly color cycle.
     STYLES : Dict[str, Any]
         Default per-artist styles.
     CONFIG : Dict[str, Any]
@@ -185,8 +185,6 @@ class Embedding2DPlot(AbstractPlot):
         figure_index: Optional[int] = None,
         verbosity: Union[int, str] = "INFO",
     ) -> None:
-        self._validate_data_map(data_map)
-
         super().__init__(
             color_map=color_map,
             color_cycle=color_cycle,
@@ -201,6 +199,27 @@ class Embedding2DPlot(AbstractPlot):
             verbosity=verbosity,
         )
 
+        self.load(data_map)
+
+    def load(self, data_map: dict[str, np.ndarray]) -> None:
+        """
+        Load and validate the class data.
+
+        Parameters
+        ----------
+        data_map : dict of str to numpy.ndarray
+            The two-column embedding coordinates per class, keyed by class
+            name.
+
+        Raises
+        ------
+        TypeError
+            If the input is not a dictionary of two-column arrays.
+        ValueError
+            If the dictionary is empty, an array is malformed, or a class
+            name is empty, reserved, or carries a domain grammar character.
+        """
+        self._validate_data_map(data_map)
         # Class names are naming atoms: the styles/color/label resolvers take
         # a dotted name apart and match it as a pattern, so a name carrying a
         # grammar character would silently address another class's entries
@@ -258,10 +277,10 @@ class Embedding2DPlot(AbstractPlot):
 
         Resolves the ``scatter`` styles for the class's domain (the base
         entry, ``'<class>.scatter'`` keys and ``styles_map`` entries); the
-        resolution injects the class's ``color_map`` colour as ``'c'`` (a
-        scatter's colour key) and its ``label_map`` label as ``'label'``,
-        with the class name as the fallback label. A class coloured by no
-        other source consumes the colour cycle. The marker comes from the resolved styles
+        resolution injects the class's ``color_map`` color as ``'c'`` (a
+        scatter's color key) and its ``label_map`` label as ``'label'``,
+        with the class name as the fallback label. A class colored by no
+        other source consumes the color cycle. The marker comes from the resolved styles
         when given, otherwise from the ``marker_cycle`` config (indexed by
         *class_index* when ``use_marker_cycle`` is on, its first marker
         otherwise), and the stacking order defaults to the draw order (one
@@ -285,8 +304,8 @@ class Embedding2DPlot(AbstractPlot):
         )
 
         # ax.scatter refuses 'color' alongside 'c': fold the alias, keeping
-        # the colour precedence of color_map (already injected as 'c') over a
-        # styles 'color' over a styles 'c' over the colour cycle.
+        # the color precedence of color_map (already injected as 'c') over a
+        # styles 'color' over a styles 'c' over the color cycle.
         color = styles.pop("color", None)
         if (color is not None) and (self.get_target_color(class_name) is None):
             styles["c"] = color
@@ -319,8 +338,8 @@ class Embedding2DPlot(AbstractPlot):
         The contour styles resolve for the class's domain
         (``'<class>.contour'`` keys and ``styles_map`` entries), and the
         ``density_contour_*`` config options cascade through ``config_map``
-        for the class. The contour colour defaults to *color* (the class's
-        scatter colour, or its ``color_map`` entry when mapped) and the level
+        for the class. The contour color defaults to *color* (the class's
+        scatter color, or its ``color_map`` entry when mapped) and the level
         count to the ``density_contour_levels`` config, each honoured only
         when the resolved styles do not supply ``'colors'`` / ``'levels'``.
 
@@ -372,9 +391,9 @@ class Embedding2DPlot(AbstractPlot):
         )
 
         contour_styles = self.get_target_styles("contour", class_name)
-        # the resolution injects the class's mapped colour as 'color' and its
-        # label as 'label'; ax.contour accepts neither (its colour kwarg is
-        # 'colors', and contours carry no legend entry), so fold the colour
+        # the resolution injects the class's mapped color as 'color' and its
+        # label as 'label'; ax.contour accepts neither (its color kwarg is
+        # 'colors', and contours carry no legend entry), so fold the color
         # into the 'colors' default and drop the label. setdefault keeps a
         # user 'colors' / 'levels' styles entry collision-free and winning.
         mapped_color = contour_styles.pop("color", None)

@@ -59,13 +59,28 @@ class TestDefaults:
         alphas = {patch.get_alpha() for patch in ax.patches}
         assert 0.7 in alphas and 0.4 in alphas
 
-    def test_both_legends_are_drawn(self, data):
+    def test_merged_legend_lists_the_canonical_order(self, data):
         ax = _draw(BidirectionalBarChart(data))
-        legends = [a for a in ax.artists if hasattr(a, 'get_texts')]
-        legend_texts = {t.get_text() for t in ax.get_legend().get_texts()}
-        assert legend_texts == {'A', 'B'}
-        assert legends and {t.get_text() for t in legends[0].get_texts()} \
-            == {r'+1$\sigma$', r'-1$\sigma$'}
+        texts = [t.get_text() for t in ax.get_legend().get_texts()]
+        assert texts == [r'+1$\sigma$', r'-1$\sigma$', 'A', 'B']
+        assert not [a for a in ax.artists if hasattr(a, 'get_texts')]
+
+    def test_merged_legend_sits_top_right(self, data):
+        ax = _draw(BidirectionalBarChart(data))
+        ax.figure.canvas.draw()
+        bbox = ax.get_legend().get_window_extent().transformed(
+            ax.transAxes.inverted())
+        assert bbox.x1 > 0.8 and bbox.y1 > 0.8
+
+    def test_merged_legend_uses_two_columns(self, data):
+        ax = _draw(BidirectionalBarChart(data))
+        ax.figure.canvas.draw()
+        texts = ax.get_legend().get_texts()
+        by_label = {t.get_text(): t.get_window_extent() for t in texts}
+        up, first_dataset = by_label[r'+1$\sigma$'], by_label['A']
+        # side-by-side columns: the first entries of each group share a row
+        assert abs(up.y0 - first_dataset.y0) < 2.0
+        assert first_dataset.x0 > up.x1
 
 
 class TestOverrides:
@@ -94,55 +109,47 @@ class TestOverrides:
     def test_updown_labels_resolve_from_the_label_map(self, data):
         plot = BidirectionalBarChart(data, label_map={'up': 'UP', 'down': 'DOWN'})
         ax = _draw(plot)
-        legends = [a for a in ax.artists if hasattr(a, 'get_texts')]
-        assert {t.get_text() for t in legends[0].get_texts()} == {'UP', 'DOWN'}
+        texts = [t.get_text() for t in ax.get_legend().get_texts()]
+        assert texts[:2] == ['UP', 'DOWN']
 
     def test_dataset_labels_resolve_from_the_label_map(self, data):
         plot = BidirectionalBarChart(data, label_map={'A': 'First', 'B': 'Second'})
         ax = _draw(plot)
-        assert {t.get_text() for t in ax.get_legend().get_texts()} == {'First', 'Second'}
+        texts = [t.get_text() for t in ax.get_legend().get_texts()]
+        assert texts[2:] == ['First', 'Second']
 
-    def test_single_dataset_updown_legend_sits_top_right(self):
+    def test_single_dataset_merged_legend_lists_directions_only(self):
         plot = BidirectionalBarChart(_frame(['a', 'b']))
         ax = plot.draw('name', 'up', 'down')
-        ax.figure.canvas.draw()
-        bbox = ax.get_legend().get_window_extent().transformed(
-            ax.transAxes.inverted())
-        assert bbox.x1 > 0.8 and bbox.y1 > 0.8
+        texts = [t.get_text() for t in ax.get_legend().get_texts()]
+        assert texts == [r'+1$\sigma$', r'-1$\sigma$']
 
-    def test_two_legends_sit_adjacent_at_top_right(self, data):
-        ax = _draw(BidirectionalBarChart(data))
+    def test_unmerged_draws_two_legends_at_their_declared_locs(self, data):
+        plot = BidirectionalBarChart(data, config={'merge_legend': False})
+        ax = _draw(plot)
         ax.figure.canvas.draw()
         dataset_bbox = ax.get_legend().get_window_extent().transformed(
             ax.transAxes.inverted())
         updown = [a for a in ax.artists if hasattr(a, 'get_texts')][0]
         updown_bbox = updown.get_window_extent().transformed(
             ax.transAxes.inverted())
-        assert dataset_bbox.x1 > 0.9
-        assert updown_bbox.x1 == pytest.approx(dataset_bbox.x0, abs=0.02)
-        assert updown_bbox.y1 == pytest.approx(dataset_bbox.y1, abs=0.02)
+        assert updown_bbox.x1 > 0.8              # updown.legend: upper right
+        assert dataset_bbox.x0 < 0.2             # dataset.legend: upper left
+        assert {t.get_text() for t in updown.get_texts()} \
+            == {r'+1$\sigma$', r'-1$\sigma$'}
 
-    def test_user_updown_loc_overrides_the_placement(self, data):
+    def test_unmerged_updown_legend_styles_land(self, data):
         plot = BidirectionalBarChart(
-            data, styles={'updown.legend': {'loc': 'lower left'}})
+            data, config={'merge_legend': False},
+            styles={'updown.legend': {'fontsize': 30}})
         ax = _draw(plot)
-        ax.figure.canvas.draw()
         updown = [a for a in ax.artists if hasattr(a, 'get_texts')][0]
-        bbox = updown.get_window_extent().transformed(ax.transAxes.inverted())
-        assert bbox.x0 < 0.3 and bbox.y0 < 0.3
+        assert updown.get_texts()[0].get_fontsize() == 30
 
-    def test_updown_legend_inherits_the_base_fontsize(self, data):
+    def test_merged_legend_inherits_the_base_fontsize(self, data):
         plot = BidirectionalBarChart(data, styles={'legend': {'fontsize': 23}})
         ax = _draw(plot)
-        updown = [a for a in ax.artists if hasattr(a, 'get_texts')][0]
-        assert updown.get_texts()[0].get_fontsize() == 23
-
-    def test_updown_legend_styles_land(self, data):
-        plot = BidirectionalBarChart(
-            data, styles={'updown.legend': {'fontsize': 30}})
-        ax = _draw(plot)
-        legends = [a for a in ax.artists if hasattr(a, 'get_texts')]
-        assert legends[0].get_texts()[0].get_fontsize() == 30
+        assert ax.get_legend().get_texts()[0].get_fontsize() == 23
 
 
 class TestValidation:
@@ -174,15 +181,19 @@ class TestValidation:
                                               merge_option='union')
         assert len(ax.get_xticks()) == 4
 
-    def test_bar_handles_register_under_dataset_and_direction(self, data):
+    def test_registry_holds_bars_and_canonical_entries(self, data):
         plot = BidirectionalBarChart(data)
         _draw(plot)
-        assert set(plot.legend_data.domains) == {'A.up', 'A.down', 'B.up', 'B.down'}
+        domains = set(plot.legend_data.domains)
+        assert {'A.up', 'A.down', 'B.up', 'B.down',
+                'up', 'down', 'primary', 'secondary'} <= domains
 
     def test_single_dataframe_registers_under_the_predefined_name(self):
         plot = BidirectionalBarChart(_frame(['a', 'b']))
         plot.draw('name', 'up', 'down')
-        assert set(plot.legend_data.domains) == {'data.up', 'data.down'}
+        domains = set(plot.legend_data.domains)
+        assert {'data.up', 'data.down', 'up', 'down'} <= domains
+        assert 'primary' not in domains
 
     def test_xlim_covers_the_categories_with_margin(self, data):
         ax = _draw(BidirectionalBarChart(data))

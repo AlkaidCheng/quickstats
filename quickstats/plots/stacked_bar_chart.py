@@ -9,7 +9,7 @@ from quickstats.plots import AbstractPlot, get_cmap_rgba
 from quickstats.plots.colors import ColormapType, ColorType
 
 
-class SamplePurityPlot(AbstractPlot):
+class StackedBarChart(AbstractPlot):
     """
     Plot the category composition of each sample as a stacked horizontal
     percentage bar.
@@ -27,11 +27,11 @@ class SamplePurityPlot(AbstractPlot):
     ``'sample.<sample>'`` for the y tick labels, both falling back to the
     bare name); styles resolve through `styles` / `styles_map` with the
     artist-qualified keys ``barh`` (per category
-    ``'category.<category>.barh'``) and ``purity_text`` (the in-bar
+    ``'category.<category>.barh'``) and ``value_text`` (the in-bar
     percentage labels, shared by every category). The contrast pair of the
     percentage text resolves through `color_map` under the reserved names
     ``text_on_dark`` / ``text_on_light`` (see :meth:`get_text_color`); an
-    explicit ``purity_text`` color in `styles` overrides both.
+    explicit ``value_text`` color in `styles` overrides both.
 
     Sample and category names become components of dotted domains, so they
     must be strings without ``'.'`` or ``'*'``; a non-string index or
@@ -103,7 +103,7 @@ class SamplePurityPlot(AbstractPlot):
         },
         # in-bar percentage labels; deliberately not 'text', which the
         # framework reserves for the analysis-label text options
-        'purity_text':{
+        'value_text':{
             'fontsize': 10,
             'horizontalalignment': 'center',
             'verticalalignment': 'center'
@@ -169,7 +169,7 @@ class SamplePurityPlot(AbstractPlot):
         Parameters
         ----------
         data : pandas.DataFrame
-            The purity matrix: samples as the index, categories as the
+            The composition matrix: samples as the index, categories as the
             columns. The data is copied; non-string sample or category
             names are coerced to strings.
 
@@ -355,7 +355,7 @@ class SamplePurityPlot(AbstractPlot):
             barh_styles.setdefault('color', cycle_colors[i])
             handles[category] = ax.barh(y, widths, left=starts, **barh_styles)
             if add_text:
-                text_styles = self.get_target_styles('purity_text')
+                text_styles = self.get_target_styles('value_text')
                 text_styles.setdefault(
                     'color', self.get_text_color(*to_rgb(barh_styles['color'])))
                 xcenters = starts + widths / 2

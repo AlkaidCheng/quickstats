@@ -25,7 +25,7 @@ from .likelihood_1D_plot import Likelihood1DPlot
 from .likelihood_2D_plot import Likelihood2DPlot
 from .pdf_distribution_plot import PdfDistributionPlot
 from .correlation_plot import CorrelationPlot
-from .sample_purity_plot import SamplePurityPlot
+from .stacked_bar_chart import StackedBarChart
 from .bidirectional_bar_chart import BidirectionalBarChart
 from .two_panel_1D_plot import TwoPanel1DPlot
 from .multi_panel_1D_plot import MultiPanel1DPlot

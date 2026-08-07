@@ -123,3 +123,9 @@ class TestValidation:
     def test_empty_dataframe_raises(self):
         with pytest.raises(ValueError, match='at least one row'):
             TomographyPlot(pd.DataFrame({'xlo': [], 'xhi': [], 'y': []}))
+
+def test_draw_legend_config_off(data):
+    plot = TomographyPlot(data, label_map={'segment': 'Segments'},
+                          config={'draw_legend': False})
+    ax = plot.draw('xlo', 'xhi', 'y')
+    assert ax.get_legend() is None

@@ -112,11 +112,6 @@ class TwoPanel1DPlot(General1DPlot):
             yerrloattrib_upper='y1_lo', yerrhiattrib_upper='y1_hi',
             yattrib_lower='y2',
             xlabel='x', ylabel_upper='y1', ylabel_lower='y2')
-
-    An explicit color list for the lower panel::
-
-        plot = TwoPanel1DPlot(
-            data, color_cycle_map={'lower': ['tab:orange', 'tab:purple']})
     """
 
     COLOR_CYCLE = 'simple_contrast'

@@ -113,11 +113,11 @@ class TwoPanel1DPlot(General1DPlot):
             xlabel='x', ylabel_upper='f(x)', ylabel_lower='g(x)')
 
     Each panel draws both datasets in its cycle colors; a dedicated cycle
-    for the lower panel::
+    for the lower panel, as an explicit color list::
 
-        plot = TwoPanel1DPlot({'observed': dataset(1.0),
-                               'expected': dataset(1.2)},
-                              color_cycle_map={'lower': 'viridis'})
+        plot = TwoPanel1DPlot(
+            {'observed': dataset(1.0), 'expected': dataset(1.2)},
+            color_cycle_map={'lower': ['tab:orange', 'tab:purple', 'tab:green']})
     """
 
     COLOR_CYCLE = 'simple_contrast'

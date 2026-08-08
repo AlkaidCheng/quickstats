@@ -10,7 +10,7 @@ from .colors import ColormapType, ColorType
 
 
 class TwoPanel1DPlot(General1DPlot):
-    """
+    r"""
     Plot 1D data on two vertically stacked panels sharing the x-axis.
 
     Each dataset of `data_map` is a named target drawn with the parent
@@ -83,41 +83,44 @@ class TwoPanel1DPlot(General1DPlot):
 
     Examples
     --------
-    Two measured quantities of the same scan, ``f(x)`` in the upper panel
-    and ``g(x)`` in the lower, each with its uncertainty band, drawn for
-    two datasets::
+    A resonance search scanned in the signal mass: the expected upper
+    limit (with its one-sigma band) in the upper panel and the signal
+    efficiency in the lower, compared between two data-taking runs::
 
         import numpy as np
         import pandas as pd
         from quickstats.plots import TwoPanel1DPlot
 
-        x = np.linspace(0.0, 10.0, 21)
+        masses = np.arange(300, 801, 50)
 
-        def dataset(scale):
-            f = scale * np.sqrt(x + 1.0)
-            g = scale * np.exp(-x / 5.0)
+        def scan(lumi_scale, efficiency_offset):
+            limit = 30.0 * np.exp(-masses / 400.0) / lumi_scale
             return pd.DataFrame({
-                'x': x,
-                'f': f, 'f_lo': 0.9 * f, 'f_hi': 1.1 * f,
-                'g': g, 'g_lo': 0.9 * g, 'g_hi': 1.1 * g,
+                'mass': masses,
+                'limit': limit,
+                'limit_lo': 0.7 * limit,
+                'limit_hi': 1.4 * limit,
+                'efficiency': 0.30 + efficiency_offset
+                              + 3e-4 * (masses - 300),
             })
 
-        plot = TwoPanel1DPlot({'observed': dataset(1.0),
-                               'expected': dataset(1.2)})
+        data = {'Run 2': scan(1.0, 0.0), 'Run 3': scan(1.6, 0.05)}
+        plot = TwoPanel1DPlot(data)
         ax_upper, ax_lower = plot.draw(
-            'x',
-            yattrib_upper='f',
-            yerrloattrib_upper='f_lo', yerrhiattrib_upper='f_hi',
-            yattrib_lower='g',
-            yerrloattrib_lower='g_lo', yerrhiattrib_lower='g_hi',
-            xlabel='x', ylabel_upper='f(x)', ylabel_lower='g(x)')
+            'mass',
+            yattrib_upper='limit',
+            yerrloattrib_upper='limit_lo', yerrhiattrib_upper='limit_hi',
+            yattrib_lower='efficiency',
+            xlabel=r'$m_{X}$ [GeV]',
+            ylabel_upper=r'95% CL limit on $\sigma$ [fb]',
+            ylabel_lower='Signal efficiency',
+            logy_upper=True)
 
-    Each panel draws both datasets in its cycle colors; a dedicated cycle
-    for the lower panel, as an explicit color list::
+    Giving the lower panel its own colors, as an explicit list::
 
         plot = TwoPanel1DPlot(
-            {'observed': dataset(1.0), 'expected': dataset(1.2)},
-            color_cycle_map={'lower': ['tab:orange', 'tab:purple', 'tab:green']})
+            data,
+            color_cycle_map={'lower': ['tab:orange', 'tab:purple']})
     """
 
     COLOR_CYCLE = 'simple_contrast'

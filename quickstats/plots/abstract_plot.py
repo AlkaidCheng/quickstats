@@ -36,6 +36,7 @@ from quickstats.maths.histograms import HistComparisonMode
 
 from . import template_styles, template_analysis_label_options
 from .core import FrameType
+from .settings import AXES_DOMAIN_FMT
 from .colors import (
     ColorType,
     ColormapType,
@@ -2019,11 +2020,24 @@ class AbstractPlot(AbstractObject):
                 **standard_kwargs
             )
         elif frametype == FrameType.MULTIROW:
+            # each axis domain resolves its own prop cycle from the mapped
+            # cmaps (color_cycle_map), falling back inside the frame to the
+            # shared cycle; the raw color_cycle_map holds color iterators,
+            # not prop cycles, so the conversion happens here
+            nrows = kwargs.get('nrows', 1)
+            axis_domains = kwargs.get('domains') or [
+                AXES_DOMAIN_FMT.format(index=index) for index in range(nrows)
+            ]
+            prop_cycle_map = {}
+            for axis_domain in axis_domains:
+                axis_cmap = self.get_target_cmap(axis_domain, fallback=False)
+                if axis_cmap is not None:
+                    prop_cycle_map[axis_domain] = get_color_cycle(axis_cmap)
             figure, ax = multirow_frame(
                 main_styles=styles,
                 main_prop_cycle=get_color_cycle(self.cmap),
                 styles_map=self.styles_map,
-                prop_cycle_map=self.color_cycle_map,
+                prop_cycle_map=prop_cycle_map,
                 **standard_kwargs
             )
         else:

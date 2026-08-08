@@ -164,6 +164,10 @@ class TestPanelCycles:
     color_cycle_map entries override per panel, falling back to the
     shared cycle."""
 
+    def test_class_default_cycle_is_vibrant_contrast(self, frame):
+        ax_upper, _ = TwoPanel1DPlot({'A': frame}).draw('x', 'up', 'dn')
+        assert ax_upper.lines[0].get_color() == '#dc493a'
+
     def test_shared_cycle_starts_fresh_in_each_panel(self, frame):
         plot = TwoPanel1DPlot({'A': frame, 'B': frame})
         ax_upper, ax_lower = plot.draw('x', 'up', 'dn')

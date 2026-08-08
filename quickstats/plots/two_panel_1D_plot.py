@@ -107,6 +107,8 @@ class TwoPanel1DPlot(General1DPlot):
         plot = TwoPanel1DPlot(data, color_cycle_map={'lower': 'viridis'})
     """
 
+    COLOR_CYCLE = 'vibrant_contrast'
+
     STYLES = {
         'fill_between': {
              'alpha': 0.3,

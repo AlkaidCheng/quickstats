@@ -83,31 +83,44 @@ class TwoPanel1DPlot(General1DPlot):
 
     Examples
     --------
-    Two quantities of the same scan, one per panel::
+    Two measured quantities of the same scan, ``f(x)`` in the upper panel
+    and ``g(x)`` in the lower, each with its uncertainty band, drawn for
+    two datasets::
 
         import numpy as np
         import pandas as pd
         from quickstats.plots import TwoPanel1DPlot
 
-        x = np.linspace(0, 10, 21)
-        data = {
-            'nominal': pd.DataFrame({
-                'x': x, 'nll': (x - 5) ** 2, 'unc': 1 + 0.1 * x}),
-            'alternative': pd.DataFrame({
-                'x': x, 'nll': (x - 4.5) ** 2, 'unc': 1.2 + 0.1 * x}),
-        }
-        plot = TwoPanel1DPlot(data, label_map={'nominal': 'Nominal',
-                                               'alternative': 'Alternative'})
+        x = np.linspace(0.0, 10.0, 21)
+
+        def dataset(scale):
+            f = scale * np.sqrt(x + 1.0)
+            g = scale * np.exp(-x / 5.0)
+            return pd.DataFrame({
+                'x': x,
+                'f': f, 'f_lo': 0.9 * f, 'f_hi': 1.1 * f,
+                'g': g, 'g_lo': 0.9 * g, 'g_hi': 1.1 * g,
+            })
+
+        plot = TwoPanel1DPlot({'observed': dataset(1.0),
+                               'expected': dataset(1.2)})
         ax_upper, ax_lower = plot.draw(
-            'x', yattrib_upper='nll', yattrib_lower='unc',
-            xlabel='x', ylabel_upper='NLL', ylabel_lower='Uncertainty')
+            'x',
+            yattrib_upper='f',
+            yerrloattrib_upper='f_lo', yerrhiattrib_upper='f_hi',
+            yattrib_lower='g',
+            yerrloattrib_lower='g_lo', yerrhiattrib_lower='g_hi',
+            xlabel='x', ylabel_upper='f(x)', ylabel_lower='g(x)')
 
-    A dedicated color cycle for the lower panel::
+    Each panel draws both datasets in its cycle colors; a dedicated cycle
+    for the lower panel::
 
-        plot = TwoPanel1DPlot(data, color_cycle_map={'lower': 'viridis'})
+        plot = TwoPanel1DPlot({'observed': dataset(1.0),
+                               'expected': dataset(1.2)},
+                              color_cycle_map={'lower': 'viridis'})
     """
 
-    COLOR_CYCLE = 'vibrant_contrast'
+    COLOR_CYCLE = 'simple_contrast'
 
     STYLES = {
         'fill_between': {

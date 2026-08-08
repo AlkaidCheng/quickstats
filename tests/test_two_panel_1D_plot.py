@@ -85,8 +85,8 @@ class TestConstructorSurface:
         assert len([c for c in ax_upper.collections
                     if isinstance(c, PolyCollection)]) == 1
 
-    def test_verbosity_and_figure_index_accepted(self, frame):
-        plot = TwoPanel1DPlot({'A': frame}, verbosity='WARNING', figure_index=11)
+    def test_verbosity_accepted(self, frame):
+        plot = TwoPanel1DPlot({'A': frame}, verbosity='WARNING')
         plot.draw('x', 'up', 'dn')
 
     def test_color_cycle_lower_removed(self, frame):
@@ -158,3 +158,31 @@ class TestStateHygiene:
         assert TwoPanel1DPlot.STYLES == styles_before
         assert TwoPanel1DPlot.CONFIG == config_before
         assert user_styles == {'lower.legend': {'loc': 'lower left'}}
+
+class TestPanelCycles:
+    """color_cycle supplies both panels with independent cycling;
+    color_cycle_map entries override per panel, falling back to the
+    shared cycle."""
+
+    def test_shared_cycle_starts_fresh_in_each_panel(self, frame):
+        plot = TwoPanel1DPlot({'A': frame, 'B': frame})
+        ax_upper, ax_lower = plot.draw('x', 'up', 'dn')
+        upper_colors = [line.get_color() for line in ax_upper.lines]
+        lower_colors = [line.get_color() for line in ax_lower.lines]
+        assert upper_colors == lower_colors
+        assert len(set(upper_colors)) == 2
+
+    def test_panel_cycle_map_overrides_one_panel(self, frame):
+        plot = TwoPanel1DPlot({'A': frame, 'B': frame},
+                              color_cycle_map={'lower': 'viridis'})
+        ax_upper, ax_lower = plot.draw('x', 'up', 'dn')
+        upper_colors = [line.get_color() for line in ax_upper.lines]
+        lower_colors = [line.get_color() for line in ax_lower.lines]
+        assert upper_colors != lower_colors
+
+    def test_upper_panel_hides_the_shared_x_tick_labels(self, frame):
+        ax_upper, ax_lower = TwoPanel1DPlot({'A': frame}).draw('x', 'up', 'dn')
+        ax_upper.figure.canvas.draw()
+        assert not any(t.get_visible() and t.get_text()
+                       for t in ax_upper.get_xticklabels())
+

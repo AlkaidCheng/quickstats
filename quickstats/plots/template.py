@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from typing import (
     Optional, Union, Any
 )
@@ -1013,6 +1013,7 @@ def snap_axis_ticks(
 
 def multirow_frame(
     nrows: int = 1,
+    domains: Optional[Sequence[str]] = None,
     sharex: bool = True,
     logxs: Union[bool, list[bool]] = False,
     logys: Union[bool, list[bool]] = False,
@@ -1029,6 +1030,11 @@ def multirow_frame(
     Parameters
     ----------
     nrows: int, default = 1
+        Number of stacked axes.
+    domains : Optional[Sequence[str]]
+        Custom domain names for the axes, keying the per-axis entries of
+        `styles_map` and `prop_cycle_map`; must name every axis. Defaults
+        to the indexed axis domains.
         Number of rows (axes) in the figure frame.
     sharex: bool, default = True
         Share the x-axis for all rows.
@@ -1055,6 +1061,13 @@ def multirow_frame(
     """
     if nrows <= 0:
         raise ValueError('`nrows` must be a positive integer')
+    if domains is not None:
+        domains = list(domains)
+        if len(domains) != nrows:
+            raise ValueError(
+                f'`domains` must name every axis: got {len(domains)} '
+                f'domain name(s) for {nrows} row(s)'
+            )
 
     # Only the explicit figure_index path touches global pyplot state; on the
     # default path plt.subplots() below creates a fresh figure on its own. A
@@ -1104,7 +1117,10 @@ def multirow_frame(
     set_axes_logscale(AxisType.YAXIS, logys)
 
     for index, axis in enumerate(axes):
-        domain = AXES_DOMAIN_FMT.format(index=index)
+        if domains is not None:
+            domain = domains[index]
+        else:
+            domain = AXES_DOMAIN_FMT.format(index=index)
         domain_styles = styles_map.get(domain, {})
         ax_styles = mp.concat((main_styles.get("axis"), domain_styles.get("axis")), copy=True)
         xtick_styles = mp.concat((main_styles.get("xtick"), domain_styles.get("xtick")), copy=True)

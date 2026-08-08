@@ -5,7 +5,7 @@ from typing import Any, Optional, Union
 import pandas as pd
 from matplotlib.axes import Axes
 
-from quickstats.plots import General1DPlot, get_color_cycle
+from quickstats.plots import General1DPlot
 from .colors import ColormapType, ColorType
 
 
@@ -22,32 +22,44 @@ class TwoPanel1DPlot(General1DPlot):
     entries. The panel names are reserved and cannot be used as dataset
     names.
 
-    Colors resolve through `color_map` and the color cycle (keys are the
-    dataset names), labels through `label_map` (dataset names, plus the
+    Colors resolve through `color_map`, keyed by dataset name: the
+    ``<target>`` entry colors that dataset's line (and, under
+    ``inherit_color``, its error band), a ``<target>.error`` entry colors
+    the band alone, and a panel-qualified ``upper.<target>`` /
+    ``lower.<target>`` entry scopes the color to one panel. A dataset
+    without a mapped color takes the next color of its panel's cycle.
+    Labels resolve through `label_map` (dataset names, plus the
     ``<target>.error`` entries for isolated error legends). Styles resolve
     through `styles` / `styles_map` with the artist-qualified keys
     ``<target>.plot`` and, for the error band, ``<target>.error.<artist>``
     (e.g. ``A.error.fill_between``; ``error.<artist>`` addresses every
     band). Each panel's legend resolves from the domain-qualified
     ``upper.legend`` / ``lower.legend`` entries falling back to the base
-    ``legend`` entry. The ``ratio_frame`` styles entry holds the panel
-    layout (``height_ratios``, ``hspace``).
+    ``legend`` entry. The ``gridspec`` styles entry holds the panel layout
+    (``height_ratios``, ``hspace``).
 
-    Both panels share the base color cycle; the lower panel may take its
-    own with ``color_cycle_map={'lower': <cycle>}``.
+    The color cycles follow the panel domains: `color_cycle` supplies both
+    panels (each panel cycles independently, so the first dataset of each
+    panel takes the first cycle color), while a `color_cycle_map` entry
+    keyed ``upper`` or ``lower`` overrides the cycle of that panel — the
+    more specific map wins, and a panel without an entry falls back to
+    `color_cycle`.
 
     Parameters
     ----------
-    data_map : pandas.DataFrame or dict of (str, pandas.DataFrame)
+    data : pandas.DataFrame or dict of (str, pandas.DataFrame)
         Input data. Either a single DataFrame or a dictionary mapping
         dataset names to DataFrames.
     color_map : dict, optional
-        Color overrides by dataset name (``<target>``, ``<target>.error``).
+        Color overrides by dataset name (``<target>``, ``<target>.error``,
+        panel-scoped ``<panel>.<target>``); see the class docstring.
     color_cycle : ColormapType, optional
-        Color cycle for datasets without a `color_map` entry.
+        The color cycle of both panels, for datasets without a `color_map`
+        entry; each panel cycles independently.
     color_cycle_map : dict, optional
-        Domain-specific color cycles; the ``lower`` entry sets the lower
-        panel's cycle (the upper panel follows `color_cycle`).
+        Per-panel color cycles, keyed ``upper`` / ``lower``. A mapped
+        panel uses its own cycle; a panel without an entry falls back to
+        `color_cycle` (the more specific map wins).
     label_map : dict, optional
         Label overrides by dataset name.
     styles : dict or str, optional
@@ -76,7 +88,7 @@ class TwoPanel1DPlot(General1DPlot):
              'hatch': None,
              'linewidth': 1.0
         },
-        'ratio_frame': {
+        'gridspec': {
             'height_ratios': (1, 1),
             'hspace': 0.05
         }
@@ -95,7 +107,7 @@ class TwoPanel1DPlot(General1DPlot):
 
     def __init__(
         self,
-        data_map: Union[pd.DataFrame, dict[str, pd.DataFrame]],
+        data: Union[pd.DataFrame, dict[str, pd.DataFrame]],
         color_map: Optional[dict[str, ColorType]] = None,
         color_cycle: Optional[ColormapType] = None,
         color_cycle_map: Optional[dict[str, ColormapType]] = None,
@@ -105,7 +117,6 @@ class TwoPanel1DPlot(General1DPlot):
         analysis_label_options: Optional[Union[str, dict[str, Any]]] = None,
         config: Optional[dict[str, Any]] = None,
         config_map: Optional[dict[str, dict[str, Any]]] = None,
-        figure_index: Optional[int] = None,
         verbosity: Union[int, str] = 'INFO'
     ) -> None:
         """
@@ -113,16 +124,17 @@ class TwoPanel1DPlot(General1DPlot):
 
         Parameters
         ----------
-        data_map : pandas.DataFrame or dict of (str, pandas.DataFrame)
+        data : pandas.DataFrame or dict of (str, pandas.DataFrame)
             Input data. Either a single DataFrame or a dictionary mapping
             dataset names to DataFrames.
         color_map : dict, optional
             Color overrides by dataset name.
         color_cycle : ColormapType, optional
-            Color cycle for datasets without a `color_map` entry.
+            The color cycle of both panels; each panel cycles
+            independently.
         color_cycle_map : dict, optional
-            Domain-specific color cycles; the ``lower`` entry sets the
-            lower panel's cycle.
+            Per-panel color cycles keyed ``upper`` / ``lower``, falling
+            back to `color_cycle`.
         label_map : dict, optional
             Label overrides by dataset name.
         styles : dict or str, optional
@@ -135,13 +147,11 @@ class TwoPanel1DPlot(General1DPlot):
             Configuration overrides.
         config_map : dict, optional
             Per-target configuration overrides.
-        figure_index : int, optional
-            Index of the matplotlib figure to draw on.
         verbosity : int or str, default 'INFO'
             Logging verbosity.
         """
         super().__init__(
-            data_map=data_map,
+            data_map=data,
             color_map=color_map,
             color_cycle=color_cycle,
             color_cycle_map=color_cycle_map,
@@ -151,7 +161,6 @@ class TwoPanel1DPlot(General1DPlot):
             analysis_label_options=analysis_label_options,
             config=config,
             config_map=config_map,
-            figure_index=figure_index,
             verbosity=verbosity
         )
 
@@ -245,17 +254,16 @@ class TwoPanel1DPlot(General1DPlot):
         """
         self.reset_metadata()
 
-        cmap_lower = self.get_target_cmap('lower', fallback=False)
-        if cmap_lower is not None:
-            prop_cycle_lower = get_color_cycle(cmap_lower)
-        else:
-            prop_cycle_lower = None
+        # the panels are the frame's axis domains: each resolves its own
+        # color cycle (color_cycle_map['upper'/'lower'], falling back to the
+        # shared cycle) and its per-axis styles
         ax_upper, ax_lower = self.draw_frame(
-            logx=logx,
-            logy=logy_upper,
-            logy_lower=logy_lower,
-            prop_cycle_lower=prop_cycle_lower,
-            frametype='ratio'
+            frametype='multirow',
+            nrows=2,
+            domains=('upper', 'lower'),
+            sharex=True,
+            logxs=(logx, logx),
+            logys=(logy_upper, logy_lower)
         )
 
         for (domain, ax, targets, yattrib,
@@ -276,7 +284,6 @@ class TwoPanel1DPlot(General1DPlot):
                 )
 
         self.draw_axis_components(ax_upper, ylabel=ylabel_upper, title=title)
-        ax_upper.tick_params(axis='x', labelbottom=False)
         self.draw_axis_components(ax_lower, xlabel=xlabel, ylabel=ylabel_lower)
         self.set_axis_range(ax_upper, xmin=xmin, xmax=xmax,
                             ymin=ymin_upper, ymax=ymax_upper, ypad=ypad_upper)

@@ -80,6 +80,31 @@ class TwoPanel1DPlot(General1DPlot):
         Index of the matplotlib figure to draw on.
     verbosity : int or str, default 'INFO'
         Logging verbosity.
+
+    Examples
+    --------
+    Two quantities of the same scan, one per panel::
+
+        import numpy as np
+        import pandas as pd
+        from quickstats.plots import TwoPanel1DPlot
+
+        x = np.linspace(0, 10, 21)
+        data = {
+            'nominal': pd.DataFrame({
+                'x': x, 'nll': (x - 5) ** 2, 'unc': 1 + 0.1 * x}),
+            'alternative': pd.DataFrame({
+                'x': x, 'nll': (x - 4.5) ** 2, 'unc': 1.2 + 0.1 * x}),
+        }
+        plot = TwoPanel1DPlot(data, label_map={'nominal': 'Nominal',
+                                               'alternative': 'Alternative'})
+        ax_upper, ax_lower = plot.draw(
+            'x', yattrib_upper='nll', yattrib_lower='unc',
+            xlabel='x', ylabel_upper='NLL', ylabel_lower='Uncertainty')
+
+    A dedicated color cycle for the lower panel::
+
+        plot = TwoPanel1DPlot(data, color_cycle_map={'lower': 'viridis'})
     """
 
     STYLES = {

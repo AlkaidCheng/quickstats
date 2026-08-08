@@ -83,44 +83,40 @@ class TwoPanel1DPlot(General1DPlot):
 
     Examples
     --------
-    A resonance search scanned in the signal mass: the expected upper
-    limit (with its one-sigma band) in the upper panel and the signal
-    efficiency in the lower, compared between two data-taking runs::
+    Two quantities sharing the x values, one per panel, for two
+    datasets::
 
-        import numpy as np
         import pandas as pd
         from quickstats.plots import TwoPanel1DPlot
 
-        masses = np.arange(300, 801, 50)
-
-        def scan(lumi_scale, efficiency_offset):
-            limit = 30.0 * np.exp(-masses / 400.0) / lumi_scale
-            return pd.DataFrame({
-                'mass': masses,
-                'limit': limit,
-                'limit_lo': 0.7 * limit,
-                'limit_hi': 1.4 * limit,
-                'efficiency': 0.30 + efficiency_offset
-                              + 3e-4 * (masses - 300),
-            })
-
-        data = {'Run 2': scan(1.0, 0.0), 'Run 3': scan(1.6, 0.05)}
+        data = {
+            'A': pd.DataFrame({
+                'x':     [0.0, 1.0, 2.0, 3.0, 4.0],
+                'y1':    [1.0, 2.0, 2.5, 2.2, 3.0],
+                'y1_lo': [0.8, 1.7, 2.2, 1.9, 2.6],
+                'y1_hi': [1.2, 2.3, 2.8, 2.5, 3.4],
+                'y2':    [0.5, 0.6, 0.55, 0.7, 0.8],
+            }),
+            'B': pd.DataFrame({
+                'x':     [0.0, 1.0, 2.0, 3.0, 4.0],
+                'y1':    [1.5, 2.4, 3.0, 2.8, 3.6],
+                'y1_lo': [1.2, 2.0, 2.6, 2.4, 3.1],
+                'y1_hi': [1.8, 2.8, 3.4, 3.2, 4.1],
+                'y2':    [0.4, 0.5, 0.6, 0.65, 0.7],
+            }),
+        }
         plot = TwoPanel1DPlot(data)
         ax_upper, ax_lower = plot.draw(
-            'mass',
-            yattrib_upper='limit',
-            yerrloattrib_upper='limit_lo', yerrhiattrib_upper='limit_hi',
-            yattrib_lower='efficiency',
-            xlabel=r'$m_{X}$ [GeV]',
-            ylabel_upper=r'95% CL limit on $\sigma$ [fb]',
-            ylabel_lower='Signal efficiency',
-            logy_upper=True)
+            'x',
+            yattrib_upper='y1',
+            yerrloattrib_upper='y1_lo', yerrhiattrib_upper='y1_hi',
+            yattrib_lower='y2',
+            xlabel='x', ylabel_upper='y1', ylabel_lower='y2')
 
-    Giving the lower panel its own colors, as an explicit list::
+    An explicit color list for the lower panel::
 
         plot = TwoPanel1DPlot(
-            data,
-            color_cycle_map={'lower': ['tab:orange', 'tab:purple']})
+            data, color_cycle_map={'lower': ['tab:orange', 'tab:purple']})
     """
 
     COLOR_CYCLE = 'simple_contrast'

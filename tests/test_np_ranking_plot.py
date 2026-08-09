@@ -9,6 +9,7 @@ a stored golden image, so they survive matplotlib version drift while still
 catching a change in what is drawn.
 """
 import copy
+import json
 
 import matplotlib
 matplotlib.use('Agg')
@@ -242,21 +243,21 @@ class TestNPRankingFrameworkResolution:
             assert getattr(NPRankingPlot, name) == expected
 
     def test_draw_without_data_uses_the_loaded_rows(self):
-        plotter = NPRankingPlot(data_source=_data())
+        plotter = NPRankingPlot(data=_data())
         ax_pull, _ = plotter.draw()
         markers = ax_pull.containers[0][0]
         # ranked by total postfit impact, bottom row first
         assert len(np.asarray(markers.get_xdata())) == len(NP_LABELS)
 
     def test_plot_defaults_to_a_single_combined_pdf(self, tmp_path):
-        plotter = NPRankingPlot(data_source=_data())
+        plotter = NPRankingPlot(data=_data())
         plotter.plot(rank_per_plot=2, outdir=str(tmp_path), outname='test')
         assert [p.name for p in tmp_path.glob('*.pdf')] == ['test_rank_0001_to_0003.pdf']
         assert not list(tmp_path.glob('*.png'))
         assert not list(tmp_path.glob('*.eps'))
 
     def test_plot_writes_the_requested_formats(self, tmp_path):
-        plotter = NPRankingPlot(data_source=_data())
+        plotter = NPRankingPlot(data=_data())
         plotter.plot(rank_per_plot=2, outdir=str(tmp_path), outname='test',
                      formats={'png'})
         pngs = sorted(p.name for p in tmp_path.glob('*.png'))
@@ -346,7 +347,7 @@ class TestNPRankingDefectFixes:
 
     def test_empty_ranking_writes_nothing(self, tmp_path):
         outdir = tmp_path / 'ranking'
-        plotter = NPRankingPlot(data_source=_data().iloc[0:0])
+        plotter = NPRankingPlot(data=_data().iloc[0:0])
         assert plotter.plot(outdir=str(outdir), outname='test') == []
         assert not outdir.exists()
 
@@ -363,7 +364,7 @@ class TestNPRankingPlotReturn:
         plt.close('all')
 
     def test_one_axes_pair_per_page(self, tmp_path):
-        pages = NPRankingPlot(data_source=_data()).plot(
+        pages = NPRankingPlot(data=_data()).plot(
             rank_per_plot=2, outdir=str(tmp_path), outname='test')
         assert len(pages) == 2
         first_rows = [t.get_text() for t in pages[0][1].get_yticklabels()
@@ -376,14 +377,65 @@ class TestNPRankingPlotReturn:
     def test_pages_leave_the_pyplot_registry(self, tmp_path):
         import matplotlib.pyplot as plt
         plt.close('all')
-        NPRankingPlot(data_source=_data()).plot(
+        NPRankingPlot(data=_data()).plot(
             rank_per_plot=2, outdir=str(tmp_path), outname='test')
         assert plt.get_fignums() == []
 
     def test_a_returned_page_stays_usable(self, tmp_path):
-        pages = NPRankingPlot(data_source=_data()).plot(
+        pages = NPRankingPlot(data=_data()).plot(
             rank_per_plot=2, outdir=str(tmp_path), outname='test')
         ax_pull, _ = pages[0]
         target = tmp_path / 'page1_again.png'
         ax_pull.figure.savefig(str(target))
         assert target.exists()
+
+
+class TestPullResultIntake:
+    """Both inputs go through load_data: a frame of pull results, or the
+    directory the results are read from."""
+
+    @staticmethod
+    def _pull_files(directory):
+        for index, label in enumerate(NP_LABELS):
+            payload = {
+                'nuis': {
+                    'name': label,
+                    'theta_hat': 0.1 * index,
+                    'theta_0': 0.0,
+                    'theta_errhi': 0.5,
+                    'theta_errlo': -0.5,
+                    'theta_errprefit': 1.0,
+                },
+                'fit_status': {
+                    'uncond_fit': 0,
+                    'sigma_up_postfit': 0, 'sigma_down_postfit': 0,
+                    'sigma_up_prefit': 0, 'sigma_down_prefit': 0,
+                },
+                'poi': {
+                    'name': 'mu',
+                    'mu_hat': 1.0,
+                    'up': 0.2, 'down': -0.2,
+                    'up_nom': 0.3, 'down_nom': -0.3,
+                },
+            }
+            (directory / f'{label}.json').write_text(json.dumps(payload))
+
+    def test_a_frame_loads_directly(self):
+        plotter = NPRankingPlot(data=_data())
+        assert list(plotter.data['nuis_label']) == list(NP_LABELS)
+
+    def test_a_directory_is_read_into_the_frame(self, tmp_path):
+        self._pull_files(tmp_path)
+        plotter = NPRankingPlot(data=str(tmp_path), poi='mu')
+        assert sorted(plotter.data['nuis_label']) == sorted(NP_LABELS)
+        assert 'impact_postfit_up' in plotter.data.columns
+
+    def test_a_directory_loads_after_construction(self, tmp_path):
+        self._pull_files(tmp_path)
+        plotter = NPRankingPlot()
+        assert plotter.data is None
+        plotter.load_data(str(tmp_path), poi='mu')
+        assert sorted(plotter.data['nuis_label']) == sorted(NP_LABELS)
+
+    def test_no_data_loads_nothing(self):
+        assert NPRankingPlot().data is None

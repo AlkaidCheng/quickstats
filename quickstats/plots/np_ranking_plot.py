@@ -16,6 +16,7 @@ from quickstats import semistaticmethod
 from quickstats.maths.numerics import ceildiv
 from quickstats.utils.common_utils import combine_dict
 from quickstats.plots.abstract_plot import AbstractPlot
+from quickstats.plots.core import DataFormat, as_dataframe
 from quickstats.plots.colors import ColorType
 from quickstats.plots.template import (
     centralize_axis,
@@ -42,10 +43,10 @@ class NPRankingPlot(AbstractPlot):
 
     Parameters
     ----------
-    data_source : pandas.DataFrame or str, optional
+    data : pandas.DataFrame or str, optional
         The pull results: either a DataFrame carrying the columns produced
         by :meth:`extract_pull_results`, or the path to a directory holding
-        the per-NP pull result JSON files (see :meth:`load`).
+        the per-NP pull result JSON files, read by :meth:`load_data`.
     poi : str, optional
         Parameter of interest whose impacts are extracted from the pull
         results (directory sources only).
@@ -102,6 +103,9 @@ class NPRankingPlot(AbstractPlot):
     verbosity : int or str, optional
         Logging verbosity level.
     """
+
+    parse_dataset = staticmethod(as_dataframe)
+    DATA_FORMAT = DataFormat.SINGLE
 
     STYLES = {
         'figure': {
@@ -305,7 +309,7 @@ class NPRankingPlot(AbstractPlot):
 
     def __init__(
         self,
-        data_source: Optional[Union[pd.DataFrame, str]] = None,
+        data: Optional[Union[pd.DataFrame, str]] = None,
         poi: Optional[str] = None,
         template: Optional[Union[str, dict[str, Any]]] = None,
         color_map: Optional[dict[str, ColorType]] = None,
@@ -316,10 +320,7 @@ class NPRankingPlot(AbstractPlot):
         analysis_label_options: Optional[Union[str, dict[str, Any]]] = None,
         verbosity: Optional[Union[int, str]] = None,
     ):
-        # a directory of pull results is read by load, not taken as data
-        frame = data_source if isinstance(data_source, pd.DataFrame) else None
         super().__init__(
-            data=frame,
             template=template,
             color_map=color_map,
             label_map=label_map,
@@ -332,8 +333,9 @@ class NPRankingPlot(AbstractPlot):
         for name in ('pull', 'one_sigma', 'prefit_1', 'prefit_2',
                      'postfit_1', 'postfit_2', '1sigma', '2sigma'):
             self._register_name(name, 'target')
-        if (frame is None) and (data_source is not None):
-            self.load(data_source, poi=poi)
+        # loaded after the standard names, since a directory source is read
+        # here rather than by the constructor's data argument
+        self.load_data(data, poi=poi)
 
     @semistaticmethod
     def _extract_pull_result(self, filename: str, poi: str = None):
@@ -399,9 +401,27 @@ class NPRankingPlot(AbstractPlot):
             df['impact_prefit_total']  = abs(df['impact_prefit_up']) + abs(df['impact_prefit_down'])
         return df
 
-    def load(self, input_dir: str, poi: Optional[str] = None):
-        """Load pull results from `input_dir` (see :meth:`extract_pull_results`)."""
-        self.load_data(self.extract_pull_results(input_dir, poi=poi))
+    def load_data(
+        self,
+        data: Optional[Union[pd.DataFrame, str]] = None,
+        poi: Optional[str] = None
+    ) -> None:
+        """
+        Load the pull results, from a DataFrame or from a directory.
+
+        Parameters
+        ----------
+        data : pandas.DataFrame or str, optional
+            The pull results, or the path to a directory of per-NP pull
+            result files, which is read with :meth:`extract_pull_results`.
+            None loads nothing.
+        poi : str, optional
+            Parameter of interest whose impacts are extracted while reading a
+            directory; ignored for results already collected into a frame.
+        """
+        if isinstance(data, (str, os.PathLike)):
+            data = self.extract_pull_results(data, poi=poi)
+        super().load_data(data)
 
     @staticmethod
     def get_processed_data(df, num=None, threshold=None, ranking=True):

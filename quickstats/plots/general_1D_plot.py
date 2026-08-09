@@ -44,7 +44,7 @@ class General1DPlot(MultiDataPlot):
 
     def __init__(
         self,
-        data_map: Union[pd.DataFrame, dict[str, pd.DataFrame]],
+        data: Union[pd.DataFrame, dict[str, pd.DataFrame]],
         color_cycle: Optional[ColormapType] = None,
         label_map: Optional[dict[str, str]] = None,
         styles: Optional[Union[PlotStyles, str]] = None,
@@ -59,7 +59,7 @@ class General1DPlot(MultiDataPlot):
 
         Parameters
         ----------
-        data_map : Union[pd.DataFrame, Dict[str, pd.DataFrame]]
+        data : Union[pd.DataFrame, Dict[str, pd.DataFrame]]
             Data to plot, single DataFrame or dictionary of DataFrames
         color_cycle : Optional[ColormapType], default None
             Color cycle for plots
@@ -76,7 +76,7 @@ class General1DPlot(MultiDataPlot):
         """
         self.stat_configs: dict[Optional[str], StatConfigs] = {}
         super().__init__(
-            data_map=data_map,
+            data=data,
             color_cycle=color_cycle,
             label_map=label_map,
             styles=styles,
@@ -124,9 +124,9 @@ class General1DPlot(MultiDataPlot):
         xerrloattrib: Optional[str] = None,
         xerrhiattrib: Optional[str] = None
     ):
-        if target not in self.data_map:
+        if target not in self.data:
             raise ValueError(f'Target dataset does not exist: {target}')
-        data = self.data_map[target].reset_index()
+        data = self.data[target].reset_index()
         x, y = data[xattrib].values, data[yattrib].values
         indices = np.argsort(x)
         x, y = x[indices], y[indices]

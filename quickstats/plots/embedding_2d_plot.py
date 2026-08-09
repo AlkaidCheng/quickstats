@@ -33,7 +33,7 @@ class Embedding2DPlot(AbstractPlot):
     (t-SNE, UMAP, PCA, ...) where each class of events is represented as a
     separate scatter layer.
 
-    The named targets are the classes: the keys of ``data_map``, one scatter
+    The named targets are the classes: the keys of ``data``, one scatter
     layer (and optionally one density-contour set) per class. Class names are
     naming atoms of the dotted-domain grammar — a name may not contain ``'.'``
     or ``'*'`` (put display text in a ``label_map`` value instead) — and are
@@ -54,7 +54,7 @@ class Embedding2DPlot(AbstractPlot):
 
     Parameters
     ----------
-    data_map : Dict[str, numpy.ndarray]
+    data : Dict[str, numpy.ndarray]
         Mapping of class names to coordinate arrays.  Each value must be a
         NumPy array with shape ``(n_events, 2)``; each key must be a valid
         naming atom (no ``'.'`` or ``'*'``).
@@ -100,11 +100,11 @@ class Embedding2DPlot(AbstractPlot):
     --------
     >>> import numpy as np
     >>> rng = np.random.default_rng(42)
-    >>> data_map = {
+    >>> data = {
     ...     "Signal": rng.normal(loc=[2, 3], scale=0.8, size=(500, 2)),
     ...     "Background": rng.normal(loc=[-1, -1], scale=1.2, size=(800, 2)),
     ... }
-    >>> plot = Embedding2DPlot(data_map)
+    >>> plot = Embedding2DPlot(data)
     >>> ax = plot.draw(xlabel="t-SNE 1", ylabel="t-SNE 2")
     """
 
@@ -172,7 +172,7 @@ class Embedding2DPlot(AbstractPlot):
 
     def __init__(
         self,
-        data_map: dict[str, np.ndarray],
+        data: dict[str, np.ndarray],
         color_map: Optional[dict[str, ColorType]] = None,
         color_cycle: Optional[ColormapType] = None,
         label_map: Optional[dict[str, str]] = None,
@@ -199,15 +199,15 @@ class Embedding2DPlot(AbstractPlot):
             verbosity=verbosity,
         )
 
-        self.load(data_map)
+        self.load(data)
 
-    def load(self, data_map: dict[str, np.ndarray]) -> None:
+    def load(self, data: dict[str, np.ndarray]) -> None:
         """
         Load and validate the class data.
 
         Parameters
         ----------
-        data_map : dict of str to numpy.ndarray
+        data : dict of str to numpy.ndarray
             The two-column embedding coordinates per class, keyed by class
             name.
 
@@ -219,7 +219,7 @@ class Embedding2DPlot(AbstractPlot):
             If the dictionary is empty, an array is malformed, or a class
             name is empty, reserved, or carries a domain grammar character.
         """
-        self._validate_data_map(data_map)
+        self._validate_data(data)
         # Class names are naming atoms: the styles/color/label resolvers take
         # a dotted name apart and match it as a pattern, so a name carrying a
         # grammar character would silently address another class's entries
@@ -230,47 +230,47 @@ class Embedding2DPlot(AbstractPlot):
         ledger_snapshot = dict(self._name_roles)
         self._unregister_names("class")
         try:
-            for name in data_map:
+            for name in data:
                 self._register_name(name, "class")
         except Exception:
             self._name_roles = ledger_snapshot
             raise
-        self.data_map = data_map
+        self.data = data
 
     # -- Validation ----------------------------------------------------------
 
     @staticmethod
-    def _validate_data_map(data_map: dict[str, np.ndarray]) -> None:
+    def _validate_data(data: dict[str, np.ndarray]) -> None:
         """Validate the input data mapping.
 
         Parameters
         ----------
-        data_map : Dict[str, numpy.ndarray]
+        data : Dict[str, numpy.ndarray]
             The data mapping to validate.
 
         Raises
         ------
         TypeError
-            If ``data_map`` is not a dict or values are not NumPy arrays.
+            If ``data`` is not a dict or values are not NumPy arrays.
         ValueError
             If any array does not have exactly two columns.
         """
-        if not isinstance(data_map, dict):
+        if not isinstance(data, dict):
             raise TypeError(
-                f"data_map must be a dict, got {type(data_map).__name__}"
+                f"data must be a dict, got {type(data).__name__}"
             )
-        if not data_map:
-            raise ValueError("data_map must contain at least one entry")
+        if not data:
+            raise ValueError("data must contain at least one entry")
 
-        for name, arr in data_map.items():
+        for name, arr in data.items():
             if not isinstance(arr, np.ndarray):
                 raise TypeError(
-                    f"data_map['{name}'] must be a numpy.ndarray, "
+                    f"data['{name}'] must be a numpy.ndarray, "
                     f"got {type(arr).__name__}"
                 )
             if arr.ndim != 2 or arr.shape[1] != 2:
                 raise ValueError(
-                    f"data_map['{name}'] must have shape (N, 2), "
+                    f"data['{name}'] must have shape (N, 2), "
                     f"got {arr.shape}"
                 )
 
@@ -297,7 +297,7 @@ class Embedding2DPlot(AbstractPlot):
         Parameters
         ----------
         class_name : str
-            The class name (key in ``data_map``).
+            The class name (key in ``data``).
         class_index : int
             The ordinal index of this class (used for marker cycling and
             the default stacking order).
@@ -452,7 +452,7 @@ class Embedding2DPlot(AbstractPlot):
             Fractional padding applied to the y-axis range.
         classes : Optional[Sequence[str]], default None
             Subset and ordering of classes to draw.  Defaults to all classes
-            in ``data_map`` order; an unknown name or a duplicate raises
+            in ``data`` order; an unknown name or a duplicate raises
             ``ValueError``.
         logx : bool, default False
             Use log scale on the x-axis.
@@ -473,12 +473,12 @@ class Embedding2DPlot(AbstractPlot):
         ax = self.draw_frame(logx=logx, logy=logy)
 
         classes = self._resolve_selection(
-            classes, list(self.data_map), "class"
+            classes, list(self.data), "class"
         )
 
         handles: dict[str, Any] = {}
         for class_index, class_name in enumerate(classes):
-            coords = self.data_map[class_name]
+            coords = self.data[class_name]
 
             # Optionally shuffle points so that no single class dominates the
             # foreground due to draw order.

@@ -89,7 +89,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
 
     def __init__(
         self,
-        data_map: Union[pd.DataFrame, dict[str, pd.DataFrame]],
+        data: Union[pd.DataFrame, dict[str, pd.DataFrame]],
         color_map: Optional[dict[str, ColorType]] = None,
         color_cycle: Optional[ColormapType] = None,
         label_map: Optional[dict[str, str]] = None,
@@ -101,7 +101,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         self.nan_shapes = {}
         self.contour_shapes = {}
         super().__init__(
-            data_map=data_map,
+            data=data,
             color_map=color_map,
             color_cycle=color_cycle,
             label_map=label_map,
@@ -550,7 +550,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         )
 
         for target in targets:
-            data = self.data_map[target]
+            data = self.data[target]
             x = data[xattrib].values
             y = data[yattrib].values
             z = data[zattrib].values

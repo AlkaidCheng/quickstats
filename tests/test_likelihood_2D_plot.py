@@ -37,7 +37,7 @@ class TestReservedArtistNames:
         # only the names in a domain position collide; a key-position name
         # such as 'bestfit' resolves through its own scope and is left alone
         plot = Likelihood2DPlot({name: nll})
-        assert list(plot.data_map) == [name]
+        assert list(plot.data) == [name]
 
     def test_the_rejected_name_is_the_one_that_misresolved(self, nll):
         # a target named 'contour' spelled the line artist's key when asking

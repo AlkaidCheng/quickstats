@@ -776,7 +776,7 @@ class DataModelling(ROOTObject):
             pdf_hist_data_binning.mask(blind_condition)
 
         plotter = DataModelingPlot(
-            data_map={
+            data={
                 "data": data_hist,
                 "pdf": pdf_hist,
                 "pdf_data_binning": pdf_hist_data_binning,

@@ -36,7 +36,7 @@ class ScoreDistributionPlot(AbstractPlot):
         }
     }
 
-    def __init__(self, data_map:dict[str, pd.DataFrame], plot_options:dict[str, dict],
+    def __init__(self, data:dict[str, pd.DataFrame], plot_options:dict[str, dict],
                  styles:Optional[Union[dict, str]]=None,
                  analysis_label_options:Optional[dict]=None,
                  config:Optional[dict]=None):
@@ -51,7 +51,7 @@ class ScoreDistributionPlot(AbstractPlot):
                           ...}
 
         """
-        self.data_map = data_map
+        self.data = data
         self.plot_options = plot_options
         super().__init__(styles=styles,
                          analysis_label_options=analysis_label_options,
@@ -89,7 +89,7 @@ class ScoreDistributionPlot(AbstractPlot):
         for key in self.plot_options:
             samples = self.plot_options[key]["samples"]
             plot_style  = self.plot_options[key].get("styles", {})
-            df = pd.concat([self.data_map[sample] for sample in samples], ignore_index = True)
+            df = pd.concat([self.data[sample] for sample in samples], ignore_index = True)
             if weight_name is not None:
                 norm_weights = df[weight_name] / df[weight_name].sum()
             else:

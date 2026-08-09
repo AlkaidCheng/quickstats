@@ -21,7 +21,7 @@ class MultiDataPlot(AbstractPlot):
 
     def __init__(
         self,
-        data_map: Union[T, dict[str, T]],
+        data: Union[T, dict[str, T]],
         color_map: Optional[dict[str, ColorType]] = None,
         color_cycle: Optional[ColormapType] = None,
         color_cycle_map: Optional[dict[str, ColormapType]] = None,
@@ -39,7 +39,7 @@ class MultiDataPlot(AbstractPlot):
 
         Parameters
         ----------
-        data_map : Union[pd.DataFrame, Dict[str, T]]
+        data : Union[pd.DataFrame, Dict[str, T]]
             Input data. Either a single data object or a dictionary mapping
             target names to data objects
         color_map : Optional[Dict[str, ColorType]], default None
@@ -62,7 +62,7 @@ class MultiDataPlot(AbstractPlot):
         Raises
         ------
         ValueError
-            If data_map is not a DataFrame or valid dictionary, or if a
+            If data is not a DataFrame or valid dictionary, or if a
             target name is not a valid naming atom
         """
         super().__init__(
@@ -80,38 +80,38 @@ class MultiDataPlot(AbstractPlot):
         )
         # after super(), which is where the naming-atom ledger load_data
         # registers into is created
-        self.load_data(data_map)
+        self.load_data(data)
 
-    def load_data(self, data_map: Union[T, dict[str, T]]) -> None:
+    def load_data(self, data: Union[T, dict[str, T]]) -> None:
         """
         Load data into plot instance.
 
         Parameters
         ----------
-        data_map : Union[pd.DataFrame, Dict[str, pd.DataFrame]]
+        data : Union[pd.DataFrame, Dict[str, pd.DataFrame]]
             Input data. Single DataFrame will be stored with key None
 
         Raises
         ------
         ValueError
-            If any value in data_map dictionary is not a DataFrame, or if a
+            If any value in the data dictionary is not a DataFrame, or if a
             target name is not a valid naming atom
         """
         # the targets of the data being replaced go with it: an atom outliving
         # its dataset would refuse that name to another role for good
         self._unregister_names('target')
-        if isinstance(data_map, self.DATA_TYPE):
+        if isinstance(data, self.DATA_TYPE):
             # the lone dataset is un-scoped, so its key names nothing
-            self.data_map: DataFrameMap = {None: data_map}
+            self.data: dict[Optional[str], T] = {None: data}
         else:
-            for key, value in data_map.items():
+            for key, value in data.items():
                 if not isinstance(value, self.DATA_TYPE):
                     raise ValueError(
                         f"Value for key '{key}' is not a {self.DATA_TYPE.__name__}"
                     )
                 # a target name becomes a domain component, so it must be one
                 self._register_name(key, 'target')
-            self.data_map = data_map
+            self.data = data
 
     def is_single_data(self) -> bool:
         """
@@ -122,7 +122,7 @@ class MultiDataPlot(AbstractPlot):
         bool
             True if only one dataset is present with key None
         """
-        return len(self.data_map) == 1 and None in self.data_map
+        return len(self.data) == 1 and None in self.data
 
     def resolve_targets(
         self,
@@ -154,10 +154,10 @@ class MultiDataPlot(AbstractPlot):
             return [None]
 
         if targets is None:
-            return list(self.data_map.keys())
+            return list(self.data.keys())
 
         # Validate all requested targets exist
-        invalid_targets = set(targets) - set(self.data_map.keys())
+        invalid_targets = set(targets) - set(self.data.keys())
         if invalid_targets:
             raise ValueError(
                 f"Invalid targets specified: {sorted(invalid_targets)}"

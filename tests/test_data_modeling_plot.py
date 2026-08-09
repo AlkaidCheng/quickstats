@@ -52,7 +52,7 @@ class TestReservedRoleNames:
     def test_an_ordinary_target_is_accepted(self, hist, name):
         # the class's own vocabulary is refused, not its spelling
         plot = DataModelingPlot({name: hist})
-        assert list(plot.data_map) == [name]
+        assert list(plot.data) == [name]
 
     def test_the_whole_vocabulary_is_reserved(self):
         # the scope words are reserved too, though no target can reach them

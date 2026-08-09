@@ -62,7 +62,7 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
 
     def __init__(
         self,
-        data_map: Union[pd.DataFrame, dict[str, pd.DataFrame]],
+        data: Union[pd.DataFrame, dict[str, pd.DataFrame]],
         color_cycle: Optional[ColormapType] = None,
         label_map: Optional[dict[str, str]] = None,
         styles: Optional[dict[str, Any]] = None,
@@ -72,7 +72,7 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
     ) -> None:
         self.intervals: dict[str, list[tuple[float, float]]] = {}
         super().__init__(
-            data_map=data_map,
+            data=data,
             color_cycle=color_cycle,
             label_map=label_map,
             styles=styles,
@@ -239,7 +239,7 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
 
         if draw_level_intervals:
             for target in targets:
-                data = self.data_map[target]
+                data = self.data[target]
                 self.draw_level_intervals(
                     ax,
                     data[xattrib].values,

@@ -86,7 +86,7 @@ class General2DPlot(MultiDataPlot):
 
     def __init__(
         self,
-        data_map: Union[pd.DataFrame, dict[str, pd.DataFrame]],
+        data: Union[pd.DataFrame, dict[str, pd.DataFrame]],
         color_map: Optional[dict[str, ColorType]] = None,
         color_cycle: Optional[ColormapType] = None,
         label_map: Optional[dict[str, str]] = None,
@@ -100,7 +100,7 @@ class General2DPlot(MultiDataPlot):
         self.axis_divider: Optional[Any] = None
         self.caxs: list[Axes] = []
         super().__init__(
-            data_map=data_map,
+            data=data,
             color_map=color_map,
             color_cycle=color_cycle,
             label_map=label_map,
@@ -196,14 +196,14 @@ class General2DPlot(MultiDataPlot):
         if not targets:
             raise ValueError('No targets specified')
 
-        z = self.data_map[targets[0]][zattrib].values
+        z = self.data[targets[0]][zattrib].values
         if transform is not None:
             z = transform(z)
         vmin = np.min(z)
         vmax = np.max(z)
 
         for target in targets[1:]:
-            z = self.data_map[target][zattrib].values
+            z = self.data[target][zattrib].values
             if transform is not None:
                 z = transform(z)
             vmin = min(vmin, np.min(z))
@@ -483,7 +483,7 @@ class General2DPlot(MultiDataPlot):
         )
 
         for target in targets:
-            data = self.data_map[target]
+            data = self.data[target]
             x = data[xattrib].values
             y = data[yattrib].values
             z = data[zattrib].values

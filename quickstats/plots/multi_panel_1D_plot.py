@@ -31,7 +31,7 @@ class MultiPanel1DPlot(General1DPlot):
 
     def __init__(
         self,
-        data_map:Union[pd.DataFrame, dict[str, pd.DataFrame]],
+        data:Union[pd.DataFrame, dict[str, pd.DataFrame]],
         color_cycle:Optional[ColormapType]=None,
         color_cycle_map:Optional[dict[str, ColormapType]]=None,
         label_map:Optional[dict]=None,
@@ -43,7 +43,7 @@ class MultiPanel1DPlot(General1DPlot):
     ) -> None:
 
         super().__init__(
-            data_map=data_map,
+            data=data,
             color_cycle=color_cycle,
             color_cycle_map=color_cycle_map,
             label_map=label_map,

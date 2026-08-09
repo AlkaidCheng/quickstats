@@ -5,6 +5,7 @@ import numpy as np
 from matplotlib.lines import Line2D
 
 from quickstats.plots import AbstractPlot
+from quickstats.plots.core import DataFormat, as_instance_of
 
 class TestStatisticDistributionPlot(AbstractPlot):
 
@@ -101,8 +102,38 @@ class TestStatisticDistributionPlot(AbstractPlot):
         'header': r'$%(teststat)s$ %(source)s',
     }
 
-    def __init__(self, result:"ROOT.RooStats.HypoTestResult",
-                 sec_result:Optional["ROOT.RooStats.HypoTestResult"]=None,
+    parse_dataset = staticmethod(as_instance_of(dict))
+    DATA_FORMAT = DataFormat.MAPPING
+
+    @classmethod
+    def extract_data(cls, result:"ROOT.RooStats.HypoTestResult") -> dict:
+        """
+        Read a hypothesis test result into the form the plot draws.
+
+        Parameters
+        ----------
+        result : ROOT.RooStats.HypoTestResult
+            The hypothesis test result.
+
+        Returns
+        -------
+        dict
+            The null and alternative distributions with their weights, the
+            observed test statistic and confidence levels, and the expected
+            quantiles, keyed 'null', 'alt', 'observed' and 'expected'.
+        """
+        from quickstats.utils.roostats_utils import get_hypotest_data
+        return get_hypotest_data(result)
+
+    def parse_data(self, data:Union[dict, "ROOT.RooStats.HypoTestResult"]) -> dict:
+        """Read a hypothesis test result into the standard form, and take
+        that form as given."""
+        if not isinstance(data, dict):
+            data = self.extract_data(data)
+        return super().parse_data(data)
+
+    def __init__(self, data:Union[dict, "ROOT.RooStats.HypoTestResult"],
+                 sec_data:Optional[Union[dict, "ROOT.RooStats.HypoTestResult"]]=None,
                  color_map:Optional[dict]=None,
                  label_map:Optional[dict]=None,
                  styles:Optional[Union[dict, str]]=None,
@@ -110,10 +141,12 @@ class TestStatisticDistributionPlot(AbstractPlot):
         """
         Parameters
         ----------
-        result : ROOT.RooStats.HypoTestResult
-            The hypothesis test result to plot.
-        sec_result : ROOT.RooStats.HypoTestResult, optional
-            A secondary hypothesis test result overlaid for comparison.
+        data : dict or ROOT.RooStats.HypoTestResult
+            The distributions to plot: either a hypothesis test result, read
+            into the standard form by :meth:`extract_data`, or that form
+            itself (the 'null', 'alt', 'observed' and 'expected' entries).
+        sec_data : dict or ROOT.RooStats.HypoTestResult, optional
+            A secondary result overlaid for comparison, in either form.
         color_map : dict, optional
             Overrides for the standard colors, keyed by 'null', 'alt', the
             quantile-line keys 'observed', 'expected', '1sigma', '2sigma',
@@ -149,16 +182,10 @@ class TestStatisticDistributionPlot(AbstractPlot):
         super().__init__(color_map=color_map, label_map=label_map, styles=styles,
                          analysis_label_options=analysis_label_options)
 
-        self.result = result
-        from quickstats.utils.roostats_utils import get_hypotest_data
-        self.data = get_hypotest_data(self.result)
-
-        # secondary result (for comparison plot)
-        self.sec_result = sec_result
-        if self.sec_result is None:
-            self.sec_data = None
-        else:
-            self.sec_data = get_hypotest_data(self.sec_result)
+        self.load_data(data)
+        # the secondary distributions (for the comparison plot) are read the
+        # same way, but are a second dataset rather than the plot's data
+        self.sec_data = None if sec_data is None else self.parse_data(sec_data)
 
         self.asymptotic_mu = None
         self.asymptotic_sigma = None

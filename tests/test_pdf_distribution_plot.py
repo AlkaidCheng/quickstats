@@ -22,7 +22,7 @@ from quickstats.plots import PdfDistributionPlot
 
 
 def _data(x, y, **err):
-    """A one-target collective_data dict."""
+    """A one-target data dict."""
     return {'A': {'x': np.asarray(x, dtype=float),
                   'y': np.asarray(y, dtype=float),
                   **{k: np.asarray(v, dtype=float) for k, v in err.items()}}}
@@ -126,7 +126,7 @@ class TestPdfDistributionPlot:
         # the blind line-draw returns a (sideband, blind) tuple of plain Line2D
         x, y = gauss
         plot = _make(x, y)
-        handle = plot.draw_single_data(ax, plot.collective_data['A'], 'A',
+        handle = plot.draw_single_data(ax, plot.data['A'], 'A',
                                        blind_range=[4, 6], show_error=False,
                                        plot_type='errorbar')
         assert type(handle) is tuple and len(handle) == 2
@@ -135,7 +135,7 @@ class TestPdfDistributionPlot:
     def test_non_blind_returns_single_line(self, gauss, ax):
         x, y = gauss
         plot = _make(x, y)
-        handle = plot.draw_single_data(ax, plot.collective_data['A'], 'A',
+        handle = plot.draw_single_data(ax, plot.data['A'], 'A',
                                        show_error=False, plot_type='errorbar')
         assert isinstance(handle, Line2D)
 

@@ -130,9 +130,13 @@ class TestDraw:
         with pytest.raises(ValueError, match='ttH'):
             StackedBarChart(df).draw()
 
-    def test_non_dataframe_raises(self):
-        with pytest.raises(TypeError, match='DataFrame'):
-            StackedBarChart({'catA': [1.0]})
+    def test_unreadable_input_raises(self):
+        with pytest.raises(TypeError, match='cannot read str as DataFrame'):
+            StackedBarChart('not a composition')
+
+    def test_a_mapping_of_columns_is_read_as_a_frame(self):
+        plot = StackedBarChart({'catA': [0.6, 0.4], 'catB': [0.4, 0.6]})
+        assert list(plot.data.columns) == ['catA', 'catB']
 
     def test_empty_dataframe_raises(self):
         with pytest.raises(ValueError, match='at least one'):

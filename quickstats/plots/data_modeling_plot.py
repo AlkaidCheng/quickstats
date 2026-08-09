@@ -19,7 +19,7 @@ class DataModelingPlot(HistogramPlot):
     Plot data histograms against model curves, with an optional comparison
     panel below.
 
-    Every histogram in `data_map` is a user-named target drawn in one of
+    Every histogram in `data` is a user-named target drawn in one of
     the roles, under the scope chosen by the `analytic_model` flag:
 
     - scopes: ``BINNED``, ``ANALYTIC``
@@ -115,7 +115,7 @@ class DataModelingPlot(HistogramPlot):
 
     def __init__(
         self,
-        data_map: Union[Histogram1D, dict[str, Histogram1D]],
+        data: Union[Histogram1D, dict[str, Histogram1D]],
         analytic_model: bool = False,
         color_map: Optional[dict[str, ColorType]] = None,
         color_cycle: Optional[ColormapType] = None,
@@ -134,7 +134,7 @@ class DataModelingPlot(HistogramPlot):
 
         Parameters
         ----------
-        data_map : Union[Histogram1D, Dict[str, Histogram1D]]
+        data : Union[Histogram1D, Dict[str, Histogram1D]]
             Input histograms. Either a single histogram (drawn un-named:
             pass ``data_targets=[None]`` to :meth:`draw`) or a dictionary
             mapping target names to histograms. A target name must be a
@@ -180,12 +180,12 @@ class DataModelingPlot(HistogramPlot):
         Raises
         ------
         ValueError
-            If `data_map` is not a histogram or valid dictionary, or if a
+            If `data` is not a histogram or valid dictionary, or if a
             target name is not a valid naming atom outside the reserved
             vocabulary.
         """
         super().__init__(
-            data_map=data_map,
+            data=data,
             color_map=color_map,
             color_cycle=color_cycle,
             label_map=label_map,

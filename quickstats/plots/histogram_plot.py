@@ -15,7 +15,7 @@ from quickstats.concepts import Histogram1D, StackedHistogram
 from .abstract_plot import PlottingError
 from .multi_data_plot import MultiDataPlot
 from .template import get_artist_colors, is_transparent_color
-from .core import PlotFormat, ErrorDisplayFormat
+from .core import PlotFormat, ErrorDisplayFormat, as_instance_of
 from .colors import ColorType, ColormapType
 
 T = TypeVar('T')
@@ -97,7 +97,7 @@ class HistogramPlot(MultiDataPlot):
     Histogram plotting class supporting multiple plot formats and error displays.
     """
 
-    DATA_TYPE: T = Histogram1D
+    parse_dataset = staticmethod(as_instance_of(Histogram1D))
 
     COLOR_CYCLE = "default"
 
@@ -153,7 +153,7 @@ class HistogramPlot(MultiDataPlot):
 
     def __init__(
         self,
-        data_map: Union[T, dict[str, T]],
+        data: Union[T, dict[str, T]],
         color_map: Optional[dict[str, ColorType]] = None,
         color_cycle: Optional[ColormapType] = None,
         label_map: Optional[dict[str, str]] = None,
@@ -167,7 +167,7 @@ class HistogramPlot(MultiDataPlot):
     ):
         self.histograms = {}
         super().__init__(
-            data_map=data_map,
+            data=data,
             color_map=color_map,
             color_cycle=color_cycle,
             label_map=label_map,
@@ -226,9 +226,9 @@ class HistogramPlot(MultiDataPlot):
         mask_condition: Optional[Union[Sequence[float], Callable]] = None,
         **kwargs,
     ) -> Histogram1D:
-        if target not in self.data_map:
+        if target not in self.data:
             raise RuntimeError(f'No input found for the target: {target}')
-        histogram = self.data_map[target].copy()
+        histogram = self.data[target].copy()
         if normalize:
             histogram.normalize(density=divide_bin_width, inplace=True)
         if remove_errors:
@@ -269,7 +269,7 @@ class HistogramPlot(MultiDataPlot):
             styles = self.get_target_styles(
                 plot_format.artist, target, merge=False, default_label=target
             )
-            data = self.data_map.get(target)
+            data = self.data.get(target)
             if isinstance(data, StackedHistogram):
                 # a stacked draw needs one color per component
                 styles.setdefault(

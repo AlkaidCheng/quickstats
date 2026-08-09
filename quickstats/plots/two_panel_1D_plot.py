@@ -13,7 +13,7 @@ class TwoPanel1DPlot(General1DPlot):
     r"""
     Plot 1D data on two vertically stacked panels sharing the x-axis.
 
-    Each dataset of `data_map` is a named target drawn with the parent
+    Each dataset of `data` is a named target drawn with the parent
     :class:`General1DPlot` machinery (a ``plot`` line, optionally an error
     band resolved from the ``<target>.error`` sub-domain). The two panels
     are the fixed domains ``upper`` and ``lower``: a target drawn in a
@@ -185,7 +185,7 @@ class TwoPanel1DPlot(General1DPlot):
             Logging verbosity.
         """
         super().__init__(
-            data_map=data,
+            data=data,
             color_map=color_map,
             color_cycle=color_cycle,
             color_cycle_map=color_cycle_map,

@@ -16,6 +16,7 @@ from quickstats.concepts import Histogram1D, StackedHistogram
 from .core import PlotFormat, ErrorDisplayFormat
 from .colors import ColorType, ColormapType
 from .histogram_plot import HistogramPlot
+from quickstats.plots.core import as_dataframe
 
 T = TypeVar('T')
 
@@ -84,7 +85,9 @@ class VariableDistributionPlot(HistogramPlot):
     Plot variable distributions from one or more samples, with optional stacking, error display, and comparison (ratio/difference) panels.
     """
 
-    DATA_TYPE: T = pd.DataFrame
+    # the samples are dataframes, histogrammed at draw time, where the parent
+    # takes histograms
+    parse_dataset = staticmethod(as_dataframe)
 
     COLOR_CYCLE = "default"
 
@@ -141,7 +144,7 @@ class VariableDistributionPlot(HistogramPlot):
 
     def __init__(
         self,
-        data_map: Union[pd.DataFrame, dict[str, pd.DataFrame]],
+        data: Union[pd.DataFrame, dict[str, pd.DataFrame]],
         plot_options: Optional[dict[str, dict[str, Any]]] = None,
         color_map: Optional[dict[str, ColorType]] = None,
         color_cycle: Optional[ColormapType] = None,
@@ -157,7 +160,7 @@ class VariableDistributionPlot(HistogramPlot):
 
         Parameters
         ----------
-        data_map : Union[pd.DataFrame, Dict[str, pd.DataFrame]]
+        data : Union[pd.DataFrame, Dict[str, pd.DataFrame]]
             Input dataframe(s). If dictionary, maps sample names to dataframes
         plot_options : Optional[Dict[str, Dict[str, Any]]], optional
             A dictionary containing the plot options for various group of samples.
@@ -232,7 +235,7 @@ class VariableDistributionPlot(HistogramPlot):
         """
         self.plot_options = plot_options
         super().__init__(
-            data_map=data_map,
+            data=data,
             color_map=color_map,
             color_cycle=color_cycle,
             styles=styles,
@@ -276,7 +279,7 @@ class VariableDistributionPlot(HistogramPlot):
             return [None]
 
         if targets is None:
-            all_samples = list(self.data_map.keys())
+            all_samples = list(self.data.keys())
             if plot_options is None:
                 return all_samples
 
@@ -619,7 +622,7 @@ class VariableDistributionPlot(HistogramPlot):
         Tuple[np.ndarray, np.ndarray]
             Tuple containing the variable data and corresponding weights
         """
-        df = pd.concat([self.data_map[sample] for sample in samples], ignore_index=True)
+        df = pd.concat([self.data[sample] for sample in samples], ignore_index=True)
 
         if selection is not None:
             df = df.query(selection)
@@ -660,7 +663,7 @@ class VariableDistributionPlot(HistogramPlot):
         xmin, xmax = np.inf, -np.inf
 
         for sample in samples:
-            df = self.data_map[sample]
+            df = self.data[sample]
             x = df[column_name].values
             if variable_scale is not None:
                 x = x * variable_scale

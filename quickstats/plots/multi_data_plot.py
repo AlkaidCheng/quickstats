@@ -2,9 +2,8 @@ from __future__ import annotations
 
 from typing import Optional, Union, Any, TypeVar
 
-import pandas as pd
-
 from .abstract_plot import AbstractPlot
+from .core import as_dataframe
 from .colors import ColorType, ColormapType
 
 T = TypeVar('T')
@@ -17,11 +16,11 @@ class MultiDataPlot(AbstractPlot):
     allowing separate styling and labeling for each dataset.
     """
 
-    DATA_TYPE: T = pd.DataFrame
+    parse_dataset = staticmethod(as_dataframe)
 
     def __init__(
         self,
-        data_map: Union[T, dict[str, T]],
+        data: Union[T, dict[str, T]],
         color_map: Optional[dict[str, ColorType]] = None,
         color_cycle: Optional[ColormapType] = None,
         color_cycle_map: Optional[dict[str, ColormapType]] = None,
@@ -39,7 +38,7 @@ class MultiDataPlot(AbstractPlot):
 
         Parameters
         ----------
-        data_map : Union[pd.DataFrame, Dict[str, T]]
+        data : Union[pd.DataFrame, Dict[str, T]]
             Input data. Either a single data object or a dictionary mapping
             target names to data objects
         color_map : Optional[Dict[str, ColorType]], default None
@@ -62,10 +61,11 @@ class MultiDataPlot(AbstractPlot):
         Raises
         ------
         ValueError
-            If data_map is not a DataFrame or valid dictionary, or if a
+            If data is not a DataFrame or valid dictionary, or if a
             target name is not a valid naming atom
         """
         super().__init__(
+            data=data,
             color_map=color_map,
             color_cycle=color_cycle,
             color_cycle_map=color_cycle_map,
@@ -78,40 +78,54 @@ class MultiDataPlot(AbstractPlot):
             figure_index=figure_index,
             verbosity=verbosity
         )
-        # after super(), which is where the naming-atom ledger load_data
-        # registers into is created
-        self.load_data(data_map)
 
-    def load_data(self, data_map: Union[T, dict[str, T]]) -> None:
+    def parse_data(
+        self,
+        data: Union[T, dict[str, T]]
+    ) -> dict[Optional[str], T]:
         """
-        Load data into plot instance.
+        Validate the input and return it as a mapping of target name to
+        dataset.
 
         Parameters
         ----------
-        data_map : Union[pd.DataFrame, Dict[str, pd.DataFrame]]
-            Input data. Single DataFrame will be stored with key None
+        data : Union[pd.DataFrame, Dict[str, pd.DataFrame]]
+            Input data. A single dataset is stored under the key None
+
+        Returns
+        -------
+        Dict[Optional[str], T]
+            The datasets, keyed by target name
+
+        Raises
+        ------
+        TypeError
+            If the input, or a dataset within it, is of the wrong type
+        """
+        data = super().parse_data(data)
+        # the lone dataset is un-scoped, so its key names nothing
+        return data if isinstance(data, dict) else {None: data}
+
+    def register_data_names(self, data: dict[Optional[str], T]) -> None:
+        """
+        Register the target names, each of which becomes a domain component.
+
+        Parameters
+        ----------
+        data : Dict[Optional[str], T]
+            The datasets, keyed by target name
 
         Raises
         ------
         ValueError
-            If any value in data_map dictionary is not a DataFrame, or if a
-            target name is not a valid naming atom
+            If a target name is not a valid naming atom
         """
         # the targets of the data being replaced go with it: an atom outliving
         # its dataset would refuse that name to another role for good
         self._unregister_names('target')
-        if isinstance(data_map, self.DATA_TYPE):
-            # the lone dataset is un-scoped, so its key names nothing
-            self.data_map: DataFrameMap = {None: data_map}
-        else:
-            for key, value in data_map.items():
-                if not isinstance(value, self.DATA_TYPE):
-                    raise ValueError(
-                        f"Value for key '{key}' is not a {self.DATA_TYPE.__name__}"
-                    )
-                # a target name becomes a domain component, so it must be one
+        for key in data:
+            if key is not None:
                 self._register_name(key, 'target')
-            self.data_map = data_map
 
     def is_single_data(self) -> bool:
         """
@@ -122,7 +136,7 @@ class MultiDataPlot(AbstractPlot):
         bool
             True if only one dataset is present with key None
         """
-        return len(self.data_map) == 1 and None in self.data_map
+        return len(self.data) == 1 and None in self.data
 
     def resolve_targets(
         self,
@@ -154,10 +168,10 @@ class MultiDataPlot(AbstractPlot):
             return [None]
 
         if targets is None:
-            return list(self.data_map.keys())
+            return list(self.data.keys())
 
         # Validate all requested targets exist
-        invalid_targets = set(targets) - set(self.data_map.keys())
+        invalid_targets = set(targets) - set(self.data.keys())
         if invalid_targets:
             raise ValueError(
                 f"Invalid targets specified: {sorted(invalid_targets)}"

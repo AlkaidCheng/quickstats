@@ -5,7 +5,8 @@ import pandas as pd
 from matplotlib.colors import to_rgb
 
 from quickstats.maths.numerics import to_string
-from quickstats.plots import AbstractPlot, get_cmap_rgba
+from quickstats.plots import AbstractPlot
+from quickstats.plots.core import DataFormat, as_dataframe, get_cmap_rgba
 from quickstats.plots.colors import ColormapType, ColorType
 
 
@@ -75,6 +76,8 @@ class StackedBarChart(AbstractPlot):
     verbosity : int or str, default 'INFO'
         Logging verbosity.
     """
+
+    DATA_FORMAT = DataFormat.SINGLE
 
     STYLES = {
         'figure':{
@@ -156,8 +159,8 @@ class StackedBarChart(AbstractPlot):
         template: Optional[Union[str, dict]] = None,
         verbosity: Union[int, str] = 'INFO',
     ):
-        self.load(data)
-        super().__init__(color_map=color_map,
+        super().__init__(data=data,
+                         color_map=color_map,
                          color_cycle=color_cycle,
                          label_map=label_map,
                          styles=styles,
@@ -169,9 +172,10 @@ class StackedBarChart(AbstractPlot):
                          verbosity=verbosity)
 
 
-    def load(self, data: pd.DataFrame) -> None:
+    @staticmethod
+    def parse_dataset(data: pd.DataFrame) -> pd.DataFrame:
         """
-        Load and validate the input data.
+        Read the composition matrix, copied and with string names.
 
         Parameters
         ----------
@@ -179,6 +183,11 @@ class StackedBarChart(AbstractPlot):
             The composition matrix: samples as the index, categories as the
             columns. The data is copied; non-string sample or category
             names are coerced to strings.
+
+        Returns
+        -------
+        pandas.DataFrame
+            The copied frame, with string sample and category names.
 
         Raises
         ------
@@ -188,10 +197,7 @@ class StackedBarChart(AbstractPlot):
             If the frame is empty or carries duplicated sample or
             category names.
         """
-        if not isinstance(data, pd.DataFrame):
-            raise TypeError(
-                f'`data` must be a pandas DataFrame, got {type(data).__name__}'
-            )
+        data = as_dataframe(data)
         if data.empty:
             raise ValueError('`data` must contain at least one sample and one category')
         # sample and category names feed the dotted-domain grammar, so a
@@ -207,7 +213,8 @@ class StackedBarChart(AbstractPlot):
             if axis.has_duplicates:
                 duplicated = sorted(axis[axis.duplicated()])
                 raise ValueError(f'duplicated {kind} name(s): {duplicated}')
-        self.data = data
+        return data
+
     def get_text_color(self, r: float, g: float, b: float) -> ColorType:
         """
         Choose the percentage-text color contrasting with a bar section color.

@@ -5,6 +5,7 @@ import numpy as np
 from matplotlib.collections import LineCollection
 
 from quickstats.plots import AbstractPlot
+from quickstats.plots.core import DataFormat, as_dataframe
 
 
 class TomographyPlot(AbstractPlot):
@@ -46,6 +47,8 @@ class TomographyPlot(AbstractPlot):
         Logging verbosity.
     """
 
+    DATA_FORMAT = DataFormat.SINGLE
+
     STYLES = {
         'line_collection': {
             'linewidths': 1
@@ -69,8 +72,8 @@ class TomographyPlot(AbstractPlot):
                  analysis_label_options: Optional[Union[dict, str]] = None,
                  template: Optional[Union[str, dict]] = None,
                  verbosity: Optional[Union[int, str]] = 'INFO'):
-        self.load(data)
-        super().__init__(color_map=color_map,
+        super().__init__(data=data,
+                         color_map=color_map,
                          label_map=label_map,
                          styles=styles,
                          styles_map=styles_map,
@@ -80,15 +83,21 @@ class TomographyPlot(AbstractPlot):
                          template=template,
                          verbosity=verbosity)
 
-    def load(self, data: pd.DataFrame) -> None:
+    @staticmethod
+    def parse_dataset(data: pd.DataFrame) -> pd.DataFrame:
         """
-        Set the input data.
+        Read the segments, refusing an empty frame.
 
         Parameters
         ----------
         data : pandas.DataFrame
             The input data, one segment per row; must contain at least
             one row.
+
+        Returns
+        -------
+        pandas.DataFrame
+            The input frame, unchanged.
 
         Raises
         ------
@@ -97,13 +106,10 @@ class TomographyPlot(AbstractPlot):
         ValueError
             If `data` has no rows.
         """
-        if not isinstance(data, pd.DataFrame):
-            raise TypeError(
-                f'`data` must be a pandas DataFrame, got {type(data).__name__}'
-            )
+        data = as_dataframe(data)
         if not len(data.index):
             raise ValueError('`data` must contain at least one row (no segments to draw)')
-        self.data = data
+        return data
 
     def draw(self,
              xloattrib: str,

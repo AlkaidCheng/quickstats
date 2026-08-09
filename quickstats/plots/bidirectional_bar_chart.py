@@ -6,6 +6,7 @@ from matplotlib import lines
 
 from quickstats.core import mappings as mp
 from quickstats.plots import AbstractPlot
+from quickstats.plots.core import as_dataframe
 
 
 class BidirectionalBarChart(AbstractPlot):
@@ -71,6 +72,13 @@ class BidirectionalBarChart(AbstractPlot):
     verbosity : int or str, default 'INFO'
         Logging verbosity.
     """
+
+    @staticmethod
+    def parse_dataset(data: Union[dict, pd.DataFrame]) -> pd.DataFrame:
+        """Read one dataset as a frame of its own, so that later edits to the
+        caller's data do not reach the drawn bars."""
+        return as_dataframe(data).copy()
+
 
     STYLES = {
         'figure': {
@@ -183,7 +191,8 @@ class BidirectionalBarChart(AbstractPlot):
                  analysis_label_options: Optional[Union[dict, str]] = None,
                  template: Optional[Union[str, dict]] = None,
                  verbosity: Optional[Union[int, str]] = 'INFO'):
-        super().__init__(color_map=color_map,
+        super().__init__(data=data,
+                         color_map=color_map,
                          label_map=label_map,
                          styles=styles,
                          styles_map=styles_map,
@@ -192,17 +201,24 @@ class BidirectionalBarChart(AbstractPlot):
                          analysis_label_options=analysis_label_options,
                          template=template,
                          verbosity=verbosity)
-        self.load(data)
 
-    def load(self, data: Union[dict, pd.DataFrame]) -> None:
+    def parse_data(
+        self,
+        data: Union[dict, pd.DataFrame]
+    ) -> Union[dict, pd.DataFrame]:
         """
-        Load and validate the input data.
+        Validate and copy the input data.
 
         Parameters
         ----------
         data : pandas.DataFrame or dict of pandas.DataFrame
             One dataframe, or a dictionary of dataframes keyed by dataset
-            name. The data is copied.
+            name.
+
+        Returns
+        -------
+        pandas.DataFrame or dict of pandas.DataFrame
+            A copy of the input, in the form it was given.
 
         Raises
         ------
@@ -211,23 +227,10 @@ class BidirectionalBarChart(AbstractPlot):
         ValueError
             If a dictionary input is empty.
         """
-        if isinstance(data, dict):
-            if not data:
-                raise ValueError('`data` must contain at least one dataset')
-            for name, frame in data.items():
-                if not isinstance(frame, pd.DataFrame):
-                    raise TypeError(
-                        f'dataset "{name}" must be a pandas DataFrame, '
-                        f'got {type(frame).__name__}'
-                    )
-            self.data = {name: frame.copy() for name, frame in data.items()}
-        elif isinstance(data, pd.DataFrame):
-            self.data = data.copy()
-        else:
-            raise TypeError(
-                f'`data` must be a DataFrame or a dict of DataFrames, '
-                f'got {type(data).__name__}'
-            )
+        data = super().parse_data(data)
+        if isinstance(data, dict) and not data:
+            raise ValueError('data must contain at least one dataset')
+        return data
 
     def draw_single_data(self, ax, width: float,
                          x: np.ndarray,

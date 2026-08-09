@@ -17,7 +17,7 @@ def scan():
 
 
 class TestTargetRegistration:
-    """A data_map key names a target, which becomes a domain component, so it
+    """A data key names a target, which becomes a domain component, so it
     is registered as a naming atom."""
 
     def test_a_target_name_is_registered(self, scan):
@@ -44,7 +44,7 @@ class TestTargetRegistration:
     def test_the_single_data_form_registers_nothing(self, scan):
         # a lone dataset is un-scoped: its key is None and names nothing
         plot = Likelihood1DPlot(scan)
-        assert list(plot.data_map) == [None]
+        assert list(plot.data) == [None]
         assert plot._name_roles == {}
 
     def test_a_target_name_cannot_take_a_second_role(self, scan):
@@ -87,7 +87,7 @@ class TestRegistrationCoversTheFamily:
         with pytest.raises(ValueError, match=r"contains '\.'"):
             General1DPlot({'s.1': pd.DataFrame({'x': [1, 2], 'y': [1, 2]})})
 
-    def test_every_data_map_class_derives_from_multi_data_plot(self):
+    def test_every_data_class_derives_from_multi_data_plot(self):
         # the registration lives in one place; this pins that it is the place
         assert issubclass(Likelihood1DPlot, MultiDataPlot)
         assert issubclass(General1DPlot, MultiDataPlot)
@@ -104,5 +104,5 @@ class TestDrawingStillWorks:
 
     def test_the_data_survives_the_reorder(self, scan):
         plot = Likelihood1DPlot({'a': scan})
-        assert list(plot.data_map) == ['a']
-        assert plot.data_map['a'].equals(scan)
+        assert list(plot.data) == ['a']
+        assert plot.data['a'].equals(scan)

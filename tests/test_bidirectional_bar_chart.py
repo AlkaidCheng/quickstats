@@ -158,13 +158,21 @@ class TestValidation:
         with pytest.raises(ValueError, match='at least one dataset'):
             BidirectionalBarChart({})
 
-    def test_non_dataframe_raises(self):
-        with pytest.raises(TypeError, match='data'):
-            BidirectionalBarChart([1, 2, 3])
+    def test_unreadable_input_raises(self):
+        with pytest.raises(TypeError, match='cannot read str as DataFrame'):
+            BidirectionalBarChart('not data')
 
-    def test_dict_value_must_be_a_dataframe(self):
-        with pytest.raises(TypeError, match='dataset "B"'):
-            BidirectionalBarChart({'A': _frame(['a']), 'B': [1, 2]})
+    def test_an_unreadable_dataset_names_its_key(self):
+        with pytest.raises(TypeError, match=r"data\['B'\]"):
+            BidirectionalBarChart({'A': _frame(['a']), 'B': 'not data'})
+
+    def test_a_dataset_of_columns_is_read_as_a_frame(self):
+        # under the 'either' form a dict names datasets, so a dataset given as
+        # its columns is one entry of that mapping
+        frame = _frame(['a', 'b'])
+        columns = {name: list(values) for name, values in frame.items()}
+        plot = BidirectionalBarChart({'A': columns})
+        assert list(plot.data['A'].columns) == list(frame.columns)
 
     def test_missing_column_raises_with_the_dataset_name(self, data):
         with pytest.raises(ValueError, match='dataset "A".*nope'):

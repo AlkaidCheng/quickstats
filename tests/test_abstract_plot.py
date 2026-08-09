@@ -1,4 +1,5 @@
 import pytest
+import pandas as pd
 from typing import get_type_hints
 import matplotlib.pyplot as plt
 from matplotlib.colors import is_color_like
@@ -7,6 +8,9 @@ from matplotlib.patches import Rectangle
 
 from quickstats import AbstractObject
 from quickstats.plots import AbstractPlot, LegendEntry, PlottingError
+from quickstats.plots.core import (
+    DataFormat, as_array, as_dataframe, as_instance_of,
+)
 
 class TestPlot(AbstractPlot):
     """Test implementation of AbstractPlot."""
@@ -1588,3 +1592,182 @@ class TestFrameworkAuditFixes:
         fig, ax = plt.subplots()
         with pytest.raises(ValueError):
             format_axis_ticks(ax, x_axis_styles={'bogus_attr': 1})
+
+
+class TypedPlot(AbstractPlot):
+    """A plot accepting one DataFrame, its columns named."""
+    parse_dataset = staticmethod(as_dataframe)
+
+    def register_data_names(self, data):
+        self._unregister_names('column')
+        for name in data.columns:
+            self._register_name(name, 'column')
+
+
+class TestDataIntake:
+    """Every plot takes its data through load_data: the constructor routes to
+    it, None loads nothing, and a rejected input leaves the plot untouched."""
+
+    @staticmethod
+    def _frame(*columns):
+        return pd.DataFrame({name: [1.0, 2.0] for name in columns})
+
+    def test_the_constructor_loads_through_load_data(self):
+        frame = self._frame('a', 'b')
+        assert TypedPlot(frame).data is frame
+
+    def test_no_data_loads_nothing(self):
+        plot = TypedPlot()
+        assert plot.data is None
+        assert plot._name_roles == {}
+
+    def test_data_can_be_loaded_after_construction(self):
+        plot = TypedPlot()
+        plot.load_data(self._frame('a'))
+        assert list(plot.data.columns) == ['a']
+        assert plot._name_roles['a'].role == 'column'
+
+    def test_the_declared_type_is_enforced(self):
+        with pytest.raises(TypeError, match='cannot read str as DataFrame'):
+            TypedPlot('not a frame')
+
+    def test_an_undeclared_type_accepts_anything(self):
+        # DATA_TYPE stays None for a plot whose intake is not one kind of object
+        assert TestPlot(data=[1, 2, 3]).data == [1, 2, 3]
+
+    def test_reloading_releases_the_previous_names(self):
+        plot = TypedPlot(self._frame('a', 'b'))
+        plot.load_data(self._frame('c'))
+        assert list(plot._name_roles) == ['c']
+        assert list(plot.data.columns) == ['c']
+
+    def test_a_refused_name_leaves_the_plot_pristine(self):
+        # the ledger is restored, so a rejected reload neither drops the old
+        # names nor leaves the new ones half-registered
+        plot = TypedPlot(self._frame('a'))
+        loaded = plot.data
+        with pytest.raises(ValueError):
+            plot.load_data(self._frame('b', 'x.y'))
+        assert list(plot._name_roles) == ['a']
+        assert plot.data is loaded
+
+    def test_a_refused_type_leaves_the_plot_pristine(self):
+        plot = TypedPlot(self._frame('a'))
+        loaded = plot.data
+        with pytest.raises(TypeError):
+            plot.load_data('not a frame')
+        assert plot.data is loaded
+        assert list(plot._name_roles) == ['a']
+
+    def test_load_data_of_none_keeps_the_loaded_data(self):
+        plot = TypedPlot(self._frame('a'))
+        plot.load_data()
+        assert list(plot.data.columns) == ['a']
+
+
+class SinglePlot(AbstractPlot):
+    """Takes one dataset."""
+    DATA_FORMAT = DataFormat.SINGLE
+    parse_dataset = staticmethod(as_dataframe)
+
+
+class MappingPlot(AbstractPlot):
+    """Takes a mapping of named datasets."""
+    DATA_FORMAT = DataFormat.MAPPING
+    parse_dataset = staticmethod(as_dataframe)
+
+
+class EitherPlot(AbstractPlot):
+    """Takes one dataset or a mapping of them."""
+    parse_dataset = staticmethod(as_dataframe)
+
+
+class MappingOfMappingsPlot(AbstractPlot):
+    """A dataset that is itself a dict, taken either way."""
+    parse_dataset = staticmethod(as_instance_of(dict))
+
+
+class TestDeclaredDataForm:
+    """Taking one dataset, a mapping of named ones, or either is the common
+    shape of a plot's input, declared once through DATA_TYPE/DATA_FORMAT."""
+
+    @staticmethod
+    def _frame():
+        return pd.DataFrame({'x': [1.0, 2.0]})
+
+    def test_single_takes_one_dataset(self):
+        assert SinglePlot(self._frame()).data is not None
+
+    def test_single_refuses_a_mapping(self):
+        with pytest.raises(TypeError, match='cannot read dict as DataFrame'):
+            SinglePlot({'a': self._frame()})
+
+    def test_mapping_takes_named_datasets(self):
+        assert list(MappingPlot({'a': self._frame()}).data) == ['a']
+
+    def test_mapping_refuses_a_lone_dataset(self):
+        with pytest.raises(TypeError, match='must be a dict of datasets'):
+            MappingPlot(self._frame())
+
+    def test_mapping_names_the_offending_key(self):
+        with pytest.raises(TypeError, match=r"data\['b'\]: cannot read str"):
+            MappingPlot({'a': self._frame(), 'b': 'not a frame'})
+
+    def test_either_takes_both_forms(self):
+        assert EitherPlot(self._frame()).data is not None
+        assert list(EitherPlot({'a': self._frame()}).data) == ['a']
+
+    def test_either_refuses_an_unreadable_input(self):
+        with pytest.raises(TypeError, match='cannot read str as DataFrame'):
+            EitherPlot('not a frame')
+
+    def test_a_dict_is_a_mapping_even_when_a_dataset_is_one(self):
+        # the form follows the input's own type, so a dict names datasets
+        # whatever a dataset happens to be; a dict-valued dataset is one entry
+        assert MappingOfMappingsPlot({'a': {'x': [1.0]}}).data == {'a': {'x': [1.0]}}
+        with pytest.raises(TypeError, match=r"data\['x'\]"):
+            MappingOfMappingsPlot({'x': [1.0]})
+
+    def test_a_plot_without_a_reader_checks_only_the_form(self):
+        class AnyDatasetPlot(AbstractPlot):
+            DATA_FORMAT = DataFormat.MAPPING
+
+        assert AnyDatasetPlot({'a': [1, 2]}).data == {'a': [1, 2]}
+        with pytest.raises(TypeError, match='must be a dict of datasets'):
+            AnyDatasetPlot([1, 2])
+
+    def test_the_reader_is_reusable_on_its_own(self):
+        assert isinstance(MappingPlot.parse_dataset({'x': [1.0]}), pd.DataFrame)
+        with pytest.raises(TypeError):
+            MappingPlot.parse_dataset('not a frame')
+
+
+class TestDatasetConversion:
+    """An input equivalent to a dataset is read as one, so a caller need not
+    build the exact type the plot draws."""
+
+    def test_a_mapping_of_columns_is_read_as_a_frame(self):
+        plot = SinglePlot({'x': [1.0, 2.0], 'y': [3.0, 4.0]})
+        assert list(plot.data.columns) == ['x', 'y']
+
+    def test_a_sequence_of_points_is_read_as_an_array(self):
+        class ArrayPlot(AbstractPlot):
+            parse_dataset = staticmethod(as_array)
+
+        assert ArrayPlot([[0.0, 1.0], [1.0, 2.0]]).data.shape == (2, 2)
+
+    def test_a_dataset_of_the_declared_type_is_left_alone(self):
+        frame = pd.DataFrame({'x': [1.0]})
+        assert SinglePlot(frame).data is frame
+
+    def test_a_reader_without_a_conversion_takes_only_its_own(self):
+        class HistogramLike:
+            pass
+
+        class OpaquePlot(AbstractPlot):
+            parse_dataset = staticmethod(as_instance_of(HistogramLike))
+
+        histogram = HistogramLike()
+        assert OpaquePlot(histogram).data is histogram
+        with pytest.raises(TypeError, match='cannot read list as HistogramLike'):
+            OpaquePlot([1, 2])

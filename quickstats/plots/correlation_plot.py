@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 
 from quickstats.plots import AbstractPlot
+from quickstats.plots.core import DataFormat, as_dataframe
 from .template import format_axis_ticks
 from .colors import get_color_brightness, inverse_brightness_color
 
@@ -42,6 +43,9 @@ class CorrelationPlot(AbstractPlot):
     config : dict, optional
         Configuration overrides.
     """
+
+    parse_dataset = staticmethod(as_dataframe)
+    DATA_FORMAT = DataFormat.SINGLE
 
     STYLES = {
         'axis': {
@@ -103,8 +107,8 @@ class CorrelationPlot(AbstractPlot):
                  styles: Optional[Union[dict, str]] = None,
                  config: Optional[dict] = None):
 
-        self.data = data
-        super().__init__(label_map=label_map,
+        super().__init__(data=data,
+                         label_map=label_map,
                          styles=styles,
                          config=config)
 

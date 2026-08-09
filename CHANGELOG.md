@@ -117,6 +117,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- The CollectiveDataPlot class, superseded by MultiDataPlot. (!521)
 - BumpHunt1DPlot's color_cycle constructor option and its line_collection and line styles entries, superseded by the color map and the dedicated line domains. (!511)
 - The make_multiline_text and insert_breaks_preserving_words utilities, unified into wrap_text. (!505)
 - NPRankingPlot's module-level style dicts, module draw helpers, static render helpers, the style argument of plot, and the per-call analysis label arguments (extra_text, elumi_label, energy, lumi, status, label_fontsize), superseded by the framework template and analysis_label_options surfaces. (!501)

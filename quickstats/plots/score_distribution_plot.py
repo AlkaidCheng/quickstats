@@ -12,6 +12,8 @@ from quickstats.plots import AbstractPlot
 
 class ScoreDistributionPlot(AbstractPlot):
 
+    DATA_TYPE = dict
+
     STYLES = {
         "hist": {
             "zorder": -5
@@ -51,9 +53,9 @@ class ScoreDistributionPlot(AbstractPlot):
                           ...}
 
         """
-        self.data = data
         self.plot_options = plot_options
-        super().__init__(styles=styles,
+        super().__init__(data=data,
+                         styles=styles,
                          analysis_label_options=analysis_label_options,
                          config=config)
 

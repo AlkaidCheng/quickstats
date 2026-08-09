@@ -183,7 +183,8 @@ class BidirectionalBarChart(AbstractPlot):
                  analysis_label_options: Optional[Union[dict, str]] = None,
                  template: Optional[Union[str, dict]] = None,
                  verbosity: Optional[Union[int, str]] = 'INFO'):
-        super().__init__(color_map=color_map,
+        super().__init__(data=data,
+                         color_map=color_map,
                          label_map=label_map,
                          styles=styles,
                          styles_map=styles_map,
@@ -192,17 +193,24 @@ class BidirectionalBarChart(AbstractPlot):
                          analysis_label_options=analysis_label_options,
                          template=template,
                          verbosity=verbosity)
-        self.load(data)
 
-    def load(self, data: Union[dict, pd.DataFrame]) -> None:
+    def parse_data(
+        self,
+        data: Union[dict, pd.DataFrame]
+    ) -> Union[dict, pd.DataFrame]:
         """
-        Load and validate the input data.
+        Validate and copy the input data.
 
         Parameters
         ----------
         data : pandas.DataFrame or dict of pandas.DataFrame
             One dataframe, or a dictionary of dataframes keyed by dataset
-            name. The data is copied.
+            name.
+
+        Returns
+        -------
+        pandas.DataFrame or dict of pandas.DataFrame
+            A copy of the input, in the form it was given.
 
         Raises
         ------
@@ -220,14 +228,13 @@ class BidirectionalBarChart(AbstractPlot):
                         f'dataset "{name}" must be a pandas DataFrame, '
                         f'got {type(frame).__name__}'
                     )
-            self.data = {name: frame.copy() for name, frame in data.items()}
-        elif isinstance(data, pd.DataFrame):
-            self.data = data.copy()
-        else:
-            raise TypeError(
-                f'`data` must be a DataFrame or a dict of DataFrames, '
-                f'got {type(data).__name__}'
-            )
+            return {name: frame.copy() for name, frame in data.items()}
+        if isinstance(data, pd.DataFrame):
+            return data.copy()
+        raise TypeError(
+            f'`data` must be a DataFrame or a dict of DataFrames, '
+            f'got {type(data).__name__}'
+        )
 
     def draw_single_data(self, ax, width: float,
                          x: np.ndarray,

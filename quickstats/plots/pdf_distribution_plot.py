@@ -11,6 +11,8 @@ from .template import suggest_markersize, centralize_axis
 
 class PdfDistributionPlot(AbstractPlot):
 
+    DATA_TYPE = dict
+
     STYLES = {
         'errorbar': {
             "marker": 'o',
@@ -43,7 +45,7 @@ class PdfDistributionPlot(AbstractPlot):
         }
     }
 
-    def __init__(self, collective_data:dict,
+    def __init__(self, data:dict,
                  plot_options:Optional[dict]=None,
                  label_map:Optional[dict]=None,
                  color_cycle:Optional[dict]=None,
@@ -51,13 +53,14 @@ class PdfDistributionPlot(AbstractPlot):
                  analysis_label_options:Optional[Union[dict, str]]=None,
                  figure_index:Optional[int]=None,
                  config:Optional[dict]=None):
-        super().__init__(color_cycle=color_cycle,
+        # before the data is loaded, which gives each dataset its defaults
+        self.error_options = {}
+        super().__init__(data=data,
+                         color_cycle=color_cycle,
                          label_map=label_map,
                          styles=styles, figure_index=figure_index,
                          analysis_label_options=analysis_label_options,
                          config=config)
-        self.error_options = {}
-        self.set_data(collective_data)
         if plot_options is None:
             self.plot_options = {}
         else:
@@ -66,9 +69,12 @@ class PdfDistributionPlot(AbstractPlot):
 
         self.annotation = None
 
-    def set_data(self, collective_data:dict):
-        self.collective_data = collective_data
-        for name in self.collective_data:
+    def load_data(self, data:Optional[dict]=None) -> None:
+        """Load the datasets and give each one its default error options."""
+        super().load_data(data)
+        if data is None:
+            return
+        for name in self.data:
             if name not in self.error_options:
                 self.set_error_options(name)
 
@@ -418,13 +424,13 @@ class PdfDistributionPlot(AbstractPlot):
             ax_ratio = None
 
         if targets is None:
-            targets = list(self.collective_data)
+            targets = list(self.data)
         if not self.legend_order:
             self.legend_order = list(targets)
         for target in targets:
-            if target not in self.collective_data:
+            if target not in self.data:
                 raise RuntimeError(f'no input found for the target: {target}')
-            data = self.collective_data[target]
+            data = self.data[target]
             label = self.label_map.get(target, target)
             label_blind = self.label_map.get(f"{target}_blind", None)
             plot_options = self.plot_options.get(target, {})
@@ -500,8 +506,8 @@ class PdfDistributionPlot(AbstractPlot):
                 if comparison_show_error is None:
                     comparison_show_error = show_error
                 self.draw_comparison(ax_ratio,
-                                     self.collective_data[reference],
-                                     self.collective_data[target],
+                                     self.data[reference],
+                                     self.data[target],
                                      xlabel=ax.get_xlabel(),
                                      ylabel=ylabel, mode=mode,
                                      plot_options=plot_options,
@@ -552,7 +558,7 @@ class PdfDistributionPlot(AbstractPlot):
                         x_scale:Optional[float]=None,
                         error_mode:str="auto", **kwargs):
         from quickstats.maths.statistics import get_hist_data
-        collective_data = {}
+        data = {}
         for key, df in collective_df.items():
             x = df[observable].values
             if x_scale is not None:
@@ -566,6 +572,6 @@ class PdfDistributionPlot(AbstractPlot):
             hist_data = get_hist_data(x, weights, normalize=normalize,
                                       bin_range=bin_range, bins=nbins,
                                       error_mode=error_mode)
-            collective_data[key] = hist_data
-        plotter = cls(collective_data, **kwargs)
+            data[key] = hist_data
+        plotter = cls(data, **kwargs)
         return plotter

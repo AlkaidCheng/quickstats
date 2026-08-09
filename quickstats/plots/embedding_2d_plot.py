@@ -186,6 +186,7 @@ class Embedding2DPlot(AbstractPlot):
         verbosity: Union[int, str] = "INFO",
     ) -> None:
         super().__init__(
+            data=data,
             color_map=color_map,
             color_cycle=color_cycle,
             label_map=label_map,
@@ -199,11 +200,9 @@ class Embedding2DPlot(AbstractPlot):
             verbosity=verbosity,
         )
 
-        self.load(data)
-
-    def load(self, data: dict[str, np.ndarray]) -> None:
+    def parse_data(self, data: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
         """
-        Load and validate the class data.
+        Validate the class data.
 
         Parameters
         ----------
@@ -211,49 +210,17 @@ class Embedding2DPlot(AbstractPlot):
             The two-column embedding coordinates per class, keyed by class
             name.
 
+        Returns
+        -------
+        Dict[str, numpy.ndarray]
+            The input mapping, unchanged.
+
         Raises
         ------
         TypeError
             If the input is not a dictionary of two-column arrays.
         ValueError
-            If the dictionary is empty, an array is malformed, or a class
-            name is empty, reserved, or carries a domain grammar character.
-        """
-        self._validate_data(data)
-        # Class names are naming atoms: the styles/color/label resolvers take
-        # a dotted name apart and match it as a pattern, so a name carrying a
-        # grammar character would silently address another class's entries
-        # (e.g. 'alt.signal' stealing color_map['signal']). Registration
-        # refuses such a name up front. Replacing the data releases the
-        # previous class names, and a failed load restores the ledger, so
-        # neither a reload nor a refused one leaves stale claims behind.
-        ledger_snapshot = dict(self._name_roles)
-        self._unregister_names("class")
-        try:
-            for name in data:
-                self._register_name(name, "class")
-        except Exception:
-            self._name_roles = ledger_snapshot
-            raise
-        self.data = data
-
-    # -- Validation ----------------------------------------------------------
-
-    @staticmethod
-    def _validate_data(data: dict[str, np.ndarray]) -> None:
-        """Validate the input data mapping.
-
-        Parameters
-        ----------
-        data : Dict[str, numpy.ndarray]
-            The data mapping to validate.
-
-        Raises
-        ------
-        TypeError
-            If ``data`` is not a dict or values are not NumPy arrays.
-        ValueError
-            If any array does not have exactly two columns.
+            If the dictionary is empty or an array is malformed.
         """
         if not isinstance(data, dict):
             raise TypeError(
@@ -273,6 +240,33 @@ class Embedding2DPlot(AbstractPlot):
                     f"data['{name}'] must have shape (N, 2), "
                     f"got {arr.shape}"
                 )
+        return data
+
+    def register_data_names(self, data: dict[str, np.ndarray]) -> None:
+        """
+        Register the class names.
+
+        Class names are naming atoms: the styles/color/label resolvers take a
+        dotted name apart and match it as a pattern, so a name carrying a
+        grammar character would silently address another class's entries (e.g.
+        ``'alt.signal'`` stealing ``color_map['signal']``). Registration
+        refuses such a name up front, and replacing the data releases the
+        previous class names.
+
+        Parameters
+        ----------
+        data : Dict[str, numpy.ndarray]
+            The coordinates per class, keyed by class name.
+
+        Raises
+        ------
+        ValueError
+            If a class name is empty, reserved, or carries a domain grammar
+            character.
+        """
+        self._unregister_names("class")
+        for name in data:
+            self._register_name(name, "class")
 
     # -- Drawing helpers -----------------------------------------------------
 

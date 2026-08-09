@@ -316,7 +316,10 @@ class NPRankingPlot(AbstractPlot):
         analysis_label_options: Optional[Union[str, dict[str, Any]]] = None,
         verbosity: Optional[Union[int, str]] = None,
     ):
+        # a directory of pull results is read by load, not taken as data
+        frame = data_source if isinstance(data_source, pd.DataFrame) else None
         super().__init__(
+            data=frame,
             template=template,
             color_map=color_map,
             label_map=label_map,
@@ -329,15 +332,8 @@ class NPRankingPlot(AbstractPlot):
         for name in ('pull', 'one_sigma', 'prefit_1', 'prefit_2',
                      'postfit_1', 'postfit_2', '1sigma', '2sigma'):
             self._register_name(name, 'target')
-        self._data = None
-        if isinstance(data_source, pd.DataFrame):
-            self._data = data_source
-        elif data_source is not None:
+        if (frame is None) and (data_source is not None):
             self.load(data_source, poi=poi)
-
-    @property
-    def data(self):
-        return self._data
 
     @semistaticmethod
     def _extract_pull_result(self, filename: str, poi: str = None):
@@ -405,7 +401,7 @@ class NPRankingPlot(AbstractPlot):
 
     def load(self, input_dir: str, poi: Optional[str] = None):
         """Load pull results from `input_dir` (see :meth:`extract_pull_results`)."""
-        self._data = self.extract_pull_results(input_dir, poi=poi)
+        self.load_data(self.extract_pull_results(input_dir, poi=poi))
 
     @staticmethod
     def get_processed_data(df, num=None, threshold=None, ranking=True):

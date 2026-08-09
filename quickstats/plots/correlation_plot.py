@@ -43,6 +43,8 @@ class CorrelationPlot(AbstractPlot):
         Configuration overrides.
     """
 
+    DATA_TYPE = pd.DataFrame
+
     STYLES = {
         'axis': {
             'major_length': 0,
@@ -103,8 +105,8 @@ class CorrelationPlot(AbstractPlot):
                  styles: Optional[Union[dict, str]] = None,
                  config: Optional[dict] = None):
 
-        self.data = data
-        super().__init__(label_map=label_map,
+        super().__init__(data=data,
+                         label_map=label_map,
                          styles=styles,
                          config=config)
 

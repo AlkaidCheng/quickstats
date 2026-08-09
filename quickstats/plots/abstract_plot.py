@@ -130,6 +130,10 @@ class AbstractPlot(AbstractObject):
 
     Parameters
     ----------
+    data : Optional[Any], default None
+        The plot's data, in whatever form the class accepts (see
+        :meth:`load_data`). None loads nothing, for a plot whose data is
+        loaded later or comes from another route.
     color_map : Optional[Dict[str, ColorType]], default None
         Mapping of labels to colors
     color_cycle : Optional[ColormapType], default None
@@ -159,6 +163,9 @@ class AbstractPlot(AbstractObject):
 
     Attributes
     ----------
+    DATA_TYPE : Optional[type]
+        The type a dataset must have, checked when the data is loaded; None
+        (the default) accepts any input
     COLOR_MAP : Dict[str, ColorType]
         Default color mapping
     COLOR_CYCLE : str
@@ -190,6 +197,9 @@ class AbstractPlot(AbstractObject):
     >>> plot.draw_axis_labels(ax_main, xlabel='X', ylabel='Y')
     """
 
+    # the type a dataset must have, checked by parse_data; None accepts any
+    # input, for a plot whose intake is not a single kind of object
+    DATA_TYPE: Optional[type] = None
     COLOR_MAP: dict[str, ColorType] = {}
     COLOR_CYCLE: str = "default"
     LABEL_MAP: dict[str, str] = {}
@@ -260,6 +270,7 @@ class AbstractPlot(AbstractObject):
 
     def __init__(
         self,
+        data: Optional[Any] = None,
         color_map: Optional[dict[str, ColorType]] = None,
         color_cycle: Optional[ColormapType] = None,
         color_cycle_map: Optional[dict[str, ColormapType]] = None,
@@ -275,6 +286,7 @@ class AbstractPlot(AbstractObject):
     ) -> None:
         """Initialize the AbstractPlot with customization options."""
         super().__init__(verbosity=verbosity)
+        self.data: Any = None
 
         if template is not None:
             fragment = self._resolve_template(template)
@@ -302,6 +314,91 @@ class AbstractPlot(AbstractObject):
         self.figure_index = figure_index
 
         self.reset()
+        # last, so the intake sees a fully built plot: its name ledger, its
+        # maps and anything a subclass prepared before calling up
+        self.load_data(data)
+
+    def load_data(self, data: Optional[Any] = None) -> None:
+        """
+        Load the plot's data, replacing whatever was loaded before.
+
+        Every plot takes its data through this one method, from the
+        constructor or from a later call. `data` of None loads nothing and
+        leaves the plot as it is, which is how a plot is built before its
+        data exists, or how a class whose data arrives by another route
+        (derived from a fit result, read from a directory) opts out.
+
+        A subclass says what it accepts in :meth:`parse_data`, which
+        validates the input and returns what ``self.data`` holds, and which
+        names the data introduces in :meth:`register_data_names`. Both run
+        before the assignment and the name ledger is restored if either
+        raises, so a rejected input leaves the plot exactly as it was.
+
+        Parameters
+        ----------
+        data : Optional[Any], default None
+            The input data, in whatever form the class accepts; None loads
+            nothing.
+        """
+        if data is None:
+            return
+        parsed = self.parse_data(data)
+        name_roles = dict(self._name_roles)
+        try:
+            self.register_data_names(parsed)
+        except Exception:
+            self._name_roles = name_roles
+            raise
+        self.data = parsed
+
+    def parse_data(self, data: Any) -> Any:
+        """
+        Validate `data` and return what ``self.data`` holds.
+
+        The base implementation checks the input against the class's
+        ``DATA_TYPE`` and stores it as given. A subclass overrides this to
+        state what it accepts and to normalize it (mapping a lone dataset to
+        its named form, copying a frame it will modify, coercing names), and
+        raises on anything it cannot draw.
+
+        Parameters
+        ----------
+        data : Any
+            The input data, as the caller supplied it.
+
+        Returns
+        -------
+        Any
+            The value ``self.data`` takes.
+
+        Raises
+        ------
+        TypeError
+            If the input is not of the class's ``DATA_TYPE``.
+        """
+        if (self.DATA_TYPE is not None) and (not isinstance(data, self.DATA_TYPE)):
+            raise TypeError(
+                f'`data` must be a {self.DATA_TYPE.__name__}, '
+                f'got {type(data).__name__}'
+            )
+        return data
+
+    def register_data_names(self, data: Any) -> None:
+        """
+        Declare the naming atoms `data` introduces, replacing those of the
+        data it succeeds.
+
+        A plot whose datasets are named registers their names here (see
+        :meth:`_register_name`), so that a name carrying a grammar character,
+        or one already taken by another role, is refused before the data is
+        stored. The base plot names nothing.
+
+        Parameters
+        ----------
+        data : Any
+            The parsed data, as :meth:`parse_data` returned it.
+        """
+        return
 
     def _init_color_map(
         self,

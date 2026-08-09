@@ -1,6 +1,7 @@
 from typing import Optional, Union
 
 import numpy as np
+import pandas as pd
 import matplotlib.patches as patches
 from matplotlib.path import Path
 
@@ -10,6 +11,8 @@ from quickstats.plots.limit_schema import DEFAULT_LIMIT_COLUMN_MAP
 from quickstats.plots.template import create_transform
 
 class UpperLimit3DPlot(AbstractPlot):
+
+    DATA_TYPE = pd.DataFrame
 
     STYLES = {
         'axis':{
@@ -159,14 +162,15 @@ class UpperLimit3DPlot(AbstractPlot):
         config : dict, optional
             Plot configuration overrides. See :attr:`UpperLimit3DPlot.CONFIG`.
         """
-        super().__init__(color_map=color_map,
+        # before the data is loaded, so the intake can read the column names
+        self.column_map = mp.merge_classattr(type(self), 'COLUMN_MAP', copy=True)
+        self.column_map &= column_map
+        super().__init__(data=data,
+                         color_map=color_map,
                          label_map=label_map,
                          styles=styles,
                          analysis_label_options=analysis_label_options,
                          config=config)
-        self.column_map = mp.merge_classattr(type(self), 'COLUMN_MAP', copy=True)
-        self.column_map &= column_map
-        self.data     = data
         # secondary data
         self.data_sec = data_sec
 

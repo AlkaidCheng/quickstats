@@ -151,7 +151,9 @@ class TestStatisticDistributionPlot(AbstractPlot):
 
         self.result = result
         from quickstats.utils.roostats_utils import get_hypotest_data
-        self.data = get_hypotest_data(self.result)
+        # the data is derived from the fit result rather than supplied, so it
+        # is loaded here instead of through the constructor's data argument
+        self.load_data(get_hypotest_data(self.result))
 
         # secondary result (for comparison plot)
         self.sec_result = sec_result

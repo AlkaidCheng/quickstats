@@ -69,8 +69,8 @@ class TomographyPlot(AbstractPlot):
                  analysis_label_options: Optional[Union[dict, str]] = None,
                  template: Optional[Union[str, dict]] = None,
                  verbosity: Optional[Union[int, str]] = 'INFO'):
-        self.load(data)
-        super().__init__(color_map=color_map,
+        super().__init__(data=data,
+                         color_map=color_map,
                          label_map=label_map,
                          styles=styles,
                          styles_map=styles_map,
@@ -80,15 +80,20 @@ class TomographyPlot(AbstractPlot):
                          template=template,
                          verbosity=verbosity)
 
-    def load(self, data: pd.DataFrame) -> None:
+    def parse_data(self, data: pd.DataFrame) -> pd.DataFrame:
         """
-        Set the input data.
+        Validate the input data.
 
         Parameters
         ----------
         data : pandas.DataFrame
             The input data, one segment per row; must contain at least
             one row.
+
+        Returns
+        -------
+        pandas.DataFrame
+            The input frame, unchanged.
 
         Raises
         ------
@@ -103,7 +108,7 @@ class TomographyPlot(AbstractPlot):
             )
         if not len(data.index):
             raise ValueError('`data` must contain at least one row (no segments to draw)')
-        self.data = data
+        return data
 
     def draw(self,
              xloattrib: str,

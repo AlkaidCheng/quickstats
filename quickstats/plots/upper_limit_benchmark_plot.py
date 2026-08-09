@@ -117,6 +117,8 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
     # legend_order.
     PRIMARY_DOMAIN = 'primary'
 
+    DATA_TYPE = pd.DataFrame
+
     COLUMN_MAP = DEFAULT_LIMIT_COLUMN_MAP
 
     COLOR_MAP = {
@@ -241,14 +243,19 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         # renaming one column keeps the rest rather than replacing the map
         self.column_map = mp.merge_classattr(type(self), 'COLUMN_MAP', copy=True)
         self.column_map &= column_map
-        super().__init__(color_map=color_map,
+        super().__init__(data=data,
+                         color_map=color_map,
                          label_map=label_map,
                          styles=styles, config=config,
                          styles_map=styles_map,
                          analysis_label_options=analysis_label_options)
-        self.data = data.copy()
         self.set_theory_function(theory_func, theory_columns)
         self.alt_data = {}
+
+    def parse_data(self, data:pd.DataFrame) -> pd.DataFrame:
+        """Return a copy of `data`, so that the drawn limits are unaffected by
+        later edits to the caller's frame."""
+        return super().parse_data(data).copy()
 
     def add_alternative_data(self, data:Optional[pd.DataFrame],
                              name:str="alt",

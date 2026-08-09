@@ -66,6 +66,7 @@ class MultiDataPlot(AbstractPlot):
             target name is not a valid naming atom
         """
         super().__init__(
+            data=data,
             color_map=color_map,
             color_cycle=color_cycle,
             color_cycle_map=color_cycle_map,
@@ -78,40 +79,60 @@ class MultiDataPlot(AbstractPlot):
             figure_index=figure_index,
             verbosity=verbosity
         )
-        # after super(), which is where the naming-atom ledger load_data
-        # registers into is created
-        self.load_data(data)
 
-    def load_data(self, data: Union[T, dict[str, T]]) -> None:
+    def parse_data(
+        self,
+        data: Union[T, dict[str, T]]
+    ) -> dict[Optional[str], T]:
         """
-        Load data into plot instance.
+        Validate the input and return it as a mapping of target name to
+        dataset.
 
         Parameters
         ----------
         data : Union[pd.DataFrame, Dict[str, pd.DataFrame]]
-            Input data. Single DataFrame will be stored with key None
+            Input data. A single dataset is stored under the key None
+
+        Returns
+        -------
+        Dict[Optional[str], T]
+            The datasets, keyed by target name
 
         Raises
         ------
         ValueError
-            If any value in the data dictionary is not a DataFrame, or if a
-            target name is not a valid naming atom
+            If any value in the data dictionary is not a DataFrame
+        """
+        if isinstance(data, self.DATA_TYPE):
+            # the lone dataset is un-scoped, so its key names nothing
+            return {None: data}
+        for key, value in data.items():
+            if not isinstance(value, self.DATA_TYPE):
+                raise ValueError(
+                    f"Value for key '{key}' is not a {self.DATA_TYPE.__name__}"
+                )
+        return data
+
+    def register_data_names(self, data: dict[Optional[str], T]) -> None:
+        """
+        Register the target names, each of which becomes a domain component.
+
+        Parameters
+        ----------
+        data : Dict[Optional[str], T]
+            The datasets, keyed by target name
+
+        Raises
+        ------
+        ValueError
+            If a target name is not a valid naming atom
         """
         # the targets of the data being replaced go with it: an atom outliving
         # its dataset would refuse that name to another role for good
         self._unregister_names('target')
-        if isinstance(data, self.DATA_TYPE):
-            # the lone dataset is un-scoped, so its key names nothing
-            self.data: dict[Optional[str], T] = {None: data}
-        else:
-            for key, value in data.items():
-                if not isinstance(value, self.DATA_TYPE):
-                    raise ValueError(
-                        f"Value for key '{key}' is not a {self.DATA_TYPE.__name__}"
-                    )
-                # a target name becomes a domain component, so it must be one
+        for key in data:
+            if key is not None:
                 self._register_name(key, 'target')
-            self.data = data
 
     def is_single_data(self) -> bool:
         """

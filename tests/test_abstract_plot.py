@@ -1,4 +1,5 @@
 import pytest
+import pandas as pd
 from typing import get_type_hints
 import matplotlib.pyplot as plt
 from matplotlib.colors import is_color_like
@@ -1588,3 +1589,74 @@ class TestFrameworkAuditFixes:
         fig, ax = plt.subplots()
         with pytest.raises(ValueError):
             format_axis_ticks(ax, x_axis_styles={'bogus_attr': 1})
+
+
+class TypedPlot(AbstractPlot):
+    """A plot accepting one DataFrame, its columns named."""
+    DATA_TYPE = pd.DataFrame
+
+    def register_data_names(self, data):
+        self._unregister_names('column')
+        for name in data.columns:
+            self._register_name(name, 'column')
+
+
+class TestDataIntake:
+    """Every plot takes its data through load_data: the constructor routes to
+    it, None loads nothing, and a rejected input leaves the plot untouched."""
+
+    @staticmethod
+    def _frame(*columns):
+        return pd.DataFrame({name: [1.0, 2.0] for name in columns})
+
+    def test_the_constructor_loads_through_load_data(self):
+        frame = self._frame('a', 'b')
+        assert TypedPlot(frame).data is frame
+
+    def test_no_data_loads_nothing(self):
+        plot = TypedPlot()
+        assert plot.data is None
+        assert plot._name_roles == {}
+
+    def test_data_can_be_loaded_after_construction(self):
+        plot = TypedPlot()
+        plot.load_data(self._frame('a'))
+        assert list(plot.data.columns) == ['a']
+        assert plot._name_roles['a'].role == 'column'
+
+    def test_the_declared_type_is_enforced(self):
+        with pytest.raises(TypeError, match='must be a DataFrame'):
+            TypedPlot([1, 2, 3])
+
+    def test_an_undeclared_type_accepts_anything(self):
+        # DATA_TYPE stays None for a plot whose intake is not one kind of object
+        assert TestPlot(data=[1, 2, 3]).data == [1, 2, 3]
+
+    def test_reloading_releases_the_previous_names(self):
+        plot = TypedPlot(self._frame('a', 'b'))
+        plot.load_data(self._frame('c'))
+        assert list(plot._name_roles) == ['c']
+        assert list(plot.data.columns) == ['c']
+
+    def test_a_refused_name_leaves_the_plot_pristine(self):
+        # the ledger is restored, so a rejected reload neither drops the old
+        # names nor leaves the new ones half-registered
+        plot = TypedPlot(self._frame('a'))
+        loaded = plot.data
+        with pytest.raises(ValueError):
+            plot.load_data(self._frame('b', 'x.y'))
+        assert list(plot._name_roles) == ['a']
+        assert plot.data is loaded
+
+    def test_a_refused_type_leaves_the_plot_pristine(self):
+        plot = TypedPlot(self._frame('a'))
+        loaded = plot.data
+        with pytest.raises(TypeError):
+            plot.load_data('not a frame')
+        assert plot.data is loaded
+        assert list(plot._name_roles) == ['a']
+
+    def test_load_data_of_none_keeps_the_loaded_data(self):
+        plot = TypedPlot(self._frame('a'))
+        plot.load_data()
+        assert list(plot.data.columns) == ['a']

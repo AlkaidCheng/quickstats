@@ -156,8 +156,8 @@ class StackedBarChart(AbstractPlot):
         template: Optional[Union[str, dict]] = None,
         verbosity: Union[int, str] = 'INFO',
     ):
-        self.load(data)
-        super().__init__(color_map=color_map,
+        super().__init__(data=data,
+                         color_map=color_map,
                          color_cycle=color_cycle,
                          label_map=label_map,
                          styles=styles,
@@ -169,9 +169,9 @@ class StackedBarChart(AbstractPlot):
                          verbosity=verbosity)
 
 
-    def load(self, data: pd.DataFrame) -> None:
+    def parse_data(self, data: pd.DataFrame) -> pd.DataFrame:
         """
-        Load and validate the input data.
+        Validate and normalize the input data.
 
         Parameters
         ----------
@@ -179,6 +179,11 @@ class StackedBarChart(AbstractPlot):
             The composition matrix: samples as the index, categories as the
             columns. The data is copied; non-string sample or category
             names are coerced to strings.
+
+        Returns
+        -------
+        pandas.DataFrame
+            The copied frame, with string sample and category names.
 
         Raises
         ------
@@ -207,7 +212,8 @@ class StackedBarChart(AbstractPlot):
             if axis.has_duplicates:
                 duplicated = sorted(axis[axis.duplicated()])
                 raise ValueError(f'duplicated {kind} name(s): {duplicated}')
-        self.data = data
+        return data
+
     def get_text_color(self, r: float, g: float, b: float) -> ColorType:
         """
         Choose the percentage-text color contrasting with a bar section color.

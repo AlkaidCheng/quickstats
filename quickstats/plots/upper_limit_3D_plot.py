@@ -1,18 +1,19 @@
 from typing import Optional, Union
 
 import numpy as np
-import pandas as pd
 import matplotlib.patches as patches
 from matplotlib.path import Path
 
 from quickstats import mappings as mp
 from quickstats.plots import AbstractPlot
+from quickstats.plots.core import DataFormat, as_dataframe
 from quickstats.plots.limit_schema import DEFAULT_LIMIT_COLUMN_MAP
 from quickstats.plots.template import create_transform
 
 class UpperLimit3DPlot(AbstractPlot):
 
-    DATA_TYPE = pd.DataFrame
+    parse_dataset = staticmethod(as_dataframe)
+    DATA_FORMAT = DataFormat.SINGLE
 
     STYLES = {
         'axis':{

@@ -35,7 +35,7 @@ from quickstats.utils.string_utils import unique_string
 from quickstats.maths.histograms import HistComparisonMode
 
 from . import template_styles, template_analysis_label_options
-from .core import FrameType
+from .core import DataFormat, FrameType
 from .settings import AXES_DOMAIN_FMT
 from .colors import (
     ColorType,
@@ -163,9 +163,9 @@ class AbstractPlot(AbstractObject):
 
     Attributes
     ----------
-    DATA_TYPE : Optional[type]
-        The type a dataset must have, checked when the data is loaded; None
-        (the default) accepts any input
+    DATA_FORMAT : DataFormat
+        The form the input may take: one dataset, a mapping of named datasets,
+        or either (the default)
     COLOR_MAP : Dict[str, ColorType]
         Default color mapping
     COLOR_CYCLE : str
@@ -197,9 +197,9 @@ class AbstractPlot(AbstractObject):
     >>> plot.draw_axis_labels(ax_main, xlabel='X', ylabel='Y')
     """
 
-    # the type a dataset must have, checked by parse_data; None accepts any
-    # input, for a plot whose intake is not a single kind of object
-    DATA_TYPE: Optional[type] = None
+    # the form the input may take: one dataset, a mapping of named datasets,
+    # or either. How one dataset is read is parse_dataset.
+    DATA_FORMAT: DataFormat = DataFormat.ANY
     COLOR_MAP: dict[str, ColorType] = {}
     COLOR_CYCLE: str = "default"
     LABEL_MAP: dict[str, str] = {}
@@ -318,31 +318,34 @@ class AbstractPlot(AbstractObject):
         # maps and anything a subclass prepared before calling up
         self.load_data(data)
 
-    def load_data(self, data: Optional[Any] = None) -> None:
+    def load_data(self, data: Optional[Any] = None, **kwargs) -> None:
         """
         Load the plot's data, replacing whatever was loaded before.
 
         Every plot takes its data through this one method, from the
         constructor or from a later call. `data` of None loads nothing and
         leaves the plot as it is, which is how a plot is built before its
-        data exists, or how a class whose data arrives by another route
-        (derived from a fit result, read from a directory) opts out.
+        data exists.
 
-        A subclass says what it accepts in :meth:`parse_data`, which
-        validates the input and returns what ``self.data`` holds, and which
-        names the data introduces in :meth:`register_data_names`. Both run
-        before the assignment and the name ledger is restored if either
-        raises, so a rejected input leaves the plot exactly as it was.
+        A subclass says what it accepts in :meth:`parse_data`, which reads the
+        input into what ``self.data`` holds, and which names the data
+        introduces in :meth:`register_data_names`. Both run before the
+        assignment and the name ledger is restored if either raises, so a
+        rejected input leaves the plot exactly as it was. A class whose input
+        needs more than the data itself (the parameter a source is read for,
+        say) takes it as a keyword here, forwarded to its :meth:`parse_data`.
 
         Parameters
         ----------
         data : Optional[Any], default None
             The input data, in whatever form the class accepts; None loads
             nothing.
+        **kwargs
+            Further options of the class's :meth:`parse_data`.
         """
         if data is None:
             return
-        parsed = self.parse_data(data)
+        parsed = self.parse_data(data, **kwargs)
         name_roles = dict(self._name_roles)
         try:
             self.register_data_names(parsed)
@@ -353,13 +356,20 @@ class AbstractPlot(AbstractObject):
 
     def parse_data(self, data: Any) -> Any:
         """
-        Validate `data` and return what ``self.data`` holds.
+        Read `data` into what ``self.data`` holds.
 
-        The base implementation checks the input against the class's
-        ``DATA_TYPE`` and stores it as given. A subclass overrides this to
-        state what it accepts and to normalize it (mapping a lone dataset to
-        its named form, copying a frame it will modify, coercing names), and
-        raises on anything it cannot draw.
+        The input is read in the class's declared form (``DATA_FORMAT``): one
+        dataset, a mapping of named datasets, or either, with each dataset
+        read by :meth:`parse_dataset`. The form follows the input's own type,
+        so under ``DataFormat.ANY`` a dict names datasets and anything else is
+        one dataset.
+
+        A subclass overrides this for what it can only say about the input as
+        a whole (that a mapping may not be empty, that a lone dataset is
+        stored under a null key), calling up first and working on what that
+        returns; what it says about one dataset belongs in
+        :meth:`parse_dataset`. An override may take further keyword options,
+        which :meth:`load_data` forwards.
 
         Parameters
         ----------
@@ -374,14 +384,65 @@ class AbstractPlot(AbstractObject):
         Raises
         ------
         TypeError
-            If the input is not of the class's ``DATA_TYPE``.
+            If the input's form is not accepted, or a dataset cannot be read.
         """
-        if (self.DATA_TYPE is not None) and (not isinstance(data, self.DATA_TYPE)):
+        data_format = DataFormat.parse(self.DATA_FORMAT)
+        if (data_format == DataFormat.SINGLE) or (
+            (data_format == DataFormat.ANY) and not isinstance(data, dict)
+        ):
+            return self.parse_dataset(data)
+        if not isinstance(data, dict):
             raise TypeError(
-                f'`data` must be a {self.DATA_TYPE.__name__}, '
+                f'data must be {self._data_form_text()}, '
                 f'got {type(data).__name__}'
             )
+        parsed = {}
+        for name, dataset in data.items():
+            try:
+                parsed[name] = self.parse_dataset(dataset)
+            except (TypeError, ValueError) as exc:
+                # the reader sees one dataset, so the key it belongs to is
+                # named here rather than passed down to every reader
+                raise type(exc)(f"data['{name}']: {exc}") from exc
+        return parsed
+
+    @staticmethod
+    def parse_dataset(data: Any) -> Any:
+        """
+        Read one dataset into the form the plot draws.
+
+        The base plot draws whatever it is given. A class that draws one kind
+        of object states how to read it, usually with a shared reader
+        (:func:`~quickstats.plots.core.as_dataframe`,
+        :func:`~quickstats.plots.core.as_array`,
+        :func:`~quickstats.plots.core.as_instance_of`)::
+
+            parse_dataset = staticmethod(as_dataframe)
+
+        and writes it out when a dataset needs more than reading: a copy it
+        will modify, an index it sorts, a check only it can make. The
+        framework applies it to the lone dataset or to each dataset of a
+        mapping, naming the key in any error it raises.
+
+        Parameters
+        ----------
+        data : Any
+            One dataset, as the caller supplied it.
+
+        Returns
+        -------
+        Any
+            The dataset in the form the plot draws.
+        """
         return data
+
+    @classmethod
+    def _data_form_text(cls) -> str:
+        """The accepted input, phrased for an error message."""
+        if DataFormat.parse(cls.DATA_FORMAT) == DataFormat.MAPPING:
+            return 'a dict of datasets'
+        return 'a dataset or a dict of datasets'
+
 
     def register_data_names(self, data: Any) -> None:
         """

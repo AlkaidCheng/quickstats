@@ -15,7 +15,7 @@ from quickstats.concepts import Histogram1D, StackedHistogram
 from .abstract_plot import PlottingError
 from .multi_data_plot import MultiDataPlot
 from .template import get_artist_colors, is_transparent_color
-from .core import PlotFormat, ErrorDisplayFormat
+from .core import PlotFormat, ErrorDisplayFormat, as_instance_of
 from .colors import ColorType, ColormapType
 
 T = TypeVar('T')
@@ -97,7 +97,7 @@ class HistogramPlot(MultiDataPlot):
     Histogram plotting class supporting multiple plot formats and error displays.
     """
 
-    DATA_TYPE: T = Histogram1D
+    parse_dataset = staticmethod(as_instance_of(Histogram1D))
 
     COLOR_CYCLE = "default"
 

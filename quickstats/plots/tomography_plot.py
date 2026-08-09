@@ -5,6 +5,7 @@ import numpy as np
 from matplotlib.collections import LineCollection
 
 from quickstats.plots import AbstractPlot
+from quickstats.plots.core import DataFormat, as_dataframe
 
 
 class TomographyPlot(AbstractPlot):
@@ -46,6 +47,8 @@ class TomographyPlot(AbstractPlot):
         Logging verbosity.
     """
 
+    DATA_FORMAT = DataFormat.SINGLE
+
     STYLES = {
         'line_collection': {
             'linewidths': 1
@@ -80,9 +83,10 @@ class TomographyPlot(AbstractPlot):
                          template=template,
                          verbosity=verbosity)
 
-    def parse_data(self, data: pd.DataFrame) -> pd.DataFrame:
+    @staticmethod
+    def parse_dataset(data: pd.DataFrame) -> pd.DataFrame:
         """
-        Validate the input data.
+        Read the segments, refusing an empty frame.
 
         Parameters
         ----------
@@ -102,10 +106,7 @@ class TomographyPlot(AbstractPlot):
         ValueError
             If `data` has no rows.
         """
-        if not isinstance(data, pd.DataFrame):
-            raise TypeError(
-                f'`data` must be a pandas DataFrame, got {type(data).__name__}'
-            )
+        data = as_dataframe(data)
         if not len(data.index):
             raise ValueError('`data` must contain at least one row (no segments to draw)')
         return data

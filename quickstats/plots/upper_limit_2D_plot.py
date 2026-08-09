@@ -8,6 +8,7 @@ import matplotlib.patches as patches
 
 from quickstats import mappings as mp
 from quickstats.plots import AbstractPlot
+from quickstats.plots.core import DataFormat, as_dataframe
 from quickstats.plots.artists import ErrorBand, Point
 from quickstats.plots.limit_schema import DEFAULT_LIMIT_COLUMN_MAP
 from quickstats.utils.common_utils import combine_dict
@@ -37,7 +38,7 @@ class UpperLimit2DPlot(AbstractPlot):
         'expected', 'observed', 'primary', 'secondary',
     })
 
-    DATA_TYPE = pd.DataFrame
+    DATA_FORMAT = DataFormat.SINGLE
 
     # the data column each standard key is read from, declared once in
     # plots/limit_schema.py and shared with the other limit plots. A band is a
@@ -242,10 +243,11 @@ class UpperLimit2DPlot(AbstractPlot):
 
         self.set_theory_function(theory_func)
 
-    def parse_data(self, data:pd.DataFrame) -> pd.DataFrame:
+    @staticmethod
+    def parse_dataset(data:pd.DataFrame) -> pd.DataFrame:
         """Return a copy of `data` indexed by float and sorted along it, the
         form the limit curves and bands are read in."""
-        data = super().parse_data(data).copy()
+        data = as_dataframe(data).copy()
         data.index = data.index.astype(float)
         data = data.sort_index()
         return data
@@ -488,7 +490,7 @@ class UpperLimit2DPlot(AbstractPlot):
             for key, color in colors.items():
                 self.color_map[self.color_map.format(domain, key)] = color
         config = {
-            "data": self.parse_data(data),
+            "data": self.parse_dataset(data),
             "draw_observed": draw_observed,
             "draw_expected": draw_expected,
             "draw_errorband": draw_errorband,

@@ -6,6 +6,7 @@ from matplotlib import lines
 
 from quickstats.core import mappings as mp
 from quickstats.plots import AbstractPlot
+from quickstats.plots.core import as_dataframe
 
 
 class BidirectionalBarChart(AbstractPlot):
@@ -71,6 +72,13 @@ class BidirectionalBarChart(AbstractPlot):
     verbosity : int or str, default 'INFO'
         Logging verbosity.
     """
+
+    @staticmethod
+    def parse_dataset(data: Union[dict, pd.DataFrame]) -> pd.DataFrame:
+        """Read one dataset as a frame of its own, so that later edits to the
+        caller's data do not reach the drawn bars."""
+        return as_dataframe(data).copy()
+
 
     STYLES = {
         'figure': {
@@ -219,22 +227,10 @@ class BidirectionalBarChart(AbstractPlot):
         ValueError
             If a dictionary input is empty.
         """
-        if isinstance(data, dict):
-            if not data:
-                raise ValueError('`data` must contain at least one dataset')
-            for name, frame in data.items():
-                if not isinstance(frame, pd.DataFrame):
-                    raise TypeError(
-                        f'dataset "{name}" must be a pandas DataFrame, '
-                        f'got {type(frame).__name__}'
-                    )
-            return {name: frame.copy() for name, frame in data.items()}
-        if isinstance(data, pd.DataFrame):
-            return data.copy()
-        raise TypeError(
-            f'`data` must be a DataFrame or a dict of DataFrames, '
-            f'got {type(data).__name__}'
-        )
+        data = super().parse_data(data)
+        if isinstance(data, dict) and not data:
+            raise ValueError('data must contain at least one dataset')
+        return data
 
     def draw_single_data(self, ax, width: float,
                          x: np.ndarray,

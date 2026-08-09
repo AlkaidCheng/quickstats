@@ -16,6 +16,7 @@ from quickstats.concepts import Histogram1D, StackedHistogram
 from .core import PlotFormat, ErrorDisplayFormat
 from .colors import ColorType, ColormapType
 from .histogram_plot import HistogramPlot
+from quickstats.plots.core import as_dataframe
 
 T = TypeVar('T')
 
@@ -84,7 +85,9 @@ class VariableDistributionPlot(HistogramPlot):
     Plot variable distributions from one or more samples, with optional stacking, error display, and comparison (ratio/difference) panels.
     """
 
-    DATA_TYPE: T = pd.DataFrame
+    # the samples are dataframes, histogrammed at draw time, where the parent
+    # takes histograms
+    parse_dataset = staticmethod(as_dataframe)
 
     COLOR_CYCLE = "default"
 

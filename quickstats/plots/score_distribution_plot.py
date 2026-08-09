@@ -9,10 +9,12 @@ from matplotlib.patches import Polygon
 from quickstats.core import mappings as mp
 from quickstats.maths.statistics import poisson_interval
 from quickstats.plots import AbstractPlot
+from quickstats.plots.core import DataFormat, as_dataframe
 
 class ScoreDistributionPlot(AbstractPlot):
 
-    DATA_TYPE = dict
+    parse_dataset = staticmethod(as_dataframe)
+    DATA_FORMAT = DataFormat.MAPPING
 
     STYLES = {
         "hist": {

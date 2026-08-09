@@ -7,11 +7,13 @@ from quickstats.utils.common_utils import combine_dict
 
 from .core import ErrorDisplayFormat
 from .abstract_plot import AbstractPlot
+from .core import DataFormat, as_instance_of
 from .template import suggest_markersize, centralize_axis
 
 class PdfDistributionPlot(AbstractPlot):
 
-    DATA_TYPE = dict
+    parse_dataset = staticmethod(as_instance_of(dict))
+    DATA_FORMAT = DataFormat.MAPPING
 
     STYLES = {
         'errorbar': {

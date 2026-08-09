@@ -117,8 +117,8 @@ class TestOverrides:
 class TestValidation:
 
     def test_non_dataframe_raises(self):
-        with pytest.raises(TypeError, match='pandas DataFrame'):
-            TomographyPlot({'xlo': [1]})
+        with pytest.raises(TypeError, match='cannot read str as DataFrame'):
+            TomographyPlot('not data')
 
     def test_empty_dataframe_raises(self):
         with pytest.raises(ValueError, match='at least one row'):

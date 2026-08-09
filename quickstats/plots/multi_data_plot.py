@@ -2,9 +2,8 @@ from __future__ import annotations
 
 from typing import Optional, Union, Any, TypeVar
 
-import pandas as pd
-
 from .abstract_plot import AbstractPlot
+from .core import as_dataframe
 from .colors import ColorType, ColormapType
 
 T = TypeVar('T')
@@ -17,7 +16,7 @@ class MultiDataPlot(AbstractPlot):
     allowing separate styling and labeling for each dataset.
     """
 
-    DATA_TYPE: T = pd.DataFrame
+    parse_dataset = staticmethod(as_dataframe)
 
     def __init__(
         self,
@@ -100,18 +99,12 @@ class MultiDataPlot(AbstractPlot):
 
         Raises
         ------
-        ValueError
-            If any value in the data dictionary is not a DataFrame
+        TypeError
+            If the input, or a dataset within it, is of the wrong type
         """
-        if isinstance(data, self.DATA_TYPE):
-            # the lone dataset is un-scoped, so its key names nothing
-            return {None: data}
-        for key, value in data.items():
-            if not isinstance(value, self.DATA_TYPE):
-                raise ValueError(
-                    f"Value for key '{key}' is not a {self.DATA_TYPE.__name__}"
-                )
-        return data
+        data = super().parse_data(data)
+        # the lone dataset is un-scoped, so its key names nothing
+        return data if isinstance(data, dict) else {None: data}
 
     def register_data_names(self, data: dict[Optional[str], T]) -> None:
         """

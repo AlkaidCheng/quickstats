@@ -1,6 +1,12 @@
 
 
 
+from typing import Any
+from collections.abc import Callable
+
+import numpy as np
+import pandas as pd
+
 import quickstats
 from quickstats import DescriptiveEnum
 
@@ -11,7 +17,8 @@ from .colors import (
     get_color_cycle
 )
 
-__all__ = ["ErrorDisplayFormat", "PlotFormat",
+__all__ = ["ErrorDisplayFormat", "PlotFormat", "DataFormat",
+           "as_dataframe", "as_array", "as_instance_of",
            "reload_styles", "use_style",
            "register_colors", "register_cmaps",
            "plot_color_gradients", "get_cmap",
@@ -39,6 +46,63 @@ class PlotFormat(DescriptiveEnum):
         obj.description = description
         obj.artist = artist
         return obj
+
+class DataFormat(DescriptiveEnum):
+    """
+    The form a plot's input may take (see ``AbstractPlot.DATA_FORMAT``).
+
+    Under ``ANY`` a dict is read as a mapping of named datasets, so a dataset
+    that is itself built from a mapping (a frame from its columns) is passed
+    already built.
+    """
+    SINGLE  = (0, "a single dataset")
+    MAPPING = (1, "a mapping of named datasets")
+    ANY     = (2, "a single dataset or a mapping of named datasets")
+
+
+def as_dataframe(data: Any) -> pd.DataFrame:
+    """
+    Read `data` as a pandas DataFrame: a frame is taken as it is, and anything
+    a frame can be built from (a mapping of columns, a sequence of records) is
+    converted.
+    """
+    if isinstance(data, pd.DataFrame):
+        return data
+    try:
+        return pd.DataFrame(data)
+    except Exception as exc:
+        raise TypeError(
+            f'cannot read {type(data).__name__} as DataFrame: {exc}'
+        ) from exc
+
+
+def as_array(data: Any) -> np.ndarray:
+    """
+    Read `data` as a NumPy array: an array is taken as it is, and any sequence
+    is converted. ``np.ndarray`` itself is not the converter, its constructor
+    taking a shape rather than the values.
+    """
+    try:
+        return np.asarray(data)
+    except Exception as exc:
+        raise TypeError(
+            f'cannot read {type(data).__name__} as ndarray: {exc}'
+        ) from exc
+
+
+def as_instance_of(dtype: type) -> Callable[[Any], Any]:
+    """
+    A dataset reader taking only instances of `dtype`, for a plot whose data
+    has no conversion from anything else.
+    """
+    def read(data: Any) -> Any:
+        if not isinstance(data, dtype):
+            raise TypeError(
+                f'cannot read {type(data).__name__} as {dtype.__name__}'
+            )
+        return data
+    return read
+
 
 class AxisType(DescriptiveEnum):
     XAXIS = (0, 'x-axis')

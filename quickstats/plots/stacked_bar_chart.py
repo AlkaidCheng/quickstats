@@ -5,7 +5,8 @@ import pandas as pd
 from matplotlib.colors import to_rgb
 
 from quickstats.maths.numerics import to_string
-from quickstats.plots import AbstractPlot, get_cmap_rgba
+from quickstats.plots import AbstractPlot
+from quickstats.plots.core import DataFormat, as_dataframe, get_cmap_rgba
 from quickstats.plots.colors import ColormapType, ColorType
 
 
@@ -75,6 +76,8 @@ class StackedBarChart(AbstractPlot):
     verbosity : int or str, default 'INFO'
         Logging verbosity.
     """
+
+    DATA_FORMAT = DataFormat.SINGLE
 
     STYLES = {
         'figure':{
@@ -169,9 +172,10 @@ class StackedBarChart(AbstractPlot):
                          verbosity=verbosity)
 
 
-    def parse_data(self, data: pd.DataFrame) -> pd.DataFrame:
+    @staticmethod
+    def parse_dataset(data: pd.DataFrame) -> pd.DataFrame:
         """
-        Validate and normalize the input data.
+        Read the composition matrix, copied and with string names.
 
         Parameters
         ----------
@@ -193,10 +197,7 @@ class StackedBarChart(AbstractPlot):
             If the frame is empty or carries duplicated sample or
             category names.
         """
-        if not isinstance(data, pd.DataFrame):
-            raise TypeError(
-                f'`data` must be a pandas DataFrame, got {type(data).__name__}'
-            )
+        data = as_dataframe(data)
         if data.empty:
             raise ValueError('`data` must contain at least one sample and one category')
         # sample and category names feed the dotted-domain grammar, so a

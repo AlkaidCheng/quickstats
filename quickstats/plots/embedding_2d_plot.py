@@ -19,6 +19,7 @@ import numpy as np
 from matplotlib.axes import Axes
 
 from quickstats.plots import AbstractPlot
+from quickstats.plots.core import DataFormat, as_array
 from quickstats.plots.colors import ColorType, ColormapType
 
 
@@ -110,6 +111,8 @@ class Embedding2DPlot(AbstractPlot):
 
     # -- Class-level defaults ------------------------------------------------
 
+    DATA_FORMAT = DataFormat.MAPPING
+
     COLOR_CYCLE: ColormapType = 'default'
 
     STYLES: dict[str, Any] = {
@@ -200,9 +203,37 @@ class Embedding2DPlot(AbstractPlot):
             verbosity=verbosity,
         )
 
+    @staticmethod
+    def parse_dataset(data: Any) -> np.ndarray:
+        """
+        Read one class's coordinates as a two-column array.
+
+        Parameters
+        ----------
+        data : Any
+            The coordinates of one class: an array, or any sequence of
+            ``(x, y)`` points.
+
+        Returns
+        -------
+        numpy.ndarray
+            The coordinates, of shape ``(n_events, 2)``.
+
+        Raises
+        ------
+        TypeError
+            If the input cannot be read as an array.
+        ValueError
+            If the array is not two-column.
+        """
+        coords = as_array(data)
+        if coords.ndim != 2 or coords.shape[1] != 2:
+            raise ValueError(f'must have shape (N, 2), got {coords.shape}')
+        return coords
+
     def parse_data(self, data: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
         """
-        Validate the class data.
+        Read the coordinates of every class, refusing an empty mapping.
 
         Parameters
         ----------
@@ -213,33 +244,18 @@ class Embedding2DPlot(AbstractPlot):
         Returns
         -------
         Dict[str, numpy.ndarray]
-            The input mapping, unchanged.
+            The coordinates per class.
 
         Raises
         ------
         TypeError
-            If the input is not a dictionary of two-column arrays.
+            If the input is not a dictionary of readable coordinates.
         ValueError
-            If the dictionary is empty or an array is malformed.
+            If the dictionary is empty or an array is not two-column.
         """
-        if not isinstance(data, dict):
-            raise TypeError(
-                f"data must be a dict, got {type(data).__name__}"
-            )
+        data = super().parse_data(data)
         if not data:
             raise ValueError("data must contain at least one entry")
-
-        for name, arr in data.items():
-            if not isinstance(arr, np.ndarray):
-                raise TypeError(
-                    f"data['{name}'] must be a numpy.ndarray, "
-                    f"got {type(arr).__name__}"
-                )
-            if arr.ndim != 2 or arr.shape[1] != 2:
-                raise ValueError(
-                    f"data['{name}'] must have shape (N, 2), "
-                    f"got {arr.shape}"
-                )
         return data
 
     def register_data_names(self, data: dict[str, np.ndarray]) -> None:

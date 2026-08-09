@@ -8,6 +8,7 @@ from quickstats import mappings as mp
 from quickstats.core.typing import ARRAY_TYPES
 from quickstats.plots.template import create_transform
 from quickstats.plots import AbstractPlot
+from quickstats.plots.core import DataFormat, as_dataframe
 from quickstats.plots.limit_schema import DEFAULT_LIMIT_COLUMN_MAP
 from quickstats.utils.common_utils import combine_dict
 from quickstats.maths.histograms import HistComparisonMode
@@ -117,7 +118,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
     # legend_order.
     PRIMARY_DOMAIN = 'primary'
 
-    DATA_TYPE = pd.DataFrame
+    DATA_FORMAT = DataFormat.SINGLE
 
     COLUMN_MAP = DEFAULT_LIMIT_COLUMN_MAP
 
@@ -252,10 +253,11 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         self.set_theory_function(theory_func, theory_columns)
         self.alt_data = {}
 
-    def parse_data(self, data:pd.DataFrame) -> pd.DataFrame:
+    @staticmethod
+    def parse_dataset(data:pd.DataFrame) -> pd.DataFrame:
         """Return a copy of `data`, so that the drawn limits are unaffected by
         later edits to the caller's frame."""
-        return super().parse_data(data).copy()
+        return as_dataframe(data).copy()
 
     def add_alternative_data(self, data:Optional[pd.DataFrame],
                              name:str="alt",

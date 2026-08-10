@@ -1771,3 +1771,103 @@ class TestDatasetConversion:
         assert OpaquePlot(histogram).data is histogram
         with pytest.raises(TypeError, match='cannot read list as HistogramLike'):
             OpaquePlot([1, 2])
+class FieldPlot(AbstractPlot):
+    """A colormapped field and a scatter overlay sharing one target."""
+    COLOR_MAP = {'A': 'red'}
+    LABEL_MAP = {'A': 'Target A'}
+    STYLES = {
+        'pcolormesh': {'cmap': 'plasma'},
+        'A.pcolormesh': {'shading': 'gouraud'},
+        'scatter': {'marker': 'o'},
+    }
+
+
+class TestFieldStyles:
+    """A field artist colours a scalar field through a colormap, so the
+    target's mapped colour and label have nothing to attach to on it and the
+    resolution leaves both off."""
+
+    def test_the_cascade_still_applies(self):
+        styles = FieldPlot().get_target_styles('pcolormesh', target='A')
+        assert styles['cmap'] == 'plasma'          # base entry
+        assert styles['shading'] == 'gouraud'      # domain entry over it
+
+    def test_the_mapped_color_is_left_off(self):
+        # passed on, it would reach ax.pcolormesh as a scalar 'color'
+        assert 'color' not in FieldPlot().get_target_styles('pcolormesh', target='A')
+
+    def test_the_mapped_label_is_left_off(self):
+        assert 'label' not in FieldPlot().get_target_styles('pcolormesh', target='A')
+
+    def test_a_styles_color_still_reaches_the_artist(self):
+        # only the overlay is skipped; a colour the user put in the styles is
+        # theirs to pass on (ax.contour reads it through 'colors')
+        plot = FieldPlot(styles={'contour': {'color': 'lime'}})
+        assert plot.get_target_styles('contour', target='A')['color'] == 'lime'
+
+    def test_a_discrete_artist_keeps_its_color_and_label(self):
+        styles = FieldPlot().get_target_styles('scatter', target='A')
+        assert (styles['c'], styles['label']) == ('red', 'Target A')
+
+    def test_the_returned_copy_is_safe_to_modify(self):
+        plot = FieldPlot()
+        plot.get_target_styles('pcolormesh', target='A')['cmap'] = 'viridis'
+        assert plot.get_target_styles('pcolormesh', target='A')['cmap'] == 'plasma'
+
+    def test_a_mapped_colormap_reaches_the_field(self):
+        # what a discrete artist takes from color_map, a field takes from the
+        # colormap mapped to its target
+        plot = FieldPlot(color_cycle_map={'A': 'viridis'})
+        assert plot.get_target_styles('pcolormesh', target='A')['cmap'].name == 'viridis'
+
+    def test_an_unmapped_target_keeps_the_artists_own_colormap(self):
+        plot = FieldPlot(color_cycle_map={'A': 'viridis'})
+        assert plot.get_target_styles('pcolormesh', target='B')['cmap'] == 'plasma'
+
+    def test_the_null_target_keeps_the_artists_own_colormap(self):
+        # the null domain is the base cmap every plot has, not a mapped one
+        assert FieldPlot().get_target_styles('pcolormesh')['cmap'] == 'plasma'
+
+    def test_a_discrete_artist_takes_no_colormap(self):
+        plot = FieldPlot(color_cycle_map={'A': 'viridis'})
+        assert 'cmap' not in plot.get_target_styles('scatter', target='A')
+
+    def test_the_colormap_cascades_like_a_color(self):
+        # right-anchored and specificity-ordered, as every other domain lookup
+        plot = FieldPlot(color_cycle_map={'A': 'cividis', 'alt.A': 'magma'})
+        assert plot.get_target_cmap('A', 'alt').name == 'magma'
+        assert plot.get_target_cmap('A', 'other').name == 'cividis'
+
+    def test_a_wildcard_scope_maps_a_colormap(self):
+        plot = FieldPlot(color_cycle_map={'alt.*': 'viridis'})
+        assert plot.get_target_cmap('A', 'alt').name == 'viridis'
+
+    def test_a_left_prefix_maps_nothing(self):
+        # 'alt' is not a suffix of 'alt.A', so it does not address it
+        plot = FieldPlot(color_cycle_map={'alt': 'viridis'})
+        assert plot.get_target_cmap('A', 'alt', default=None) is None
+
+    def test_an_unmapped_object_resolves_to_the_plot_colormap(self):
+        plot = FieldPlot(color_cycle='viridis')
+        assert plot.get_target_cmap('A').name == 'viridis'
+        assert plot.get_target_cmap('A', default=None) is None
+
+    def test_an_object_isolates_the_axis_from_the_data(self):
+        # the frame's cycle and a dataset's field are different objects of the
+        # same domain, so one is set without touching the other
+        plot = FieldPlot(color_cycle_map={'A': 'viridis', 'A.axis': 'magma'})
+        assert plot.get_target_styles('pcolormesh', target='A')['cmap'].name == 'viridis'
+        assert plot.get_target_cmap('axis', 'A').name == 'magma'
+
+
+class TestFieldArtistVocabulary:
+
+    def test_the_colormapped_artists_are_field_artists(self):
+        from quickstats.plots.artists import is_field_artist
+        assert all(is_field_artist(name) for name in
+                   ('pcolormesh', 'contour', 'contourf', 'imshow'))
+
+    def test_a_line_artist_is_not(self):
+        from quickstats.plots.artists import is_field_artist
+        assert not any(is_field_artist(name) for name in
+                       ('plot', 'errorbar', 'scatter', 'fill_between', None))

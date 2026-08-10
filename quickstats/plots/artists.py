@@ -46,6 +46,30 @@ def get_artist_color_keys(
     return artist.color_keys if artist is not None else default
 
 
+# The matplotlib artists that colour a scalar field through a colormap
+# (``cmap`` and ``norm``) instead of taking a discrete colour: a mesh, an
+# image, a contour set. A mapped colour has no key to fill on one; a mapped
+# colormap fills its ``cmap``.
+FIELD_ARTISTS: frozenset[str] = frozenset({
+    'contour',
+    'contourf',
+    'hexbin',
+    'imshow',
+    'pcolor',
+    'pcolormesh',
+    'tricontour',
+    'tricontourf',
+})
+
+
+def is_field_artist(name: Optional[str]) -> bool:
+    """
+    Whether ``name`` names a field artist: one whose colour is a colormap over
+    a scalar field rather than a discrete colour (see :data:`FIELD_ARTISTS`).
+    """
+    return name in FIELD_ARTISTS
+
+
 def select_styles(
     styles_map: Optional[StylesMapType],
     keys: Union[str, tuple[str, ...]]

@@ -100,12 +100,13 @@ class TestConstructorSurface:
 
 
 class TestPanelColorCycle:
-    """The lower panel's color cycle is the 'lower' entry of color_cycle_map."""
+    """The lower panel's color cycle is the 'lower.axis' entry of
+    color_cycle_map: the axis is the object the colormap is mapped to."""
 
     def test_lower_cycle_recolors_lower_panel_only(self, frame):
         import matplotlib.colors as mcolors
         plot = TwoPanel1DPlot({'A': frame, 'B': frame},
-                              color_cycle_map={'lower': 'autumn'})
+                              color_cycle_map={'lower.axis': 'autumn'})
         ax_upper, ax_lower = plot.draw('x', 'up', 'dn')
         upper = {mcolors.to_hex(line.get_color()) for line in ax_upper.lines}
         lower = {mcolors.to_hex(line.get_color()) for line in ax_lower.lines}
@@ -161,8 +162,8 @@ class TestStateHygiene:
 
 class TestPanelCycles:
     """color_cycle supplies both panels with independent cycling;
-    color_cycle_map entries override per panel, falling back to the
-    shared cycle."""
+    a color_cycle_map entry keyed '<panel>.axis' overrides one panel,
+    falling back to the shared cycle."""
 
     def test_class_default_cycle_is_simple_contrast(self, frame):
         ax_upper, _ = TwoPanel1DPlot({'A': frame}).draw('x', 'up', 'dn')
@@ -178,7 +179,7 @@ class TestPanelCycles:
 
     def test_panel_cycle_map_overrides_one_panel(self, frame):
         plot = TwoPanel1DPlot({'A': frame, 'B': frame},
-                              color_cycle_map={'lower': 'viridis'})
+                              color_cycle_map={'lower.axis': 'viridis'})
         ax_upper, ax_lower = plot.draw('x', 'up', 'dn')
         upper_colors = [line.get_color() for line in ax_upper.lines]
         lower_colors = [line.get_color() for line in ax_lower.lines]

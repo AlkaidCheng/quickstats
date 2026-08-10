@@ -54,6 +54,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Colormaps resolve by object and domain as colors do: a color_cycle_map entry keyed '<domain>.<object>' maps one, color_cycle is the plot's default, and an artist that colors a scalar field through a colormap takes the colormap mapped to its object instead of a discrete color. (!523)
+- A panel's color cycle is keyed '<panel>.axis' in color_cycle_map, the axis being the object the colormap belongs to, where a bare '<panel>' key was read before. (!523)
 - Every plot class takes its data as data, replacing the data_map, collective_data, data_source, result and sec_result constructor arguments. (!522)
 - Plots load their data through a shared load_data method, replacing the per-class load and set_data methods. The data may be omitted and loaded later, and an input equivalent to the plot's data, such as a mapping of columns for one drawing frames, is read as it. (!522)
 - TwoPanel1DPlot's constructor exposes the standard surface (color_map, color_cycle_map, config_map, verbosity) with the data argument named data, the panels draw on the multirow frame under the domains upper / lower (color_cycle supplies both panels with independent cycling; a color_cycle_map entry keyed by panel overrides its cycle), the panel legends resolve domain-qualified styles (upper.legend / lower.legend over the base legend entry, retiring the flat legend_lower key and a splat that collided with draw_legend's own arguments), the panel layout moves to the gridspec styles entry, the panel names are reserved against dataset naming, the class default color cycle becomes simple_contrast, and the legacy color_cycle_lower and unused figure_index options are removed. (!519)

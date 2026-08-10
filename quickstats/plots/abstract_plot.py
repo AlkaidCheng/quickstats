@@ -67,7 +67,8 @@ from .artists import (
     Annotation,
     Text,
     Ellipse,
-    get_artist_color_keys
+    get_artist_color_keys,
+    is_field_artist
 )
 
 # Type variables for better type hints
@@ -1087,6 +1088,13 @@ class AbstractPlot(AbstractObject):
         Fine-grained colours (``edgecolor``, ``markerfacecolor``, ``ecolor``,
         ...) stay in the styles and are not touched.
 
+        A *field artist* (see :func:`~quickstats.plots.artists.is_field_artist`)
+        takes the colormap mapped to the object instead, resolved from
+        ``color_cycle_map`` by :meth:`get_target_cmap` and overlaid as
+        ``'cmap'``; an unmapped object keeps the artist's own. It takes no
+        mapped colour or label, a field's legend entry carrying one through
+        :meth:`update_legend_handles`.
+
         ``target`` is the full domain; its last ``'.'``-separated component is
         the object key and the rest is the domain, so ``'expected'`` resolves
         ``color_map['expected']`` and ``'alt.expected'`` resolves
@@ -1099,10 +1107,22 @@ class AbstractPlot(AbstractObject):
         one. The resulting label precedence is ``label_map`` > resolved styles
         label > ``default_label``.
         """
-        mapped_label = None
+        domain = key = None
         if target:
             domain, _, key = target.rpartition('.')
             domain = domain or None
+        if is_field_artist(artist):
+            # the colormap mapped to the object, where a discrete artist
+            # takes the colour; an unmapped object keeps the artist's own. No
+            # mapped label: a field's legend entry carries one through
+            # update_legend_handles.
+            if key is not None:
+                cmap = self.get_target_cmap(key, domain, default=None)
+                if cmap is not None:
+                    styles['cmap'] = cmap
+            return
+        mapped_label = None
+        if target:
             color = self.get_target_color(key, domain)
             if color is not None:
                 for color_key in get_artist_color_keys(artist):
@@ -1369,27 +1389,55 @@ class AbstractPlot(AbstractObject):
 
     def get_target_cmap(
         self,
+        name: str,
         target: Optional[str] = None,
-        fallback: bool = True
-    ) -> Any:
+        fallback: bool = True,
+        default: Any = _NO_VALUE
+    ) -> Optional[Any]:
         """
-        Get the colormap mapped to a target, falling back to the base cmap.
+        Get the colormap mapped to an object, resolved exactly as
+        :meth:`get_target_color` resolves a colour: ``cmap_map['<target>.<name>']``,
+        cascading (with `fallback`) through every scope of the domain down to
+        the bare ``cmap_map['<name>']``.
+
+        The objects a plot maps a colormap to are its own: a frame's
+        ``'axis'`` takes one as its prop cycle, and a dataset drawn as a
+        colormapped field takes one for that field (see
+        :meth:`_resolve_target_color_label`).
 
         Parameters
         ----------
+        name : str
+            The object to get the colormap for.
         target : Optional[str], default None
-            The target domain to look up in the cmap map.
+            The target domain (may be dotted); when None, only the bare
+            ``cmap_map['<name>']`` is consulted.
         fallback : bool, default True
-            When the target has no mapped cmap, return the base cmap
-            (True) or None (False).
+            Whether to cascade beyond the full ``'<target>.<name>'`` key.
+        default : Any, optional
+            What an object with no mapped colormap resolves to. Unset, it is
+            the plot's own colormap (the ``color_cycle`` option); pass None to
+            tell a mapped colormap from the default.
 
         Returns
         -------
-        Any
-            The resolved colormap.
+        Optional[Any]
+            The mapped colormap, or `default`.
         """
-        default = self.cmap if fallback else None
-        return self.cmap_map.get(target, default)
+        if default is _NO_VALUE:
+            default = self.cmap
+        if target is None:
+            return self.cmap_map.get(name, default)
+        if not fallback:
+            keys = [self.cmap_map.format(target, name)]
+        else:
+            keys = self._matching_scopes(
+                self.cmap_map.domains, self.cmap_map.format(target, name))
+        for key in keys:
+            cmap = self.cmap_map.get(key, _NO_VALUE)
+            if cmap is not _NO_VALUE:
+                return cmap
+        return default
 
     def _lookup_label(
         self,
@@ -2168,32 +2216,33 @@ class AbstractPlot(AbstractObject):
         if frametype == FrameType.SINGLE:
             figure, ax = single_frame(
                 styles=styles,
-                prop_cycle=get_color_cycle(self.cmap),
+                prop_cycle=get_color_cycle(self.get_target_cmap('axis')),
                 **standard_kwargs
             )
         elif frametype == FrameType.DOUBLE:
             figure, ax = ratio_frame(
                 styles=styles,
-                prop_cycle=get_color_cycle(self.cmap),
+                prop_cycle=get_color_cycle(self.get_target_cmap('axis')),
                 **standard_kwargs
             )
         elif frametype == FrameType.MULTIROW:
-            # each axis domain resolves its own prop cycle from the mapped
-            # cmaps (color_cycle_map), falling back inside the frame to the
-            # shared cycle; the raw color_cycle_map holds color iterators,
-            # not prop cycles, so the conversion happens here
+            # each axis domain resolves the colormap mapped to its 'axis'
+            # object ('<domain>.axis', cascading to 'axis'), falling back
+            # inside the frame to the shared cycle; the raw color_cycle_map
+            # holds color iterators, not prop cycles, so the conversion
+            # happens here
             nrows = kwargs.get('nrows', 1)
             axis_domains = kwargs.get('domains') or [
                 AXES_DOMAIN_FMT.format(index=index) for index in range(nrows)
             ]
-            prop_cycle_map = {}
-            for axis_domain in axis_domains:
-                axis_cmap = self.get_target_cmap(axis_domain, fallback=False)
-                if axis_cmap is not None:
-                    prop_cycle_map[axis_domain] = get_color_cycle(axis_cmap)
+            prop_cycle_map = {
+                axis_domain: get_color_cycle(
+                    self.get_target_cmap('axis', axis_domain))
+                for axis_domain in axis_domains
+            }
             figure, ax = multirow_frame(
                 main_styles=styles,
-                main_prop_cycle=get_color_cycle(self.cmap),
+                main_prop_cycle=get_color_cycle(self.get_target_cmap('axis')),
                 styles_map=self.styles_map,
                 prop_cycle_map=prop_cycle_map,
                 **standard_kwargs

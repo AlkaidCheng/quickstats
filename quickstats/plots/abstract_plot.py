@@ -1116,10 +1116,11 @@ class AbstractPlot(AbstractObject):
             # takes the colour; an unmapped object keeps the artist's own. No
             # mapped label: a field's legend entry carries one through
             # update_legend_handles.
-            if key is not None:
+            cmap = self.get_target_cmap(artist, target, default=None)
+            if (cmap is None) and (key is not None):
                 cmap = self.get_target_cmap(key, domain, default=None)
-                if cmap is not None:
-                    styles['cmap'] = cmap
+            if cmap is not None:
+                styles['cmap'] = cmap
             return
         mapped_label = None
         if target:

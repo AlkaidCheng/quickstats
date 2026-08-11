@@ -1,13 +1,12 @@
 from __future__ import annotations
 
 from typing import Optional, Union, Any
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from collections import defaultdict
 
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
-import matplotlib.pyplot as plt
 from matplotlib.colors import Normalize, LogNorm
 from mpl_toolkits.axes_grid1 import make_axes_locatable
 
@@ -23,15 +22,119 @@ from .template import (
 from .colors import ColorType, ColormapType
 
 class General2DPlot(MultiDataPlot):
-    """
-    Class for plotting general 2D data.
+    r"""
+    Plot a 2D scalar field as a colormesh, as contours, or as a scatter.
 
-    Supports:
-    - Colormesh plots
-    - Contour plots (filled and unfilled)
-    - Scatter plots
-    - Multiple colorbars
-    - Custom interpolation
+    Each dataset of `data` is a named target, read from three of its
+    columns: the x and y coordinates of the sampled points and the z value
+    they carry (`xattrib`, `yattrib` and `zattrib` of :meth:`draw`). The
+    points need not lie on a grid — they are interpolated onto one before
+    drawing, with the method and resolution of the ``interpolation`` and
+    ``num_grid_points`` config options; ``interpolation=None`` pivots the
+    raw points into a grid instead, for data already sampled on one.
+
+    :meth:`draw` selects what is drawn on that grid: a colormesh
+    (``draw_colormesh``, on by default), contour lines with their inline
+    labels (``draw_contour``, ``draw_clabel``), filled contour bands
+    (``draw_contourf``) and a scatter of the input points
+    (``draw_scatter``). All targets share one z range, so their colors are
+    comparable across datasets; each gets its own colorbar, and successive
+    colorbars stack to the right of the axes. Pass `colorbar_targets` to
+    draw only some of them, or `zmin` / `zmax` (or a `norm`) to set the
+    range by hand.
+
+    A colormesh and a contour take a colormap rather than a color. Each
+    artist carries its own (``plasma`` for the colormesh, ``GnBu`` for the
+    contours), and a `color_cycle_map` entry replaces it: keyed by artist
+    (``'contour'``) for every target, by target (``'A'``, or ``'A.*'``) for
+    all of one target's fields, or by both (``'A.contour'``) for one field
+    of one target, the more specific entry winning. The `cmap` draw
+    argument overrides them all for a single draw, and a ``cmap`` styles
+    entry sets an artist's own. Giving
+    contours a ``colors`` entry draws them in flat colors and replaces the
+    colormap. The scatter overlay does take a color: `color_map` sets it,
+    keyed by target name, and a target without an entry takes the color of
+    the ``scatter`` styles. `label_map` gives the legend labels, keyed by
+    target name as well.
+
+    Contour labels are drawn inline on the lines when ``draw_clabel`` is on,
+    formatted by the ``fmt`` of the ``clabel`` styles entry (``'%1.3f'``, any
+    format matplotlib's ``clabel`` accepts). They are placed where matplotlib
+    finds room unless `clabel_loc` names the data coordinates to put them at,
+    one ``(x, y)`` per label, each label landing on the contour nearest the
+    point given.
+
+    Styles are keyed by artist — ``pcolormesh``, ``contour``, ``contourf``,
+    ``clabel``, ``scatter``, ``colorbar``, ``colorbar_label``,
+    ``colorbar_axis``, ``axis_divider`` and ``legend`` — and by target with
+    the qualified key ``<target>.<artist>``, so
+    ``styles={'A.contour': {'linewidths': 1}}`` thins the contours of
+    target ``A`` alone.
+
+    Parameters
+    ----------
+    data : pandas.DataFrame or dict of (str, pandas.DataFrame)
+        Input data. Either a single DataFrame or a dictionary mapping
+        target names to DataFrames.
+    color_map : dict, optional
+        Color overrides by target name, applied to the scatter overlay.
+        The colormesh and the contours take a colormap instead, set
+        through `cmap` or a ``cmap`` styles entry.
+    color_cycle : ColormapType, optional
+        The plot's colormap, from which the axes take their color cycle and
+        anything without a mapped colormap of its own falls back.
+    color_cycle_map : dict, optional
+        Colormaps by artist, by target, or by both, replacing the colormap
+        of the fields they address (see above).
+    label_map : dict, optional
+        Legend label overrides by target name.
+    styles : dict or str, optional
+        Style overrides, including the artist- and target-qualified keys
+        listed above.
+    styles_map : dict, optional
+        Per-domain style overrides, merged over `styles`.
+    config : dict, optional
+        Configuration overrides:
+
+        - ``interpolation``: the method the sampled points are interpolated
+          onto the drawing grid with (any method of
+          :func:`~quickstats.maths.interpolation.interpolate_2d`, ``'cubic'``
+          by default); None pivots the raw points into a grid instead, for
+          data already sampled on one.
+        - ``num_grid_points``: the number of grid points per axis the
+          interpolation produces (500 by default).
+        - ``contour_shape``: collect each target's drawn contours as shapes
+          into ``contour_shapes``, keyed by target (off by default; needs the
+          optional alphashape package).
+        - ``alphashape_alpha``: how tightly those shapes follow their contour,
+          larger values hugging it more closely (2 by default).
+
+        The inherited options apply as well, ``draw_legend`` among them.
+    config_map : dict, optional
+        Per-target configuration overrides.
+    analysis_label_options : dict or str, optional
+        Options for the analysis label block; not drawn when omitted.
+    figure_index : int, optional
+        Index of the matplotlib figure to draw on.
+    verbosity : int or str, default 'INFO'
+        Logging verbosity.
+
+    Examples
+    --------
+    A scalar field sampled on nine points, drawn as a colormesh with
+    contours on top::
+
+        import pandas as pd
+        from quickstats.plots import General2DPlot
+
+        data = pd.DataFrame({
+            'x': [0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0],
+            'y': [0.0, 1.0, 2.0, 0.0, 1.0, 2.0, 0.0, 1.0, 2.0],
+            'z': [4.0, 2.0, 3.0, 2.0, 0.0, 1.5, 3.5, 1.5, 2.5],
+        })
+        plot = General2DPlot(data)
+        ax = plot.draw('x', 'y', 'z', draw_contour=True,
+                       xlabel='x', ylabel='y', zlabel='z')
     """
 
     COLOR_CYCLE: str = 'default'
@@ -68,7 +171,8 @@ class General2DPlot(MultiDataPlot):
         },
         'clabel': {
             'inline': True,
-            'fontsize': 10
+            'fontsize': 10,
+            'fmt': '%1.3f'
         },
         'axis_divider': {
             'position': 'right',
@@ -89,13 +193,51 @@ class General2DPlot(MultiDataPlot):
         data: Union[pd.DataFrame, dict[str, pd.DataFrame]],
         color_map: Optional[dict[str, ColorType]] = None,
         color_cycle: Optional[ColormapType] = None,
+        color_cycle_map: Optional[dict[str, ColormapType]] = None,
         label_map: Optional[dict[str, str]] = None,
         styles: Optional[dict[str, Any]] = None,
         styles_map: Optional[dict[str, Union[dict[str, Any], str]]] = None,
-        analysis_label_options: Optional[Union[str, dict[str, Any]]] = None,
         config: Optional[dict[str, Any]] = None,
+        config_map: Optional[dict[str, dict[str, Any]]] = None,
+        analysis_label_options: Optional[Union[str, dict[str, Any]]] = None,
+        figure_index: Optional[int] = None,
+        verbosity: Union[int, str] = 'INFO',
     ) -> None:
-        """Initialize General2DPlot with same parameters as MultiDataPlot."""
+        """
+        Initialize General2DPlot.
+
+        Parameters
+        ----------
+        data : pandas.DataFrame or dict of (str, pandas.DataFrame)
+            Input data. Either a single DataFrame or a dictionary mapping
+            target names to DataFrames.
+        color_map : dict, optional
+            Color overrides by target name, applied to the scatter overlay.
+        color_cycle : ColormapType, optional
+            The plot's colormap, which the axes cycle through and which
+            anything without a mapped colormap falls back to.
+        color_cycle_map : dict, optional
+            Colormaps by artist, by target, or by both.
+        label_map : dict, optional
+            Legend label overrides by target name.
+        styles : dict or str, optional
+            Style overrides, keyed by artist and, for one target, by
+            ``<target>.<artist>``.
+        styles_map : dict, optional
+            Per-domain style overrides, merged over `styles`.
+        config : dict, optional
+            Configuration overrides: ``interpolation``, ``num_grid_points``,
+            ``contour_shape`` and ``alphashape_alpha`` (see the class
+            docstring).
+        config_map : dict, optional
+            Per-target configuration overrides.
+        analysis_label_options : dict or str, optional
+            Options for the analysis label block; not drawn when omitted.
+        figure_index : int, optional
+            Index of the matplotlib figure to draw on.
+        verbosity : int or str, default 'INFO'
+            Logging verbosity.
+        """
         self.Z_interp: dict[Optional[str], np.ndarray] = {}
         self.axis_divider: Optional[Any] = None
         self.caxs: list[Axes] = []
@@ -103,11 +245,15 @@ class General2DPlot(MultiDataPlot):
             data=data,
             color_map=color_map,
             color_cycle=color_cycle,
+            color_cycle_map=color_cycle_map,
             label_map=label_map,
             styles=styles,
             styles_map=styles_map,
-            analysis_label_options=analysis_label_options,
             config=config,
+            config_map=config_map,
+            analysis_label_options=analysis_label_options,
+            figure_index=figure_index,
+            verbosity=verbosity,
         )
 
     def reset_metadata(self) -> None:
@@ -123,65 +269,79 @@ class General2DPlot(MultiDataPlot):
         targets: list[Optional[str]],
         norm: Optional[Normalize] = None,
         cmap: Optional[str] = None,
-        clabel_fmt: Union[str, dict[str, Any]] = '%1.3f',
-        clabel_manual: Optional[dict[str, Any]] = None,
+        clabel_loc: Optional[Sequence[tuple[float, float]]] = None,
         contour_levels: Optional[list[float]] = None
     ) -> dict[Optional[str], dict[str, Any]]:
         """
-        Resolve plotting styles for each target.
+        Resolve the styles of every artist, for each target.
 
         Parameters
         ----------
         targets : List[Optional[str]]
-            List of targets to resolve styles for
+            The targets to resolve styles for
         norm : Optional[Normalize], default None
-            Normalization to apply to all plots
+            Normalization shared by the colormesh and the contours
         cmap : Optional[str], default None
-            Colormap to override the styles value with. If None, the
-            styles value applies ('GnBu' fallback for contour plots)
-        clabel_fmt : Union[str, Dict[str, Any]], default '%1.3f'
-            Format for contour labels
-        clabel_manual : Optional[Dict[str, Any]], default None
-            Manual contour label positions
+            Colormap for the colormesh and the contours, overriding their
+            styles entries when given
+        clabel_loc : Optional[Sequence[Tuple[float, float]]], default None
+            Data positions to place the contour labels at, one per label;
+            without them each label sits where matplotlib finds room
         contour_levels : Optional[List[float]], default None
-            Contour levels to use
+            Contour levels, overriding the styles entry when given
 
         Returns
         -------
         Dict[Optional[str], Dict[str, Any]]
-            Styles dictionary for each target
+            The resolved styles of each artist, keyed by target then by
+            artist
         """
         target_styles = {}
         for target in targets:
-            styles = self.get_target_styles(target=target)
+            styles: dict[str, Any] = defaultdict(dict)
+            # the scatter overlay is the one artist carrying the target's
+            # identity: color_map fills its color and label_map its label. The
+            # colormap fields take neither, which their resolution knows.
+            styles['scatter'] = self.get_target_styles('scatter', target=target)
 
-            # Set pcolormesh styles
-            styles['pcolormesh'].setdefault('norm', norm)
-            # an explicitly passed cmap overrides the styles value
+            pcm = self.get_target_styles('pcolormesh', target=target)
+            pcm.setdefault('norm', norm)
             if cmap is not None:
-                styles['pcolormesh']['cmap'] = cmap
+                pcm['cmap'] = cmap
+            styles['pcolormesh'] = pcm
 
-            # Set contour styles (the class styles supply the default cmap;
-            # matplotlib rejects contour calls with both colors and cmap, so
-            # a 'colors' entry takes precedence and drops the colormap)
-            styles['contour'].setdefault('norm', norm)
-            styles['contour'].setdefault('levels', contour_levels)
-            if 'colors' in styles['contour']:
-                styles['contour'].pop('cmap', None)
-            elif cmap is not None:
-                styles['contour']['cmap'] = cmap
+            for artist in ('contour', 'contourf'):
+                # the class styles supply the default cmap; matplotlib rejects
+                # a contour call carrying both colors and cmap, so a 'colors'
+                # entry takes precedence and drops the colormap
+                field = self.get_target_styles(artist, target=target)
+                field.setdefault('norm', norm)
+                if contour_levels is not None:
+                    field['levels'] = contour_levels
+                else:
+                    field.setdefault('levels', None)
+                if 'colors' in field:
+                    field.pop('cmap', None)
+                elif cmap is not None:
+                    field['cmap'] = cmap
+                styles[artist] = field
 
-            # Set contour label styles
-            styles['clabel'].setdefault('fmt', clabel_fmt)
-            styles['clabel'].setdefault('manual', clabel_manual)
+            # the contour labels, the colorbar and the axis it sits on
+            # decorate the field rather than naming a target of their own, so
+            # none of them takes the mapped color, and ax.clabel takes no
+            # label keyword either
+            for artist in ('clabel', 'colorbar', 'colorbar_label',
+                           'colorbar_axis', 'axis_divider'):
+                entry = self.get_target_styles(artist, target=target)
+                entry.pop('color', None)
+                entry.pop('label', None)
+                styles[artist] = entry
 
-            # Set filled contour styles
-            styles['contourf'].setdefault('norm', norm)
-            styles['contourf'].setdefault('levels', contour_levels)
-            if 'colors' in styles['contourf']:
-                styles['contourf'].pop('cmap', None)
-            elif cmap is not None:
-                styles['contourf']['cmap'] = cmap
+            clabel = styles['clabel']
+            if clabel_loc is not None:
+                clabel['manual'] = clabel_loc
+            else:
+                clabel.setdefault('manual', None)
 
             target_styles[target] = styles
         return target_styles
@@ -192,17 +352,48 @@ class General2DPlot(MultiDataPlot):
         targets: list[str],
         transform: Optional[Callable[[np.ndarray], np.ndarray]] = None
     ) -> Normalize:
-        """Calculate global normalization across all targets."""
+        """
+        The normalization spanning `zattrib` over every target, so that the
+        colors of several targets are comparable.
+
+        Parameters
+        ----------
+        zattrib : str
+            Column name for the z values
+        targets : List[str]
+            The targets to span
+        transform : Optional[Callable[[numpy.ndarray], numpy.ndarray]], default None
+            Applied to the z values before the range is taken
+
+        Returns
+        -------
+        Normalize
+            The shared normalization
+
+        Raises
+        ------
+        ValueError
+            If no target is given, a target is not loaded, or a target's
+            data has no `zattrib` column
+        """
         if not targets:
             raise ValueError('No targets specified')
 
-        z = self.data[targets[0]][zattrib].values
-        if transform is not None:
-            z = transform(z)
-        vmin = np.min(z)
-        vmax = np.max(z)
+        unknown = [target for target in targets if target not in self.data]
+        if unknown:
+            raise ValueError(
+                f'Invalid targets specified: {sorted(map(str, unknown))}'
+            )
+        without_column = [target for target in targets
+                          if zattrib not in self.data[target]]
+        if without_column:
+            raise ValueError(
+                f'No column "{zattrib}" in the data of '
+                f'{sorted(map(str, without_column))}'
+            )
 
-        for target in targets[1:]:
+        vmin, vmax = np.inf, -np.inf
+        for target in targets:
             z = self.data[target][zattrib].values
             if transform is not None:
                 z = transform(z)
@@ -216,17 +407,14 @@ class General2DPlot(MultiDataPlot):
         x: np.ndarray,
         y: np.ndarray,
         z: np.ndarray,
-        domain: Optional[str] = None,
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """
-        Get interpolated data based on configuration.
+        Interpolate the sampled points onto the drawing grid.
 
         Parameters
         ----------
         x, y, z : numpy.ndarray
-            Input data arrays
-        domain : Optional[str], default None
-            Domain name (currently unused)
+            The sampled coordinates and the value at each point
 
         Returns
         -------
@@ -236,6 +424,14 @@ class General2DPlot(MultiDataPlot):
         interp_method = self.config.get('interpolation')
         if interp_method:
             n = self.config['num_grid_points']
+            # collinear points (a constant x or y column) give the underlying
+            # triangulation no area to work with; raise an actionable error
+            # instead of a raw scipy QhullError
+            if np.ptp(x) == 0 or np.ptp(y) == 0:
+                raise ValueError(
+                    'cannot interpolate collinear data: the x or y values are '
+                    'constant; pass interpolation=None to grid the raw points'
+                )
             return interpolate_2d(x, y, z, method=interp_method, n=n)
         return pivot_table(x, y, z, missing=np.nan)
 
@@ -251,7 +447,12 @@ class General2DPlot(MultiDataPlot):
         ax: Axes,
         mappable: Any,
         styles: dict[str, Any]
-    ) -> None:
+    ) -> Any:
+        """Append a colorbar for `mappable` beside `ax` and return it.
+
+        Successive colorbars stack to the right of the axis, their padding
+        widening for the tick labels of the ones already drawn.
+        """
         if self.axis_divider is None:
             self.axis_divider = make_axes_locatable(ax)
 
@@ -272,7 +473,7 @@ class General2DPlot(MultiDataPlot):
         axis_divider_styles = mp.concat((styles['axis_divider'], {'pad': pad}))
         cax = self.axis_divider.append_axes(**axis_divider_styles)
 
-        cbar = plt.colorbar(mappable, cax=cax, **styles['colorbar'])
+        cbar = ax.figure.colorbar(mappable, cax=cax, **styles['colorbar'])
         if styles['colorbar_label'].get('label'):
             cbar.set_label(**styles['colorbar_label'])
 
@@ -340,7 +541,11 @@ class General2DPlot(MultiDataPlot):
                 styles['colorbar_label'].setdefault('label', zlabel)
                 handles['cbar'] = self.draw_colorbar(ax, mappable, styles)
 
-        self.update_legend_handles(handles, domain=domain)
+        # only the drawable field/scatter artists carry legend meaning; the
+        # contour labels (Text) and the colorbar are not legend handles
+        legend_handles = {key: handle for key, handle in handles.items()
+                          if key in ('pcm', 'contour', 'contourf', 'scatter')}
+        self.update_legend_handles(legend_handles, domain=domain)
 
     def draw(
         self,
@@ -371,11 +576,9 @@ class General2DPlot(MultiDataPlot):
         draw_scatter: bool = False,
         draw_clabel: bool = True,
         draw_colorbar: bool = True,
-        clabel_fmt: Union[str, dict[str, Any]] = '%1.3f',
-        clabel_manual: Optional[dict[str, Any]] = None,
+        clabel_loc: Optional[Sequence[tuple[float, float]]] = None,
         contour_levels: Optional[list[float]] = None,
         transform: Optional[Callable[[np.ndarray], np.ndarray]] = None,
-        ax: Optional[Axes] = None,
     ) -> Axes:
         """
         Draw complete 2D plot with all components.
@@ -425,16 +628,13 @@ class General2DPlot(MultiDataPlot):
             Add contour labels (if draw_contour is True)
         draw_colorbar : bool, default True
             Draw colorbar
-        clabel_fmt : Union[str, Dict[str, Any]], default '%1.3f'
-            Format for contour labels
-        clabel_manual : Optional[Dict[str, Any]], default None
-            Manual positions for contour labels
+        clabel_loc : Optional[Sequence[Tuple[float, float]]], default None
+            Data positions to place the contour labels at, one per label
+            (the ``clabel`` styles entry holds their format and font)
         contour_levels : Optional[List[float]], default None
             Specific levels for contours
         transform : Optional[Callable[[np.ndarray], np.ndarray]], default None
             Transform to apply to z values before plotting
-        ax : Optional[Axes], default None
-            Axes to plot on. If None, creates new axes
 
         Returns
         -------
@@ -450,35 +650,44 @@ class General2DPlot(MultiDataPlot):
 
         Notes
         -----
-        - clabel_fmt and clabel_manual apply only when draw_contour and
-          draw_clabel are enabled
+        - clabel_loc applies only when draw_contour and draw_clabel are
+          enabled
         - The transform is applied before any normalization
         """
         self.reset_metadata()
 
-        if ax is None:
-            ax = self.draw_frame(logx=logx, logy=logy)
+        ax = self.draw_frame(logx=logx, logy=logy)
 
         targets = self.resolve_targets(targets)
         if not targets:
             raise RuntimeError('No targets to draw')
 
-        colorbar_targets = colorbar_targets or list(targets)
+        if colorbar_targets is None:
+            colorbar_targets = list(targets)
+        else:
+            # validate against the drawn targets so a typo raises instead of
+            # silently dropping every colorbar
+            colorbar_targets = self._resolve_selection(
+                colorbar_targets, targets, 'colorbar target')
 
-        if zmin is not None and zmax is not None:
+        norm_cls = LogNorm if logz else Normalize
+        if (zmin is not None) or (zmax is not None):
             if norm is not None:
                 raise ValueError('Cannot specify both (zmin, zmax) and norm')
-            norm = (LogNorm if logz else Normalize)(
-                vmin=zmin, vmax=zmax)
+            if (zmin is None) or (zmax is None):
+                raise ValueError(
+                    'zmin and zmax must be given together (or use norm)'
+                )
+            norm = norm_cls(vmin=zmin, vmax=zmax)
         elif norm is None:
-            norm = self.get_global_norm(zattrib, targets, transform)
+            global_norm = self.get_global_norm(zattrib, targets, transform)
+            norm = norm_cls(vmin=global_norm.vmin, vmax=global_norm.vmax)
 
         target_styles = self.resolve_target_styles(
             targets=targets,
             norm=norm,
             cmap=cmap,
-            clabel_fmt=clabel_fmt,
-            clabel_manual=clabel_manual,
+            clabel_loc=clabel_loc,
             contour_levels=contour_levels
         )
 

@@ -54,6 +54,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- General2DPlot's constructor takes the standard color_cycle_map, config_map, figure_index and verbosity options, and a color_cycle_map entry replaces the colormap of the fields it addresses, keyed by artist, by target, or by both. (!524)
+- General2DPlot.draw takes the contour label positions as clabel_loc, replacing clabel_manual; the label format moves to the fmt key of the clabel styles entry, replacing the clabel_fmt argument; and the ax argument is removed, the plot drawing on its own frame. (!524)
 - Colormaps resolve by object and domain as colors do: a color_cycle_map entry keyed '<domain>.<object>' maps one, color_cycle is the plot's default, and an artist that colors a scalar field through a colormap takes the colormap mapped to its object instead of a discrete color. (!523)
 - A panel's color cycle is keyed '<panel>.axis' in color_cycle_map, the axis being the object the colormap belongs to, where a bare '<panel>' key was read before. (!523)
 - Every plot class takes its data as data, replacing the data_map, collective_data, data_source, result and sec_result constructor arguments. (!522)
@@ -150,6 +152,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- General2DPlot applies the color_map, label_map and styles_map it accepts, and lets the contour_levels, clabel_loc and logz draw arguments override the styles values they duplicate. (!524)
+- General2DPlot raises a clear error for a lone zmin/zmax, an unknown colorbar target, or collinear interpolation input. (!524)
 - BidirectionalBarChart raises a clear error when two datasets share no categories, instead of crashing with an IndexError; partial style overrides merge instead of crashing or stripping the remaining options. (!514)
 - HistogramPlot draws a single unnamed histogram and stacked histograms without user-supplied colors, instead of crashing. (!513)
 - Comparison panels accept the plot formats the draw path supports, so DataModelingPlot's binned comparison (declared as a histogram) draws instead of being rejected by the errorbar-only validation. (!513)

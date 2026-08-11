@@ -234,7 +234,6 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         x: np.ndarray,
         y: np.ndarray,
         z: np.ndarray,
-        domain: Optional[str] = None,
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Get interpolated data handling NaN regions."""
         X, Y, Z = super().get_interp_data(x, y, z)

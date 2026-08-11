@@ -99,7 +99,7 @@ the tie: user beats class, and `styles` beats `styles_map` (see
 | `styles_map` | `{<artist>: options}` | a plotted object |
 | `color_map` | a color | a plotted object |
 | `label_map` | a label | a plotted object |
-| `cmap_map` | a colormap / color cycle | *(keyed by `target` only)* |
+| `cmap_map` | a colormap / color cycle | an object taking one: an artist, a dataset, a frame's `axis` |
 | `config_map` | a config value | a config option name |
 | `legend_data` | an artist handle | a plotted object |
 

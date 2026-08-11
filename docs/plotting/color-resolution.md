@@ -2,9 +2,9 @@
 
 A companion to [artist styles resolution](styles-resolution.md). That note
 covers how an artist obtains its **styles**; this one covers how `color_map`
-resolves to an actual matplotlib colour kwarg — and, in particular, how a
-**composite artist** (a line + a fill band) colours each of its parts through
-the *right* attribute.
+resolves to an actual matplotlib colour kwarg, how `color_cycle_map` does the
+same for an artist coloured by a **colormap**, and how a **composite artist**
+(a line + a fill band) colours each of its parts through the *right* attribute.
 
 ## Two independent questions
 
@@ -82,6 +82,12 @@ ax.fill_between(x, lo, hi, **styles)
 _resolve_target_color_label(styles, target='2sigma', artist='fill_between'):
     domain, _, key = target.rpartition('.')          # '2sigma'      -> ('', '2sigma')
                                                       # 'alt.expected'-> ('alt', 'expected')
+    if is_field_artist(artist):                       # a colormapped artist
+        cmap = (get_target_cmap(artist, target, default=None)     # 'A.contour'
+                or get_target_cmap(key, domain, default=None))    # then 'A'
+        if cmap is not None:                          # unmapped keeps the
+            styles['cmap'] = cmap                     # artist's own cmap;
+        return                                        # no colour, no label
     color = get_target_color(key, domain)             # color_map['2sigma']  = '#FDC536'
     for ck in get_artist_color_keys(artist):          # ('facecolor',)
         styles[ck] = color                            # styles['facecolor'] = '#FDC536'
@@ -90,6 +96,48 @@ _resolve_target_color_label(styles, target='2sigma', artist='fill_between'):
 
 So the colour lands on top of the STYLES layers — precedence **resolved styles
 cascade (base + every matching scope, most specific last) → `color_map` on top**.
+
+### Which surface owns a colour
+
+That precedence is the design, not an accident of ordering, and it holds
+because each surface owns a different kind of fact:
+
+| surface | owns | example |
+|---------|------|---------|
+| `COLOR_MAP` / `color_map` | the colour of a **designated object** — a drawable piece with a standard name whose colour follows a convention | the gold `2sigma` and cyan `1sigma` bands, `expected`, `observed` |
+| `STYLES` / `styles` | an **artist option**, the artist's own default colour among them | a scatter's default `c`, a field artist's `cmap`, `edgecolor`, `linewidth` |
+
+A caller recolours a designated object through `color_map` — never by writing
+a colour into `styles`, which the overlay would beat. A colour that *is* in
+`styles` is the artist's own default, and it stands only while no map entry
+addresses that object. Class defaults follow the same split: a colour that
+belongs to a standard object goes in `COLOR_MAP`, an artist's own default
+colour stays in `STYLES`, where a caller's map entry still overrides it. Put an
+artist default in the map instead and a bare object key outranks a caller's
+group scope (`'A.*'`) by specificity, so their override silently does nothing —
+see [declaring a default at the level its fact holds](domains-and-maps.md#scopes).
+
+### Colormaps resolve the same way
+
+An artist whose colour is a colormap over a scalar field — a mesh, an image, a
+contour set, listed in `quickstats.plots.artists.FIELD_ARTISTS` — takes no
+discrete colour: `get_artist_color_keys` has no key to fill on one, and its
+legend entry comes from the handle registry rather than a `label` kwarg. What
+it takes is a colormap, resolved by `get_target_cmap(name, target)` from
+`cmap_map` by the identical dotted-domain cascade, with `color_cycle` as the
+plot's default:
+
+| entry | reaches |
+|-------|---------|
+| `color_cycle_map={'contour': ...}` | the contours of every target |
+| `color_cycle_map={'A': ...}` | every field of target `A` |
+| `color_cycle_map={'A.contour': ...}` | the contours of target `A` |
+| `color_cycle_map={'upper.axis': ...}` | the prop cycle of the `upper` axis |
+
+The objects are the plot's own. A frame's `'axis'` takes a colormap as its prop
+cycle; a dataset drawn as a field takes one for that field, resolved by the
+artist that draws it first and by the dataset second, so `'contour'` can carry
+a class-wide default while `'A'` recolours one target's fields.
 
 ### Path B — registry artists (`draw_artists`)
 
@@ -166,6 +214,9 @@ uncertainty), it reads the band's face colour from `fill_styles.get('facecolor')
 Path A:   get_target_color(key, domain)   +   get_artist_color_keys(artist)   in _resolve_target_color_label
 Path B:   get_target_color(name)          +   get_artist_color_keys(keys)     in merge_styles (via _color_keys_for)
                        └──────────────► styles[key] = colour ◄──────────────┘
+
+Field artists take the other branch of Path A:
+          get_target_cmap(artist, target)  ────────────────►  styles['cmap']
 ```
 
 The only difference between the paths is where the domain comes from: Path A

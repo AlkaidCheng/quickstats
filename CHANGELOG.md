@@ -54,6 +54,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The plotting colour-resolution design note states which surface owns a colour (color_map for designated objects, styles for an artist's own default) and covers how a colormap resolves for a field artist. (!526)
 - General2DPlot's constructor takes the standard color_cycle_map, config_map, figure_index and verbosity options, and a color_cycle_map entry replaces the colormap of the fields it addresses, keyed by artist, by target, or by both. (!524)
 - General2DPlot.draw takes the contour label positions as clabel_loc, replacing clabel_manual; the label format moves to the fmt key of the clabel styles entry, replacing the clabel_fmt argument; and the ax argument is removed, the plot drawing on its own frame. (!524)
 - Colormaps resolve by object and domain as colors do: a color_cycle_map entry keyed '<domain>.<object>' maps one, color_cycle is the plot's default, and an artist that colors a scalar field through a colormap takes the colormap mapped to its object instead of a discrete color. (!523)

@@ -114,11 +114,6 @@ class VariableDistributionPlot(HistogramPlot):
             'linewidth': 0,
             'alpha': 0.5,
             'color': 'gray'
-        },
-        'ratio_line': {
-            'color': 'gray',
-            'linestyle': '--',
-            'zorder': 0
         }
     }
 
@@ -153,6 +148,8 @@ class VariableDistributionPlot(HistogramPlot):
         styles_map: Optional[dict[str, Union[dict[str, Any], str]]] = None,
         analysis_label_options: Optional[dict[str, Any]] = None,
         config: Optional[dict[str, Any]] = None,
+        config_map: Optional[dict[str, dict[str, Any]]] = None,
+        figure_index: Optional[int] = None,
         verbosity: Union[int, str] = 'INFO'
     ) -> None:
         """
@@ -207,7 +204,13 @@ class VariableDistributionPlot(HistogramPlot):
             groups with the same stack index are stacked; only used when
             `plot_format` = "hist" and the draw method is called with the
             `stack` option set to True; by default a stack index of 0 is
-            assigned
+            assigned. A stack of more than one target is an object of its
+            own, named by config['stacked_object_id'] ('stacked_{index}',
+            so 'stacked_0' for the default index), and its styles, color
+            and label resolve under that name; with
+            config['combine_stacked_error'] the one band covering the
+            stack is 'stacked_0.error', since the combined error belongs
+            to the stack rather than to any target within it
 
             (optional) "mask_condition" masks portion(s) of the data in
             the plot; in case of a 2-tuple, it gives the (start, end)
@@ -243,6 +246,8 @@ class VariableDistributionPlot(HistogramPlot):
             label_map=label_map,
             analysis_label_options=analysis_label_options,
             config=config,
+            config_map=config_map,
+            figure_index=figure_index,
             verbosity=verbosity
         )
 
@@ -350,10 +355,17 @@ class VariableDistributionPlot(HistogramPlot):
                 raise ValueError(f'Found duplicated samples for target "{target}": {options["samples"]}')
 
             plot_format = PlotFormat.parse(options.get('plot_format', self.config['plot_format']))
-            base_plot_styles = self.styles.get(plot_format.artist, {})
-            styles = mp.concat((base_plot_styles, options.get('styles', {})))
-            styles['color'] = styles.get('color') or self.color_map.get(target) or self.get_next_color()
-            styles.setdefault('label', self.label_map.get(target) or target)
+            # resolve the base artist styles through the framework so the
+            # styles_map domain cascade and the color_map / label_map
+            # injection apply, then layer the per-target plot_options on top
+            base_plot_styles = self.get_target_styles(
+                plot_format.artist, target, default_label=target)
+            styles = mp.concat((base_plot_styles, options.get('styles', {})), copy=True)
+            if 'color' not in styles:
+                # the cycle advances only for a target that takes a color from
+                # it, so a mapped or explicitly styled target does not consume
+                # the color the next unmapped one draws
+                styles['color'] = self.get_next_color()
 
             error_format = ErrorDisplayFormat.parse(
                 options.get(
@@ -446,7 +458,11 @@ class VariableDistributionPlot(HistogramPlot):
             )
             error_styles = mp.concat((error_styles, self.get_target_styles(options['error_format'].artist, target, merge=False)))
             if combine_stacked_error:
-                error_styles['label'] = self.label_map.get(f'{target}.error', f'{target}.error')
+                # one band covers the whole stack, so it belongs to the stack
+                # rather than to any target within it and is named by the stack
+                # (config['stacked_object_id'])
+                error_styles['label'] = self.label_map.get(
+                    f'{target}.error', f'{target}.error')
             options.update({
                 'styles': styles,
                 'error_styles': error_styles
@@ -507,7 +523,13 @@ class VariableDistributionPlot(HistogramPlot):
 
         inherit_color = self.config['inherit_color']
         for component in components:
-            component['mode'] = comparison_options['mode']
+            for required in ('target', 'reference'):
+                if required not in component:
+                    raise ValueError(
+                        f'comparison component is missing the "{required}" key'
+                    )
+            # a per-component mode overrides the top-level default
+            component.setdefault('mode', comparison_options['mode'])
             plot_format = PlotFormat.parse(component.get('plot_format', default_plot_format))
             error_format = ErrorDisplayFormat.parse(component.get('error_format', default_error_format))
 

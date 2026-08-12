@@ -54,6 +54,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- VariableDistributionPlot resolves each target's artist styles through the styles system, so a styles_map scope and the color and label maps reach them, and its constructor takes the standard config_map and figure_index options. (!527)
 - The plotting colour-resolution design note states which surface owns a colour (color_map for designated objects, styles for an artist's own default) and covers how a colormap resolves for a field artist. (!526)
 - General2DPlot's constructor takes the standard color_cycle_map, config_map, figure_index and verbosity options, and a color_cycle_map entry replaces the colormap of the fields it addresses, keyed by artist, by target, or by both. (!524)
 - General2DPlot.draw takes the contour label positions as clabel_loc, replacing clabel_manual; the label format moves to the fmt key of the clabel styles entry, replacing the clabel_fmt argument; and the ax argument is removed, the plot drawing on its own frame. (!524)
@@ -153,6 +154,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A VariableDistributionPlot target that takes its color from color_map or its own styles no longer consumes a color from the cycle, which shifted the colors of the targets drawn after it. (!527)
+- A VariableDistributionPlot comparison component keeps its own mode instead of being overwritten by the top-level default, and a component missing its target or reference raises a clear error. (!527)
 - General2DPlot applies the color_map, label_map and styles_map it accepts, and lets the contour_levels, clabel_loc and logz draw arguments override the styles values they duplicate. (!524)
 - General2DPlot raises a clear error for a lone zmin/zmax, an unknown colorbar target, or collinear interpolation input. (!524)
 - BidirectionalBarChart raises a clear error when two datasets share no categories, instead of crashing with an IndexError; partial style overrides merge instead of crashing or stripping the remaining options. (!514)

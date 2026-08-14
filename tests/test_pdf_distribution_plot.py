@@ -19,6 +19,7 @@ from matplotlib.lines import Line2D
 from matplotlib.container import BarContainer, ErrorbarContainer
 
 from quickstats.plots import PdfDistributionPlot
+from quickstats.plots.pdf_distribution_plot import PdfPlotType
 
 
 def _data(x, y, **err):
@@ -205,3 +206,63 @@ class TestPdfDistributionPlot:
         plot.legend_order = []
         plot.draw(plot_type='errorbar', show_error=False)
         assert plot.colors['A'] != plot.colors['B']
+
+
+class TestModernizationFixes:
+    """The crash and surface fixes from the 2026-08-06 audit."""
+
+    def teardown_method(self):
+        plt.close('all')
+
+    def _gauss(self):
+        x = np.linspace(0, 10, 40)
+        y = np.exp(-(x - 5) ** 2 / 2) + 0.5
+        e = 0.05 * np.ones_like(x)
+        return x, y, e
+
+    def test_draw_single_data_default_error_format(self):
+        x, y, e = self._gauss()
+        plot = PdfDistributionPlot(_data(x, y, yerr=e))
+        fig, ax = plt.subplots()
+        plot.draw_single_data(ax, _data(x, y, yerr=e)['A'], label='A')
+        plt.close(fig)
+
+    def test_shade_error_format_draws(self):
+        x, y, e = self._gauss()
+        plot = _make(x, y, error_format='shade', yerr=e)
+        plot.draw()
+
+    def test_hist_with_user_align_does_not_collide(self):
+        x, y, e = self._gauss()
+        plot = PdfDistributionPlot(_data(x, y, yerr=e),
+                                   styles={'bar': {'align': 'edge'}})
+        plot.legend_order = []
+        plot.draw(plot_type='hist')
+
+    def test_standard_constructor_options(self):
+        x, y, e = self._gauss()
+        plot = PdfDistributionPlot(_data(x, y, yerr=e), color_map={'A': 'red'},
+                                   styles_map={'A': {}}, config_map={},
+                                   template=None, verbosity='WARNING')
+        assert plot.draw() is not None
+
+    def test_invalid_plot_type_raises(self):
+        x, y, _ = self._gauss()
+        with pytest.raises(ValueError, match='scatter'):
+            _make(x, y).draw(plot_type='scatter')
+
+    def test_plot_type_accepts_the_enum_and_is_case_insensitive(self):
+        x, y, _ = self._gauss()
+        ax = _make(x, y).draw(plot_type=PdfPlotType.HIST)
+        assert isinstance(ax.containers[0], BarContainer)
+        ax = _make(x, y).draw(plot_type='HIST')
+        assert isinstance(ax.containers[0], BarContainer)
+
+    def test_all_zero_comparison_raises_clearly(self):
+        x = np.linspace(0, 10, 40)
+        y = np.exp(-(x - 5) ** 2 / 2) + 0.5
+        plot = PdfDistributionPlot({'A': {'x': x, 'y': y},
+                                    'B': {'x': x, 'y': np.zeros_like(x)}})
+        plot.legend_order = []
+        with pytest.raises(ValueError, match='no bins to compare'):
+            plot.draw(comparison_options={'reference': 'A', 'target': 'B'})

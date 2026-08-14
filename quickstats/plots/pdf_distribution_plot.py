@@ -3,12 +3,18 @@ import numbers
 
 import numpy as np
 
+from quickstats import DescriptiveEnum
 from quickstats.utils.common_utils import combine_dict
 
 from .core import ErrorDisplayFormat
 from .abstract_plot import AbstractPlot
 from .core import DataFormat, as_instance_of
 from .template import suggest_markersize, centralize_axis
+
+class PdfPlotType(DescriptiveEnum):
+    """The artist a distribution is drawn with."""
+    ERRORBAR = (0, "Draw the distribution as points with error bars")
+    HIST     = (1, "Draw the distribution as histogram bars")
 
 class PdfDistributionPlot(AbstractPlot):
 
@@ -49,20 +55,31 @@ class PdfDistributionPlot(AbstractPlot):
 
     def __init__(self, data:dict,
                  plot_options:Optional[dict]=None,
+                 color_map:Optional[dict]=None,
                  label_map:Optional[dict]=None,
                  color_cycle:Optional[dict]=None,
                  styles:Optional[Union[dict, str]]=None,
+                 styles_map:Optional[dict]=None,
+                 config:Optional[dict]=None,
+                 config_map:Optional[dict]=None,
                  analysis_label_options:Optional[Union[dict, str]]=None,
+                 template:Optional[Union[dict, str]]=None,
                  figure_index:Optional[int]=None,
-                 config:Optional[dict]=None):
+                 verbosity:Union[int, str]='INFO'):
         # before the data is loaded, which gives each dataset its defaults
         self.error_options = {}
         super().__init__(data=data,
+                         color_map=color_map,
                          color_cycle=color_cycle,
                          label_map=label_map,
-                         styles=styles, figure_index=figure_index,
+                         styles=styles,
+                         styles_map=styles_map,
+                         config=config,
+                         config_map=config_map,
                          analysis_label_options=analysis_label_options,
-                         config=config)
+                         template=template,
+                         figure_index=figure_index,
+                         verbosity=verbosity)
         if plot_options is None:
             self.plot_options = {}
         else:
@@ -122,25 +139,30 @@ class PdfDistributionPlot(AbstractPlot):
     def draw_single_data(self, ax, data, label:str, label_blind:Optional[str]=None,
                          blind_range:Optional[list[float]]=None,
                          plot_options:Optional[dict]=None, show_error:bool=True,
-                         error_format:Union[ErrorDisplayFormat, str]="error_bar",
+                         error_format:Union[ErrorDisplayFormat, str]="errorbar",
                          error_styles:Optional[dict]=None,
-                         plot_type:str="errorbar"):
+                         plot_type:Union[PdfPlotType, str]="errorbar"):
+        plot_type = PdfPlotType.parse(plot_type)
         pdata = self.process_data(data, blind_range=blind_range)
         has_errorbar = not ((pdata['xerr'] is None) and (pdata['yerr'] is None))
         draw_blind = blind_range is not None
-        if plot_type == "hist":
+        if plot_type == PdfPlotType.HIST:
             # a histogram is drawn as bars and does not use the error data
             x = pdata['x']
             y = pdata['y']
             # a single bin has no np.diff; fall back to a unit bar width
             width = np.diff(x)[0] if len(x) > 1 else 1.0
             combined_options = combine_dict(self.styles['bar'], plot_options)
-            combined_options['label'] = label
-            handle = ax.bar(x, y, width=width, align='center', **combined_options)
-        elif plot_type == "errorbar":
+            # width/align assigned on the copy so a user 'width'/'align' in
+            # the bar styles cannot collide with a splatted literal
+            combined_options.setdefault('width', width)
+            combined_options.setdefault('align', 'center')
+            combined_options.setdefault('label', label)
+            handle = ax.bar(x, y, **combined_options)
+        elif plot_type == PdfPlotType.ERRORBAR:
             if not has_errorbar:
                 combined_options = combine_dict(self.styles['plot'], plot_options)
-                combined_options['label'] = label
+                combined_options.setdefault('label', label)
                 if draw_blind:
                     # draw sideband low
                     handle_sblo = ax.plot(pdata['x'][pdata['sideband_lo']],
@@ -206,6 +228,9 @@ class PdfDistributionPlot(AbstractPlot):
                                          error_format=error_format,
                                          error_styles=error_styles,
                                          nbins=len(pdata['x']))
+        else:
+            # PdfPlotType.parse maps None to None
+            raise ValueError(f"invalid plot_type: {plot_type}")
         return handle
 
     def process_data(self, data, blind_range:Optional[list[float]]=None):
@@ -232,7 +257,7 @@ class PdfDistributionPlot(AbstractPlot):
                    xerr:Optional[np.ndarray]=None,
                    yerr:Optional[np.ndarray]=None,
                    plot_options:Optional[dict]=None,
-                   error_format:Optional[Union[ErrorDisplayFormat, str]]="error_bar",
+                   error_format:Optional[Union[ErrorDisplayFormat, str]]="errorbar",
                    error_styles:Optional[dict]=None,
                    nbins:Optional[int]=None):
         combined_options = combine_dict(self.styles['errorbar'], plot_options)
@@ -275,15 +300,33 @@ class PdfDistributionPlot(AbstractPlot):
                 # combine band and points into a single legend entry
                 # (fill first so the marker/line draws on top in the legend)
                 handle = (handle_fill, handle)
+        elif (error_format == ErrorDisplayFormat.SHADE):
+            # shade the error range in each bin as a bar around the point
+            combined_options['elinewidth'] = 0
+            combined_options['capsize'] = 0
+            combined_options['capthick'] = 0
+            handle = ax.errorbar(x, y, xerr=xerr, yerr=yerr,
+                                 **combined_options)
+            bar_options = combine_dict(self.styles['fill_between'], error_styles)
+            bar_options.setdefault('zorder', 5)
+            if yerr is not None:
+                if isinstance(yerr, tuple):
+                    yerr_lo, yerr_hi = yerr
+                else:
+                    yerr_lo = yerr_hi = yerr
+                width = np.diff(x)[0] if len(x) > 1 else 1.0
+                handle_shade = ax.bar(x, yerr_lo + yerr_hi, width=width,
+                                      bottom=y - yerr_lo, **bar_options)
+                handle = (handle_shade, handle)
         else:
-            raise RuntimeError(f"unkown error display format: {error_format}")
+            raise RuntimeError(f"unknown error display format: {error_format}")
         return handle
 
     def draw_comparison(self, ax, reference_data, target_data,
                         xlabel:str="", ylabel:str="",  mode:str="ratio",
                         plot_options:Optional[dict]=None, show_error:bool=True,
                         blind_range:Optional[list[float]]=None,
-                        error_format:Union[ErrorDisplayFormat, str]="error_bar",
+                        error_format:Union[ErrorDisplayFormat, str]="errorbar",
                         error_styles:Optional[dict]=None,
                         draw_ratio_line:bool=True):
         pdata_ref = self.process_data(reference_data, blind_range=blind_range)
@@ -337,6 +380,11 @@ class PdfDistributionPlot(AbstractPlot):
         draw_blind = blind_range is not None
         if draw_blind:
             valid_mask &= pdata_ref['sideband']
+        if not valid_mask.any():
+            raise ValueError(
+                'no bins to compare: the reference and target share no bins '
+                'with positive values on both sides'
+            )
         x = pdata_comp['x'][valid_mask]
         y = pdata_comp['y'][valid_mask]
         xerr = self._get_selected_err(pdata_comp['xerr'], valid_mask)
@@ -413,12 +461,13 @@ class PdfDistributionPlot(AbstractPlot):
              logx:bool=False, logy:bool=False,
              blind_range:Optional[list[float]]=None,
              show_error:bool=True,
-             plot_type:str='errorbar',
+             plot_type:Union[PdfPlotType, str]='errorbar',
              comparison_options:Optional[Union[dict, list[dict]]]=None,
              xmin:Optional[float]=None, xmax:Optional[float]=None,
              ymin:Optional[float]=None, ymax:Optional[float]=None,
              ypad:Optional[float]=None):
 
+        plot_type = PdfPlotType.parse(plot_type)
         if comparison_options is not None:
             ax, ax_ratio = self.draw_frame(frametype='ratio', logx=logx, logy=logy)
         else:
@@ -457,7 +506,7 @@ class PdfDistributionPlot(AbstractPlot):
             # type check excludes a bare errorbar handle (ErrorbarContainer
             # subclasses tuple).
             main_handle = handle[-1] if type(handle) is tuple else handle
-            if plot_type == 'hist':
+            if plot_type == PdfPlotType.HIST:
                 # a BarContainer: the visible colour is the first bar's facecolor
                 self.colors[target] = main_handle[0].get_facecolor() if len(main_handle) else None
             elif not main_handle.get_children():

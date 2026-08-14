@@ -1,6 +1,7 @@
 # Plotting module design — domains and the map stores
 
-A companion to [artist styles resolution](styles-resolution.md). That note
+A companion to [artist styles resolution](styles-resolution.md) and
+[label templates](label-templates.md). That note
 follows how one artist resolves its options; this one defines the **domain**
 vocabulary the resolvers share and the set of **map stores** every plot class
 reads from, so styles, colors, labels, colormaps, config and legend handles are

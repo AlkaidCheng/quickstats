@@ -1546,7 +1546,8 @@ class AbstractPlot(AbstractObject):
         template ``r'$f(%(teststat)s|\mu)$'`` with ``label_map['teststat']`` set
         is resolved automatically. LaTeX braces and ``str.format`` fields are left
         untouched; an unresolved placeholder becomes an empty string (with a
-        warning). See :meth:`_fill_label_templates`.
+        warning). The full syntax, with examples, is documented in
+        ``docs/plotting/label-templates.md``.
 
         A label that resolves to an empty string is rejected (raises); to hide a
         legend entry, use a ``'_'``-prefixed label (matplotlib's convention).
@@ -2607,7 +2608,8 @@ class AbstractPlot(AbstractObject):
         ax_ratio : Axes
             The comparison axes to decorate
         ylabel : str, default ""
-            Y-axis label
+            Y-axis label; when empty, the mode's default is used
+            ("Ratio" / "Difference")
         mode : Union[HistComparisonMode, str, Callable], default "ratio"
             Comparison mode
         ylim : Optional[Sequence[float]], default None

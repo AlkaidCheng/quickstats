@@ -1885,3 +1885,22 @@ class TestFieldArtistVocabulary:
         from quickstats.plots.artists import is_field_artist
         assert not any(is_field_artist(name) for name in
                        ('plot', 'errorbar', 'scatter', 'fill_between', None))
+
+
+class TestComparisonAxisLabels:
+    """The comparison panel's default y-labels follow the comparison mode."""
+
+    def decorate(self, plot, mode, **kwargs):
+        fig, (ax, ax_ratio) = plt.subplots(2)
+        plot.decorate_comparison_axis(ax, ax_ratio, mode=mode, **kwargs)
+        label = ax_ratio.get_ylabel()
+        plt.close(fig)
+        return label
+
+    @pytest.mark.parametrize('mode,label', [
+        ('ratio', 'Ratio'), ('difference', 'Difference')])
+    def test_default_labels(self, mode, label):
+        assert self.decorate(AbstractPlot(), mode) == label
+
+    def test_explicit_ylabel_wins(self):
+        assert self.decorate(AbstractPlot(), 'ratio', ylabel='R') == 'R'

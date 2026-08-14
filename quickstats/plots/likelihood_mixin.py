@@ -17,8 +17,8 @@ class LikelihoodMixin(AbstractPlot):
     DOF: int = 1
 
     LABEL_MAP: dict[str, str] = {
-        'confidence_level': '{level:.0%} CL',
-        'sigma_level': r'{level:.0g} $\sigma$',
+        'confidence_level': '%(level_percent).0f%% CL',
+        'sigma_level': r'%(level).0g $\sigma$',
     }
 
     CONFIG: dict[str, dict[str, str]] = {
@@ -35,9 +35,20 @@ class LikelihoodMixin(AbstractPlot):
         return confidence_level_to_chi2(level, self.DOF)
 
     def get_level_label(self, level: Union[int, float], use_sigma: bool = False) -> str:
-        """Get formatted label for confidence/sigma level."""
+        """Get formatted label for confidence/sigma level.
+
+        The template resolves through :meth:`get_target_label` (so a user
+        ``label_map`` override applies), with the standard ``%(name)conv``
+        placeholders filled from the level: ``%(level)`` is the value itself
+        and ``%(level_percent)`` the value as a percentage (e.g.
+        ``'%(level_percent).0f%% CL'``). A missing or suppressed (``None``)
+        entry yields an empty label. The template syntax is documented in
+        ``docs/plotting/label-templates.md``.
+        """
         key = 'sigma_level' if use_sigma else 'confidence_level'
-        return self.label_map.get(key, '').format(level=level)
+        label = self.get_target_label(
+            key, values={'level': level, 'level_percent': level * 100})
+        return label or ''
 
     def get_level_key(self, level: Union[int, float], use_sigma: bool = False) -> str:
         """Get dictionary key for confidence/sigma level."""

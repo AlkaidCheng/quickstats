@@ -179,3 +179,70 @@ class TestExpectedDistributionMissing:
         labels = _legend_texts(ax)
         assert 'Expected CLs Median' in labels
         assert r'Expected CLs $\pm 2\sigma$' in labels
+
+
+@pytest.fixture
+def result():
+    return FakeInverterResult(np.linspace(0.5, 2.0, 4),
+                              np.linspace(0.5, 0.05, 4))
+
+
+@pytest.fixture(autouse=True)
+def close_figures():
+    yield
+    plt.close('all')
+
+
+def cl_line(ax):
+    # the threshold line is the only horizontal two-point line on the axes
+    for line in ax.lines:
+        ydata = np.asarray(line.get_ydata())
+        if ydata.size == 2 and ydata[0] == ydata[1]:
+            return line
+    raise AssertionError('no CL threshold line found')
+
+
+class TestDeclaredDefaults:
+
+    def test_axis_labels_default_from_the_signature(self, result):
+        ax = HypoTestInverterPlot(result).draw()
+        assert ax.get_xlabel() == r'$\mu$'
+        assert ax.get_ylabel() == 'p value'
+
+    def test_cl_line_defaults(self, result):
+        line = cl_line(HypoTestInverterPlot(result).draw())
+        assert line.get_ydata()[0] == pytest.approx(0.05)
+        assert line.get_color() == 'r'
+        assert line.get_linestyle() == '-'
+        assert line.get_linewidth() == 1
+
+    def test_axis_limits_default_to_the_scan_range(self, result):
+        ax = HypoTestInverterPlot(result).draw()
+        assert ax.get_xlim() == (0.5, 2.0)
+        assert ax.get_ylim() == (-0.01, 0.55)
+
+
+class TestOverrides:
+
+    def test_draw_parameters_override_labels_and_limits(self, result):
+        ax = HypoTestInverterPlot(result).draw(
+            xlabel='mu', ylabel='pv', xmin=0.0, xmax=3.0, ymin=-0.05, ymax=1.0)
+        assert ax.get_xlabel() == 'mu'
+        assert ax.get_ylabel() == 'pv'
+        assert ax.get_xlim() == (0.0, 3.0)
+        assert ax.get_ylim() == (-0.05, 1.0)
+
+    def test_cl_line_styles_come_from_the_styles_entry(self, result):
+        plot = HypoTestInverterPlot(
+            result, styles={'cl_line': {'color': 'blue', 'linewidth': 2}})
+        line = cl_line(plot.draw())
+        assert line.get_color() == 'blue'
+        assert line.get_linewidth() == 2
+        # unset keys keep the class defaults
+        assert line.get_linestyle() == '-'
+
+    def test_cl_threshold_comes_from_the_config(self, result):
+        plot = HypoTestInverterPlot(result)
+        plot.config['cl_threshold'] = 0.1
+        line = cl_line(plot.draw())
+        assert line.get_ydata()[0] == pytest.approx(0.1)

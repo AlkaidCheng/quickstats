@@ -135,7 +135,14 @@ class UpperLimit2DPlot(AbstractPlot):
         # default registry names so `add_curve` / `add_highlight` resolve them
         # by name; overridable per-name through `label_map`
         'curve'    : 'Theory prediction',
-        'highlight': 'SM prediction'
+        'highlight': 'SM prediction',
+        # the allowed-interval annotation lines; the intervals and length
+        # come pre-formatted at the constraint's decimal_place. The template
+        # syntax is documented in docs/plotting/label-templates.md
+        'expected_interval': r'Expected: %(xlabel)s$\in [%(lower_interval)s, %(upper_interval)s]$',
+        'observed_interval': r'Observed: %(xlabel)s$\in [%(lower_interval)s, %(upper_interval)s]$',
+        'expected_length': r'Allowed range: %(length)s',
+        'observed_length': r'Allowed range: %(length)s'
     }
 
     CONFIG = {
@@ -144,13 +151,7 @@ class UpperLimit2DPlot(AbstractPlot):
             'loc': (0.05, 0.25),
             'dy': 0.06,
             'decimal_place': 2,
-            'use_signal_strength': True,
-            'expected_interval_fmt': r'Expected: {xlabel}$\in [{lower_interval:.{decimal_place}f}'
-                                     r', {upper_interval:.{decimal_place}f}]$',
-            'observed_interval_fmt': r'Observed: {xlabel}$\in [{lower_interval:.{decimal_place}f}'
-                                     r', {upper_interval:.{decimal_place}f}]$',
-            'expected_length_fmt': r'Allowed range: {length:.{decimal_place}f}',
-            'observed_length_fmt': r'Allowed range: {length:.{decimal_place}f}'
+            'use_signal_strength': True
         }
     }
 
@@ -557,15 +558,17 @@ class UpperLimit2DPlot(AbstractPlot):
             y = data[self.column_map[key]].values
             interval, length = self.get_interval_and_length(x, y, scale_theory=scale_theory)
             if draw_interval and (interval is not None):
-                interval_str = option[f'{key}_interval_fmt'].format(xlabel=xlabel,
-                                                                    lower_interval=interval[0],
-                                                                    upper_interval=interval[1],
-                                                                    decimal_place=decimal_place)
+                interval_str = self.get_target_label(
+                    f'{key}_interval',
+                    values={'xlabel': xlabel,
+                            'lower_interval': f'{interval[0]:.{decimal_place}f}',
+                            'upper_interval': f'{interval[1]:.{decimal_place}f}'})
                 interval_str = interval_str.replace('-inf', r'N.A.').replace('inf', 'N.A.')
                 texts.append(interval_str)
             if draw_length and (length is not None):
-                interval_str = option[f'{key}_length_fmt'].format(length=length, decimal_place=decimal_place)
-                texts.append(interval_str)
+                texts.append(self.get_target_label(
+                    f'{key}_length',
+                    values={'length': f'{length:.{decimal_place}f}'}))
         annotate_styles = self.get_target_styles('annotate')
         annotate_styles.setdefault('xycoords', 'axes fraction')
         for i, text in enumerate(texts):

@@ -54,6 +54,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- UpperLimit3DPlot's constructor takes the standard styles_map, config_map, template and verbosity options. (!529)
+- UpperLimit3DPlot's SM-line and highlight appearance is styled through the sm_line and highlight.plot styles entries instead of the sm_line_styles and highlight_styles config entries, and a secondary dataset's expected and observed lines are styleable through its domain. (!529)
+- UpperLimit3DPlot.add_highlight registers a named point artist matching UpperLimit2DPlot's: distinct names add independent markers, a reused name replaces its marker, user styles merge over the highlight defaults, and the default label resolves from label_map['highlight']. (!529)
+- UpperLimit3DPlot.draw requires the x and y column names and draws no axis label when xlabel or ylabel is omitted. (!529)
 - PdfDistributionPlot's constructor takes the standard color_map, styles_map, config_map, template and verbosity options. (!528)
 - VariableDistributionPlot resolves each target's artist styles through the styles system, so a styles_map scope and the color and label maps reach them, and its constructor takes the standard config_map and figure_index options. (!527)
 - The plotting colour-resolution design note states which surface owns a colour (color_map for designated objects, styles for an artist's own default) and covers how a colormap resolves for a field artist. (!526)
@@ -126,6 +130,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- UpperLimit3DPlot's unused curve_line_styles and curve_fill_styles config entries. (!529)
 - The CollectiveDataPlot class, superseded by MultiDataPlot. (!521)
 - BumpHunt1DPlot's color_cycle constructor option and its line_collection and line styles entries, superseded by the color map and the dedicated line domains. (!511)
 - The make_multiline_text and insert_breaks_preserving_words utilities, unified into wrap_text. (!505)
@@ -155,6 +160,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- UpperLimit3DPlot draws with a user zorder in the SM-line styles or a user label in the highlight styles, both of which raised, and the excluded region no longer replaces the 2-sigma band's legend handle. (!529)
 - PdfDistributionPlot draws the shade error format and a bar whose width or alignment comes from the styles, both of which raised, and refuses an unknown plot_type with a clear error. (!528)
 - A VariableDistributionPlot target that takes its color from color_map or its own styles no longer consumes a color from the cycle, which shifted the colors of the targets drawn after it. (!527)
 - A VariableDistributionPlot comparison component keeps its own mode instead of being overwritten by the top-level default, and a component missing its target or reference raises a clear error. (!527)

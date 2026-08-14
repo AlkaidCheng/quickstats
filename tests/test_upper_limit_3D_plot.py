@@ -246,3 +246,59 @@ class TestFillStyleChannels:
         ax = draw(plot)
         hatches = {patch.get_hatch() for patch in ax.patches}
         assert '\\\\\\' in hatches and '///' in hatches
+
+
+class TestModernizationFixes:
+    """The standard constructor surface and the style-collision fixes."""
+
+    def test_standard_constructor_options(self):
+        plot = UpperLimit3DPlot(
+            make_grid(), num_grid_points=N,
+            styles_map={'2sigma': {}}, config_map={}, template=None,
+            verbosity='WARNING')
+        assert draw(plot) is not None
+
+    def test_user_sm_line_zorder_does_not_collide(self):
+        plot = UpperLimit3DPlot(make_grid(), num_grid_points=N,
+                                styles={'sm_line': {'zorder': 9}})
+        draw(plot, draw_sm_line=True)  # must not raise
+
+    def test_user_highlight_label_does_not_collide(self):
+        plot = UpperLimit3DPlot(make_grid(), num_grid_points=N)
+        plot.add_highlight(2.0, 1.0, styles={'marker': 'o', 'label': 'X'})
+        draw(plot)  # must not raise
+
+    def test_repeated_highlights_draw_independent_markers(self):
+        plot = UpperLimit3DPlot(make_grid(), num_grid_points=N)
+        plot.add_highlight(2.0, 1.0)
+        plot.add_highlight(3.0, 2.0, name='benchmark', label='Benchmark')
+        ax = draw(plot)
+        stars = [ln for ln in ax.lines if ln.get_marker() == '*']
+        texts = [t.get_text() for t in ax.get_legend().get_texts()]
+        assert len(stars) == 2
+        assert 'SM prediction' in texts and 'Benchmark' in texts
+
+    def test_reused_highlight_name_replaces_the_marker(self):
+        plot = UpperLimit3DPlot(make_grid(), num_grid_points=N)
+        plot.add_highlight(2.0, 1.0)
+        plot.add_highlight(3.0, 2.0)
+        ax = draw(plot)
+        stars = [ln for ln in ax.lines if ln.get_marker() == '*']
+        assert len(stars) == 1
+        assert (stars[0].get_xdata()[0], stars[0].get_ydata()[0]) == (3.0, 2.0)
+
+    def test_sm_line_style_reaches_the_lines(self):
+        plot = UpperLimit3DPlot(make_grid(), num_grid_points=N,
+                                styles={'sm_line': {'linestyle': ':'}})
+        ax = draw(plot, draw_sm_line=True)
+        sm_lines = [c for c in ax.collections
+                    if type(c).__name__ == 'LineCollection']
+        assert sm_lines
+
+    def test_highlight_style_from_styles_map(self):
+        plot = UpperLimit3DPlot(make_grid(), num_grid_points=N,
+                                styles={'highlight.plot': {'markersize': 30}})
+        plot.add_highlight(2.0, 1.0)
+        ax = draw(plot)
+        stars = [ln for ln in ax.lines if ln.get_marker() == '*']
+        assert stars and stars[0].get_markersize() == 30

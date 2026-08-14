@@ -1818,6 +1818,53 @@ class AbstractPlot(AbstractObject):
         axis_index: int = 0,
         **kwargs
     ) -> None:
+        """
+        Add a (possibly multiline) text to the plot.
+
+        Parameters
+        ----------
+        text : str
+            Text to draw. A newline or a ``//`` starts a new line
+            (see the Notes), so ``'ATLAS // internal'`` and
+            ``'ATLAS\ninternal'`` both draw two stacked lines.
+        x, y : float
+            Position of the text
+        dy : float, default 0.01
+            Vertical gap between consecutive lines, in axis fractions
+        transform_x, transform_y : TransformType, default "axis"
+            Coordinate system of `x` / `y` ("figure", "axis" or "data")
+        label : Optional[str], default None
+            Only used to derive the registry name when `name` is not
+            given. Text artists have no legend representation in
+            matplotlib, so no legend entry is created.
+        name : Optional[str], default None
+            Registry name of the artist (defaults to a name derived
+            from the label)
+        axis_index : int, default 0
+            Index of the axis to draw on
+        **kwargs : Any
+            Additional text options
+
+        Notes
+        -----
+        The text is rendered by ``draw_multiline_text``, which differs
+        from passing a ``'\n'``-separated string to ``ax.text``:
+
+        * ``//`` also starts a new line, so multiline text can be written
+          in sources where a literal newline is awkward (a config file,
+          a command-line option).
+        * Each line is its own text artist, placed `dy` axis fractions
+          below the rendered extent of the line above, so the spacing
+          follows the actual line heights (a taller LaTeX line pushes the
+          next line down) instead of matplotlib's uniform font-relative
+          line spacing.
+        * Each line is stripped of surrounding whitespace, so the text
+          can be laid out readably at the call site
+          (``'ATLAS // internal'``).
+        * The first line is placed in the requested coordinate system;
+          the following lines stack in axis coordinates, keeping the
+          block together on screen even when `y` is a data coordinate.
+        """
         artist = Text(text=text, x=x, y=y, dy=dy,
                       transform_x=transform_x,
                       transform_y=transform_y,
@@ -2644,7 +2691,10 @@ class AbstractPlot(AbstractObject):
             handle = artist.draw(
                 ax, self.styles_map, domain=domain, label=label, color=color
             )
-            if not name.startswith('_'):
+            # a text artist (Annotation/Text) draws no legend-capable handle
+            # and returns None; registering it would add a dead entry that no
+            # legend can render
+            if (not name.startswith('_')) and (handle is not None):
                 handles[name] = handle
         self.update_legend_handles(handles, ax=ax)
 

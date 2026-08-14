@@ -172,6 +172,13 @@ class TwoAxis1DPlot(General1DPlot):
 
         if self.config['draw_legend']:
             handles, labels = self.get_legend_handles_labels(targets=legend_order)
-            self.draw_legend(ax1, handles=handles, labels=labels)
+            # the combined legend goes on the secondary axes. ax2 is a twin
+            # of ax1, added to the figure after it, and matplotlib paints
+            # whole axes in that order: everything on ax1 first - its legend
+            # included - then everything on ax2, so a legend on ax1 ends up
+            # under ax2's curves. zorder cannot fix this, since it only
+            # orders artists within one axes; the legend must live on the
+            # axes painted last
+            self.draw_legend(ax2, handles=handles, labels=labels)
 
         return ax1, ax2

@@ -5,6 +5,7 @@ matplotlib.use('Agg')
 import numpy as np
 import pandas as pd
 import pytest
+import matplotlib.pyplot as plt
 
 from quickstats.plots import Likelihood2DPlot
 
@@ -69,3 +70,52 @@ class TestColorPrecedenceIsUnchanged:
         plot = Likelihood2DPlot({'ds': nll})
         assert level_color(plot, 'ds', artist) == \
             Likelihood2DPlot.COLOR_MAP[key]
+
+
+class TestDomainScopedArtistStyles:
+    """draw_bestfit and draw_nan_shapes resolve their artist entries through
+    the styles getter, so domain-qualified overrides reach them."""
+
+    @staticmethod
+    def _bestfit_marker(ax):
+        stars = [line for line in ax.lines if line.get_marker() == '*']
+        assert stars
+        return stars[0]
+
+    def test_bestfit_domain_styles_resolve(self, nll):
+        plot = Likelihood2DPlot({'ds': nll},
+                                styles={'ds.bestfit': {'markersize': 3}})
+        ax = plot.draw('mu', 'k', 'qmu')
+        marker = self._bestfit_marker(ax)
+        assert marker.get_markersize() == 3.0
+        # untouched entries keep the class defaults
+        assert marker.get_color() == Likelihood2DPlot.COLOR_MAP['bestfit']
+        plt.close('all')
+
+    def test_bestfit_defaults_unchanged(self, nll):
+        ax = Likelihood2DPlot({'ds': nll}).draw('mu', 'k', 'qmu')
+        marker = self._bestfit_marker(ax)
+        assert marker.get_markersize() == 20.0
+        assert marker.get_color() == Likelihood2DPlot.COLOR_MAP['bestfit']
+        plt.close('all')
+
+    def test_nan_shape_domain_styles_resolve(self, nll):
+        class _Coords:
+            xy = (np.array([0.0, 1.0, 1.0, 0.0]),
+                  np.array([0.0, 0.0, 1.0, 1.0]))
+
+        class _Exterior:
+            coords = _Coords()
+
+        class _Shape:
+            exterior = _Exterior()
+
+        plot = Likelihood2DPlot({'ds': nll},
+                                styles={'ds.polygon': {'hatch': 'x'}})
+        _, ax = plt.subplots()
+        plot.draw_nan_shapes(ax, [_Shape()], domain='ds')
+        patch = ax.patches[0]
+        assert patch.get_hatch() == 'x'
+        # untouched entries keep the class defaults
+        assert patch.get_alpha() == 0.5
+        plt.close('all')

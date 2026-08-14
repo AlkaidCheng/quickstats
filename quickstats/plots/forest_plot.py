@@ -1852,7 +1852,14 @@ class ForestPlot(AbstractPlot):
                 f"fraction of the figure width; got {cap!r}."
             )
         fig_w = ax.figure.get_size_inches()[0]
-        pad_in = float(self.styles["axis"].get("major_length", 6)) / 72.0
+        # the pad tracks the rendered y-tick length: format_axis_ticks reads
+        # 'y_axis_styles' first and falls back to the flat 'axis' value
+        axis_styles = self.get_target_styles("axis")
+        y_axis_styles = axis_styles.get("y_axis_styles") or {}
+        pad_in = float(
+            y_axis_styles.get("major_length",
+                              axis_styles.get("major_length", 6))
+        ) / 72.0
         wanted_in = min(
             extents[:, 0].max() + 2 * pad_in, max(cap, 0.0) * fig_w
         )

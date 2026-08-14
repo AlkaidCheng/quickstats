@@ -1235,3 +1235,41 @@ class TestHonestDefaults:
         ax = ForestPlot(self._rows(3)).draw('mu', errors='err')
         fig_w = ax.figure.get_size_inches()[0]
         assert ax.get_position().x0 * fig_w == pytest.approx(1.25, abs=0.01)
+
+
+class TestRowLabelMargin:
+    """The left-margin pad reads the y-tick length the render uses: the
+    'y_axis_styles' value, not the template's flat 'axis' one."""
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        yield
+        plt.close('all')
+
+    @staticmethod
+    def _rows():
+        labels = [f'a rather long channel label {i}' for i in range(3)]
+        return pd.DataFrame(
+            {'mu': [1.0, 1.2, 0.9], 'err': [0.2, 0.25, 0.15]}, index=labels)
+
+    @staticmethod
+    def _margin_inches(ax):
+        return ax.get_position().x0 * ax.figure.get_size_inches()[0]
+
+    def test_pad_matches_the_rendered_tick_length(self):
+        from quickstats.plots.template import get_text_extents_inches
+        ax = ForestPlot(self._rows()).draw('mu', errors='err')
+        extents = get_text_extents_inches(ax.get_yticklabels(), ax.figure)
+        # the y axis renders 6pt major ticks (STYLES 'y_axis_styles'), not
+        # the template's flat 16pt
+        wanted = extents[:, 0].max() + 2 * 6 / 72.0
+        assert self._margin_inches(ax) == pytest.approx(wanted)
+
+    def test_pad_follows_a_user_tick_length(self):
+        base = ForestPlot(self._rows()).draw('mu', errors='err')
+        wide = ForestPlot(
+            self._rows(),
+            styles={'axis': {'y_axis_styles': {'major_length': 20}}},
+        ).draw('mu', errors='err')
+        assert self._margin_inches(wide) - self._margin_inches(base) == \
+            pytest.approx(2 * 14 / 72.0)

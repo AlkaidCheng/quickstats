@@ -6,7 +6,9 @@ from matplotlib.path import Path
 
 from quickstats import mappings as mp
 from quickstats.plots import AbstractPlot
+from quickstats.plots.artists import Point
 from quickstats.plots.core import DataFormat, as_dataframe
+from quickstats.utils.common_utils import combine_dict
 from quickstats.plots.limit_schema import DEFAULT_LIMIT_COLUMN_MAP
 from quickstats.plots.template import create_transform
 
@@ -18,6 +20,19 @@ class UpperLimit3DPlot(AbstractPlot):
     STYLES = {
         'axis':{
             'tick_bothsides': True
+        },
+        'sm_line': {
+            'color': 'gray',
+            'linestyle': '--'
+        },
+        # highlighted marker (e.g. the SM point); self-contained (resolved
+        # without the base 'plot' entry), like UpperLimit2DPlot's
+        'highlight.plot': {
+            'linewidth': 0,
+            'marker': '*',
+            'markersize': 20,
+            'color': '#E9F1DF',
+            'markeredgecolor': 'black'
         },
         'errorbar': {
             "linewidth": 1,
@@ -71,12 +86,17 @@ class UpperLimit3DPlot(AbstractPlot):
         '2sigma': r'Expected limit $\pm 2\sigma$',
         '1sigma': r'Expected limit $\pm 1\sigma$',
         'expected': 'Expected limit (95% CL)',
-        'observed': 'Observed limit (95% CL)'
+        'observed': 'Observed limit (95% CL)',
+        # default label for the highlight artist, keyed by its default
+        # registry name so `add_highlight` resolves it by name; overridable
+        # per-name through `label_map`
+        'highlight': 'SM prediction'
     }
 
     # the canonical per-dataset key order of the standard limit objects. When a
     # secondary dataset is drawn these keys interleave across the two datasets
-    # through the domains= expansion in draw(); the single SM highlight trails.
+    # through the domains= expansion in draw(); the registered artists
+    # (highlights among them) trail.
     LEGEND_ORDER = ('observed', 'expected', '1sigma', '2sigma')
 
     # the data column each standard key is read from, declared once in
@@ -88,23 +108,6 @@ class UpperLimit3DPlot(AbstractPlot):
 
     CONFIG = {
         'sm_values': (1.0, 1.0),
-        'sm_line_styles': {
-            'color': 'gray',
-            'linestyle': '--'
-        },
-        'curve_line_styles': {
-            'color': 'darkred'
-        },
-        'curve_fill_styles':{
-            'color': 'hh:darkpink'
-        },
-        'highlight_styles': {
-            'linewidth' : 0,
-            'marker' : '*',
-            'markersize' : 20,
-            'color' : '#E9F1DF',
-            'markeredgecolor' : 'black'
-        }
     }
 
     def __init__(self, data, data_sec=None,
@@ -113,8 +116,12 @@ class UpperLimit3DPlot(AbstractPlot):
                  label_map:Optional[dict[str, str]]=None,
                  column_map:Optional[dict]=None,
                  styles:Optional[Union[dict, str]]=None,
+                 styles_map:Optional[dict]=None,
+                 config:Optional[dict]=None,
+                 config_map:Optional[dict]=None,
                  analysis_label_options:Optional[Union[dict, str]]='default',
-                 config:Optional[dict]=None):
+                 template:Optional[Union[dict, str]]=None,
+                 verbosity:Union[int, str]='INFO'):
         """
         Parameters
         ----------
@@ -158,10 +165,22 @@ class UpperLimit3DPlot(AbstractPlot):
             secondary dataset is drawn on top of it (by default hatching
             and transparency distinguish the two). See
             :attr:`UpperLimit3DPlot.STYLES` for the defaults.
-        analysis_label_options : dict or str, optional
-            Options for analysis-label rendering.
+        styles_map : dict, optional
+            Per-domain style overrides, merged over `styles`.
         config : dict, optional
             Plot configuration overrides. See :attr:`UpperLimit3DPlot.CONFIG`.
+        config_map : dict, optional
+            Per-domain configuration overrides.
+        analysis_label_options : dict or str, optional
+            Options for analysis-label rendering.
+        template : dict or str, optional
+            Template configuration merged beneath the explicit options: the
+            name of a class template (see :attr:`TEMPLATES`), the path to a
+            configuration file (JSON, YAML or TOML), or a dict of override
+            fragments (``styles``, ``styles_map``, ``color_map``,
+            ``label_map``, ``config``).
+        verbosity : int or str, default 'INFO'
+            Logging verbosity.
         """
         # before the data is loaded, so the intake can read the column names
         self.column_map = mp.merge_classattr(type(self), 'COLUMN_MAP', copy=True)
@@ -170,44 +189,43 @@ class UpperLimit3DPlot(AbstractPlot):
                          color_map=color_map,
                          label_map=label_map,
                          styles=styles,
+                         styles_map=styles_map,
+                         config=config,
+                         config_map=config_map,
                          analysis_label_options=analysis_label_options,
-                         config=config)
+                         template=template,
+                         verbosity=verbosity)
         # secondary data
         self.data_sec = data_sec
 
         self.num_grid_points = num_grid_points
-        self.highlight_data = None
 
-    def add_highlight(self, x:float, y:float, label:str="SM prediction",
-                      styles:Optional[dict]=None):
-        """Highlight one point on the plane (e.g. the SM prediction).
-
-        A later call replaces the previous highlight.
+    def add_highlight(self, x:float, y:float, label:Optional[str]=None,
+                      name:str='highlight', styles:Optional[dict]=None):
+        """Add a highlighted marker (e.g. the SM point).
 
         Parameters
         ----------
         x, y : float
-            The point position.
-        label : str, default "SM prediction"
-            Legend label.
+            The marker position.
+        label : Optional[str], default None
+            Legend label; defaults to ``label_map['<name>']``.
+        name : str, default 'highlight'
+            The artist's registry name and styling domain. The marker
+            resolves at draw time: the ``'highlight.plot'`` kind
+            default (a star), then the ``'<name>.plot'`` entry, then
+            `styles`. Styles / label_map edits made before ``draw()``
+            therefore take effect. Distinct names draw independent
+            markers; re-using a name replaces it.
         styles : Optional[dict], default None
-            Marker style overrides (default:
-            ``config['highlight_styles']``).
+            Style overrides for the marker (``ax.plot``).
         """
-        highlight_data = {
-            'x'     : x,
-            'y'     : y,
-            'label' : label,
-            'styles': styles
-        }
-        self.highlight_data = highlight_data
-
-    def draw_highlight(self, ax, data):
-        styles = data['styles']
-        if styles is None:
-            styles = self.config['highlight_styles']
-        handle = ax.plot(data['x'], data['y'], label=data['label'], **styles)
-        self.update_legend_handles({'highlight': handle[0]})
+        if not name:
+            raise ValueError('`name` must be a non-empty string.')
+        override = combine_dict(styles) if styles is not None else None
+        artist = Point(x=x, y=y, label=label, base_domain='highlight',
+                       styles=override)
+        self.add_artist(artist, name=name, overwrite=True)
 
     @staticmethod
     def get_grid(X_range, Y_range, num_grid_points):
@@ -331,7 +349,8 @@ class UpperLimit3DPlot(AbstractPlot):
             handle_1sigma = ax.fill(outer1[0][:,0], outer1[0][:,1],
                                     **labeled_1sigma)
         if center is not None:
-            expected_styles = self.get_target_styles('plot', 'expected')
+            expected_target = f'{domain}.expected' if domain else 'expected'
+            expected_styles = self.get_target_styles('plot', expected_target)
             expected_styles['color'] = self.get_target_color('expected', domain)
             expected_styles['label'] = self.get_target_label('expected', domain)
             handle_expected = ax.plot(center[0][:,0], center[0][:,1],
@@ -341,10 +360,13 @@ class UpperLimit3DPlot(AbstractPlot):
         if inner2 is not None:
             ax.fill(inner2[0][:,0], inner2[0][:,1], **styles_excluded)
         if (outer2 is not None) and (len(outer2) > 1):
-            handle_2sigma = ax.fill(outer2[1][:,0], outer2[1][:,1], **styles_excluded)
+            # the second open path is the excluded (unlabelled) region; it
+            # must not overwrite the labelled 2sigma legend handle
+            ax.fill(outer2[1][:,0], outer2[1][:,1], **styles_excluded)
 
         if cp_obs and (observ is not None):
-            observed_styles = self.get_target_styles('plot', 'observed')
+            observed_target = f'{domain}.observed' if domain else 'observed'
+            observed_styles = self.get_target_styles('plot', observed_target)
             observed_styles['color'] = self.get_target_color('observed', domain)
             observed_styles['label'] = self.get_target_label('observed', domain)
             handle_observed = ax.plot(observ[0][:,0], observ[0][:,1],
@@ -429,32 +451,37 @@ class UpperLimit3DPlot(AbstractPlot):
                         domain=domain)
 
 
-    def draw(self, x:str="", y:str="", xlabel:str="", ylabel:str="", scale_factor=None, theory_grid=None, ylim=None, xlim=None,
+    def draw(self, x:str, y:str,
+             xlabel:Optional[str]=None, ylabel:Optional[str]=None,
+             scale_factor:Optional[float]=None,
+             theory_grid:Optional[np.ndarray]=None,
+             ylim:Optional[tuple[float, float]]=None,
+             xlim:Optional[tuple[float, float]]=None,
              draw_observed:bool=True, draw_sm_line:bool=False,
-             legend_order:Optional[list]=None):
+             legend_order:Optional[list[str]]=None):
         """Draw the exclusion contours on the two-parameter plane.
 
         Parameters
         ----------
         x, y : str
             Data column names of the two scan parameters.
-        xlabel, ylabel : str, default ""
-            Axis labels.
-        scale_factor : Optional[float], default None
+        xlabel, ylabel : str, optional
+            Axis labels; not drawn when omitted.
+        scale_factor : float, optional
             Scale the limit values by this factor (default 1).
         theory_grid : np.ndarray
             Theory cross-section values on the interpolation grid, shape
             ``(num_grid_points, num_grid_points)``; the limits are
             compared against it to form the exclusion contours.
-        ylim, xlim : Optional[tuple], default None
+        ylim, xlim : tuple of float, optional
             Axis ranges.
         draw_observed : bool, default True
             Draw the observed exclusion contour.
         draw_sm_line : bool, default False
             Draw lines through the SM point (``config['sm_values']``).
-        legend_order : Optional[list], default None
+        legend_order : list of str, optional
             Legend entry names, taken verbatim; defaults to the class
-            ``LEGEND_ORDER`` with the highlight trailing.
+            ``LEGEND_ORDER`` with the registered artists trailing.
 
         Returns
         -------
@@ -489,8 +516,6 @@ class UpperLimit3DPlot(AbstractPlot):
                               theory_grid=theory_grid,
                               draw_observed=draw_observed,
                               styles_domain=primary_styles_domain)
-        if self.highlight_data is not None:
-            self.draw_highlight(ax, self.highlight_data)
 
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
 
@@ -500,13 +525,18 @@ class UpperLimit3DPlot(AbstractPlot):
             ax.set_xlim(*xlim)
 
         if draw_sm_line:
-            sm_line_styles = self.config['sm_line_styles']
+            # zorder assigned on the copy so a user zorder in the sm_line
+            # styles cannot collide with the splatted literal; the transform
+            # is computed per line and never lives in the styles entry
+            sm_line_styles = self.get_target_styles('sm_line')
+            sm_line_styles.setdefault('zorder', 2)
+            sm_line_styles.pop('transform', None)
             sm_values = self.config['sm_values']
             transform = create_transform(transform_y="axis", transform_x="data")
-            ax.vlines(sm_values[0], ymin=0, ymax=1, zorder=2, transform=transform,
+            ax.vlines(sm_values[0], ymin=0, ymax=1, transform=transform,
                       **sm_line_styles)
             transform = create_transform(transform_x="axis", transform_y="data")
-            ax.hlines(sm_values[1], xmin=0, xmax=1, zorder=2, transform=transform,
+            ax.hlines(sm_values[1], xmin=0, xmax=1, transform=transform,
                       **sm_line_styles)
 
         legend_domains = [None] + (['extra_data_1'] if self.data_sec is not None else [])
@@ -518,15 +548,18 @@ class UpperLimit3DPlot(AbstractPlot):
         for domain in legend_domains:
             self.add_legend_decoration(border_leg, ['1sigma', '2sigma'], domain=domain)
 
-        # render any framework-registered artists (add_hline, ...) before the legend
+        # render any framework-registered artists (add_highlight, add_hline,
+        # ...) before the legend
         self.finalize()
-        # the standard keys interleave across datasets via domains=; the single
-        # SM highlight trails. Targets are given explicitly: domains= would
-        # double-expand the domain-qualified secondary keys that the framework's
-        # default resolution would append. A caller's legend_order overrides it.
+        # the standard keys interleave across datasets via domains=; the
+        # registered artists (highlights among them) trail. Targets are given
+        # explicitly: domains= would double-expand the domain-qualified
+        # secondary keys that the framework's default resolution would append.
+        # A caller's legend_order overrides it.
         if legend_order is not None:
             self.legend_order = list(legend_order)
-        legend_targets = self.legend_order or [*self.LEGEND_ORDER, 'highlight']
+        artist_names = [name for name in self._artists if not name.startswith('_')]
+        legend_targets = self.legend_order or [*self.LEGEND_ORDER, *artist_names]
         self.draw_legend(ax, domains=legend_domains, targets=legend_targets)
 
         return ax

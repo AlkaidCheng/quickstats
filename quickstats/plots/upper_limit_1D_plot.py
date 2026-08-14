@@ -112,12 +112,6 @@ class UpperLimit1DPlot(AbstractPlot):
 
     CONFIG = {
         'top_margin': 2.2,
-        'curve_line_styles': {
-            'color': 'darkred'
-        },
-        'curve_fill_styles': {
-            'color': 'hh:darkpink'
-        },
         'polygon_legend_border': True
     }
 

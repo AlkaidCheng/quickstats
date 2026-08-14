@@ -445,6 +445,38 @@ class TestColours:
         assert (ys[1] - ys[0]) == pytest.approx(2.0 / 3.0)
 
 
+class TestTextStyleCollisions:
+    """A user 'transform' in the text styles must not collide with the
+    per-site transform, which is derived and always wins."""
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        yield
+        plt.close('all')
+
+    def _draw(self, **kwargs):
+        plot = ForestPlot(_data(), series_map=SINGLE_SPEC,
+                          config={'show_values': True}, **kwargs)
+        return plot.draw(group_labels=[(0, 1, 'grp')],
+                         target_label_xpos=0.05)
+
+    def test_a_user_transform_does_not_collide(self):
+        from matplotlib.transforms import IdentityTransform
+        ax = self._draw(styles={'text': {'transform': IdentityTransform()}})
+        # value texts, inside target labels and the group label all drew,
+        # in the derived blended transform rather than the user's
+        assert ax.texts
+        assert all(not isinstance(t.get_transform(), IdentityTransform)
+                   for t in ax.texts)
+
+    def test_the_default_texts_are_unchanged(self):
+        from matplotlib.transforms import IdentityTransform
+        default_texts = [t.get_text() for t in self._draw().texts]
+        collided_texts = [t.get_text() for t in self._draw(
+            styles={'text': {'transform': IdentityTransform()}}).texts]
+        assert default_texts and default_texts == collided_texts
+
+
 class TestDataForms:
     """Wide frame vs dict-of-frames, shared specs, and sparse series."""
 

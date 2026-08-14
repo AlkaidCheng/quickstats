@@ -145,8 +145,9 @@ class CorrelationPlot(AbstractPlot):
             from mpl_toolkits.axes_grid1 import make_axes_locatable
             divider = make_axes_locatable(ax)
             cax = divider.append_axes(**self.config['cax_kwargs'])
-            cbar = self.figure.colorbar(handle, cax=cax,
-                                        **self.get_target_styles('colorbar'))
+            colorbar_styles = self.get_target_styles('colorbar')
+            colorbar_styles['cax'] = cax
+            cbar = self.figure.colorbar(handle, **colorbar_styles)
             if colorbar_label is None:
                 colorbar_label = self.label_map.get('colorbar')
             if colorbar_label:

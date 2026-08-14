@@ -5,6 +5,7 @@ matplotlib.use('Agg')
 import numpy as np
 import pandas as pd
 import pytest
+from matplotlib.text import Annotation
 
 from quickstats.plots import UpperLimit2DPlot
 from quickstats.plots.artists import ErrorBand, GLOBAL_BASE
@@ -344,6 +345,21 @@ class TestStyleCollisions:
         plot = UpperLimit2DPlot(limits, styles={'fill_between': {key: value}})
         plot.add_data(make_limits(offset=1.5), draw_errorband=True)
         plot.draw()
+
+    def test_a_user_annotate_xycoords_does_not_collide_and_wins(self, limits):
+        plot = UpperLimit2DPlot(limits,
+                                styles={'annotate': {'xycoords': 'data'}})
+        ax = plot.draw(xlabel='x', draw_interval=True)
+        annotations = [t for t in ax.texts if isinstance(t, Annotation)]
+        assert annotations
+        assert all(a.xycoords == 'data' for a in annotations)
+
+    def test_the_constraint_defaults_to_axes_fraction(self, limits):
+        plot = UpperLimit2DPlot(limits)
+        ax = plot.draw(xlabel='x', draw_interval=True)
+        annotations = [t for t in ax.texts if isinstance(t, Annotation)]
+        assert annotations
+        assert all(a.xycoords == 'axes fraction' for a in annotations)
 
 
 class TestColumnMap:

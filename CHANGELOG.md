@@ -54,6 +54,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- ScoreDistributionPlot's constructor takes the standard color_map, color_cycle, label_map, styles_map, config_map, template and verbosity options. (!530)
+- ScoreDistributionPlot's plot_options is optional — without it each sample forms its own group — and a resolve_plot_options stage validates and standardizes each group's options (samples default to the group name; empty, duplicated or unknown samples raise). (!530)
+- ScoreDistributionPlot's group format key is plot_format (was type), parsed against the standard hist and errorbar formats with its default in config['plot_format']. (!530)
+- ScoreDistributionPlot resolves group colors, labels and artist styles through the framework maps and draws a legend for every group by name, where unlabeled groups previously rendered none. (!530)
+- ScoreDistributionPlot's score-boundary styling moves from the boundary_style config entry to the boundary styles entry, and a step-filled histogram's legend swatch is its filled box instead of a line in the patch edge color. (!530)
 - UpperLimit3DPlot's constructor takes the standard styles_map, config_map, template and verbosity options. (!529)
 - UpperLimit3DPlot's SM-line and highlight appearance is styled through the sm_line and highlight.plot styles entries instead of the sm_line_styles and highlight_styles config entries, and a secondary dataset's expected and observed lines are styleable through its domain. (!529)
 - UpperLimit3DPlot.add_highlight registers a named point artist matching UpperLimit2DPlot's: distinct names add independent markers, a reused name replaces its marker, user styles merge over the highlight defaults, and the default label resolves from label_map['highlight']. (!529)
@@ -160,6 +165,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- ScoreDistributionPlot's errorbar groups honor weight_name, taking central values from the weighted histogram with sum-of-weights-squared errors, where weights were silently ignored. (!530)
 - UpperLimit3DPlot draws with a user zorder in the SM-line styles or a user label in the highlight styles, both of which raised, and the excluded region no longer replaces the 2-sigma band's legend handle. (!529)
 - PdfDistributionPlot draws the shade error format and a bar whose width or alignment comes from the styles, both of which raised, and refuses an unknown plot_type with a clear error. (!528)
 - A VariableDistributionPlot target that takes its color from color_map or its own styles no longer consumes a color from the cycle, which shifted the colors of the targets drawn after it. (!527)

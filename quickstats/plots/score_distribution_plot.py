@@ -1,17 +1,65 @@
-from typing import Optional, Union
+from copy import deepcopy
+from typing import Any, Optional, Union
 
-import pandas as pd
 import numpy as np
+import pandas as pd
+from matplotlib.axes import Axes
 
-from matplotlib.lines import Line2D
-from matplotlib.patches import Polygon
-
-from quickstats.core import mappings as mp
-from quickstats.maths.statistics import poisson_interval
+from quickstats.maths.histograms import bin_edge_to_bin_center, histogram
 from quickstats.plots import AbstractPlot
-from quickstats.plots.core import DataFormat, as_dataframe
+from quickstats.plots.core import DataFormat, PlotFormat, as_dataframe
+from quickstats.plots.colors import ColorType, ColormapType
 
 class ScoreDistributionPlot(AbstractPlot):
+    """
+    Plot the score distribution of one or more sample groups.
+
+    Each key of `plot_options` is a named sample group drawn as a normalized
+    histogram (``plot_format='hist'``) or as normalized points with errors
+    (``plot_format='errorbar'``); a group pools the rows of its listed
+    samples. Without `plot_options`, each sample forms its own group.
+    Optional score boundaries are marked with vertical lines.
+
+    The named targets are the group keys. Colors resolve through `color_map`,
+    labels through `label_map`, and styles through `styles` / `styles_map`
+    with the artist-qualified keys ``hist``, ``errorbar`` and ``boundary``
+    (and the domain-qualified ``'<group>.<artist>'`` form); a group's own
+    ``plot_options[group]['styles']`` layers on top of the resolved styles.
+
+    Parameters
+    ----------
+    data : dict of (str, pandas.DataFrame)
+        The per-sample data frames, keyed by sample name.
+    plot_options : dict of (str, dict), optional
+        Per-group plotting options, of the form
+        ``{ <group>: {'samples': [<sample names>], 'plot_format': 'hist'
+        or 'errorbar', 'styles': <artist options>} }``. Each entry is
+        optional: ``samples`` defaults to the group name itself,
+        ``plot_format`` to ``config['plot_format']`` and ``styles`` to the
+        resolved framework styles. Without this option, each sample forms
+        its own group.
+    color_map : dict, optional
+        Color overrides by group name.
+    color_cycle : ColormapType, optional
+        Color cycle for groups without a `color_map` entry.
+    label_map : dict, optional
+        Legend label overrides by group name.
+    styles : dict or str, optional
+        Style overrides, keyed by artist (``hist``, ``errorbar``,
+        ``boundary``) with the domain-qualified ``'<group>.<artist>'`` form.
+    styles_map : dict, optional
+        Per-domain style overrides, merged over `styles`.
+    config : dict, optional
+        Configuration overrides (see ``CONFIG``).
+    config_map : dict, optional
+        Per-group configuration overrides.
+    analysis_label_options : dict or str, optional
+        Options for the analysis label block; not drawn when omitted.
+    template : str or dict, optional
+        A template configuration applied under the other options.
+    verbosity : int or str, default 'INFO'
+        Logging verbosity.
+    """
 
     parse_dataset = staticmethod(as_dataframe)
     DATA_FORMAT = DataFormat.MAPPING
@@ -19,6 +67,12 @@ class ScoreDistributionPlot(AbstractPlot):
     STYLES = {
         "hist": {
             "zorder": -5
+        },
+        "boundary": {
+            "ymin": 0,
+            "ymax": 0.4,
+            "linestyle": "--",
+            "color": "k"
         },
         "xtick": {
             "locator": "maxn",
@@ -32,39 +86,46 @@ class ScoreDistributionPlot(AbstractPlot):
     }
 
     CONFIG = {
-        "boundary_style": {
-            "ymin": 0,
-            "ymax": 0.4,
-            "linestyle": "--",
-            "color": "k"
-        }
+        # legend swatch for a histogram polygon, 'line' or 'box': 'line'
+        # renders an outline-only (step) histogram's swatch as a line matching
+        # the drawn outline, 'box' keeps the box; a filled histogram keeps its
+        # box with either option
+        "polygon_legend_handle": "line",
+        # how a group whose plot_options entry gives no 'plot_format' is
+        # drawn: 'hist' (a histogram) or 'errorbar' (points with error bars)
+        "plot_format": "hist",
     }
 
-    def __init__(self, data:dict[str, pd.DataFrame], plot_options:dict[str, dict],
-                 styles:Optional[Union[dict, str]]=None,
-                 analysis_label_options:Optional[dict]=None,
-                 config:Optional[dict]=None):
-        """
-        Arguments:
-            plot_options: dicionary
-                A dictionary containing plot options for various group of samples.
-                Format: { <sample_group>: {
-                            "samples": <list of sample names>,
-                            "styles": <options in mpl.hist>},
-                            "type": "hist" or "errorbar"
-                          ...}
-
-        """
+    def __init__(self, data: dict[str, pd.DataFrame],
+                 plot_options: Optional[dict[str, dict]] = None,
+                 color_map: Optional[dict[str, ColorType]] = None,
+                 color_cycle: Optional[ColormapType] = None,
+                 label_map: Optional[dict[str, str]] = None,
+                 styles: Optional[Union[dict, str]] = None,
+                 styles_map: Optional[dict[str, Any]] = None,
+                 config: Optional[dict[str, Any]] = None,
+                 config_map: Optional[dict[str, Any]] = None,
+                 analysis_label_options: Optional[dict] = None,
+                 template: Optional[Union[dict, str]] = None,
+                 verbosity: Union[int, str] = 'INFO') -> None:
         self.plot_options = plot_options
         super().__init__(data=data,
+                         color_map=color_map,
+                         color_cycle=color_cycle,
+                         label_map=label_map,
                          styles=styles,
+                         styles_map=styles_map,
+                         config=config,
+                         config_map=config_map,
                          analysis_label_options=analysis_label_options,
-                         config=config)
+                         template=template,
+                         verbosity=verbosity)
 
-    def draw(self, column_name:str="score", weight_name:Optional[str]="weight",
-             xlabel:str="Score", ylabel:str="Fraction of Events / {bin_width:.2f}",
-             boundaries:Optional[list]=None, nbins:int=25, xmin:float=0, xmax:float=1,
-             ymin:float=0, ymax:float=1, logy:bool=False):
+    def draw(self, column_name: str = "score", weight_name: Optional[str] = "weight",
+             xlabel: str = "Score", ylabel: str = "Fraction of Events / {bin_width:.2f}",
+             boundaries: Optional[list[float]] = None, nbins: int = 25,
+             xmin: float = 0, xmax: float = 1,
+             ymin: float = 0, ymax: float = 1, logy: bool = False) -> Axes:
         """Draw the score distribution of each sample group.
 
         Parameters
@@ -72,8 +133,8 @@ class ScoreDistributionPlot(AbstractPlot):
         column_name : str, default "score"
             Name of the score variable in the dataframe.
         weight_name : Optional[str], default "weight"
-            If specified, normalize the histogram by this weight
-            variable in the dataframe.
+            If specified, weight the histogram by this variable; the
+            distribution is normalized to unit area either way.
         xlabel : str, default "Score"
             Label of x-axis.
         ylabel : str, default "Fraction of Events / {bin_width:.2f}"
@@ -89,34 +150,24 @@ class ScoreDistributionPlot(AbstractPlot):
         logy : bool, default False
             Use a logarithmic y-axis.
         """
+        self.reset_metadata()
         ax = self.draw_frame(logy=logy)
-        for key in self.plot_options:
-            samples = self.plot_options[key]["samples"]
-            plot_style  = self.plot_options[key].get("styles", {})
-            df = pd.concat([self.data[sample] for sample in samples], ignore_index = True)
-            if weight_name is not None:
-                norm_weights = df[weight_name] / df[weight_name].sum()
+        plot_options = self.resolve_plot_options()
+        for group, options in plot_options.items():
+            df = pd.concat([self.data[sample] for sample in options['samples']],
+                           ignore_index=True)
+            weights = df[weight_name].to_numpy() if weight_name is not None else None
+            plot_format = options['plot_format']
+
+            if plot_format == PlotFormat.HIST:
+                self._draw_hist(ax, df[column_name].to_numpy(), weights,
+                                group, options['styles'], nbins, xmin, xmax)
+            elif plot_format == PlotFormat.ERRORBAR:
+                self._draw_errorbar(ax, df[column_name].to_numpy(), weights,
+                                    group, options['styles'], nbins, xmin, xmax)
             else:
-                norm_weights = None
-            plot_type = self.plot_options[key].get("type", "hist")
-            if plot_type == "hist":
-                styles = mp.concat((self.styles["hist"], plot_style), copy=True)
-                y, x, _ = ax.hist(df[column_name], nbins, range=(xmin, xmax),
-                                  weights=norm_weights, **styles)
-            elif plot_type == "errorbar":
-                n_data = len(df[column_name])
-                norm_weights = np.ones((n_data,)) / n_data
-                y, bins = np.histogram(df[column_name], nbins,
-                                       range=(xmin, xmax),
-                                       weights=norm_weights)
-                bin_centers  = 0.5*(bins[1:] + bins[:-1])
-                yerrlo, yerrhi = poisson_interval(y * n_data)
-                styles = mp.concat((self.styles["errorbar"], plot_style), copy=True)
-                ax.errorbar(bin_centers, y,
-                            yerr=(yerrlo / n_data, yerrhi / n_data),
-                            **styles)
-            else:
-                raise RuntimeError(f'unknown plot type: {plot_type}')
+                # PlotFormat.parse maps None to None
+                raise ValueError(f'invalid plot format: {plot_format}')
 
         bin_width = (xmax - xmin) / nbins
         ylabel = ylabel.format(bin_width=bin_width)
@@ -126,12 +177,106 @@ class ScoreDistributionPlot(AbstractPlot):
 
         # render any framework-registered artists (add_hline, ...)
         self.finalize()
+        if self.config['draw_legend']:
+            self.draw_legend(ax)
 
-        handles, labels = ax.get_legend_handles_labels()
-        new_handles = [Line2D([], [], c=h.get_edgecolor(), linestyle=h.get_linestyle(),
-                              **self.styles['legend_Line2D']) if isinstance(h, Polygon) else h for h in handles]
-        self.draw_legend(ax, handles=new_handles, labels=labels)
         if boundaries is not None:
+            boundary_styles = self.get_target_styles('boundary')
             for boundary in boundaries:
-                ax.axvline(x=boundary, **self.config["boundary_style"])
+                ax.axvline(x=boundary, **boundary_styles)
         return ax
+
+    def resolve_plot_options(self) -> dict[str, dict[str, Any]]:
+        """Validate and standardize the group plot options.
+
+        Without `plot_options`, each sample forms its own group. Each
+        resolved entry carries its validated samples, its parsed plot
+        format, and the framework-resolved artist styles with the group's
+        own styles layered on top.
+
+        Returns
+        -------
+        dict of (str, dict)
+            ``{<group>: {'samples': [...], 'plot_format': PlotFormat,
+            'styles': {...}}}``
+
+        Raises
+        ------
+        ValueError
+            If a group lists no samples, a duplicated sample, or a sample
+            absent from the data.
+        """
+        plot_options = self.plot_options
+        if plot_options is None:
+            plot_options = {name: {} for name in self.data}
+        resolved = {}
+        for group, options in plot_options.items():
+            options = deepcopy(options)
+            samples = options.setdefault('samples', [group])
+            if not samples:
+                raise ValueError(f'no samples specified for the group "{group}"')
+            if len(set(samples)) != len(samples):
+                raise ValueError(
+                    f'found duplicated samples for the group "{group}": {samples}'
+                )
+            missing = [sample for sample in samples if sample not in self.data]
+            if missing:
+                raise ValueError(
+                    f'the group "{group}" lists samples absent from the data: '
+                    f'{missing}'
+                )
+            plot_format = PlotFormat.parse(
+                options.get('plot_format', self.config['plot_format'])
+            )
+            base_styles = self.get_target_styles(plot_format.artist, group,
+                                                 default_label=group)
+            styles = self._merge_group_styles(base_styles,
+                                              options.get('styles', {}))
+            if 'color' not in styles:
+                # the cycle advances only for a group that takes a color from
+                # it, so a mapped or explicitly styled group does not consume
+                # the color the next unmapped one draws
+                styles['color'] = self.get_next_color()
+            options.update({'plot_format': plot_format, 'styles': styles})
+            resolved[group] = options
+        return resolved
+
+    def _draw_hist(self, ax: Axes, values: np.ndarray,
+                   weights: Optional[np.ndarray], group: str,
+                   styles: dict[str, Any], nbins: int,
+                   xmin: float, xmax: float) -> None:
+        norm_weights = None if weights is None else weights / weights.sum()
+        _, _, patches = ax.hist(values, nbins, range=(xmin, xmax),
+                                weights=norm_weights, **styles)
+        # a step histogram returns its polygons in a list, a bar histogram one
+        # BarContainer; the label is passed explicitly because a bar histogram
+        # labels its first bar while the container itself carries a hidden
+        # '_container' label
+        handle = patches[0] if isinstance(patches, list) else patches
+        self.update_legend_handles({'hist': handle}, domain=group,
+                                   labels={'hist': styles.get('label')})
+
+    def _draw_errorbar(self, ax: Axes, values: np.ndarray,
+                       weights: Optional[np.ndarray], group: str,
+                       styles: dict[str, Any], nbins: int,
+                       xmin: float, xmax: float) -> None:
+        # the weighted histogram normalized to unit area; 'auto' errors give
+        # the Poisson interval for unit weights and the sumw2 error otherwise
+        y, bin_edges, yerr = histogram(
+            values, weights=weights, bins=nbins, bin_range=(xmin, xmax),
+            normalize=True, evaluate_error=True, error_mode='auto')
+        bin_centers = bin_edge_to_bin_center(bin_edges)
+        handle = ax.errorbar(bin_centers, y, yerr=yerr, **styles)
+        self.update_legend_handles({'errorbar': handle}, domain=group)
+
+    @staticmethod
+    def _merge_group_styles(styles: dict[str, Any],
+                            group_styles: dict[str, Any]) -> dict[str, Any]:
+        """Layer a group's own plot_options styles over the resolved styles,
+        dropping any data-control keys that would collide with the draw
+        call's own arguments."""
+        merged = dict(styles)
+        merged.update(group_styles)
+        for reserved in ('bins', 'range', 'weights', 'x', 'y', 'yerr'):
+            merged.pop(reserved, None)
+        return merged

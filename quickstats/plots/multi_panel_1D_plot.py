@@ -32,6 +32,7 @@ class MultiPanel1DPlot(General1DPlot):
     def __init__(
         self,
         data:Union[pd.DataFrame, dict[str, pd.DataFrame]],
+        color_map:Optional[dict]=None,
         color_cycle:Optional[ColormapType]=None,
         color_cycle_map:Optional[dict[str, ColormapType]]=None,
         label_map:Optional[dict]=None,
@@ -39,11 +40,53 @@ class MultiPanel1DPlot(General1DPlot):
         styles_map:Optional[dict]=None,
         config:Optional[dict]=None,
         config_map: Optional[dict] = None,
-        analysis_label_options:Optional[dict]=None
+        analysis_label_options:Optional[dict]=None,
+        template:Optional[Union[dict, str]]=None,
+        figure_index:Optional[int]=None,
+        verbosity:Union[int, str]='INFO'
     ) -> None:
+        """
+        Initialize MultiPanel1DPlot.
 
+        Parameters
+        ----------
+        data : pandas.DataFrame or dict of (str, pandas.DataFrame)
+            Input data. Either a single DataFrame or a dictionary mapping
+            target names to DataFrames.
+        color_map : dict, optional
+            Color overrides by target name.
+        color_cycle : ColormapType, optional
+            Color cycle for automatic color assignment.
+        color_cycle_map : dict, optional
+            Per-target color-cycle overrides, replacing the color cycle
+            for the targets they address.
+        label_map : dict, optional
+            Mapping of targets to display labels.
+        styles : dict or str, optional
+            Global style overrides.
+        styles_map : dict, optional
+            Per-domain style overrides, merged over `styles`.
+        config : dict, optional
+            Plot configuration overrides. See
+            :attr:`MultiPanel1DPlot.CONFIG`.
+        config_map : dict, optional
+            Per-domain configuration overrides.
+        analysis_label_options : dict or str, optional
+            Options for analysis-label rendering.
+        template : dict or str, optional
+            Template configuration merged beneath the explicit options: the
+            name of a class template (see :attr:`TEMPLATES`), the path to a
+            configuration file (JSON, YAML or TOML), or a dict of override
+            fragments (``styles``, ``styles_map``, ``color_map``,
+            ``label_map``, ``config``).
+        figure_index : int, optional
+            Index of the matplotlib figure to draw on.
+        verbosity : int or str, default 'INFO'
+            Logging verbosity.
+        """
         super().__init__(
             data=data,
+            color_map=color_map,
             color_cycle=color_cycle,
             color_cycle_map=color_cycle_map,
             label_map=label_map,
@@ -51,7 +94,10 @@ class MultiPanel1DPlot(General1DPlot):
             styles_map=styles_map,
             config=config,
             config_map=config_map,
-            analysis_label_options=analysis_label_options
+            analysis_label_options=analysis_label_options,
+            template=template,
+            figure_index=figure_index,
+            verbosity=verbosity
         )
 
     def draw(

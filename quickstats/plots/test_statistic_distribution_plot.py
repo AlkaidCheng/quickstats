@@ -137,7 +137,12 @@ class TestStatisticDistributionPlot(AbstractPlot):
                  color_map:Optional[dict]=None,
                  label_map:Optional[dict]=None,
                  styles:Optional[Union[dict, str]]=None,
-                 analysis_label_options:Optional[Union[dict, str]]='default'):
+                 config:Optional[dict]=None,
+                 styles_map:Optional[dict]=None,
+                 analysis_label_options:Optional[Union[dict, str]]='default',
+                 template:Optional[Union[dict, str]]=None,
+                 figure_index:Optional[int]=None,
+                 verbosity:Union[int, str]='INFO'):
         """
         Parameters
         ----------
@@ -176,11 +181,30 @@ class TestStatisticDistributionPlot(AbstractPlot):
             key without a domain-scoped entry falls back to the base key.
         styles : dict or str, optional
             Global styles for plot elements.
+        config : dict, optional
+            Plot configuration overrides. See
+            :attr:`TestStatisticDistributionPlot.CONFIG`.
+        styles_map : dict, optional
+            Per-domain style overrides, merged over `styles`.
         analysis_label_options : dict or str, optional
             Options for analysis-label rendering.
+        template : dict or str, optional
+            Template configuration merged beneath the explicit options: the
+            name of a class template (see :attr:`TEMPLATES`), the path to a
+            configuration file (JSON, YAML or TOML), or a dict of override
+            fragments (``styles``, ``styles_map``, ``color_map``,
+            ``label_map``, ``config``).
+        figure_index : int, optional
+            Index of the matplotlib figure to draw on.
+        verbosity : int or str, default 'INFO'
+            Logging verbosity.
         """
         super().__init__(color_map=color_map, label_map=label_map, styles=styles,
-                         analysis_label_options=analysis_label_options)
+                         config=config, styles_map=styles_map,
+                         analysis_label_options=analysis_label_options,
+                         template=template,
+                         figure_index=figure_index,
+                         verbosity=verbosity)
 
         self.load_data(data)
         # the secondary distributions (for the comparison plot) are read the

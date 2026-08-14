@@ -10,7 +10,7 @@ from quickstats.maths.interpolation import get_intervals
 from .general_1D_plot import General1DPlot
 from .likelihood_mixin import LikelihoodMixin
 from .template import create_transform
-from .colors import ColormapType
+from .colors import ColorType, ColormapType
 
 class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
     """
@@ -63,23 +63,74 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
     def __init__(
         self,
         data: Union[pd.DataFrame, dict[str, pd.DataFrame]],
+        color_map: Optional[dict[str, ColorType]] = None,
         color_cycle: Optional[ColormapType] = None,
+        color_cycle_map: Optional[dict[str, ColormapType]] = None,
         label_map: Optional[dict[str, str]] = None,
         styles: Optional[dict[str, Any]] = None,
         styles_map: Optional[dict[str, dict[str, Any]]] = None,
         analysis_label_options: Optional[dict[str, Any]] = None,
-        config: Optional[dict[str, Any]] = None
+        config: Optional[dict[str, Any]] = None,
+        config_map: Optional[dict[str, dict[str, Any]]] = None,
+        template: Optional[Union[dict[str, Any], str]] = None,
+        figure_index: Optional[int] = None,
+        verbosity: Union[int, str] = 'INFO'
     ) -> None:
+        """
+        Initialize Likelihood1DPlot.
+
+        Parameters
+        ----------
+        data : pandas.DataFrame or dict of (str, pandas.DataFrame)
+            Likelihood scan data. Either a single DataFrame or a dictionary
+            mapping target names to DataFrames.
+        color_map : dict, optional
+            Color overrides by target name.
+        color_cycle : ColormapType, optional
+            Color cycle for automatic color assignment.
+        color_cycle_map : dict, optional
+            Per-target color-cycle overrides, replacing the color cycle
+            for the targets they address.
+        label_map : dict, optional
+            Mapping of targets to display labels.
+        styles : dict or str, optional
+            Global style overrides.
+        styles_map : dict, optional
+            Per-domain style overrides, merged over `styles`.
+        analysis_label_options : dict or str, optional
+            Options for analysis-label rendering.
+        config : dict, optional
+            Plot configuration overrides. See
+            :attr:`Likelihood1DPlot.CONFIG`.
+        config_map : dict, optional
+            Per-domain configuration overrides.
+        template : dict or str, optional
+            Template configuration merged beneath the explicit options: the
+            name of a class template (see :attr:`TEMPLATES`), the path to a
+            configuration file (JSON, YAML or TOML), or a dict of override
+            fragments (``styles``, ``styles_map``, ``color_map``,
+            ``label_map``, ``config``).
+        figure_index : int, optional
+            Index of the matplotlib figure to draw on.
+        verbosity : int or str, default 'INFO'
+            Logging verbosity.
+        """
         self.intervals: dict[str, list[tuple[float, float]]] = {}
         self.intervals_map: dict[Optional[str], dict[str, list[tuple[float, float]]]] = {}
         super().__init__(
             data=data,
+            color_map=color_map,
             color_cycle=color_cycle,
+            color_cycle_map=color_cycle_map,
             label_map=label_map,
             styles=styles,
             styles_map=styles_map,
             analysis_label_options=analysis_label_options,
-            config=config
+            config=config,
+            config_map=config_map,
+            template=template,
+            figure_index=figure_index,
+            verbosity=verbosity
         )
 
     def reset_metadata(self) -> None:

@@ -118,9 +118,9 @@ class UpperLimit3DPlot(AbstractPlot):
                  styles:Optional[Union[dict, str]]=None,
                  styles_map:Optional[dict]=None,
                  config:Optional[dict]=None,
-                 config_map:Optional[dict]=None,
                  analysis_label_options:Optional[Union[dict, str]]='default',
                  template:Optional[Union[dict, str]]=None,
+                 figure_index:Optional[int]=None,
                  verbosity:Union[int, str]='INFO'):
         """
         Parameters
@@ -169,8 +169,6 @@ class UpperLimit3DPlot(AbstractPlot):
             Per-domain style overrides, merged over `styles`.
         config : dict, optional
             Plot configuration overrides. See :attr:`UpperLimit3DPlot.CONFIG`.
-        config_map : dict, optional
-            Per-domain configuration overrides.
         analysis_label_options : dict or str, optional
             Options for analysis-label rendering.
         template : dict or str, optional
@@ -179,6 +177,8 @@ class UpperLimit3DPlot(AbstractPlot):
             configuration file (JSON, YAML or TOML), or a dict of override
             fragments (``styles``, ``styles_map``, ``color_map``,
             ``label_map``, ``config``).
+        figure_index : int, optional
+            Index of the matplotlib figure to draw on.
         verbosity : int or str, default 'INFO'
             Logging verbosity.
         """
@@ -191,9 +191,9 @@ class UpperLimit3DPlot(AbstractPlot):
                          styles=styles,
                          styles_map=styles_map,
                          config=config,
-                         config_map=config_map,
                          analysis_label_options=analysis_label_options,
                          template=template,
+                         figure_index=figure_index,
                          verbosity=verbosity)
         # secondary data
         self.data_sec = data_sec

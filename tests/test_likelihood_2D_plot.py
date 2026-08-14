@@ -188,3 +188,13 @@ class TestDegenerateLevels:
         facecolors = plot.get_handle('contourf').get_facecolor()
         assert tuple(facecolors[0]) == pytest.approx(to_rgba('red', 0.5))
         assert facecolors[-1][-1] == 0.0
+
+
+class TestConstructorSurface:
+
+    def test_standard_options_accepted(self, nll):
+        plot = Likelihood2DPlot(
+            {'ds': nll}, color_cycle_map={},
+            template={'label_map': {'from_template': 'Templated'}},
+            figure_index=None, verbosity='WARNING')
+        assert plot.label_map['from_template'] == 'Templated'

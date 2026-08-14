@@ -126,6 +126,7 @@ class DataModelingPlot(HistogramPlot):
         analysis_label_options: Optional[Union[str, dict[str, Any]]] = None,
         config: Optional[dict[str, Any]] = None,
         config_map: Optional[dict[str, dict[str, Any]]] = None,
+        template: Optional[Union[dict, str]] = None,
         figure_index: Optional[int] = None,
         verbosity: Union[int, str] = 'INFO'
     ) -> None:
@@ -172,6 +173,11 @@ class DataModelingPlot(HistogramPlot):
             Per-domain configuration overrides. Scopes addressing a target
             (``'obs'``, ``'ob*'``) override its formats; the
             ``'<scope>.<role>'`` keys override a whole role's defaults.
+        template : dict or str, optional
+            Template configuration merged beneath the explicit options: the
+            name of a class template, the path to a configuration file (JSON,
+            YAML or TOML), or a dict of override fragments (``styles``,
+            ``styles_map``, ``color_map``, ``label_map``, ``config``).
         figure_index : Optional[int], default None
             Index of the matplotlib figure to draw on.
         verbosity : Union[int, str], default 'INFO'
@@ -194,6 +200,7 @@ class DataModelingPlot(HistogramPlot):
             analysis_label_options=analysis_label_options,
             config=config,
             config_map=config_map,
+            template=template,
             figure_index=figure_index,
             verbosity=verbosity
         )

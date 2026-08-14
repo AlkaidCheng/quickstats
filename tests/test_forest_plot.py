@@ -59,6 +59,14 @@ class TestForestPlotBasics:
         # unmapped series
         assert markers[0].get_color() == 'hdbs:starcommandblue'
 
+    def test_color_cycle_option_replaces_the_class_palette(self):
+        from matplotlib.colors import to_rgba
+        plot = ForestPlot(_data(), series_map=SINGLE_SPEC,
+                          color_cycle=['#123456', '#654321'])
+        ax = plot.draw()
+        markers = [line for line in ax.lines if line.get_marker() == 'o']
+        assert to_rgba(markers[0].get_color()) == to_rgba('#123456')
+
     def test_draw_multi_series(self):
         ax = ForestPlot(_multi_data(), series_map=MULTI_SPEC).draw()
         markers = [line for line in ax.lines if line.get_marker() == 'o']

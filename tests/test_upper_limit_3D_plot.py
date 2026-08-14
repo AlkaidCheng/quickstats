@@ -254,7 +254,7 @@ class TestModernizationFixes:
     def test_standard_constructor_options(self):
         plot = UpperLimit3DPlot(
             make_grid(), num_grid_points=N,
-            styles_map={'2sigma': {}}, config_map={}, template=None,
+            styles_map={'2sigma': {}}, template=None,
             verbosity='WARNING')
         assert draw(plot) is not None
 

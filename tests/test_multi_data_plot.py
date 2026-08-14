@@ -121,3 +121,18 @@ class TestResolveTargetsDiagnostics:
         plot = General1DPlot({'a': scan, 'b': scan})
         with pytest.raises(ValueError, match="'bad'"):
             plot.resolve_targets(['bad'])
+
+
+class TestConstructorSurface:
+    """The standard template option is accepted and merged beneath the
+    explicit options, for the whole MultiDataPlot family."""
+
+    def test_template_option_is_accepted_and_merged(self, scan):
+        plot = MultiDataPlot(scan,
+                             template={'label_map': {'mu': 'Templated'}})
+        assert plot.label_map['mu'] == 'Templated'
+
+    def test_explicit_options_beat_the_template(self, scan):
+        plot = MultiDataPlot(scan, label_map={'mu': 'Explicit'},
+                             template={'label_map': {'mu': 'Templated'}})
+        assert plot.label_map['mu'] == 'Explicit'

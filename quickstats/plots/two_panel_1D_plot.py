@@ -77,6 +77,11 @@ class TwoPanel1DPlot(General1DPlot):
         ``error_on_top`` stacks the error band above the line.
     config_map : dict, optional
         Per-target configuration overrides.
+    template : dict or str, optional
+        Template configuration merged beneath the explicit options: the
+        name of a class template, the path to a configuration file (JSON,
+        YAML or TOML), or a dict of override fragments (``styles``,
+        ``styles_map``, ``color_map``, ``label_map``, ``config``).
     figure_index : int, optional
         Index of the matplotlib figure to draw on.
     verbosity : int or str, default 'INFO'
@@ -152,6 +157,8 @@ class TwoPanel1DPlot(General1DPlot):
         analysis_label_options: Optional[Union[str, dict[str, Any]]] = None,
         config: Optional[dict[str, Any]] = None,
         config_map: Optional[dict[str, dict[str, Any]]] = None,
+        template: Optional[Union[dict, str]] = None,
+        figure_index: Optional[int] = None,
         verbosity: Union[int, str] = 'INFO'
     ) -> None:
         """
@@ -196,6 +203,8 @@ class TwoPanel1DPlot(General1DPlot):
             analysis_label_options=analysis_label_options,
             config=config,
             config_map=config_map,
+            template=template,
+            figure_index=figure_index,
             verbosity=verbosity
         )
 

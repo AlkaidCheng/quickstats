@@ -293,7 +293,9 @@ class TestStatisticDistributionPlot(AbstractPlot):
             styles['color'] = self.get_target_color(color_key, target)
             styles['label'] = self.get_target_label(f'quantile.{label_key}', target)
             styles.update(overrides)
-            return ax.axvline(x, 0, ymax, **styles)
+            styles.setdefault('ymin', 0)
+            styles.setdefault('ymax', ymax)
+            return ax.axvline(x, **styles)
 
         qmu_obs = data['observed']['teststat']
         qmu_exp = data['expected']['teststat'][0]

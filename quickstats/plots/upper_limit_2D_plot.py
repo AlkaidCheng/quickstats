@@ -546,9 +546,10 @@ class UpperLimit2DPlot(AbstractPlot):
             if draw_length and (length is not None):
                 interval_str = option[f'{key}_length_fmt'].format(length=length, decimal_place=decimal_place)
                 texts.append(interval_str)
+        annotate_styles = self.get_target_styles('annotate')
+        annotate_styles.setdefault('xycoords', 'axes fraction')
         for i, text in enumerate(texts):
-            ax.annotate(text, (loc[0], loc[1] - i * dy), xycoords='axes fraction',
-                        **self.styles['annotate'])
+            ax.annotate(text, (loc[0], loc[1] - i * dy), **annotate_styles)
 
     def draw(self, column:Optional[str]=None, xlabel:str="", ylabel:str="",
              ylim=None, xlim=None, scale_theory:bool=False, logx:bool=False,

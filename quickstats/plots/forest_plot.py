@@ -1386,11 +1386,10 @@ class ForestPlot(AbstractPlot):
         text = styles.pop("label", None)
         if text is None:
             return
-        transform = create_transform(transform_x="axis", transform_y="data")
-        ax.text(
-            float(self.config["value_xpos"]), y, text,
-            transform=transform, **styles,
+        styles["transform"] = create_transform(
+            transform_x="axis", transform_y="data"
         )
+        ax.text(float(self.config["value_xpos"]), y, text, **styles)
 
     def _style_target_labels(self, ax: Axes, targets: Sequence[str]) -> None:
         """Apply per-row colours and styles to the y-tick labels.
@@ -1438,8 +1437,9 @@ class ForestPlot(AbstractPlot):
                 "text", f"{target}.target_label"
             )
             styles.pop("label", None)
+            styles["transform"] = transform
             text = self.get_target_label(target) or target
-            ax.text(xpos, float(y), text, transform=transform, **styles)
+            ax.text(xpos, float(y), text, **styles)
 
     @staticmethod
     def _resolve_group_label_ypos(value: Union[Real, str, None]) -> Optional[float]:
@@ -1571,8 +1571,9 @@ class ForestPlot(AbstractPlot):
                 styles.setdefault(
                     "bbox", dict(self.get_target_styles("group_label_frame"))
                 )
+            styles["transform"] = transform
             text = self.get_target_label(str(label)) or str(label)
-            ax.text(xpos, y_label, text, transform=transform, **styles)
+            ax.text(xpos, y_label, text, **styles)
 
     def _draw_row_bands(
         self,

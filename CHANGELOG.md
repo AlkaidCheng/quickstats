@@ -166,6 +166,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Duplicate-kwarg TypeError on a user style entry at five draw sites: ForestPlot's text transforms, Likelihood1DPlot's level lines, TestStatisticDistributionPlot's quantile extents, UpperLimit2DPlot's constraint annotation and CorrelationPlot's colorbar. (!532)
 - ScoreDistributionPlot's errorbar groups honor weight_name, taking central values from the weighted histogram with sum-of-weights-squared errors, where weights were silently ignored. (!530)
 - UpperLimit3DPlot draws with a user zorder in the SM-line styles or a user label in the highlight styles, both of which raised, and the excluded region no longer replaces the 2-sigma band's legend handle. (!529)
 - PdfDistributionPlot draws the shade error format and a bar whose width or alignment comes from the styles, both of which raised, and refuses an unknown plot_type with a clear error. (!528)

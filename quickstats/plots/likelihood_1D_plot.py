@@ -115,12 +115,13 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         x_pos = text_styles.get('x', 0.98)
         text_styles.setdefault('va', 'bottom' if (0 < x_pos < 1) else 'center')
         transform = create_transform(transform_x="axis", transform_y="data")
+        line_styles.setdefault('zorder', 0)
+        line_styles['transform'] = transform
+        text_styles['transform'] = transform
 
         for spec in level_specs.values():
-            ax.hlines(spec['chi2'], xmin=0, xmax=1, zorder=0,
-                     transform=transform, **line_styles)
-            ax.text(y=spec['chi2'], s=spec['label'],
-                   transform=transform, **text_styles)
+            ax.hlines(spec['chi2'], xmin=0, xmax=1, **line_styles)
+            ax.text(y=spec['chi2'], s=spec['label'], **text_styles)
 
     def draw_level_intervals(
         self,

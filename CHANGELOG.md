@@ -54,6 +54,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- PdfDistributionPlot's constructor takes the standard color_map, styles_map, config_map, template and verbosity options. (!528)
 - VariableDistributionPlot resolves each target's artist styles through the styles system, so a styles_map scope and the color and label maps reach them, and its constructor takes the standard config_map and figure_index options. (!527)
 - The plotting colour-resolution design note states which surface owns a colour (color_map for designated objects, styles for an artist's own default) and covers how a colormap resolves for a field artist. (!526)
 - General2DPlot's constructor takes the standard color_cycle_map, config_map, figure_index and verbosity options, and a color_cycle_map entry replaces the colormap of the fields it addresses, keyed by artist, by target, or by both. (!524)
@@ -154,6 +155,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- PdfDistributionPlot draws the shade error format and a bar whose width or alignment comes from the styles, both of which raised, and refuses an unknown plot_type with a clear error. (!528)
 - A VariableDistributionPlot target that takes its color from color_map or its own styles no longer consumes a color from the cycle, which shifted the colors of the targets drawn after it. (!527)
 - A VariableDistributionPlot comparison component keeps its own mode instead of being overwritten by the top-level default, and a component missing its target or reference raises a clear error. (!527)
 - General2DPlot applies the color_map, label_map and styles_map it accepts, and lets the contour_levels, clabel_loc and logz draw arguments override the styles values they duplicate. (!524)

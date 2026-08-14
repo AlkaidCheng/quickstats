@@ -135,6 +135,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- UpperLimit1DPlot's unread curve_line_styles and curve_fill_styles config entries. (!531)
 - UpperLimit3DPlot's unused curve_line_styles and curve_fill_styles config entries. (!529)
 - The CollectiveDataPlot class, superseded by MultiDataPlot. (!521)
 - BumpHunt1DPlot's color_cycle constructor option and its line_collection and line styles entries, superseded by the color map and the dedicated line domains. (!511)

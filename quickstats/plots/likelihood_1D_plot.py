@@ -109,8 +109,16 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         if not level_specs:
             return
 
-        line_styles = mp.concat((self.styles['line'], self.styles['level_line']), copy=True)
-        text_styles = mp.concat((self.styles['text'], self.styles['level_text']), copy=True)
+        # the level entries carry only the level-specific overrides on top of
+        # the base 'line' / 'text' artist entries
+        line_styles = mp.concat(
+            (self.get_target_styles('line'), self.get_target_styles('level_line')),
+            copy=True
+        )
+        text_styles = mp.concat(
+            (self.get_target_styles('text'), self.get_target_styles('level_text')),
+            copy=True
+        )
 
         x_pos = text_styles.get('x', 0.98)
         text_styles.setdefault('va', 'bottom' if (0 < x_pos < 1) else 'center')
@@ -141,10 +149,7 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         if all(not len(intervals) for intervals in self.intervals.values()):
             return
 
-        styles = self.styles['level_interval']
-        if domain is not None:
-            domain_styles = self.styles_map.get(domain, {}).get('level_interval')
-            styles = mp.concat((styles, domain_styles))
+        styles = self.get_target_styles('level_interval', domain)
 
         # the interval texts are positioned in axes fractions by construction
         annotate_styles = self.get_target_styles('annotate', domain)

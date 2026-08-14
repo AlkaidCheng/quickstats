@@ -1,4 +1,4 @@
-"""Tests for CorrelationPlot's colorbar styling."""
+"""Tests for CorrelationPlot's style routing."""
 import matplotlib
 matplotlib.use('Agg')
 
@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 import matplotlib.pyplot as plt
+from matplotlib.colors import Normalize
 
 from quickstats.plots import CorrelationPlot
 
@@ -14,6 +15,16 @@ from quickstats.plots import CorrelationPlot
 def data():
     values = np.corrcoef(np.random.default_rng(0).normal(size=(4, 50)))
     return pd.DataFrame(values, columns=list('abcd'), index=list('abcd'))
+
+
+@pytest.fixture
+def corr():
+    return pd.DataFrame(
+        np.array([[1.0, -0.4, 0.2],
+                  [-0.4, 1.0, 0.6],
+                  [0.2, 0.6, 1.0]]),
+        columns=['a', 'b', 'c'], index=['a', 'b', 'c'],
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -36,3 +47,48 @@ class TestColorbarStyles:
         plot = CorrelationPlot(data)
         plot.draw(draw_colorbar=True)
         assert len(plot.figure.axes) == 2
+
+
+class TestMatshowRange:
+    """The color range flows through the 'matshow' styles entry; the draw
+    arguments are sentinels that override it only when given."""
+
+    def test_default_range(self, corr):
+        ax = CorrelationPlot(corr).draw()
+        assert ax.images[0].get_clim() == (-1.0, 1.0)
+
+    def test_user_styles_range(self, corr):
+        plot = CorrelationPlot(corr, styles={'matshow': {'vmin': 0.0, 'vmax': 0.5}})
+        ax = plot.draw()
+        assert ax.images[0].get_clim() == (0.0, 0.5)
+
+    def test_user_styles_norm(self, corr):
+        plot = CorrelationPlot(
+            corr, styles={'matshow': {'norm': Normalize(-0.5, 0.5)}})
+        ax = plot.draw()
+        assert ax.images[0].get_clim() == (-0.5, 0.5)
+
+    def test_draw_arguments_override_styles(self, corr):
+        plot = CorrelationPlot(corr, styles={'matshow': {'vmin': 0.0, 'vmax': 0.5}})
+        ax = plot.draw(vmin=-2.0, vmax=2.0)
+        assert ax.images[0].get_clim() == (-2.0, 2.0)
+
+    def test_norm_argument_drops_the_plain_limits(self, corr):
+        ax = CorrelationPlot(corr).draw(norm=Normalize(-0.5, 0.5))
+        assert ax.images[0].get_clim() == (-0.5, 0.5)
+
+
+class TestTickLength:
+    """The invisible ticks are the 'axis' styles declaration, so a user
+    override reaches the render."""
+
+    def test_default_ticks_invisible(self, corr):
+        ax = CorrelationPlot(corr).draw()
+        for tick in ax.xaxis.get_major_ticks() + ax.yaxis.get_major_ticks():
+            assert tick.tick1line.get_markersize() == 0
+
+    def test_user_tick_length_override(self, corr):
+        plot = CorrelationPlot(corr, styles={'axis': {'major_length': 5}})
+        ax = plot.draw()
+        assert ax.xaxis.get_major_ticks()[0].tick1line.get_markersize() == 5
+        assert ax.yaxis.get_major_ticks()[0].tick1line.get_markersize() == 5

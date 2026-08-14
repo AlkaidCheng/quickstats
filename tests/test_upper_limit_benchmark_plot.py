@@ -425,6 +425,44 @@ class TestTheoryColumns:
         plot.draw()
 
 
+class TestTheoryStyles:
+    """draw_theory_points resolves its base styles from the theory domain in
+    both branches, so explicit styles layer on top of the STYLES_MAP defaults
+    instead of replacing them."""
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        yield
+        plt.close('all')
+
+    @staticmethod
+    def _plot(theory_func=None):
+        theory_func = theory_func or (lambda kl: np.full(len(kl), 8.0))
+        return UpperLimitBenchmarkPlot(
+            _data().assign(kl=[1.0, 2.0, 1.0]),
+            theory_func=theory_func, theory_columns='kl')
+
+    def test_explicit_styles_keep_the_domain_resolution(self):
+        plot = self._plot()
+        _, ax = plt.subplots()
+        plot.draw_theory_points(ax, styles={'markersize': 11})
+        line = ax.lines[-1]
+        assert line.get_marker() == 'P'          # STYLES_MAP['theory']
+        assert line.get_markersize() == 11       # the explicit override
+
+    def test_explicit_unc_styles_keep_the_domain_resolution(self):
+        def theory(kl):
+            scale = np.full(len(kl), 8.0)
+            return kl, scale, scale * 0.9, scale * 1.1
+
+        plot = self._plot(theory)
+        _, ax = plt.subplots()
+        plot.draw_theory_points(ax, unc_styles={'zorder': 5})
+        band = ax.collections[0]
+        assert band.get_alpha() == 1             # STYLES_MAP['theory_unc']
+        assert band.get_zorder() == 5            # the explicit override
+
+
 class TestNameRegistration:
     """A dataset and a benchmark both scope a domain, so both are declared and
     validated: a name carries one role, and an atom carries no separator."""

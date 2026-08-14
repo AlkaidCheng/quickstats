@@ -124,15 +124,14 @@ class HypoTestInverterPlot(AbstractPlot):
         p2sigma = df[2].values
 
         handles = {}
+        # resolving against the band target runs the domain cascade
+        # ('2sigma.fill_between' styles keys) and overlays the band's mapped
+        # facecolor and label
         if nsig >= 2:
-            band_styles = self.get_target_styles('fill_between')
-            band_styles['facecolor'] = self.get_target_color('2sigma')
-            band_styles['label'] = self.get_target_label('2sigma')
+            band_styles = self.get_target_styles('fill_between', '2sigma')
             handles['2sigma'] = ax.fill_between(mu_values, n2sigma, p2sigma, **band_styles)
         if nsig >= 1:
-            band_styles = self.get_target_styles('fill_between')
-            band_styles['facecolor'] = self.get_target_color('1sigma')
-            band_styles['label'] = self.get_target_label('1sigma')
+            band_styles = self.get_target_styles('fill_between', '1sigma')
             handles['1sigma'] = ax.fill_between(mu_values, n1sigma, p1sigma, **band_styles)
         # the expected median is a line target like the observed curves: draw
         # it as an errorbar without errors so all line artists share the

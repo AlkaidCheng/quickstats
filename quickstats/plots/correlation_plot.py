@@ -3,6 +3,7 @@ from collections.abc import Callable
 
 import numpy as np
 import pandas as pd
+from matplotlib.colors import Normalize
 
 from quickstats.plots import AbstractPlot
 from quickstats.plots.core import DataFormat, as_dataframe
@@ -18,7 +19,9 @@ class CorrelationPlot(AbstractPlot):
     ``STYLES`` keys specific to this plot are:
 
     - ``'matshow'``    : options forwarded to ``ax.matshow``; ``'cmap'`` is the
-      default colormap (overridable per-draw with the ``cmap`` argument).
+      default colormap and ``'vmin'`` / ``'vmax'`` the default color range
+      (overridable per-draw with the ``cmap``, ``vmin``, ``vmax`` and ``norm``
+      arguments).
     - ``'values'``     : options forwarded to the per-cell value ``ax.text``
       (alignment, ``fontsize``).  ``'color'`` is the value-text color; the
       default ``'auto'`` picks a per-cell contrast color, and it is overridable
@@ -68,7 +71,9 @@ class CorrelationPlot(AbstractPlot):
         },
         'colorbar_axis': {},
         'matshow': {
-            'cmap': 'RdBu_r'
+            'cmap': 'RdBu_r',
+            'vmin': -1,
+            'vmax': 1
         },
         'values': {
             'horizontalalignment': 'center',
@@ -120,12 +125,9 @@ class CorrelationPlot(AbstractPlot):
              value_precision: int = 2,
              title: Optional[str] = None,
              xlabel: Optional[str] = None, ylabel: Optional[str] = None,
-             vmin: Optional[float] = -1, vmax: Optional[float] = 1,
-             norm: Optional = None, draw_colorbar: bool = False,
+             vmin: Optional[float] = None, vmax: Optional[float] = None,
+             norm: Optional[Normalize] = None, draw_colorbar: bool = False,
              colorbar_label: Optional[str] = None):
-        if norm is not None:
-            vmin, vmax = None, None
-
         size = np.max([len(self.data.columns), len(self.data.index)])
         figsize = size * figscale
         ax = self.draw_frame()
@@ -136,9 +138,17 @@ class CorrelationPlot(AbstractPlot):
         matshow_styles = self.get_target_styles('matshow')
         if cmap is not None:
             matshow_styles['cmap'] = cmap
-        matshow_styles['norm'] = norm
-        matshow_styles['vmin'] = vmin
-        matshow_styles['vmax'] = vmax
+        if norm is not None:
+            matshow_styles['norm'] = norm
+        if vmin is not None:
+            matshow_styles['vmin'] = vmin
+        if vmax is not None:
+            matshow_styles['vmax'] = vmax
+        # a norm carries its own data range; the plain limits must not
+        # accompany it
+        if matshow_styles.get('norm') is not None:
+            matshow_styles.pop('vmin', None)
+            matshow_styles.pop('vmax', None)
         handle = ax.matshow(self.data, **matshow_styles)
 
         if draw_colorbar:
@@ -189,7 +199,6 @@ class CorrelationPlot(AbstractPlot):
         if ylabelpad is not None:
             ax.tick_params(axis='y', which='major', pad=ylabelpad)
 
-        ax.tick_params(axis="both", which="both", length=0)
         ax.xaxis.set_ticks_position(xlabelpos)
         ax.yaxis.set_ticks_position(ylabelpos)
 

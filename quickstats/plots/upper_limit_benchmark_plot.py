@@ -781,21 +781,19 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                            unc_styles:Optional[dict]=None,
                            unc_color:Optional[str]=None,
                            label:Optional[str]=None):
-        if styles is None:
-            # theory is one spanning artist, not per benchmark, so its domain
-            # carries no benchmark component, just '<dataset>.theory'
-            styles = self.get_target_styles(
-                'plot', target=self._element_domain('theory', dataset=target))
-        else:
-            styles = combine_dict(self.styles['plot'], styles)
+        # theory is one spanning artist, not per benchmark, so its domain
+        # carries no benchmark component, just '<dataset>.theory'; explicit
+        # styles layer on top of the resolved domain styles
+        base_styles = self.get_target_styles(
+            'plot', target=self._element_domain('theory', dataset=target))
+        styles = base_styles if styles is None else combine_dict(base_styles, styles)
         if color is None:
             color = self.get_target_color('theory', target)
-        if unc_styles is None:
-            unc_styles = self.get_target_styles(
-                'fill_between',
-                target=self._element_domain('theory_unc', dataset=target))
-        else:
-            unc_styles = combine_dict(unc_styles)
+        base_unc_styles = self.get_target_styles(
+            'fill_between',
+            target=self._element_domain('theory_unc', dataset=target))
+        unc_styles = (base_unc_styles if unc_styles is None
+                      else combine_dict(base_unc_styles, unc_styles))
         if unc_color is None:
             unc_color = self.get_target_color('theory_unc', target)
         if label is None:

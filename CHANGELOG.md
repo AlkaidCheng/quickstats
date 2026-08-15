@@ -166,6 +166,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Crashes on degenerate inputs: HypoTestInverterPlot draws results without expected p-value distributions (a bare KeyError before), Likelihood2DPlot survives sigma_levels=None and a single-level filled contour, UpperLimit2DPlot's constraint interval tolerates the limit curve touching the theory line exactly at a sample, MultiDataPlot names invalid targets in its error, and MultiPanel1DPlot accepts panel_targets with bare None entries for single-frame data. (!534)
 - User style overrides silently ignored at six classes' draw sites: CorrelationPlot's color range and tick length, HypoTestInverterPlot's per-band fill keys, Likelihood1DPlot's level lines and per-domain interval styles, Likelihood2DPlot's bestfit and NaN-shade styles, UpperLimitBenchmarkPlot's explicit theory styles, and ForestPlot's row-label margin tracking the rendered tick length. (!533)
 - Duplicate-kwarg TypeError on a user style entry at five draw sites: ForestPlot's text transforms, Likelihood1DPlot's level lines, TestStatisticDistributionPlot's quantile extents, UpperLimit2DPlot's constraint annotation and CorrelationPlot's colorbar. (!532)
 - ScoreDistributionPlot's errorbar groups honor weight_name, taking central values from the weighted histogram with sum-of-weights-squared errors, where weights were silently ignored. (!530)

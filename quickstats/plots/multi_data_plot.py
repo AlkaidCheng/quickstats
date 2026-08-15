@@ -173,8 +173,10 @@ class MultiDataPlot(AbstractPlot):
         # Validate all requested targets exist
         invalid_targets = set(targets) - set(self.data.keys())
         if invalid_targets:
+            # the offenders may mix None with strings, which sorted() cannot
+            # compare directly
             raise ValueError(
-                f"Invalid targets specified: {sorted(invalid_targets)}"
+                f"Invalid targets specified: {sorted(invalid_targets, key=repr)}"
             )
 
         return targets

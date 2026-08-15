@@ -417,3 +417,30 @@ class TestColumnMap:
         plot.draw(draw_errorband=True, draw_observed=True, draw_expected=True)
         plot.column_map['expected'] = 'mutated'     # an instance edit stays local
         assert dict(DEFAULT_LIMIT_COLUMN_MAP) == before
+
+
+class TestIntervalAnnotation:
+    """The allowed-interval annotation survives a limit curve crossing the
+    theory line exactly at a sampled point of the interpolation grid."""
+
+    @staticmethod
+    def _draw(offset):
+        x = np.linspace(0.5, 5, 9)
+        frame = pd.DataFrame(
+            {'-2': x - 0.2 + offset, '-1': x - 0.1 + offset, '0': x + offset,
+             '1': x + 0.1 + offset, '2': x + 0.2 + offset,
+             'obs': x + 0.037 + offset},
+            index=x)
+        plot = UpperLimit2DPlot(frame, analysis_label_options=None)
+        return plot.draw(draw_interval=True)
+
+    def test_an_exact_grid_crossing_draws(self):
+        # the expected curve y = x meets the unit theory line at x = 1.0,
+        # a node of the interpolation grid
+        ax = self._draw(offset=0.0)
+        texts = [text.get_text() for text in ax.texts]
+        assert any('Expected' in text and '1.00' in text for text in texts)
+
+    def test_an_off_grid_crossing_still_draws(self):
+        ax = self._draw(offset=0.037)
+        assert any('Expected' in text.get_text() for text in ax.texts)

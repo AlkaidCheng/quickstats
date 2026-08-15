@@ -6,7 +6,9 @@ import numpy as np
 import pandas as pd
 import pytest
 import matplotlib.pyplot as plt
+from matplotlib.colors import to_rgba
 
+from quickstats.maths.statistics import sigma_to_chi2
 from quickstats.plots import Likelihood2DPlot
 
 
@@ -119,3 +121,70 @@ class TestDomainScopedArtistStyles:
         # untouched entries keep the class defaults
         assert patch.get_alpha() == 0.5
         plt.close('all')
+
+
+class TestDegenerateLevels:
+    """draw() must survive an empty or single-entry level specification."""
+
+    @pytest.fixture(autouse=True)
+    def _close(self):
+        yield
+        import matplotlib.pyplot as plt
+        plt.close('all')
+
+    def test_no_levels_skips_the_level_contours(self, nll):
+        plot = Likelihood2DPlot(nll)
+        plot.draw('mu', 'k', sigma_levels=None)
+        assert plot.get_handle('contour') is None
+        assert plot.get_handle('contourf') is None
+
+    def test_no_levels_still_draws_the_colormesh(self, nll):
+        plot = Likelihood2DPlot(nll)
+        plot.draw('mu', 'k', sigma_levels=None, draw_colormesh=True)
+        assert plot.get_handle('pcm') is not None
+
+    def test_a_single_sigma_level_fills(self, nll):
+        plot = Likelihood2DPlot(nll)
+        plot.draw('mu', 'k', draw_contour=False, draw_contourf=True,
+                  sigma_levels=(1,))
+        handle = plot.get_handle('contourf')
+        assert handle.levels[0] == pytest.approx(sigma_to_chi2(1, k=2))
+        assert np.isinf(handle.levels[-1])
+
+    def test_the_single_level_fill_keeps_the_level_color(self, nll):
+        plot = Likelihood2DPlot(nll)
+        plot.draw('mu', 'k', draw_contour=False, draw_contourf=True,
+                  sigma_levels=(1,))
+        facecolors = plot.get_handle('contourf').get_facecolor()
+        # the fill keeps the 1-sigma color at the styles alpha; the band
+        # closing the level at +inf stays invisible
+        assert tuple(facecolors[0]) == pytest.approx(
+            to_rgba(Likelihood2DPlot.COLOR_MAP['contourf.1_sigma'], 0.5))
+        assert facecolors[-1][-1] == 0.0
+
+    def test_two_levels_are_untouched(self, nll):
+        plot = Likelihood2DPlot(nll)
+        plot.draw('mu', 'k', draw_contour=False, draw_contourf=True)
+        handle = plot.get_handle('contourf')
+        assert len(handle.levels) == 2
+        assert np.isfinite(handle.levels).all()
+        assert handle.get_alpha() == 0.5
+
+    def test_a_user_color_fills_the_single_level(self, nll):
+        plot = Likelihood2DPlot(nll, styles={'contourf': {'colors': ['red']}})
+        plot.draw('mu', 'k', draw_contour=False, draw_contourf=True,
+                  sigma_levels=(1,))
+        facecolors = plot.get_handle('contourf').get_facecolor()
+        assert tuple(facecolors[0]) == pytest.approx(to_rgba('red', 0.5))
+        assert facecolors[-1][-1] == 0.0
+
+    def test_extra_user_colors_never_paint_the_closing_band(self, nll):
+        # the artificial [level, +inf) band covers everything outside the
+        # contour; a second user color must not end up on it
+        plot = Likelihood2DPlot(
+            nll, styles={'contourf': {'colors': ['red', 'green']}})
+        plot.draw('mu', 'k', draw_contour=False, draw_contourf=True,
+                  sigma_levels=(1,))
+        facecolors = plot.get_handle('contourf').get_facecolor()
+        assert tuple(facecolors[0]) == pytest.approx(to_rgba('red', 0.5))
+        assert facecolors[-1][-1] == 0.0

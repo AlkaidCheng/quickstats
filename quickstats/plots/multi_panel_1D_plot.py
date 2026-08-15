@@ -117,7 +117,9 @@ class MultiPanel1DPlot(General1DPlot):
 
         for index, ax in enumerate(axes):
             targets = panel_targets[index]
-            if isinstance(targets, str):
+            # a bare entry means a one-target panel; None is the target key
+            # of a single-DataFrame data, so it normalizes like a string
+            if targets is None or isinstance(targets, str):
                 targets = [targets]
             domain = AXES_DOMAIN_FMT.format(index=index)
             for target in targets:

@@ -115,6 +115,15 @@ class HypoTestInverterPlot(AbstractPlot):
 
     def draw_expected(self, ax, nsig:int=2):
         data = self.get_expected_CLs_data()
+        if not data:
+            # no scan point carries an expected p-value distribution (e.g. a
+            # result computed without stored toys), so there are no expected
+            # bands or median to draw
+            self.stdout.warning(
+                'No expected p-value distribution found in the result; '
+                'skipping the expected CLs bands and median.'
+            )
+            return
         df = pd.DataFrame(data).transpose().sort_index()
         mu_values = df.index.values
         n2sigma = df[-2].values

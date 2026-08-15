@@ -157,6 +157,65 @@ class TestGetIntervalsBetweenCurves(unittest.TestCase):
         # Should return two intersection points => array of length 2
         self.assertEqual(len(intervals), 2)
 
+    def test_exact_touch_crossing_counts_once(self):
+        """
+        The difference is exactly zero at a sample and flips sign across it
+        (diff = [-1, 0, 1]) => a single crossing at the touch, not a
+        discontinuity error.
+        """
+        x = np.array([0.0, 1.0, 2.0])
+        intervals = get_intervals_between_curves(x, x, x, np.ones(3))
+        np.testing.assert_allclose(intervals, [1.0, np.inf])
+
+    def test_exact_touch_without_crossing_is_no_intersection(self):
+        """
+        The curves touch at a sample without crossing (diff = [-1, 0, -1])
+        => no interval.
+        """
+        x = np.array([0.0, 1.0, 2.0])
+        y1 = np.array([0.0, 1.0, 0.0])
+        intervals = get_intervals_between_curves(x, y1, x, np.ones(3))
+        self.assertEqual(intervals.size, 0)
+
+    def test_exact_touch_at_both_crossings(self):
+        """Both crossings landing exactly on samples => [x_left, x_right]."""
+        x = np.array([0.0, 1.0, 2.0, 3.0, 4.0])
+        y1 = np.array([0.0, 1.0, 2.0, 1.0, 0.0])
+        intervals = get_intervals_between_curves(x, y1, x, np.ones(5))
+        np.testing.assert_allclose(intervals, [1.0, 3.0])
+
+    def test_more_than_two_intersections_raises(self):
+        """Curves crossing more than twice still raise RuntimeError."""
+        x = np.linspace(0.0, 6.0, 7)
+        y1 = np.array([0.0, 2.0, 0.0, 2.0, 0.0, 2.0, 0.0])
+        with self.assertRaises(RuntimeError):
+            get_intervals_between_curves(x, y1, x, np.ones(7))
+
+    def test_touch_at_the_lower_edge_is_a_crossing(self):
+        """
+        The difference is exactly zero at the first sample and positive
+        after (diff = [0, 1, 2, ...]) => the crossing is the edge sample.
+        """
+        x = np.linspace(1.0, 5.0, 9)
+        intervals = get_intervals_between_curves(x, x, x, np.ones(9))
+        np.testing.assert_allclose(intervals, [1.0, np.inf])
+
+    def test_touch_at_the_upper_edge_is_a_crossing(self):
+        """
+        The difference falls to exactly zero at the last sample
+        (diff = [..., 2, 1, 0]) => the crossing is the edge sample.
+        """
+        x = np.linspace(1.0, 5.0, 9)
+        y1 = 6.0 - x
+        intervals = get_intervals_between_curves(x, y1, x, np.ones(9))
+        np.testing.assert_allclose(intervals, [-np.inf, 5.0])
+
+    def test_coincident_curves_have_no_intersection(self):
+        """An everywhere-zero difference is no crossing at all."""
+        x = np.linspace(0.0, 4.0, 5)
+        intervals = get_intervals_between_curves(x, np.ones(5), x, np.ones(5))
+        self.assertEqual(intervals.size, 0)
+
 class TestInterpolate2D(unittest.TestCase):
     def test_predictable_linear_values(self):
         """

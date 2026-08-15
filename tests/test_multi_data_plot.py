@@ -106,3 +106,18 @@ class TestDrawingStillWorks:
         plot = Likelihood1DPlot({'a': scan})
         assert list(plot.data) == ['a']
         assert plot.data['a'].equals(scan)
+
+
+class TestResolveTargetsDiagnostics:
+    """The invalid-target error must name the offenders, which may mix None
+    with strings."""
+
+    def test_mixed_invalid_targets_raise_the_diagnostic(self, scan):
+        plot = General1DPlot({'a': scan, 'b': scan})
+        with pytest.raises(ValueError, match='Invalid targets'):
+            plot.resolve_targets(['bad', None])
+
+    def test_string_invalid_targets_are_named(self, scan):
+        plot = General1DPlot({'a': scan, 'b': scan})
+        with pytest.raises(ValueError, match="'bad'"):
+            plot.resolve_targets(['bad'])

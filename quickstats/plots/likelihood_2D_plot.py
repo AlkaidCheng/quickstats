@@ -5,7 +5,7 @@ from typing import Optional, Union, Any
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
-from matplotlib.colors import Normalize
+from matplotlib.colors import Normalize, to_rgba
 from matplotlib.lines import Line2D
 from matplotlib.patches import Polygon, Rectangle
 
@@ -154,6 +154,10 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             contour_levels = None
 
         target_styles = super().resolve_target_styles(contour_levels=contour_levels, **kwargs)
+        # without level specifications there are no level contours to color
+        if not level_specs:
+            return target_styles
+
         default_colors = self.get_colors()
         color_index = 0
 
@@ -172,6 +176,27 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
 
                 styles[artist]['colors'] = colors
                 styles[artist].pop('cmap', None)
+
+            contourf = styles.get('contourf')
+            if contourf and len(contourf.get('levels') or []) == 1:
+                # matplotlib requires at least two levels for a filled
+                # contour, so the single level is closed with +inf. The
+                # class's 'min' extension (STYLES) paints the region inside
+                # the level with the first color; the artificial
+                # [level, +inf) band then covers everything outside the
+                # contour and must not show, so it always gets a fully
+                # transparent color (only its zero alpha matters - the RGB
+                # never renders). One color fills the one real band: extra
+                # user-provided colors have no band to take and are
+                # dropped. The alpha option is folded into the fill colors,
+                # since as a kwarg it would repaint the transparent band.
+                alpha = contourf.pop('alpha', None)
+                colors = contourf['colors']
+                if isinstance(colors, str):
+                    colors = [colors]
+                colors = [to_rgba(color, alpha) for color in colors[:1]]
+                contourf['colors'] = colors + [(0, 0, 0, 0)]
+                contourf['levels'] = list(contourf['levels']) + [np.inf]
 
         return target_styles
 
@@ -540,6 +565,11 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             sigma_levels=sigma_levels,
             confidence_levels=confidence_levels
         )
+        if not level_specs:
+            # with no sigma or confidence levels there are no level contours
+            # to draw; the colormesh and scatter components are unaffected
+            draw_contour = False
+            draw_contourf = False
 
         target_styles = self.resolve_target_styles(
             targets=targets,

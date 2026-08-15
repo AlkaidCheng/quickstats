@@ -224,6 +224,10 @@ def get_intervals_between_curves(
     """
     Get the intersection intervals between two 1D curves (x1, y1) and (x2, y2).
 
+    The first curve is linearly interpolated onto the second curve's grid
+    with ``numpy.interp``, so the curves are compared sample by sample on
+    ``x2``.
+
     Parameters
     ----------
     x1, y1 : np.ndarray
@@ -239,12 +243,52 @@ def get_intervals_between_curves(
         with -inf or +inf on one side.
         If there are exactly two intersections, returns them as [x_left, x_right].
         Otherwise, raises RuntimeError.
+
+    Notes
+    -----
+    A sample where the curves are exactly equal (the difference is zero)
+    counts as an intersection only when the curves actually cross there.
+    With ``diff = y1(x2) - y2``, for example:
+
+    - ``diff = [-1, 0, 1]``: the curves cross at the middle sample
+      -> one intersection there.
+    - ``diff = [-1, 0, -1]``: the curves touch without crossing
+      -> no intersection.
+    - ``diff = [0, 1, 2]``: the curves meet at the first sample and
+      separate -> one intersection at that sample (same for
+      ``diff = [2, 1, 0]`` at the last sample).
+    - ``diff = [0, 0, 0]``: the curves coincide -> no intersection.
     """
     interp_y1 = np.interp(x2, x1, y1)
     diff = interp_y1 - y2
-    sc = np.diff(np.sign(diff))
+    sign = np.sign(diff)
+    nonzero = np.flatnonzero(sign)
+    if len(nonzero) == 0:
+        # the curves are equal at every sample: no intersection
+        return np.array([])
+    # zero-difference samples are exact touches; give each one a sign so
+    # the plain sign-change scan below finds the right crossings:
+    # - a zero before the first non-zero sample (the curves start on top of
+    #   each other) gets the opposite of that sample's sign, making a sign
+    #   change there; same for zeros after the last non-zero sample
+    # - any other zero copies the sample before it, so [-1, 0, 1] changes
+    #   sign once at the touch and [-1, 0, -1] not at all
+    first, last = nonzero[0], nonzero[-1]
+    sign[:first] = -sign[first]
+    sign[last + 1:] = -sign[last]
+    # the remaining zeros take the sign of the nearest non-zero sample on
+    # their left: `fill` holds each sample's own index where the sign is
+    # non-zero and 0 otherwise, so its running maximum is, at every
+    # position, the index of that left neighbour (position 0 is always
+    # non-zero here, since zeros before `first` were filled above);
+    # indexing sign with it copies the neighbour's sign over each zero
+    fill = np.where(sign != 0, np.arange(sign.size), 0)
+    sign = sign[np.maximum.accumulate(fill)]
 
+    sc = np.diff(sign)
     idx = np.argwhere(sc).flatten()
+    # at a crossing on a touching sample one chord end has zero difference,
+    # so the interpolation lands exactly on that sample
     intersections = np.array([
         x2[i] - (x2[i + 1] - x2[i]) / (diff[i + 1] - diff[i]) * diff[i]
         for i in idx
@@ -255,8 +299,7 @@ def get_intervals_between_curves(
         return np.array([])
     elif len(intersections) == 1:
         # One intersection
-        sign = sc[idx[0]]
-        if sign < 0:
+        if sc[idx[0]] < 0:
             return np.array([-np.inf, intersections[0]])
         return np.array([intersections[0], np.inf])
     elif len(intersections) == 2:

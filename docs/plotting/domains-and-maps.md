@@ -141,29 +141,22 @@ the *argument* names so a bare `key` is never passed:
 either `name` (color / label / config) or folded into `target` (styles / legend
 handles).
 
-## Adding a dataset
+## Named datasets
 
-When a plot overlays an extra dataset, the method names it with `name` — the
-concrete "dataset name", which becomes that dataset's `target`:
+When a plot draws several datasets, `data` takes a mapping and each key
+becomes its dataset's `target` — the domain its overrides are keyed under:
 
 ```python
-plot.add_alternative_data(
-    df,
-    name='run2',                                        # the dataset's name (= its target)
-    color_map={'expected': 'red'},                      # keyed by the object key
-    styles_map={'expected': {'errorbar': {'marker': 's'}}},
+plot = UpperLimitBenchmarkPlot(
+    {'nominal': df, 'run2': df_run2},        # two datasets, named by the keys
+    color_map={'run2.*.expected': 'red'},    # run2's expected limit in red, every benchmark
+    styles_map={'run2.*.expected': {'plot': {'marker': 's'}}},
 )
+plot.draw(datasets=['nominal', 'run2'])
 ```
 
-`name` (`'run2'`) is prepended to each override key, so the entries are stored
-under the domain-qualified keys `run2.expected`, … — the same keys you would
-pass to the constructor directly (`color_map={'run2.expected': 'red'}`) and the
-same key that addresses the dataset's legend entry.
-
-## Why `name` here but `target` elsewhere
-
-`target` is the *generic* name for the input dimension of a domain. In a concrete
-"add a dataset" call the argument is the dataset's **name**, which reads better
-than the abstract `target` and becomes that dataset's `target` once stored. The
-four terms never collide: `name` is the user-facing dataset argument, `target`
-is the input dimension, `key` is the object, and `artist` is the value key.
+The bare keys (`'expected'`, …) stay the shared defaults — the null domain —
+that every dataset resolves through the suffix cascade, and the same
+domain-qualified key (`'run2.expected'`) addresses the dataset's legend entry.
+A single-frame `data` is the one-dataset case: everything resolves through the
+bare keys.

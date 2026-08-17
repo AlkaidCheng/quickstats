@@ -76,22 +76,6 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                 'alpha': 0.5,
                 'color': 'gray'
             }
-        },
-        # default overrides for every benchmark of the alternative dataset 'alt'
-        'alt.*.expected': {
-            'plot': {
-                'marker': '^'
-            }
-        },
-        'alt.*.observed': {
-            'plot': {
-                'marker': '^'
-            }
-        },
-        'alt.*.shade': {
-            'fill_between': {
-                'hatch': '\\'
-            }
         }
     }
 
@@ -110,15 +94,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
     # legend prose as its tick label. Refuse the clash instead.
     RESERVED_NAMES = frozenset(LEGEND_ORDER) | {'theory'}
 
-    # The primary dataset's domain. Like UpperLimit2DPlot, it is scoped only
-    # once a second dataset is drawn: the primary registers bare ('<key>',
-    # '<benchmark>.<key>') when it is alone (the simple single-dataset case)
-    # and under 'primary' ('primary.<key>', 'primary.<benchmark>.<key>') when an
-    # alternative dataset joins it, so the two can be told apart and named in
-    # legend_order.
-    PRIMARY_DOMAIN = 'primary'
-
-    DATA_FORMAT = DataFormat.SINGLE
+    DATA_FORMAT = DataFormat.ANY
 
     COLUMN_MAP = DEFAULT_LIMIT_COLUMN_MAP
 
@@ -127,10 +103,6 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         '1sigma' : 'hh:lightturquoise',
         'expected' : 'k',
         'observed' : 'k',
-        'alt.*.2sigma' : '#ffcc00',
-        'alt.*.1sigma' : '#00cc00',
-        'alt.*.expected': 'r',
-        'alt.*.observed': 'r',
         'theory' : 'darkred',
         'theory_unc' : 'hh:darkpink'
     }
@@ -140,19 +112,24 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         '1sigma': r'Expected limit $\pm 1\sigma$',
         'expected': r'Expected limit (95% CL)',
         'observed': r'Observed limit (95% CL)',
-        'alt.*.2sigma': r'Alt. Expected limit $\pm 2\sigma$',
-        'alt.*.1sigma': r'Alt. Expected limit $\pm 1\sigma$',
-        'alt.*.expected': r'Alt. Expected limit (95% CL)',
-        'alt.*.observed': r'Alt. Observed limit (95% CL)',
         'theory'  : r'Theory prediction'
     }
 
     CONFIG = {
+        # x-axis margin beyond the outermost benchmarks, in benchmark units
         'xmargin': 0.3,
+        # width of each benchmark's sigma band (and its shading), in
+        # benchmark units; the benchmarks sit one unit apart
         'sigma_width': 0.6,
+        # a shaded benchmark hides its data (markers and bands) rather than
+        # drawing them under the shading
         'hide_shaded_data': True,
+        # draw the shading of shaded_benchmarks on the main panel
         'shade_main_panel': True,
+        # repeat that shading on the comparison panel
         'shade_comparison_panel': False,
+        # draw a border around the band legend swatches (the framework's
+        # shared legend-border option)
         'polygon_legend_border': True
     }
 
@@ -165,7 +142,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         """The data columns the theory function's parameters are read from."""
         return self._theory_columns
 
-    def __init__(self, data:pd.DataFrame,
+    def __init__(self, data:Union[pd.DataFrame, dict[str, pd.DataFrame]],
                  theory_func:Callable=None,
                  theory_columns:Optional[Iterable[str]]=None,
                  color_map:Optional[dict]=None,
@@ -178,7 +155,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         """
         Parameters
         ----------
-        data : pandas.DataFrame
+        data : pandas.DataFrame or dict[str, pandas.DataFrame]
             Upper limit data, one row per benchmark point, indexed by the
             benchmark names. The limits are read through
             :attr:`UpperLimitBenchmarkPlot.COLUMN_MAP`, which by default
@@ -186,6 +163,12 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             columns '-2', '-1', '1', '2', and the observed limit in 'obs',
             the layout quickstats writes. Any further columns are the
             caller's, and are read only if named in `theory_columns`.
+
+            A dict holds several datasets in that format, keyed by dataset
+            name. Each dataset draws under its name as a styling domain
+            (``'<dataset>.<benchmark>.<key>'`` in the maps below), the bare
+            keys giving the shared defaults, and ``draw`` then requires the
+            `datasets` selection.
         theory_func : callable, optional
             Theory prediction, called with one array per column named in
             `theory_columns`, used for drawing theory points and scaling
@@ -200,15 +183,15 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             'expected', 'observed', 'theory' and 'theory_unc'. The keys follow
             a ``'<dataset>.<benchmark>.<key>'`` grammar, broad to narrow, with
             the outer levels dropped when they are not needed. A bare
-            ``'expected'`` colors the primary dataset's expected everywhere; a
-            single primary benchmark is ``'<benchmark>.expected'``. An
-            alternative dataset (registered under `target` in
-            :meth:`add_alternative_data`) colors all of its benchmarks with a
-            wildcard, ``'<target>.*.expected'`` (e.g. ``{'alt.*.expected': 'b'}``),
-            and one of its benchmarks with ``'<target>.<benchmark>.expected'``,
-            which, being more specific, overrides the wildcard. A key with no
-            entry falls back to the standard color; defaults are provided for
-            the default domain 'alt'.
+            ``'expected'`` colors every dataset's expected everywhere; a
+            single benchmark row of single-frame data is
+            ``'<benchmark>.expected'``. With dict-form `data`, a dataset is
+            addressed by its key: all of its benchmarks with a wildcard,
+            ``'<dataset>.*.expected'`` (e.g. ``{'run2.*.expected': 'b'}``),
+            and one of its benchmarks with
+            ``'<dataset>.<benchmark>.expected'``, which, being more specific,
+            overrides the wildcard. A key with no entry falls back through
+            the bare keys to the standard color.
         column_map : dict, optional
             Overrides for the data column each standard key is read from,
             keyed by the standard key. A band is given as a (lower, upper)
@@ -219,23 +202,32 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             Overrides for the standard legend labels, keyed by '2sigma',
             '1sigma', 'expected', 'observed' and 'theory' under the same
             ``'<dataset>.<benchmark>.<key>'`` grammar as `color_map`, e.g.
-            ``{'alt.*.expected': 'Run 2 expected'}``. A key with no entry
-            falls back to the standard label; defaults are provided for the
-            default domain 'alt'. A bare ``'<benchmark>'`` key (a benchmark
-            name) sets that benchmark's x-axis tick label, which otherwise
-            defaults to the benchmark name itself.
+            ``{'run2.*.expected': 'Run 2 expected'}``. A key with no entry
+            falls back to the standard label. A bare ``'<benchmark>'`` key (a
+            benchmark name) sets that benchmark's x-axis tick label, which
+            otherwise defaults to the benchmark name itself.
         styles : dict or str, optional
             Global styles for plot elements.
         config : dict, optional
-            Plot configuration overrides. See
-            :attr:`UpperLimitBenchmarkPlot.CONFIG`.
+            Plot configuration overrides. The class-specific options,
+            each documented at its default in
+            :attr:`UpperLimitBenchmarkPlot.CONFIG`: ``xmargin`` (x-axis
+            margin beyond the outermost benchmarks, in benchmark units),
+            ``sigma_width`` (width of each benchmark's sigma band, in
+            benchmark units), ``hide_shaded_data`` (a shaded benchmark
+            hides its data rather than drawing under the shading),
+            ``shade_main_panel`` / ``shade_comparison_panel`` (where the
+            ``shaded_benchmarks`` shading is drawn), and
+            ``polygon_legend_border`` (border around the band legend
+            swatches). The framework options (``draw_legend``, ...) apply
+            as well.
         styles_map : dict, optional
             Per-object style overrides, keyed by the standard key
             ('2sigma', '1sigma', 'expected', 'observed', 'theory',
             'theory_unc', 'shade') and then by the drawing artist
             ('fill_between' for a band or 'plot' for a marker). The keys follow
             the same ``'<dataset>.<benchmark>.<key>'`` grammar as `color_map`,
-            e.g. ``{'alt.*.expected': {'plot': {'marker': 's'}}}``. See
+            e.g. ``{'run2.*.expected': {'plot': {'marker': 's'}}}``. See
             :attr:`UpperLimitBenchmarkPlot.STYLES_MAP`.
         analysis_label_options : dict or str, optional
             Options for analysis-label rendering.
@@ -251,7 +243,6 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                          styles_map=styles_map,
                          analysis_label_options=analysis_label_options)
         self.set_theory_function(theory_func, theory_columns)
-        self.alt_data = {}
 
     @staticmethod
     def parse_dataset(data:pd.DataFrame) -> pd.DataFrame:
@@ -259,96 +250,19 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         later edits to the caller's frame."""
         return as_dataframe(data).copy()
 
-    def add_alternative_data(self, data:Optional[pd.DataFrame],
-                             name:str="alt",
-                             color_map:Optional[dict]=None,
-                             label_map:Optional[dict]=None,
-                             styles_map:Optional[dict]=None):
+    def register_data_names(self, data) -> None:
         """
-        Add an alternative limit dataset to overlay on the same axis.
+        Declare the dataset names of dict-form data as naming atoms.
 
-        The dataset is drawn under its own domain (the given ``name`` is its
-        ``target``), so its colors, labels and styles follow the same contract
-        as the constructor's ``color_map`` / ``label_map`` / ``styles_map``:
-        pass them keyed by the standard key, and because the override applies to
-        all of the dataset's benchmarks it is stored under a wildcard benchmark
-        (``'<name>.*.<key>'``). Equivalently, that domain-qualified key can be
-        supplied to the constructor directly, and a single benchmark of the
-        dataset addressed with ``'<name>.<benchmark>.<key>'``. Keys not
-        overridden fall back to the dataset class defaults (provided for the
-        default domain ``'alt'``) and then to the standard styling.
-
-        Parameters
-        ----------
-        data : pandas.DataFrame
-            Limit data in the same format as the primary data.
-        name : str, default "alt"
-            Name of the dataset; also the ``target`` domain it registers under
-            in the color, label and styles maps.
-        color_map : dict, optional
-            Color overrides for this dataset. A bare standard key ('2sigma',
-            '1sigma', 'expected', 'observed', ...) colors every benchmark and is
-            stored under the wildcard-benchmark domain (``'<name>.*.<key>'``); a
-            single benchmark's ``'<benchmark>.<key>'`` colors that one row
-            (stored ``'<name>.<benchmark>.<key>'``). A key of more than two
-            parts is refused.
-        label_map : dict, optional
-            Legend-label overrides for this dataset, keyed as `color_map`: a
-            bare ``'<key>'`` (all benchmarks, ``'<name>.*.<key>'``) or a single
-            benchmark's ``'<benchmark>.<key>'`` (``'<name>.<benchmark>.<key>'``).
-        styles_map : dict, optional
-            Per-object style overrides for this dataset, keyed as `color_map`
-            (a bare ``'<key>'`` or a single benchmark's ``'<benchmark>.<key>'``)
-            and then by the drawing artist ('fill_between' for a band or 'plot'
-            for a marker), the same structure as the constructor's ``styles_map``.
+        Each key scopes its dataset's domains (the outermost component of
+        ``'<dataset>.<benchmark>.<key>'``), so it is split and matched: an
+        atom, refused when it carries a grammar character or is already
+        taken by another role. Single-frame data names nothing.
         """
-        if name == self.PRIMARY_DOMAIN:
-            raise ValueError(
-                f"'{self.PRIMARY_DOMAIN}' is reserved for the primary dataset; "
-                "give the alternative dataset another name"
-            )
-        # the dataset qualifies every domain it contributes, so it is split and
-        # matched: an atom. A bare-key override applies to all of its benchmarks
-        # ('<name>.*.<key>'), a '<benchmark>.<key>' override to one row
-        # ('<name>.<benchmark>.<key>'), giving the '<dataset>.<benchmark>.<key>'
-        # grammar the draw resolves under. The overrides are scoped up front, so
-        # a refusal of the name or a key leaves nothing behind.
-        color_entries = {self._dataset_scope(self.color_map, name, key): color
-                         for key, color in (color_map or {}).items()}
-        label_entries = {self._dataset_scope(self.label_map, name, key): label
-                         for key, label in (label_map or {}).items()}
-        styles_entries = {self._dataset_scope(self.styles_map, name, key): style
-                          for key, style in (styles_map or {}).items()}
-        self._register_name(name, 'dataset')
-        self.alt_data[name] = data
-        for scoped, color in color_entries.items():
-            self.color_map[scoped] = color
-        for scoped, label in label_entries.items():
-            self.label_map[scoped] = label
-        if styles_entries:
-            self.update_styles_map(styles_entries)
-
-    @staticmethod
-    def _dataset_scope(node, name:str, key:str) -> str:
-        """
-        Scope an :meth:`add_alternative_data` override key under its dataset.
-
-        The caller's ``key`` takes two forms. A bare ``'<key>'`` applies to
-        every benchmark of the dataset, so it takes a wildcard benchmark
-        (``'<name>.*.<key>'``). A single benchmark's ``'<benchmark>.<key>'``
-        already carries the benchmark and scopes that one row
-        (``'<name>.<benchmark>.<key>'``). A key of more than two parts is
-        refused: a dataset override reaches one key of at most one benchmark.
-        """
-        parts = key.split('.')
-        if len(parts) == 1:
-            return node.format(name, '*', key)
-        if len(parts) == 2:
-            return node.format(name, key)
-        raise ValueError(
-            f"add_alternative_data override key {key!r} has more than two "
-            "parts; it is a '<key>' or a single benchmark's '<benchmark>.<key>'"
-        )
+        self._unregister_names('dataset')
+        if isinstance(data, dict):
+            for name in data:
+                self._register_name(name, 'dataset')
 
     @staticmethod
     def _element_domain(key:str, dataset:Optional[str]=None,
@@ -359,9 +273,9 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         The object's ``key`` is scoped by its ``dataset`` and, when the object
         is drawn per benchmark, its ``benchmark``: ``'<dataset>.<benchmark>.<key>'``,
         in the dataset, in the benchmark row, the keyed object. The dataset sits
-        outermost, matching every other plot class, so the common single-dataset
-        case leaves it off: a primary-dataset row is addressed directly as
-        ``'<benchmark>.<key>'``, and a primary default as the bare ``'<key>'``.
+        outermost, matching every other plot class, and single-frame data
+        leaves it off: its rows are addressed directly as
+        ``'<benchmark>.<key>'``, and its defaults as the bare ``'<key>'``.
 
         Because every object carries a benchmark component, a default that
         applies to a *whole* alternative dataset uses a wildcard benchmark
@@ -392,9 +306,10 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         The benchmark points across `frames`, in first-seen order.
 
         Datasets are matched by benchmark *name*, not by position, so the axis
-        is the union of their indices rather than a shared length: the primary
-        first, then any benchmark a later dataset introduces. ``dict.fromkeys``
-        de-duplicates while preserving first-seen order.
+        is the union of their indices rather than a shared length: the first
+        drawn dataset's rows first, then any benchmark a later dataset
+        introduces. ``dict.fromkeys`` de-duplicates while preserving
+        first-seen order.
         """
         return list(dict.fromkeys(
             str(benchmark) for frame in frames for benchmark in frame.index))
@@ -414,17 +329,25 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         return option
 
     @staticmethod
-    def _check_dataset_options(drawn:list[str], **options) -> None:
+    def _check_dataset_options(drawn:list[Optional[str]], **options) -> None:
         """
         Refuse a per-dataset option that names a dataset not drawn.
 
         A ``{dataset: value}`` option only reaches a dataset that is drawn, so a
         name outside `drawn` is a mistake (a typo, or a dataset excluded by
-        ``datasets=``) and is raised on rather than silently ignored.
+        ``datasets=``) and is raised on rather than silently ignored. With
+        single-frame data there is no dataset name to key on, so the dict
+        form itself is refused.
         """
         for name, option in options.items():
             if not isinstance(option, dict):
                 continue
+            if drawn == [None]:
+                raise ValueError(
+                    f'{name} is keyed by dataset name, which applies to '
+                    'dict-form data only; pass a plain value for '
+                    'single-frame data'
+                )
             unknown = [dataset for dataset in option if dataset not in drawn]
             if unknown:
                 raise ValueError(
@@ -432,17 +355,29 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                     f'drawn datasets are {drawn}'
                 )
 
-    def _resolve_datasets(self, datasets:Optional[list[str]]) -> list[str]:
+    def _resolve_datasets(self, datasets:Optional[list[str]]) -> list[Optional[str]]:
         """
-        Resolve a ``datasets=`` selection against the registered datasets.
+        Resolve a ``datasets=`` selection against the data.
 
-        The known datasets are the primary (``'primary'``) and every
-        alternative registered through :meth:`add_alternative_data`, so the
-        selection needs nothing from the draw call itself. ``None`` selects them
-        all, the primary first; a name that is not registered raises.
+        Single-frame data holds one unnamed dataset, so `datasets` must be
+        left as ``None`` and the frame draws under the null domain (bare
+        keys). Dict-form data requires the selection: `datasets` names the
+        dict keys to draw, in order, and each drawn dataset takes its key
+        as its styling domain.
         """
-        known = [self.PRIMARY_DOMAIN, *self.alt_data]
-        return self._resolve_selection(datasets, known, 'dataset')
+        if not isinstance(self.data, dict):
+            if datasets is not None:
+                raise ValueError(
+                    'datasets= applies to dict-form data only; single-frame '
+                    'data holds one unnamed dataset'
+                )
+            return [None]
+        if datasets is None:
+            raise ValueError(
+                'dict-form data requires datasets=: the datasets to draw, '
+                f'in order, chosen from {list(self.data)}'
+            )
+        return self._resolve_selection(datasets, list(self.data), 'dataset')
 
     def _paint_order(self, keys:Iterable[str]) -> list[str]:
         """
@@ -501,28 +436,25 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             )
         return keys
 
-    def _resolve_legend_order(self, dataset_kwargs:dict, draw_theory:bool,
-                              primary_domain:Optional[str]=None) -> list[str]:
+    def _resolve_legend_order(self, dataset_kwargs:dict,
+                              draw_theory:bool) -> list[str]:
         """
         Resolve the default legend order from what a draw actually draws.
 
         A draw chooses its datasets through ``datasets`` and its keys through
         ``data_keys``, so the order can only be settled once those are known. It
         names the default '<dataset>.<key>' entry of each drawn key of each
-        drawn dataset, the primary first, so a dataset does not draw
-        unlabelled, followed by any framework-registered artist (``add_hline``,
-        ...) under its own name so an added, labelled one is shown.
+        drawn dataset, in draw order, so a dataset does not draw unlabelled,
+        followed by any framework-registered artist (``add_hline``, ...)
+        under its own name so an added, labelled one is shown.
 
         Parameters
         ----------
         dataset_kwargs : dict
-            The per-dataset draw options, keyed by dataset name (the primary is
-            ``'primary'``).
+            The per-dataset draw options, keyed by dataset name (``None``
+            for single-frame data's one dataset, whose keys stay bare).
         draw_theory : bool
             Whether this draw draws the theory prediction.
-        primary_domain : str, optional
-            The primary dataset's domain: ``None`` (bare) when it is alone,
-            ``'primary'`` when an alternative dataset joins it.
 
         Returns
         -------
@@ -530,8 +462,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             The default legend keys this draw registers, in display order.
         """
         order = []
-        for name, kwargs in dataset_kwargs.items():
-            domain = primary_domain if name == self.PRIMARY_DOMAIN else name
+        for domain, kwargs in dataset_kwargs.items():
             keys = kwargs['data_keys']
             order.extend(
                 key if domain is None else self.legend_data.format(domain, key)
@@ -551,9 +482,9 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         Reject a wildcard in a caller's legend order.
 
         A ``legend_order`` names specific handles verbatim: a bare key
-        ('expected'), a dataset's key ('alt.expected') or a single benchmark's
-        ('primary.SM1.expected', 'alt.SM2.1sigma'). A wildcard would name a set
-        rather than one handle, so it is refused.
+        ('expected'), a dataset's key ('run2.expected') or a single
+        benchmark's ('run2.SM2.1sigma'). A wildcard would name a set rather
+        than one handle, so it is refused.
         """
         wild = [name for name in legend_order if isinstance(name, str) and '*' in name]
         if wild:
@@ -751,7 +682,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         ax.set_ylim(ylim)
 
     def get_theory_scale(self, df:Optional[pd.DataFrame]=None,
-                         dataset:str='primary'):
+                         dataset:Optional[str]=None):
         if df is None:
             df = self.get_target_df(dataset)
         missing = [column for column in self._theory_columns if column not in df.columns]
@@ -766,11 +697,22 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         df_theory['theory_errhi'] = theory_errhi
         return df_theory
 
-    def get_target_df(self, dataset:str='primary'):
-        """A copy of a dataset's frame, by name; the primary is ``'primary'``."""
-        if dataset == self.PRIMARY_DOMAIN:
+    def get_target_df(self, dataset:Optional[str]=None):
+        """A copy of a dataset's frame: ``None`` names single-frame data's
+        one dataset, a dict key one of dict-form data's."""
+        if dataset is None:
+            if isinstance(self.data, dict):
+                raise ValueError(
+                    'dict-form data holds named datasets; pass one of '
+                    f'{list(self.data)}'
+                )
             return self.data.copy()
-        return self.alt_data[dataset].copy()
+        if not isinstance(self.data, dict):
+            raise ValueError(
+                'single-frame data holds one unnamed dataset; pass '
+                'dataset=None'
+            )
+        return self.data[dataset].copy()
 
     def draw_theory_points(self, ax, df:Optional[pd.DataFrame]=None,
                            target:Optional[str]=None,
@@ -798,7 +740,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             unc_color = self.get_target_color('theory_unc', target)
         if label is None:
             label = self.get_target_label('theory', target)
-        # theory is the primary dataset's; `target` is only its styling domain
+        # theory is one shared prediction; `target` is only its styling domain
         df_theory = self.get_theory_scale(df=df)
         eps = self.config['sigma_width'] / 2
         hide_shaded = self.config['hide_shaded_data']
@@ -866,15 +808,16 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         Parameters
         ----------
         datasets : list[str], optional
-            The datasets to draw, in order, selected by name: the primary is
-            ``'primary'``, an alternative dataset the name it was registered
-            under in :meth:`add_alternative_data`. Defaults to every registered
-            dataset (the primary first). ``datasets=['alt']`` draws only the
-            alt dataset. A name that is not a registered dataset raises.
+            The datasets to draw, in order, selected by name. Single-frame
+            data holds one unnamed dataset: leave this as ``None`` (the
+            default) and the frame draws under bare keys. Dict-form data
+            requires the selection: name the dict keys to draw, e.g.
+            ``datasets=['nominal', 'run2']``; each drawn dataset takes its
+            key as its styling domain. A name that is not a dict key raises.
         benchmarks : list[str], optional
             The benchmark points to draw, in order, selected by name. Datasets
             are matched by benchmark name, so the axis is the first-seen union
-            of the drawn datasets' indices (the primary first) and a dataset may
+            of the drawn datasets' indices (in draw order) and a dataset may
             cover any subset of it: a dataset missing some benchmarks draws the
             ones it has, and one covering none is warned about rather than
             failing the plot. Defaults to the whole union. A requested benchmark
@@ -884,17 +827,18 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             The standard keys to draw, in any order: any subset of
             :attr:`UpperLimitBenchmarkPlot.LEGEND_ORDER`. Defaults to all of
             them. What is drawn is a set, so the order carries no meaning:
-            the legend follows the order of ``LEGEND_ORDER``. A dict keyed by
-            dataset name selects keys per dataset (one it does not name draws
-            all), e.g. ``{'alt': ['expected']}`` narrows only the alt dataset.
-            A per-dataset dict naming a dataset that is not drawn raises.
+            the legend follows the order of ``LEGEND_ORDER``. With dict-form
+            data, a dict keyed by dataset name selects keys per dataset (one
+            it does not name draws all), e.g. ``{'run2': ['expected']}``
+            narrows only that dataset. A per-dataset dict naming a dataset
+            that is not drawn raises.
         draw_theory : bool, default False
             Draw the theory prediction.
         scale_theory : bool or dict, default False
             Scale the limits to the theory prediction. A bool applies to every
-            drawn dataset; a dict keyed by dataset name (the primary is
-            ``'primary'``) applies per dataset, one it does not name defaulting
-            to ``False``; ``{'alt': True}`` scales only the alt dataset.
+            drawn dataset; with dict-form data, a dict keyed by dataset name
+            applies per dataset, one it does not name defaulting to
+            ``False``; ``{'run2': True}`` scales only that dataset.
         shaded_benchmarks : list[str], optional
             The benchmark points to shade, selected by name; a name not among
             the drawn benchmarks raises. Defaults to none.
@@ -912,12 +856,12 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         legend_order : list[str], optional
             The legend entries to show, in order, named verbatim by their
             handle domain. Without it the legend follows the default order:
-            every drawn key of every drawn dataset, the primary first, each
+            every drawn key of every drawn dataset, in draw order, each
             represented by its first drawn benchmark. A name is a bare key
-            ('expected'), a dataset's key ('alt.expected') or a single
-            benchmark's ('primary.SM1.expected', 'alt.SM2.1sigma'); the primary
-            dataset is named 'primary' only when an alternative dataset is also
-            drawn. A wildcard is refused: a name selects one handle, not a set.
+            for single-frame data ('expected'), a dataset's key for
+            dict-form data ('run2.expected') or a single benchmark's
+            ('run2.SM2.1sigma'). A wildcard is refused: a name selects one
+            handle, not a set.
         comparison_options : dict, optional
             Options for the comparison panel.
 
@@ -935,14 +879,13 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         """
         if legend_order is not None:
             self._validate_legend_order(legend_order)
-        # setup input data. datasets are selected by name, the primary keyed
-        # 'primary'; each per-dataset option may be a plain value (every dataset)
-        # or a dict keyed the same way, its keys checked against the drawn ones.
+        # setup input data. Dict-form data selects and orders its datasets by
+        # name; single-frame data resolves to the one unnamed dataset (None,
+        # the null styling domain). Each per-dataset option may be a plain
+        # value (every dataset) or, for dict-form data, a dict keyed by
+        # dataset name, its keys checked against the drawn ones.
         datasets = self._resolve_datasets(datasets)
         self._check_dataset_options(datasets, data_keys=data_keys, scale_theory=scale_theory)
-        # like UpperLimit2DPlot, the primary is scoped 'primary' only once a
-        # second dataset joins it; alone it stays bare ('<key>')
-        primary_domain = self.PRIMARY_DOMAIN if len(datasets) > 1 else None
         dataset_kwargs = {}
         for name in datasets:
             dataset_kwargs[name] = {}
@@ -1016,8 +959,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         self.draw_axis_components(ax, ylabel=ylabel, xlabel=xlabel, ylim=ylim, xlim=xlim)
 
         for name, kwargs in dataset_kwargs.items():
-            domain = primary_domain if name == self.PRIMARY_DOMAIN else name
-            self.draw_single_data(ax, **kwargs, target=domain,
+            self.draw_single_data(ax, **kwargs, target=name,
                                   shaded_benchmarks=shaded_benchmarks, benchmarks=benchmarks)
 
         if comparison_options is not None:
@@ -1036,18 +978,23 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                     if required not in component:
                         raise ValueError(
                             f'comparison component is missing the "{required}" '
-                            'key (a dataset name)'
+                            'key (a drawn dataset name)'
                         )
-                reference = component.pop('reference')   # dataset name, e.g. 'primary'
-                compared  = component.pop('target')      # dataset name, e.g. 'alt'
-                domain    = primary_domain if compared == self.PRIMARY_DOMAIN else compared
-                kwargs    = component
+                    if component[required] not in dataset_kwargs:
+                        raise ValueError(
+                            f'comparison component {required} '
+                            f'{component[required]!r} is not a drawn dataset; '
+                            f'drawn datasets are {list(dataset_kwargs)}'
+                        )
+                reference = component.pop('reference')   # dataset name
+                compared  = component.pop('target')      # dataset name
+                kwargs    = combine_dict(component)
                 if ('mode' not in kwargs) and ('mode' in comparison_options):
                     kwargs['mode'] = comparison_options['mode']
                 self.draw_comparison_data(ax_ratio,
                                           dataset_kwargs[reference]['data'],
                                           dataset_kwargs[compared]['data'],
-                                          target=domain,
+                                          target=compared,
                                           benchmarks=benchmarks,
                                           **kwargs)
             self.decorate_comparison_axis(ax, ax_ratio, **comparison_options)
@@ -1063,8 +1010,15 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                     ax_ratio.fill_between([index - eps, index + eps], 0, 1,
                                           **fill_styles)
         if draw_theory:
-            # theory is the primary dataset's; it takes the primary's domain
-            self.draw_theory_points(ax, target=primary_domain,
+            # theory is one shared prediction, not a dataset's: its parameter
+            # columns are read from the drawn frames (first-seen per
+            # benchmark) and its styling stays on the bare 'theory' domain
+            frames = [kwargs['data'] for kwargs in dataset_kwargs.values()]
+            theory_df = frames[0] if len(frames) == 1 else (
+                pd.concat(frames)
+                .loc[lambda joined: ~joined.index.duplicated(keep='first')]
+            )
+            self.draw_theory_points(ax, df=theory_df,
                                     shaded_benchmarks=shaded_benchmarks,
                                     benchmarks=benchmarks)
         ax.set_xticks(np.arange(nbenchmark))
@@ -1082,11 +1036,12 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             self.legend_order = list(legend_order)
         else:
             self.legend_order = self._resolve_legend_order(
-                dataset_kwargs, draw_theory, primary_domain)
+                dataset_kwargs, draw_theory)
 
         # legend handles come from the registry, ordered by self.legend_order;
         # a single legend on the main panel (the ratio panel carries none)
-        self.draw_legend(ax)
+        if self.config['draw_legend']:
+            self.draw_legend(ax)
 
         if comparison_options is not None:
             return ax, ax_ratio

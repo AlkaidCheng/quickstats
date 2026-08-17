@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- A Sphinx documentation site skeleton building the plotting design notes and a generated quickstats.plots API reference, installable via the docs optional-dependency extra. (!541)
 - Custom axis domain names on multirow_frame and the multirow frame type: draw_frame(frametype='multirow', domains=...) keys each axis's styles and color cycle by the given names (validated against the row count), and the mapped color cycles now convert correctly into per-axis prop cycles. (!519)
 - An offset_error option on ErrorBand, add_errorband, and UpperLimit2DPlot's add_curve and set_theory_function, reading band values as offsets from the curve instead of absolute edge positions, matching General1DPlot's option. (!508)
 - A wrap_text utility word-wrapping text to a maximum width, with optional whitespace retokenization and word breaking, and textwrap.fill's indent, tab and truncation options. (!505)

@@ -54,6 +54,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The standard constructor options are in place across every plot class, each accepted exactly where the class consumes it: template, figure_index and verbosity complete the framework surface module-wide (UpperLimit1DPlot, ForestPlot, TwoPanel1DPlot, HistogramPlot, DataModelingPlot, VariableDistributionPlot and the limit/statistics classes among the adopters), CorrelationPlot's color_map and styles_map address registry artists, and General1DPlot makes its kwargs-only options explicit. (!539)
 - UpperLimitBenchmarkPlot's data option takes a mapping of DataFrames for multi-dataset plots: each key is its dataset's styling domain in the ordinary maps, the bare keys are the shared defaults, and draw's datasets option (required for mapping data) selects and orders what is drawn. (!537)
 - UpperLimitBenchmarkPlot honors the draw_legend config option instead of always drawing the legend. (!537)
 - ScoreDistributionPlot's constructor takes the standard color_map, color_cycle, label_map, styles_map, config_map, template and verbosity options. (!530)
@@ -137,6 +138,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- The config_map option is removed from the twelve classes where nothing reads per-target configuration (it stays on the General1DPlot family and the histogram-based classes, which consume it), so passing it there raises instead of being silently ignored. (!539)
 - UpperLimitBenchmarkPlot's add_alternative_data method, its per-dataset color_map/label_map/styles_map arguments, the reserved 'primary' dataset name, and the built-in 'alt' styling defaults; a second dataset is now a mapping entry styled through domain-qualified keys. (!537)
 - UpperLimit1DPlot's unread curve_line_styles and curve_fill_styles config entries. (!531)
 - UpperLimit3DPlot's unused curve_line_styles and curve_fill_styles config entries. (!529)

@@ -22,7 +22,7 @@ from matplotlib.axes import Axes
 from quickstats.core.typing import Real, ARRAY_TYPES
 from .abstract_plot import AbstractPlot
 from .artists import get_artist_color_keys
-from .colors import ColorType
+from .colors import ColorType, ColormapType
 from .template import (
     create_transform,
     get_text_extents_inches,
@@ -162,6 +162,10 @@ class ForestPlot(AbstractPlot):
         styles and finally the colour cycle (one cycle colour per drawn
         series, in draw order). Texts resolve their full domain, then their
         role word (``value_text``, ``target_label``, ``group_label``).
+    color_cycle : ColormapType, optional
+        The colour cycle unmapped series fall back to, consumed one colour
+        per drawn series in draw order. Defaults to the class palette
+        (:attr:`ForestPlot.COLOR_CYCLE`).
     label_map : dict[str, str], optional
         Label overrides keyed by the grammar above. Bare ``<row>`` keys
         rename a row everywhere it is displayed. Legend entries resolve
@@ -216,6 +220,13 @@ class ForestPlot(AbstractPlot):
         any scoping of a global option are rejected.
     analysis_label_options : dict or str, optional
         Options for analysis-label rendering, forwarded to the base class.
+    template : dict or str, optional
+        Template configuration merged beneath the explicit options: the
+        name of a class template, the path to a configuration file (JSON,
+        YAML or TOML), or a dict of override fragments (``styles``,
+        ``styles_map``, ``color_map``, ``label_map``, ``config``).
+    figure_index : int, optional
+        Index of the matplotlib figure to draw on.
     verbosity : int or str, default 'INFO'
         Logging verbosity, forwarded to the base class.
 
@@ -468,12 +479,15 @@ class ForestPlot(AbstractPlot):
         data: Union[pd.DataFrame, dict[str, pd.DataFrame]],
         series_map: Optional[Union[dict[str, SeriesSpec], SeriesSpec]] = None,
         color_map: Optional[dict[str, ColorType]] = None,
+        color_cycle: Optional[ColormapType] = None,
         label_map: Optional[dict[str, str]] = None,
         styles: Optional[dict[str, Any]] = None,
         config: Optional[dict[str, Any]] = None,
         styles_map: Optional[dict[str, dict[str, Any]]] = None,
         config_map: Optional[dict[str, dict[str, Any]]] = None,
         analysis_label_options: Optional[Union[dict[str, Any], str]] = None,
+        template: Optional[Union[dict, str]] = None,
+        figure_index: Optional[int] = None,
         verbosity: Union[int, str] = "INFO",
     ) -> None:
         self._shared_frame, self._data_map = self._normalize_data(data)
@@ -498,12 +512,15 @@ class ForestPlot(AbstractPlot):
 
         super().__init__(
             color_map=color_map,
+            color_cycle=color_cycle,
             label_map=label_map,
             styles=styles,
             config=config,
             styles_map=styles_map,
             config_map=config_map,
             analysis_label_options=analysis_label_options,
+            template=template,
+            figure_index=figure_index,
             verbosity=verbosity,
         )
 

@@ -444,3 +444,17 @@ class TestIntervalAnnotation:
     def test_an_off_grid_crossing_still_draws(self):
         ax = self._draw(offset=0.037)
         assert any('Expected' in text.get_text() for text in ax.texts)
+
+
+class TestConstructorSurface:
+
+    def test_standard_options_accepted(self, limits):
+        plot = UpperLimit2DPlot(
+            limits, template={'label_map': {'from_template': 'Templated'}})
+        assert plot.label_map['from_template'] == 'Templated'
+
+    def test_styles_map_option_reaches_the_band(self, limits):
+        plot = UpperLimit2DPlot(
+            limits, styles_map={'1sigma': {'fill_between': {'hatch': 'oo'}}})
+        plot.draw()
+        assert band_by_label(plot, ONE_SIGMA).get_hatch() == 'oo'

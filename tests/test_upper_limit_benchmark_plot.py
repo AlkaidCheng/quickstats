@@ -1186,3 +1186,19 @@ class TestDatasetSelection:
         plot.draw(data_keys=['expected'], datasets=['nominal', 'run2'],
                   scale_theory={'run2': True})
         assert received   # theory evaluated for the scaled (run2) dataset
+
+
+class TestConstructorSurface:
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        yield
+        plt.close('all')
+
+    def test_standard_options_accepted(self):
+        plot = UpperLimitBenchmarkPlot(
+            _data(), template={'label_map': {'from_template': 'Templated'}},
+            figure_index=None, verbosity='WARNING')
+        assert plot.label_map['from_template'] == 'Templated'
+        ax = plot.draw()
+        assert ax.lines

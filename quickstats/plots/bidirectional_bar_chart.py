@@ -63,12 +63,12 @@ class BidirectionalBarChart(AbstractPlot):
         Configuration overrides: ``merge_legend`` (default True) renders
         one combined legend from the registry; when False, the variation
         and dataset legends draw separately.
-    config_map : dict, optional
-        Per-domain configuration overrides.
     analysis_label_options : dict or str, optional
         Options for the analysis label block; not drawn when omitted.
     template : str or dict, optional
         A template configuration applied under the other options.
+    figure_index : int, optional
+        Index of the matplotlib figure to draw on.
     verbosity : int or str, default 'INFO'
         Logging verbosity.
     """
@@ -187,9 +187,9 @@ class BidirectionalBarChart(AbstractPlot):
                  styles: Optional[Union[dict, str]] = None,
                  styles_map: Optional[dict[str, Any]] = None,
                  config: Optional[dict[str, Any]] = None,
-                 config_map: Optional[dict[str, Any]] = None,
                  analysis_label_options: Optional[Union[dict, str]] = None,
                  template: Optional[Union[str, dict]] = None,
+                 figure_index: Optional[int] = None,
                  verbosity: Optional[Union[int, str]] = 'INFO'):
         super().__init__(data=data,
                          color_map=color_map,
@@ -197,9 +197,9 @@ class BidirectionalBarChart(AbstractPlot):
                          styles=styles,
                          styles_map=styles_map,
                          config=config,
-                         config_map=config_map,
                          analysis_label_options=analysis_label_options,
                          template=template,
+                         figure_index=figure_index,
                          verbosity=verbosity)
 
     def parse_data(

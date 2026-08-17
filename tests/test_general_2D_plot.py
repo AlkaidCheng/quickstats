@@ -46,6 +46,13 @@ class TestConstructorSurface:
             figure_index=None, verbosity='WARNING')
         assert plot.draw('x', 'y', 'z') is not None
 
+    def test_template_option_merges_beneath_explicit_options(self, data):
+        plot = General2DPlot(
+            data, label_map={'A': 'Explicit'},
+            template={'label_map': {'A': 'Templated', 'B': 'Templated'}})
+        assert plot.label_map['A'] == 'Explicit'
+        assert plot.label_map['B'] == 'Templated'
+
 
 class TestResolution:
 

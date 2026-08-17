@@ -114,6 +114,12 @@ class General2DPlot(MultiDataPlot):
         Per-target configuration overrides.
     analysis_label_options : dict or str, optional
         Options for the analysis label block; not drawn when omitted.
+    template : dict or str, optional
+        Template configuration merged beneath the explicit options: the
+        name of a class template (see :attr:`TEMPLATES`), the path to a
+        configuration file (JSON, YAML or TOML), or a dict of override
+        fragments (``styles``, ``styles_map``, ``color_map``,
+        ``label_map``, ``config``).
     figure_index : int, optional
         Index of the matplotlib figure to draw on.
     verbosity : int or str, default 'INFO'
@@ -200,6 +206,7 @@ class General2DPlot(MultiDataPlot):
         config: Optional[dict[str, Any]] = None,
         config_map: Optional[dict[str, dict[str, Any]]] = None,
         analysis_label_options: Optional[Union[str, dict[str, Any]]] = None,
+        template: Optional[Union[dict[str, Any], str]] = None,
         figure_index: Optional[int] = None,
         verbosity: Union[int, str] = 'INFO',
     ) -> None:
@@ -233,6 +240,12 @@ class General2DPlot(MultiDataPlot):
             Per-target configuration overrides.
         analysis_label_options : dict or str, optional
             Options for the analysis label block; not drawn when omitted.
+        template : dict or str, optional
+            Template configuration merged beneath the explicit options: the
+            name of a class template (see :attr:`TEMPLATES`), the path to a
+            configuration file (JSON, YAML or TOML), or a dict of override
+            fragments (``styles``, ``styles_map``, ``color_map``,
+            ``label_map``, ``config``).
         figure_index : int, optional
             Index of the matplotlib figure to draw on.
         verbosity : int or str, default 'INFO'
@@ -252,6 +265,7 @@ class General2DPlot(MultiDataPlot):
             config=config,
             config_map=config_map,
             analysis_label_options=analysis_label_options,
+            template=template,
             figure_index=figure_index,
             verbosity=verbosity,
         )

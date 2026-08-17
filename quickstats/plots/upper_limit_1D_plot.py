@@ -124,7 +124,10 @@ class UpperLimit1DPlot(AbstractPlot):
         styles: Optional[dict[str, Any]] = None,
         config: Optional[dict[str, Any]] = None,
         styles_map: Optional[dict[str, dict[str, Any]]] = None,
-        analysis_label_options: Optional[Union[dict, str]] = None
+        analysis_label_options: Optional[Union[dict, str]] = None,
+        template: Optional[Union[dict, str]] = None,
+        figure_index: Optional[int] = None,
+        verbosity: Union[int, str] = 'INFO'
     ):
         self.df = df
         # merged up the MRO, as COLOR_MAP and LABEL_MAP are, so a subclass
@@ -138,7 +141,10 @@ class UpperLimit1DPlot(AbstractPlot):
             styles=styles,
             config=config,
             styles_map=styles_map,
-            analysis_label_options=analysis_label_options
+            analysis_label_options=analysis_label_options,
+            template=template,
+            figure_index=figure_index,
+            verbosity=verbosity
         )
         # a column and a row are both looked up whole in the label map, so one
         # name meaning both would resolve the column's label for the row. The

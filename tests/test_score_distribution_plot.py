@@ -47,7 +47,7 @@ class TestConstructorSurface:
         plot = ScoreDistributionPlot(
             data, _opts(), color_map={'Signal': 'red'},
             label_map={'Background': 'Bkg'}, styles_map={'Signal': {}},
-            config_map={}, template=None, verbosity='WARNING')
+            template=None, verbosity='WARNING')
         assert plot.draw() is not None
 
 

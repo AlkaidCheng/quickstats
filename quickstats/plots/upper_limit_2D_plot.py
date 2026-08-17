@@ -166,7 +166,11 @@ class UpperLimit2DPlot(AbstractPlot):
                  column_map:Optional[dict]=None,
                  config:Optional[dict]=None,
                  styles:Optional[Union[dict, str]]=None,
-                 analysis_label_options:Optional[Union[dict, str]]='default'):
+                 styles_map:Optional[dict]=None,
+                 analysis_label_options:Optional[Union[dict, str]]='default',
+                 template:Optional[Union[dict, str]]=None,
+                 figure_index:Optional[int]=None,
+                 verbosity:Union[int, str]='INFO'):
         """
         Parameters
         ----------
@@ -223,8 +227,20 @@ class UpperLimit2DPlot(AbstractPlot):
             ``'curve.plot'`` / ``'curve.fill_between'`` entries, and the
             highlighted marker the ``'highlight.plot'`` entry. See
             :attr:`UpperLimit2DPlot.STYLES` for the defaults.
+        styles_map : dict, optional
+            Per-domain style overrides, merged over `styles`.
         analysis_label_options : dict or str, optional
             Options for analysis-label rendering.
+        template : dict or str, optional
+            Template configuration merged beneath the explicit options: the
+            name of a class template (see :attr:`TEMPLATES`), the path to a
+            configuration file (JSON, YAML or TOML), or a dict of override
+            fragments (``styles``, ``styles_map``, ``color_map``,
+            ``label_map``, ``config``).
+        figure_index : int, optional
+            Index of the matplotlib figure to draw on.
+        verbosity : int or str, default 'INFO'
+            Logging verbosity.
         """
         # before the data is loaded, so the intake can read the column names
         self.column_map = mp.merge_classattr(type(self), 'COLUMN_MAP', copy=True)
@@ -234,7 +250,11 @@ class UpperLimit2DPlot(AbstractPlot):
                          label_map=label_map,
                          config=config,
                          styles=styles,
-                         analysis_label_options=analysis_label_options)
+                         styles_map=styles_map,
+                         analysis_label_options=analysis_label_options,
+                         template=template,
+                         figure_index=figure_index,
+                         verbosity=verbosity)
 
         self.additional_data = []
         if additional_data is not None:

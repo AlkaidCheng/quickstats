@@ -41,10 +41,28 @@ class CorrelationPlot(AbstractPlot):
         Mapping of row/column names to display labels.  The special key
         ``'colorbar'`` sets the colorbar label (see the ``colorbar_label``
         draw argument).
+    color_map : dict, optional
+        Color overrides for artists added through the registry
+        (add_hline, add_point, ...), keyed by artist name.
     styles : dict or str, optional
         Global style overrides, or the name of a registered style template.
     config : dict, optional
         Configuration overrides.
+    styles_map : dict, optional
+        Per-name style overrides for artists added through the registry,
+        e.g. ``styles_map={'ref': {'hline': {'linestyle': ':'}}}``.
+    analysis_label_options : dict or str, optional
+        Options for analysis-label rendering.
+    template : dict or str, optional
+        Template configuration merged beneath the explicit options: the
+        name of a class template (see :attr:`TEMPLATES`), the path to a
+        configuration file (JSON, YAML or TOML), or a dict of override
+        fragments (``styles``, ``styles_map``, ``color_map``,
+        ``label_map``, ``config``).
+    figure_index : int, optional
+        Index of the matplotlib figure to draw on.
+    verbosity : int or str, default 'INFO'
+        Logging verbosity.
     """
 
     parse_dataset = staticmethod(as_dataframe)
@@ -108,14 +126,27 @@ class CorrelationPlot(AbstractPlot):
         }
     }
 
-    def __init__(self, data:pd.DataFrame, label_map:Optional[dict]=None,
+    def __init__(self, data:pd.DataFrame,
+                 color_map: Optional[dict] = None,
+                 label_map:Optional[dict]=None,
                  styles: Optional[Union[dict, str]] = None,
-                 config: Optional[dict] = None):
+                 config: Optional[dict] = None,
+                 styles_map: Optional[dict] = None,
+                 analysis_label_options: Optional[Union[dict, str]] = None,
+                 template: Optional[Union[dict, str]] = None,
+                 figure_index: Optional[int] = None,
+                 verbosity: Union[int, str] = 'INFO'):
 
         super().__init__(data=data,
+                         color_map=color_map,
                          label_map=label_map,
                          styles=styles,
-                         config=config)
+                         config=config,
+                         styles_map=styles_map,
+                         analysis_label_options=analysis_label_options,
+                         template=template,
+                         figure_index=figure_index,
+                         verbosity=verbosity)
 
     def draw(self, cmap: Optional[str] = None,
              label_size: Optional[float] = None,

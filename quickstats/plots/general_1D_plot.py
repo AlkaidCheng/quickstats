@@ -8,7 +8,7 @@ from matplotlib.axes import Axes
 
 from quickstats.maths.histograms import bin_center_to_bin_width
 from .core import ErrorDisplayFormat
-from .colors import ColormapType
+from .colors import ColorType, ColormapType
 from .multi_data_plot import MultiDataPlot
 from .stat_plot_config import StatPlotConfig
 
@@ -69,13 +69,16 @@ class General1DPlot(MultiDataPlot):
     def __init__(
         self,
         data: Union[pd.DataFrame, dict[str, pd.DataFrame]],
+        color_map: Optional[dict[str, ColorType]] = None,
         color_cycle: Optional[ColormapType] = None,
+        color_cycle_map: Optional[dict[str, ColormapType]] = None,
         label_map: Optional[dict[str, str]] = None,
         styles: Optional[Union[PlotStyles, str]] = None,
         styles_map: Optional[dict[str, Union[PlotStyles, str]]] = None,
         analysis_label_options: Optional[Union[str, dict[str, Any]]] = None,
         config: Optional[dict[str, Any]] = None,
         config_map: Optional[dict[str, dict[str, Any]]] = None,
+        template: Optional[Union[dict[str, Any], str]] = None,
         **kwargs
     ) -> None:
         """
@@ -85,8 +88,13 @@ class General1DPlot(MultiDataPlot):
         ----------
         data : Union[pd.DataFrame, Dict[str, pd.DataFrame]]
             Data to plot, single DataFrame or dictionary of DataFrames
+        color_map : Optional[Dict[str, ColorType]], default None
+            Color overrides by target name
         color_cycle : Optional[ColormapType], default None
             Color cycle for plots
+        color_cycle_map : Optional[Dict[str, ColormapType]], default None
+            Per-target color-cycle overrides, replacing the color cycle
+            for the targets they address
         label_map : Optional[Dict[str, str]], default None
             Mapping of targets to display labels
         styles : Optional[Union[PlotStyles,str]], default None
@@ -97,17 +105,31 @@ class General1DPlot(MultiDataPlot):
             Options for analysis labels
         config : Optional[Dict[str, Any]], default None
             Plot configuration parameters
+        config_map : Optional[Dict[str, Dict[str, Any]]], default None
+            Target-specific configuration updates
+        template : dict or str, optional
+            Template configuration merged beneath the explicit options: the
+            name of a class template (see :attr:`TEMPLATES`), the path to a
+            configuration file (JSON, YAML or TOML), or a dict of override
+            fragments (``styles``, ``styles_map``, ``color_map``,
+            ``label_map``, ``config``).
+        **kwargs
+            Additional options forwarded to the base class
+            (``figure_index``, ``verbosity``).
         """
         self.stat_configs: dict[Optional[str], StatConfigs] = {}
         super().__init__(
             data=data,
+            color_map=color_map,
             color_cycle=color_cycle,
+            color_cycle_map=color_cycle_map,
             label_map=label_map,
             styles=styles,
             styles_map=styles_map,
             config_map=config_map,
             analysis_label_options=analysis_label_options,
             config=config,
+            template=template,
             **kwargs
         )
 

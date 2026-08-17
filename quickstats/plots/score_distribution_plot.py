@@ -51,12 +51,12 @@ class ScoreDistributionPlot(AbstractPlot):
         Per-domain style overrides, merged over `styles`.
     config : dict, optional
         Configuration overrides (see ``CONFIG``).
-    config_map : dict, optional
-        Per-group configuration overrides.
     analysis_label_options : dict or str, optional
         Options for the analysis label block; not drawn when omitted.
     template : str or dict, optional
         A template configuration applied under the other options.
+    figure_index : int, optional
+        Index of the matplotlib figure to draw on.
     verbosity : int or str, default 'INFO'
         Logging verbosity.
     """
@@ -104,9 +104,9 @@ class ScoreDistributionPlot(AbstractPlot):
                  styles: Optional[Union[dict, str]] = None,
                  styles_map: Optional[dict[str, Any]] = None,
                  config: Optional[dict[str, Any]] = None,
-                 config_map: Optional[dict[str, Any]] = None,
                  analysis_label_options: Optional[dict] = None,
                  template: Optional[Union[dict, str]] = None,
+                 figure_index: Optional[int] = None,
                  verbosity: Union[int, str] = 'INFO') -> None:
         self.plot_options = plot_options
         super().__init__(data=data,
@@ -116,9 +116,9 @@ class ScoreDistributionPlot(AbstractPlot):
                          styles=styles,
                          styles_map=styles_map,
                          config=config,
-                         config_map=config_map,
                          analysis_label_options=analysis_label_options,
                          template=template,
+                         figure_index=figure_index,
                          verbosity=verbosity)
 
     def draw(self, column_name: str = "score", weight_name: Optional[str] = "weight",

@@ -242,7 +242,7 @@ class TestModernizationFixes:
     def test_standard_constructor_options(self):
         x, y, e = self._gauss()
         plot = PdfDistributionPlot(_data(x, y, yerr=e), color_map={'A': 'red'},
-                                   styles_map={'A': {}}, config_map={},
+                                   styles_map={'A': {}},
                                    template=None, verbosity='WARNING')
         assert plot.draw() is not None
 

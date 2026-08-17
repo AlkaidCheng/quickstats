@@ -149,6 +149,7 @@ class VariableDistributionPlot(HistogramPlot):
         analysis_label_options: Optional[dict[str, Any]] = None,
         config: Optional[dict[str, Any]] = None,
         config_map: Optional[dict[str, dict[str, Any]]] = None,
+        template: Optional[Union[dict, str]] = None,
         figure_index: Optional[int] = None,
         verbosity: Union[int, str] = 'INFO'
     ) -> None:
@@ -247,6 +248,7 @@ class VariableDistributionPlot(HistogramPlot):
             analysis_label_options=analysis_label_options,
             config=config,
             config_map=config_map,
+            template=template,
             figure_index=figure_index,
             verbosity=verbosity
         )

@@ -1,3 +1,4 @@
+"""Tests for General1DPlot's stats configuration and legend registration."""
 import matplotlib
 matplotlib.use('Agg')
 import numpy as np
@@ -53,3 +54,83 @@ class TestConfigureStats:
                       if len(line.get_ydata()) == 2
                       and line.get_ydata()[0] == line.get_ydata()[1]]
         assert len(mean_lines) == 2
+
+
+@pytest.fixture
+def frame():
+    return pd.DataFrame({'x': [1.0, 2.0, 3.0],
+                         'y': [1.0, 4.0, 9.0],
+                         'lo': [0.9, 3.8, 8.7],
+                         'hi': [1.1, 4.2, 9.3]})
+
+
+@pytest.fixture(autouse=True)
+def _close():
+    yield
+    import matplotlib.pyplot as plt
+    plt.close('all')
+
+
+def _legend_texts(ax):
+    legend = ax.get_legend()
+    if legend is None:
+        return []
+    return [text.get_text() for text in legend.get_texts()]
+
+
+class TestSingleFrameLegend:
+    """A single (un-named) DataFrame registers its curve under the stable
+    name 'plot', so the entry renders in the legend when labelled."""
+
+    def test_label_map_labels_the_curve(self, frame):
+        plot = General1DPlot(frame, label_map={'plot': 'my data'})
+        ax = plot.draw('x', 'y')
+        assert _legend_texts(ax) == ['my data']
+        assert 'plot' in plot.legend_data.domains
+
+    def test_styles_label_labels_the_curve(self, frame):
+        plot = General1DPlot(frame, styles={'plot': {'label': 'via styles'}})
+        ax = plot.draw('x', 'y')
+        assert _legend_texts(ax) == ['via styles']
+
+    def test_unlabelled_draw_renders_no_legend(self, frame):
+        plot = General1DPlot(frame)
+        ax = plot.draw('x', 'y', yerrloattrib='lo', yerrhiattrib='hi')
+        assert ax.get_legend() is None
+
+    def test_labelled_curve_with_error_band(self, frame):
+        plot = General1DPlot(frame, label_map={'plot': 'my data'})
+        ax = plot.draw('x', 'y', yerrloattrib='lo', yerrhiattrib='hi')
+        assert _legend_texts(ax) == ['my data']
+
+    def test_color_map_colors_the_curve(self, frame):
+        plot = General1DPlot(frame, color_map={'plot': '#123456'})
+        ax = plot.draw('x', 'y')
+        assert ax.lines[0].get_color() == '#123456'
+
+    def test_isolated_error_legends_curve_and_error(self, frame):
+        plot = General1DPlot(frame, label_map={'plot': 'curve'},
+                             config={'isolate_error_legend': True})
+        ax = plot.draw('x', 'y', yerrloattrib='lo', yerrhiattrib='hi')
+        assert _legend_texts(ax) == ['curve', 'error']
+
+    def test_unlabelled_error_artist_carries_no_literal_label(self, frame):
+        plot = General1DPlot(frame)
+        ax = plot.draw('x', 'y', yerrloattrib='lo', yerrhiattrib='hi')
+        labels = [coll.get_label() for coll in ax.collections]
+        assert '{}' not in labels
+        assert all(label.startswith('_') for label in labels)
+
+
+class TestMultiFrameLegend:
+    """Named datasets keep their target-name legend keys."""
+
+    def test_targets_legend_by_name(self, frame):
+        plot = General1DPlot({'a': frame, 'b': frame})
+        ax = plot.draw('x', 'y', yerrloattrib='lo', yerrhiattrib='hi')
+        assert _legend_texts(ax) == ['a', 'b']
+
+    def test_error_inherits_target_label(self, frame):
+        plot = General1DPlot({'a': frame})
+        ax = plot.draw('x', 'y', yerrloattrib='lo', yerrhiattrib='hi')
+        assert [coll.get_label() for coll in ax.collections] == ['a']

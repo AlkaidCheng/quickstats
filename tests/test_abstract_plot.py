@@ -122,6 +122,20 @@ class TestAbstractPlot:
         with pytest.raises(PlottingError):
             plot.add_annotation('test2', (0.1, 0.1), name='test_annotation')
 
+    def test_text_artists_register_no_legend_entry(self, plot):
+        """Text artists have no matplotlib legend representation: drawing them
+        registers no legend entry and leaves the legend content unchanged."""
+        plot.add_point(1.0, 2.0, label='pt')
+        plot.add_annotation('note', (0.5, 0.5), label='my_note')
+        plot.add_text('txt', 0.1, 0.9, label='my_text')
+        ax = plot.draw_frame()
+        plot.finalize()
+        assert plot.legend_data.get('my_note') is None
+        assert plot.legend_data.get('my_text') is None
+        assert 'pt' in plot.legend_data.domains
+        # both text artists are still drawn
+        assert len(ax.texts) == 2
+
     def test_drawing(self, plot):
         """Test frame drawing."""
         # Test single frame

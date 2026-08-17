@@ -147,8 +147,25 @@ class MultiPanel1DPlot(General1DPlot):
             )
 
         if self.config['draw_legend']:
+            # every entry registers under its panel's axis domain, so without
+            # an explicit order each panel legends its own labelled entries in
+            # registration order; the framework default targets carry the full
+            # 'axis_<i>.<name>' paths, which must be cut back to panel-local
+            # names before draw_legend re-scopes them with the panel domain
+            labelled = (
+                self.get_labelled_legend_domains()
+                if legend_order is None else None
+            )
             for index, ax in enumerate(axes):
                 domain = AXES_DOMAIN_FMT.format(index=index)
+                if labelled is not None:
+                    prefix = domain + self.legend_data.separator
+                    targets = [
+                        name[len(prefix):] for name in labelled
+                        if name.startswith(prefix)
+                    ]
+                else:
+                    targets = legend_order
                 legend_styles = self.get_target_styles(
                     'legend',
                     target=domain,
@@ -157,7 +174,7 @@ class MultiPanel1DPlot(General1DPlot):
                 self.draw_legend(
                     ax,
                     domains=domain,
-                    targets=legend_order,
+                    targets=targets,
                     **legend_styles
                 )
 

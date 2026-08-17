@@ -19,6 +19,30 @@ TargetType = Optional[Union[str, list[Optional[str]]]]
 class General1DPlot(MultiDataPlot):
     """
     Class for plotting general 1D data.
+
+    Notes
+    -----
+    With a single (un-named) DataFrame, the data curve registers under the
+    name ``'plot'``: its legend label, color and styles are addressable
+    through ``label_map`` / ``color_map`` / ``styles_map`` with that key.
+    With a dictionary of DataFrames, each curve registers under its target
+    name.
+
+    Examples
+    --------
+    A single DataFrame, its curve labelled and colored through the
+    ``'plot'`` key::
+
+        plot = General1DPlot(df, label_map={'plot': 'Simulation'},
+                             color_map={'plot': 'darkred'})
+        plot.draw('x', 'y')
+
+    A dictionary of DataFrames, each curve addressed by its target name::
+
+        plot = General1DPlot({'obs': df_obs, 'exp': df_exp},
+                             label_map={'obs': 'Observed', 'exp': 'Expected'},
+                             color_map={'exp': 'gray'})
+        plot.draw('x', 'y')
     """
 
     COLOR_CYCLE: str = 'default'
@@ -178,11 +202,17 @@ class General1DPlot(MultiDataPlot):
         )
 
         handles: dict[str, Any] = {}
+        # the lone dataset of a single-DataFrame plot has no target name: it
+        # registers and resolves under the artist name 'plot', so the entry is
+        # addressable through label_map / color_map / styles_map and reaches
+        # the legend when labelled (a None key would store at the legend
+        # registry root, which no legend renders)
+        key = target if target is not None else 'plot'
         # get_target_styles injects color_map[target] as 'color' and, when the
         # target is unmapped and unlabelled, falls back to the target name
-        styles = self.get_target_styles('plot', target, default_label=target)
+        styles = self.get_target_styles('plot', key, default_label=target)
         # ax.plot returns a list of lines; unpack the single 1D handle
-        handles[target], = ax.plot(x, y, **styles)
+        handles[key], = ax.plot(x, y, **styles)
 
         if (xerr is not None) or (yerr is not None):
             error_format = self.get_target_config('error_format', target)
@@ -197,14 +227,17 @@ class General1DPlot(MultiDataPlot):
 
             inherit_color = self.get_target_config('inherit_color', target)
             if inherit_color and ('facecolor' not in error_styles) and ('edgecolor' not in error_styles):
-                error_styles.setdefault('color', handles[target].get_color())
+                error_styles.setdefault('color', handles[key].get_color())
 
             # a shared-legend error inherits the plot's label; an isolated error
-            # keeps its framework-injected '<target>.error' label
+            # keeps its framework-injected '<target>.error' label. An unlabelled
+            # plot hides the error entry instead of passing a missing label
+            # through (styles is a defaultdict, so a plain lookup would hand
+            # matplotlib the literal '{}')
             if (not isolate_error_legend) and (not error_on_top):
-                error_styles['label'] = styles['label']
+                error_styles['label'] = styles.get('label', '_nolegend_')
 
-            zorder = handles[target].get_zorder()
+            zorder = handles[key].get_zorder()
             error_styles.setdefault('zorder', zorder + (0.1 if error_on_top else -0.1))
 
             if error_format == ErrorDisplayFormat.ERRORBAR:
@@ -250,9 +283,9 @@ class General1DPlot(MultiDataPlot):
 
             if not isolate_error_legend:
                 if error_on_top:
-                    handles[target] = (handles[target], error_handle)
+                    handles[key] = (handles[key], error_handle)
                 else:
-                    handles[target] = (error_handle, handles[target])
+                    handles[key] = (error_handle, handles[key])
             else:
                 handles[error_target] = error_handle
 
@@ -260,7 +293,7 @@ class General1DPlot(MultiDataPlot):
         if stat_configs:
             for i, stat_config in enumerate(stat_configs):
                 stat_config.set_data(y)
-                stat_handle = stat_config.apply(ax, handles[target])
+                stat_handle = stat_config.apply(ax, handles[key])
                 stat_target = self.legend_data.format(target, f"stat_handle_{i}")
                 handles[stat_target] = stat_handle
 

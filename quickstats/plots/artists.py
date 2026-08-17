@@ -448,7 +448,8 @@ class Annotation(SingleArtist):
             self.xy,
             **styles
         )
-        # handle for annotation is not supported
+        # a text artist has no matplotlib legend representation: no handle is
+        # returned and the artist registers no legend entry
         return None
 
 @enhanced_dataclass(kw_only=True)
@@ -483,6 +484,8 @@ class Text(SingleArtist):
             transform_y=self.transform_y,
             **styles
         )
+        # a text artist has no matplotlib legend representation: no handle is
+        # returned and the artist registers no legend entry
         return None
 
 @enhanced_dataclass(kw_only=True)

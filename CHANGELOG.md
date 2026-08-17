@@ -54,6 +54,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Hard-coded labels and artist options are declared on their proper surfaces: HypoTestInverterPlot's CL threshold line moves to a STYLES cl_line entry with a config threshold, its axis labels and limits become draw parameters with their defaults in the signature (as do TestStatisticDistributionPlot's placeholder labels), the stats-box text and the m2sigma clip_on move onto LABEL_MAP/STYLES, and LikelihoodMixin.get_level_label, Likelihood2DPlot's bestfit label, Likelihood1DPlot's interval annotations and UpperLimit2DPlot's constraint annotations all resolve through get_target_label with per-draw values, their templates in the standard placeholder grammar. (!540)
 - The standard constructor options are in place across every plot class, each accepted exactly where the class consumes it: template, figure_index and verbosity complete the framework surface module-wide (UpperLimit1DPlot, ForestPlot, TwoPanel1DPlot, HistogramPlot, DataModelingPlot, VariableDistributionPlot and the limit/statistics classes among the adopters), CorrelationPlot's color_map and styles_map address registry artists, and General1DPlot makes its kwargs-only options explicit. (!539)
 - UpperLimitBenchmarkPlot's data option takes a mapping of DataFrames for multi-dataset plots: each key is its dataset's styling domain in the ordinary maps, the bare keys are the shared defaults, and draw's datasets option (required for mapping data) selects and orders what is drawn. (!537)
 - UpperLimitBenchmarkPlot honors the draw_legend config option instead of always drawing the legend. (!537)
@@ -138,6 +139,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- UpperLimit2DPlot's constraint_options template entries (expected/observed_interval_fmt and _length_fmt); the annotation texts are label map entries (expected_interval, observed_interval, expected_length, observed_length) in the standard placeholder grammar. (!540)
 - The config_map option is removed from the twelve classes where nothing reads per-target configuration (it stays on the General1DPlot family and the histogram-based classes, which consume it), so passing it there raises instead of being silently ignored. (!539)
 - UpperLimitBenchmarkPlot's add_alternative_data method, its per-dataset color_map/label_map/styles_map arguments, the reserved 'primary' dataset name, and the built-in 'alt' styling defaults; a second dataset is now a mapping entry styled through domain-qualified keys. (!537)
 - UpperLimit1DPlot's unread curve_line_styles and curve_fill_styles config entries. (!531)

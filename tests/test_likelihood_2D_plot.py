@@ -198,3 +198,25 @@ class TestConstructorSurface:
             template={'label_map': {'from_template': 'Templated'}},
             figure_index=None, verbosity='WARNING')
         assert plot.label_map['from_template'] == 'Templated'
+
+
+class TestColorbarLabel:
+    """The colorbar label default lives in the draw signature."""
+
+    def draw(self, nll, label_map=None, **draw_kwargs):
+        plot = Likelihood2DPlot(nll, label_map=label_map)
+        ax = plot.draw('mu', 'k', draw_colormesh=True, **draw_kwargs)
+        # the colorbar axes is appended beside the main axes
+        labels = [a.get_ylabel() for a in ax.figure.axes if a is not ax]
+        plt.close('all')
+        assert labels, 'no colorbar axes drawn'
+        return labels[0]
+
+    def test_the_default_is_the_signature_default(self, nll):
+        assert self.draw(nll) == r'$-2\Delta ln(L)$'
+
+    def test_explicit_zlabel_wins(self, nll):
+        assert self.draw(nll, zlabel='q') == 'q'
+
+    def test_explicit_parameter_wins(self, nll):
+        assert self.draw(nll, label_map={'zlabel': 'q'}, zlabel='z') == 'z'

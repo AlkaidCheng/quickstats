@@ -68,9 +68,11 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
     }
 
     LABEL_MAP: dict[str, str] = {
-        'confidence_level': '{level:.0%} CL',
-        'sigma_level': r'{level:.0g} $\sigma$',
-        'bestfit': 'Best fit ({x:.2f}, {y:.2f})',
+        'confidence_level': '%(level_percent).0f%% CL',
+        'sigma_level': r'%(level).0g $\sigma$',
+        # a template filled with the fitted point (the placeholder syntax
+        # is documented in docs/plotting/label-templates.md)
+        'bestfit': 'Best fit (%(x).2f, %(y).2f)',
         'polygon': 'Nan NLL region',
     }
 
@@ -407,9 +409,9 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         styles.setdefault('color', self.get_target_color('bestfit', domain))
         bestfit_x, bestfit_y, bestfit_z = self.get_bestfit(x, y, z)
 
-        bestfit_label_fmt = self.get_target_label('bestfit', domain)
-        if bestfit_label_fmt:
-            bestfit_label = bestfit_label_fmt.format(x=bestfit_x, y=bestfit_y)
+        bestfit_label = self.get_target_label(
+            'bestfit', domain, values={'x': bestfit_x, 'y': bestfit_y})
+        if bestfit_label:
             styles['label'] = remove_neg_zero(bestfit_label)
 
         handle, = ax.plot(bestfit_x, bestfit_y, **styles)
@@ -449,7 +451,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         x: np.ndarray,
         y: np.ndarray,
         z: np.ndarray,
-        zlabel: Optional[str] = None,
+        zlabel: Optional[str] = r"$-2\Delta ln(L)$",
         draw_colormesh: bool = True,
         draw_contour: bool = False,
         draw_contourf: bool = False,
@@ -542,7 +544,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             Custom order for legend entries
         xlabel, ylabel : Optional[str], default None
             Axis labels
-        zlabel : Optional[str], default "$-2\\Delta ln(L)$"
+        zlabel : Optional[str], default ``'$-2\\Delta ln(L)$'``
             Colorbar label for the likelihood values
         title : Optional[str], default None
             Plot title

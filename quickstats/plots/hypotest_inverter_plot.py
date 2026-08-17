@@ -38,12 +38,21 @@ class HypoTestInverterPlot(AbstractPlot):
             'loc': 'upper right',
             'frameon': False
         },
+        # the horizontal line marking the CL threshold (see the
+        # 'cl_threshold' config entry for its position)
+        'cl_line': {
+            'color': 'r',
+            'linestyle': '-',
+            'linewidth': 1,
+        },
     }
 
     # only the filled sigma bands are boxed in the legend; the line targets
     # (CLs, CLb, CLs+b, median) keep plain line handles (see remake_handles)
     CONFIG = {
         'polygon_legend_border': True,
+        # the p-value at which the CL threshold line is drawn (draw_CL)
+        'cl_threshold': 0.05,
     }
 
     # the standard gold / cyan expected bands, distinct colors for the three
@@ -63,7 +72,7 @@ class HypoTestInverterPlot(AbstractPlot):
         'expected': 'Expected CLs Median',
         'CLs': 'Observed CLs',
         'CLb': 'Observed CLb',
-        'CLsplusb': 'Observed CLs+b'
+        'CLsplusb': 'Observed CLs+b',
     }
 
     # the canonical legend order of the standard objects: the three observed
@@ -217,7 +226,36 @@ class HypoTestInverterPlot(AbstractPlot):
     def draw(self, nsig:int=2, draw_CLs:bool=True,
              draw_CLb:bool=True, draw_CLsplusb:bool=True,
              ymax:float=0.55, draw_CL:bool=True,
-             draw_observed:bool=True, legend_order:Optional[list]=None):
+             draw_observed:bool=True, legend_order:Optional[list]=None,
+             xlabel:str=r'$\mu$', ylabel:str='p value',
+             xmin:Optional[float]=None, xmax:Optional[float]=None,
+             ymin:float=-0.01):
+        """
+        Parameters
+        ----------
+        nsig : int, default 2
+            Number of expected sigma bands to draw (0 to 2).
+        draw_CLs, draw_CLb, draw_CLsplusb : bool, default True
+            Whether to draw the corresponding observed curve.
+        ymax : float, default 0.55
+            Upper y-axis limit.
+        draw_CL : bool, default True
+            Whether to draw the CL threshold line (at the p-value given by
+            the ``'cl_threshold'`` config entry, styled by the ``'cl_line'``
+            styles entry).
+        draw_observed : bool, default True
+            Whether to draw the observed curves.
+        legend_order : list, optional
+            Custom order for legend entries.
+        xlabel : str, default ``'$\\mu$'``
+            X-axis label.
+        ylabel : str, default 'p value'
+            Y-axis label.
+        xmin, xmax : float, optional
+            X-axis limits; when None, the scanned mu range is used.
+        ymin : float, default -0.01
+            Lower y-axis limit.
+        """
         if nsig < 0 or nsig > 2:
             raise ValueError("nsig must be between 0 and 2")
 
@@ -228,18 +266,22 @@ class HypoTestInverterPlot(AbstractPlot):
         if draw_observed:
             self.draw_observed(ax, draw_CLs=draw_CLs, draw_CLb=draw_CLb,
                                draw_CLsplusb=draw_CLsplusb)
-        ax.set_xlabel(r"$\mu$", **self.styles['xlabel'])
-        ax.set_ylabel("p value", **self.styles['ylabel'])
+        self.draw_axis_labels(ax, xlabel=xlabel, ylabel=ylabel)
 
-        ax.set_ylim(-0.01, ymax)
+        ax.set_ylim(ymin, ymax)
         n_entries = self.result.ArraySize()
         mu_list = []
         for i in range(n_entries):
             mu_list.append(self.result.GetXValue(i))
-        ax.set_xlim(min(mu_list), max(mu_list))
+        if xmin is None:
+            xmin = min(mu_list)
+        if xmax is None:
+            xmax = max(mu_list)
+        ax.set_xlim(xmin, xmax)
 
         if draw_CL:
-            ax.axhline(y=0.05, color='r', linestyle='-', linewidth=1)
+            line_styles = self.get_target_styles('cl_line')
+            ax.axhline(self.config['cl_threshold'], **line_styles)
 
         # render any framework-registered artists (add_hline, ...) before the
         # legend, so their handles reach it

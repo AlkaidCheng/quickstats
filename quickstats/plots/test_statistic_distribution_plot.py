@@ -57,6 +57,12 @@ class TestStatisticDistributionPlot(AbstractPlot):
         },
         'secondary.quantile': {
             'linestyle': '--'
+        },
+        # the -2 sigma quantile line is drawn unclipped; per-leaf
+        # '<leaf>.quantile' entries layer over the dataset's 'quantile'
+        # entry (see draw_quantiles)
+        'm2sigma.quantile': {
+            'clip_on': False
         }
     }
 
@@ -76,6 +82,8 @@ class TestStatisticDistributionPlot(AbstractPlot):
         'linestyle_key': '#333333'
     }
 
+    # the entries are templates; the placeholder syntax is documented in
+    # docs/plotting/label-templates.md
     LABEL_MAP = {
         # the test-statistic LaTeX string and the distribution-source tag
         # ('toys' / 'asimov' / ...), filled into the %(teststat)s / %(source)s
@@ -100,6 +108,18 @@ class TestStatisticDistributionPlot(AbstractPlot):
         'quantile.p2sigma': r'$%(teststat)s^{exp}(+2\sigma)$',
         # comparison-plot stats-box header; placeholders: %(teststat)s, %(source)s
         'header': r'$%(teststat)s$ %(source)s',
+        # the stats-box text (see draw_annotation); the %(source)s tag and the
+        # per-draw toy counts / p-values fill the placeholders
+        'stats_box': '\n'.join([
+            r'     # converged null : %(null_converged)s',
+            r'     # converged alt   : %(alt_converged)s',
+            r'$p_{\mu}^{obs}$(%(source)s)    = %(obs_pmu).4f $\pm$ %(obs_pmu_err).4f',
+            r'$p_{b}^{obs}$(%(source)s)    = %(obs_pb).4f $\pm$ %(obs_pb_err).4f',
+            r'$CL_s^{obs}$(%(source)s)  = %(obs_CLs).4f $\pm$ %(obs_CLs_err).4f',
+            r'$p_{\mu}^{exp}$(%(source)s)    = %(exp_pmu).4f $\pm$ %(exp_pmu_err).4f',
+            r'$p_{b}^{exp}$(%(source)s)    = %(exp_pb).4f $\pm$ %(exp_pb_err).4f',
+            r'$CL_s^{exp}$(%(source)s)  = %(exp_CLs).4f $\pm$ %(exp_CLs_err).4f',
+        ]),
     }
 
     parse_dataset = staticmethod(as_instance_of(dict))
@@ -174,7 +194,10 @@ class TestStatisticDistributionPlot(AbstractPlot):
               ``'quantile.p1sigma'``, ``'quantile.p2sigma'``: quantile
               marker lines (``%(teststat)s``);
             - ``'header'``: comparison-plot stats-box header
-              (``%(teststat)s``, ``%(source)s``).
+              (``%(teststat)s``, ``%(source)s``);
+              (``%(teststat)s``; the per-draw ``%(binwidth).3f``);
+            - ``'stats_box'``: the stats-box text (``%(source)s`` and the
+              per-draw toy counts / p-values).
 
             Secondary-result labels are resolved under the ``'secondary'``
             domain (e.g. ``'secondary.null'``, ``'secondary.teststat'``); a
@@ -278,45 +301,46 @@ class TestStatisticDistributionPlot(AbstractPlot):
         self.update_legend_handles(handles)
         return handles
 
-    def draw_annotation(self, ax, data, styles):
-        null_converged = data['null']['size']
-        alt_converged = data['alt']['size']
-        obs_pmu = data['observed']['CLsplusb']
-        obs_pmu_err = data['observed']['CLsplusbError']
-        obs_pb = 1 - data['observed']['CLb']
-        obs_pb_err = data['observed']['CLbError']
-        obs_CLs = data['observed']['CLs']
-        obs_CLs_err = data['observed']['CLsError']
-        exp_pmu = data['expected']['CLsplusb']
-        exp_pmu_err = data['expected']['CLsplusbError']
-        exp_pb = 1 - data['expected']['CLb']
-        exp_pb_err = data['expected']['CLbError']
-        exp_CLs = data['expected']['CLs']
-        exp_CLs_err = data['expected']['CLsError']
-        ax.annotate('\n'.join([fr'     # converged null : {null_converged}',
-                    fr'     # converged alt   : {alt_converged}',
-                    fr'$p_{{\mu}}^{{obs}}$(toys)    = {obs_pmu:.4f} $\pm$ {obs_pmu_err:.4f}',
-                    fr'$p_{{b}}^{{obs}}$(toys)    = {obs_pb:.4f} $\pm$ {obs_pb_err:.4f}',
-                    fr'$CL_s^{{obs}}$(toys)  = {obs_CLs:.4f} $\pm$ {obs_CLs_err:.4f}',
-                    fr'$p_{{\mu}}^{{exp}}$(toys)    = {exp_pmu:.4f} $\pm$ {exp_pmu_err:.4f}',
-                    fr'$p_{{b}}^{{exp}}$(toys)    = {exp_pb:.4f} $\pm$ {exp_pb_err:.4f}',
-                    fr'$CL_s^{{exp}}$(toys)  = {exp_CLs:.4f} $\pm$ {exp_CLs_err:.4f}']),
-                    **styles)
+    def draw_annotation(self, ax, data, styles, target:Optional[str]=None):
+        # the stats-box text resolves from the 'stats_box' label template with
+        # the toy counts and p-values as per-draw values; the %(source)s tag
+        # resolves under the dataset target ('secondary.source' falling back
+        # to 'source')
+        values = {
+            'null_converged': data['null']['size'],
+            'alt_converged': data['alt']['size'],
+            'obs_pmu': data['observed']['CLsplusb'],
+            'obs_pmu_err': data['observed']['CLsplusbError'],
+            'obs_pb': 1 - data['observed']['CLb'],
+            'obs_pb_err': data['observed']['CLbError'],
+            'obs_CLs': data['observed']['CLs'],
+            'obs_CLs_err': data['observed']['CLsError'],
+            'exp_pmu': data['expected']['CLsplusb'],
+            'exp_pmu_err': data['expected']['CLsplusbError'],
+            'exp_pb': 1 - data['expected']['CLb'],
+            'exp_pb_err': data['expected']['CLbError'],
+            'exp_CLs': data['expected']['CLs'],
+            'exp_CLs_err': data['expected']['CLsError'],
+        }
+        text = self.get_target_label('stats_box', target, values=values)
+        ax.annotate(text, **styles)
 
 
     def draw_quantiles(self, ax, data,
                        target:Optional[str]=None, ymax:float=0.7):
         # each quantile line shares the dataset's 'quantile' styles (its
-        # linestyle); only the colour (per quantile leaf) and label differ, so
-        # take a copy, override colour/label, and splat once. The label resolves
-        # from 'quantile.<leaf>', with %(teststat)s filled under the dataset target
+        # linestyle); any per-leaf '<leaf>.quantile' entry (e.g. the m2sigma
+        # clip_on), then the colour (per quantile leaf) and label, layer on a
+        # copy, splatted once. The label resolves from 'quantile.<leaf>', with
+        # %(teststat)s filled under the dataset target
         base_styles = self.get_target_styles('quantile', target)
 
-        def draw_line(x, color_key, label_key, **overrides):
+        def draw_line(x, color_key, label_key):
+            leaf = f'{target}.{label_key}' if target else label_key
             styles = dict(base_styles)
+            styles.update(self.get_target_styles('quantile', leaf, merge=False))
             styles['color'] = self.get_target_color(color_key, target)
             styles['label'] = self.get_target_label(f'quantile.{label_key}', target)
-            styles.update(overrides)
             styles.setdefault('ymin', 0)
             styles.setdefault('ymax', ymax)
             return ax.axvline(x, **styles)
@@ -332,7 +356,7 @@ class TestStatisticDistributionPlot(AbstractPlot):
         # (target=None) and '<target>.<leaf>' for the secondary dataset
         handles = {
             'observed': draw_line(qmu_obs,     'observed', 'observed'),
-            'm2sigma':  draw_line(qmu_exp_n2s, '2sigma',   'm2sigma', clip_on=False),
+            'm2sigma':  draw_line(qmu_exp_n2s, '2sigma',   'm2sigma'),
             'm1sigma':  draw_line(qmu_exp_n1s, '1sigma',   'm1sigma'),
             'expected': draw_line(qmu_exp,     'expected', 'expected'),
             'p1sigma':  draw_line(qmu_exp_p1s, '1sigma',   'p1sigma'),
@@ -347,7 +371,9 @@ class TestStatisticDistributionPlot(AbstractPlot):
                               header_label_target:Optional[str]=None):
         # draw the statistics box for a dataset; in comparison mode a header
         # labels the block. Positions come from the '<domain>.annotate' styles
-        self.draw_annotation(ax, data, self.get_target_styles('annotate', box_domain))
+        self.draw_annotation(ax, data,
+                             self.get_target_styles('annotate', box_domain),
+                             target=box_domain)
         if header_domain is not None:
             ax.annotate(self.get_target_label('header', header_label_target),
                         **self.get_target_styles('annotate', header_domain))
@@ -411,14 +437,16 @@ class TestStatisticDistributionPlot(AbstractPlot):
                              **self.get_target_styles('legend', 'secondary'))
 
 
-    def draw(self, xlabel:str=r"$\~{q}_{\mu}$",
+    def draw(self, xlabel:str=r'$%(teststat)s$',
              nbins:int=75, xmax:Optional[float]=None, ymax:float=1e3,
-             draw_annotation:bool=True, merge_quantile_legend:bool=True):
+             draw_annotation:bool=True, merge_quantile_legend:bool=True,
+             ylabel:str='Normalized Entries / %(binwidth).3f'):
         """
         Parameters
         ----------
-        xlabel : str, optional
-            Label of the x-axis.
+        xlabel : str, default ``'$%(teststat)s$'``
+            Label of the x-axis; a ``%(teststat)s`` placeholder is filled
+            with the label map's ``'teststat'`` entry.
         nbins : int, optional
             Number of histogram bins.
         xmax : float, optional
@@ -433,6 +461,9 @@ class TestStatisticDistributionPlot(AbstractPlot):
             Ignored (the full per-dataset legend is drawn) when custom styles
             give the two datasets different quantile colors or the same
             linestyle, so the merged legend would misrepresent the plot.
+        ylabel : str, default ``'Normalized Entries / %(binwidth).3f'``
+            Label of the y-axis; a ``%(binwidth)`` placeholder is filled
+            with this draw's bin width.
         """
         data_max = max([np.max(self.data['null']['data']), np.max(self.data['alt']['data'])])
         if self.sec_data is not None:
@@ -441,9 +472,17 @@ class TestStatisticDistributionPlot(AbstractPlot):
         if xmax is None:
             xmax = math.ceil(data_max * 1.1)
         binwidth = xmax / nbins
+        # the label defaults carry placeholders; a label without one (or a
+        # user label with stray % characters) passes through unchanged
+        def fill(template, values):
+            try:
+                return template % values
+            except (KeyError, TypeError, ValueError):
+                return template
+        xlabel = fill(xlabel, {'teststat': self.get_target_label('teststat') or ''})
+        ylabel = fill(ylabel, {'binwidth': binwidth})
         ax = self.draw_frame(logy=True)
-        ax.set_xlabel(xlabel, **self.styles['xlabel'])
-        ax.set_ylabel(f"Normalized Entries / {binwidth:.3f}", **self.styles['ylabel'])
+        self.draw_axis_labels(ax, xlabel=xlabel, ylabel=ylabel)
 
         # draw test statistic distribution for null hypothesis
         self.draw_distribution(ax,

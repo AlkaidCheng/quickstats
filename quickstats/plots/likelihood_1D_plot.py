@@ -41,16 +41,18 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         },
         'level_interval': {
             'loc': (0.2, 0.4),
-            'main_text': '',
-            'interval_text': r'{level_label}: {xlabel}$\in {intervals}$',
             'dy': 0.05,
             'decimal_place': 2
         }
     }
 
     LABEL_MAP = {
-        'confidence_level': '{level:.0%} CL',
-        'sigma_level': r'{level:.0g} $\sigma$',
+        'confidence_level': '%(level_percent).0f%% CL',
+        'sigma_level': r'%(level).0g $\sigma$',
+        # the per-level interval annotation and its optional heading; the
+        # template syntax is documented in docs/plotting/label-templates.md
+        'interval_text': r'%(level_label)s: %(xlabel)s$\in %(intervals)s$',
+        'interval_main_text': None,
     }
 
     CONFIG = {
@@ -213,7 +215,9 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         annotate_styles = self.get_target_styles('annotate', domain)
         annotate_styles['xycoords'] = 'axes fraction'
 
-        ax.annotate(styles['main_text'], styles['loc'], **annotate_styles)
+        main_text = self.get_target_label('interval_main_text', domain)
+        if main_text:
+            ax.annotate(main_text, styles['loc'], **annotate_styles)
 
         for i, (key, spec) in enumerate(level_specs.items()):
             intervals = target_intervals.get(key)
@@ -221,11 +225,10 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
                 continue
 
             interval_str = self._format_intervals(intervals, styles['decimal_place'])
-            text = styles['interval_text'].format(
-                level_label=spec['label'],
-                xlabel=xlabel,
-                intervals=interval_str
-            )
+            text = self.get_target_label(
+                'interval_text', domain,
+                values={'level_label': spec['label'], 'xlabel': xlabel,
+                        'intervals': interval_str})
 
             y_pos = styles['loc'][1] - (i + 1) * styles['dy']
             ax.annotate(text, (styles['loc'][0], y_pos), **annotate_styles)
@@ -262,8 +265,10 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
             Column name for x values
         yattrib : str, default 'qmu'
             Column name for likelihood values
-        xlabel, ylabel : Optional[str]
-            Axis labels
+        xlabel : Optional[str]
+            X-axis label
+        ylabel : Optional[str], default ``'$-2\\Delta ln(L)$'``
+            Y-axis label
         title : Optional[str], default None
             Title
         targets : Optional[List[str]]

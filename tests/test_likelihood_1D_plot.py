@@ -148,3 +148,37 @@ class TestLevelIntervals:
         plot.draw('mu', targets=['A', 'B'], draw_level_intervals=True, xlabel='mu')
         plot.draw('mu', targets=['A'], draw_level_intervals=True, xlabel='mu')
         assert sorted(plot.intervals_map) == ['A']
+
+
+@pytest.fixture(autouse=True)
+def close_figures():
+    yield
+    plt.close('all')
+
+
+class TestYLabel:
+
+    def test_the_default_is_the_signature_default(self, scan):
+        ax = Likelihood1DPlot(scan).draw('mu')
+        assert ax.get_ylabel() == r'$-2\Delta ln(L)$'
+
+    def test_explicit_parameter_wins(self, scan):
+        assert Likelihood1DPlot(scan).draw('mu', ylabel='Y').get_ylabel() == 'Y'
+
+
+class TestLevelLabel:
+
+    def test_default_labels_unchanged(self, scan):
+        plot = Likelihood1DPlot(scan)
+        assert plot.get_level_label(1, use_sigma=True) == r'1 $\sigma$'
+        assert plot.get_level_label(0.95) == '95% CL'
+
+    def test_label_map_override_applies(self, scan):
+        plot = Likelihood1DPlot(scan, label_map={'sigma_level': '%(level).0g sig'})
+        assert plot.get_level_label(2, use_sigma=True) == '2 sig'
+
+    def test_suppressed_entry_yields_an_empty_label(self, scan):
+        # an explicit None in the label map suppresses the label rather
+        # than crashing the level formatting
+        plot = Likelihood1DPlot(scan, label_map={'confidence_level': None})
+        assert plot.get_level_label(0.95) == ''

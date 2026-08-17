@@ -71,6 +71,7 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         config: Optional[dict[str, Any]] = None
     ) -> None:
         self.intervals: dict[str, list[tuple[float, float]]] = {}
+        self.intervals_map: dict[Optional[str], dict[str, list[tuple[float, float]]]] = {}
         super().__init__(
             data=data,
             color_cycle=color_cycle,
@@ -85,6 +86,7 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         """Reset plot metadata."""
         super().reset_metadata()
         self.intervals.clear()
+        self.intervals_map.clear()
 
     def get_bestfit(self, x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
         """Find the best fit point (minimum of likelihood)."""
@@ -144,9 +146,14 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         if not level_specs:
             return
 
-        self.intervals = self.get_intervals(x, y, level_specs)
+        # stored per target, so a multi-target draw retains every target's
+        # intervals; `intervals` keeps the plain accessor for the
+        # single-target case (the last-drawn target's intervals)
+        target_intervals = self.get_intervals(x, y, level_specs)
+        self.intervals = target_intervals
+        self.intervals_map[domain] = target_intervals
         # do not draw when no intervals available
-        if all(not len(intervals) for intervals in self.intervals.values()):
+        if all(not len(intervals) for intervals in target_intervals.values()):
             return
 
         styles = self.get_target_styles('level_interval', domain)
@@ -158,7 +165,7 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         ax.annotate(styles['main_text'], styles['loc'], **annotate_styles)
 
         for i, (key, spec) in enumerate(level_specs.items()):
-            intervals = self.intervals.get(key)
+            intervals = target_intervals.get(key)
             if not len(intervals):
                 continue
 

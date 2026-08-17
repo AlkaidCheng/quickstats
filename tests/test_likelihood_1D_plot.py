@@ -1,4 +1,4 @@
-"""Tests for Likelihood1DPlot's level line and interval style resolution."""
+"""Tests for Likelihood1DPlot's level line, interval and state handling."""
 import re
 
 import matplotlib
@@ -111,3 +111,40 @@ class TestLevelLineStyles:
         level_texts = [t for t in ax.texts if r'\sigma' in t.get_text()]
         assert level_texts
         assert all(t.get_color() == 'red' for t in level_texts)
+
+
+def _scan(shift=0.0, curvature=1.0):
+    """A parabolic likelihood scan: qmu = (curvature * (mu - shift))^2."""
+    mu = np.linspace(-3.0, 3.0, 301)
+    return pd.DataFrame({'mu': mu, 'qmu': (curvature * (mu - shift)) ** 2})
+
+
+class TestLevelIntervals:
+    """Confidence/sigma intervals stored per target."""
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        yield
+        plt.close('all')
+
+    def test_multi_target_draw_retains_every_targets_intervals(self):
+        plot = Likelihood1DPlot({'A': _scan(), 'B': _scan(shift=0.5, curvature=1.4)})
+        plot.draw('mu', targets=['A', 'B'], draw_level_intervals=True, xlabel='mu')
+        assert sorted(plot.intervals_map) == ['A', 'B']
+        interval_a = np.asarray(plot.intervals_map['A']['1_sigma'])
+        interval_b = np.asarray(plot.intervals_map['B']['1_sigma'])
+        # A: qmu = mu^2 crosses 1 at +-1; B is shifted and narrower
+        assert np.allclose(interval_a, [[-1.0, 1.0]], atol=0.05)
+        assert not np.allclose(interval_a, interval_b)
+
+    def test_plain_accessor_keeps_the_single_target_reading(self):
+        plot = Likelihood1DPlot({'A': _scan()})
+        plot.draw('mu', draw_level_intervals=True, xlabel='mu')
+        assert np.allclose(np.asarray(plot.intervals['1_sigma']),
+                           [[-1.0, 1.0]], atol=0.05)
+
+    def test_redraw_resets_the_stored_intervals(self):
+        plot = Likelihood1DPlot({'A': _scan(), 'B': _scan(shift=0.5)})
+        plot.draw('mu', targets=['A', 'B'], draw_level_intervals=True, xlabel='mu')
+        plot.draw('mu', targets=['A'], draw_level_intervals=True, xlabel='mu')
+        assert sorted(plot.intervals_map) == ['A']

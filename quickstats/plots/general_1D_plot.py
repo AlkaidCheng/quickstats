@@ -112,7 +112,10 @@ class General1DPlot(MultiDataPlot):
             if extend and target in self.stat_configs:
                 self.stat_configs[target].extend(stat_configs)
             else:
-                self.stat_configs[target] = stat_configs
+                # an independent list per target, so extending one target's
+                # configurations later mutates neither its siblings nor the
+                # caller's list
+                self.stat_configs[target] = list(stat_configs)
 
     def get_target_data(
         self,

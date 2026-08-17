@@ -1021,12 +1021,27 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                                   shaded_benchmarks=shaded_benchmarks, benchmarks=benchmarks)
 
         if comparison_options is not None:
+            # a deep copy: the options are consumed destructively below, and
+            # the caller's dict must stay reusable for another draw
+            comparison_options = combine_dict(comparison_options)
+            if 'components' not in comparison_options:
+                raise ValueError(
+                    "comparison_options is missing the 'components' key: a "
+                    "list of {'reference': <dataset>, 'target': <dataset>} "
+                    "entries, one per comparison curve"
+                )
             components = comparison_options.pop('components')
             for component in components:
+                for required in ('reference', 'target'):
+                    if required not in component:
+                        raise ValueError(
+                            f'comparison component is missing the "{required}" '
+                            'key (a dataset name)'
+                        )
                 reference = component.pop('reference')   # dataset name, e.g. 'primary'
                 compared  = component.pop('target')      # dataset name, e.g. 'alt'
                 domain    = primary_domain if compared == self.PRIMARY_DOMAIN else compared
-                kwargs    = combine_dict(component)
+                kwargs    = component
                 if ('mode' not in kwargs) and ('mode' in comparison_options):
                     kwargs['mode'] = comparison_options['mode']
                 self.draw_comparison_data(ax_ratio,

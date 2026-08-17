@@ -1,4 +1,4 @@
-"""Tests for TwoAxis1DPlot's combined legend."""
+"""Tests for TwoAxis1DPlot's combined legend and axis-assignment validation."""
 import matplotlib
 matplotlib.use('Agg')
 
@@ -45,3 +45,36 @@ class TestCombinedLegend:
                            targets_first=['a'], targets_second=['b'],
                            legend_order=['b', 'a'])
         assert _legend_texts(ax2) == ['b', 'a']
+
+
+class TestTargetAssignment:
+    """A target belongs to exactly one axis, once; a bad assignment raises
+    before anything is drawn instead of failing mid-draw on the legend
+    registry."""
+
+    def test_disjoint_targets_draw(self, frame):
+        plot = TwoAxis1DPlot({'A': frame, 'B': frame})
+        ax1, ax2 = plot.draw('x', 'y', ['A'], ['B'])
+        assert ax1.lines and ax2.lines
+
+    def test_a_target_on_both_axes_raises(self, frame):
+        plot = TwoAxis1DPlot({'A': frame, 'B': frame})
+        with pytest.raises(ValueError, match='both axes'):
+            plot.draw('x', 'y', ['A'], ['A'])
+
+    def test_a_duplicated_target_raises(self, frame):
+        plot = TwoAxis1DPlot({'A': frame, 'B': frame})
+        with pytest.raises(ValueError, match="duplicated target.*targets_first"):
+            plot.draw('x', 'y', ['A', 'A'], ['B'])
+
+    def test_the_error_names_the_target(self, frame):
+        plot = TwoAxis1DPlot({'A': frame, 'B': frame})
+        with pytest.raises(ValueError, match="'A'"):
+            plot.draw('x', 'y', ['A'], ['A', 'B'])
+
+    def test_a_single_dataframe_rejects_both_axes_too(self, frame):
+        # the lone dataset's target key is None; it may still sit on only
+        # one axis
+        plot = TwoAxis1DPlot(frame)
+        with pytest.raises(ValueError, match='both axes'):
+            plot.draw('x', 'y', [None], [None])

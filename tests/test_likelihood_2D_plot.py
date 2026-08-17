@@ -220,3 +220,84 @@ class TestColorbarLabel:
 
     def test_explicit_parameter_wins(self, nll):
         assert self.draw(nll, label_map={'zlabel': 'q'}, zlabel='z') == 'z'
+class TestBestfitWithNanGrid:
+    """The bestfit is the minimum of the interpolated surface; NaN grid
+    points (e.g. outside the convex hull of the samples) are not minima."""
+
+    @pytest.fixture
+    def cornerless(self, nll):
+        # removing a corner leaves the cubic interpolation grid with NaN
+        # outside the convex hull of the remaining samples
+        return nll[~((nll['mu'] > 0.5) & (nll['k'] > 0.5))].reset_index(drop=True)
+
+    def test_the_bestfit_ignores_nan_grid_points(self, cornerless):
+        plot = Likelihood2DPlot(cornerless)
+        x, y, z = (cornerless[c].values for c in ('mu', 'k', 'qmu'))
+        assert np.isnan(plot.get_interp_data(x, y, z)[2]).any()
+        bx, by, bz = plot.get_bestfit(x, y, z)
+        assert np.isfinite(bz)
+        # cubic interpolation may overshoot the sampled minimum slightly
+        assert bz == pytest.approx(0.0, abs=1e-2)
+        assert (bx, by) == (pytest.approx(0.0, abs=0.2),
+                            pytest.approx(0.0, abs=0.2))
+
+    def test_an_all_nan_surface_raises_clearly(self, nll, monkeypatch):
+        plot = Likelihood2DPlot(nll)
+        grid = np.full((4, 4), np.nan)
+        monkeypatch.setattr(
+            Likelihood2DPlot, 'get_interp_data',
+            lambda self, x, y, z, domain=None: (grid, grid, grid))
+        with pytest.raises(ValueError, match='all NaN'):
+            plot.get_bestfit(nll['mu'].values, nll['k'].values,
+                             nll['qmu'].values)
+
+
+class _FakeShape:
+    """Stands in for a shapely polygon: only the exterior ring is read."""
+
+    class _Exterior:
+        class _Coords:
+            xy = ([0.0, 1.0, 1.0, 0.0], [0.0, 0.0, 1.0, 1.0])
+
+        coords = _Coords()
+
+    exterior = _Exterior()
+
+
+class TestNanShapeShading:
+    """shade_nan_points stores the NaN-region shapes under the target that
+    produced them, so named targets shade too."""
+
+    @pytest.fixture
+    def holed(self, nll):
+        holed = nll.copy()
+        hole = (nll['mu'].abs() < 0.5) & (nll['k'].abs() < 0.5)
+        holed.loc[hole, 'qmu'] = np.nan
+        return holed
+
+    @pytest.fixture
+    def fake_shapes(self, monkeypatch):
+        # the alphashape dependency is optional; the storage and drawing
+        # around it are what is under test
+        def get_nan_shapes(x, y, z, alpha=0.0):
+            return [_FakeShape()] if np.isnan(z).any() else []
+
+        monkeypatch.setattr(
+            'quickstats.plots.likelihood_2D_plot.get_nan_shapes',
+            get_nan_shapes)
+
+    def test_a_named_target_stores_and_shades(self, holed, fake_shapes):
+        plot = Likelihood2DPlot({'ds': holed},
+                                config={'shade_nan_points': True})
+        # zmax pins the normalization: the NaN values must not feed it
+        ax = plot.draw('mu', 'k', 'qmu', zmax=8)
+        assert 'ds' in plot.nan_shapes and plot.nan_shapes['ds']
+        labels = [patch.get_label() for patch in ax.patches]
+        assert Likelihood2DPlot.LABEL_MAP['polygon'] in labels
+
+    def test_a_single_dataframe_stores_and_shades(self, holed, fake_shapes):
+        plot = Likelihood2DPlot(holed, config={'shade_nan_points': True})
+        ax = plot.draw('mu', 'k', 'qmu', zmax=8)
+        assert plot.nan_shapes.get(None)
+        labels = [patch.get_label() for patch in ax.patches]
+        assert Likelihood2DPlot.LABEL_MAP['polygon'] in labels

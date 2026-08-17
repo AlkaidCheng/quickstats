@@ -1,4 +1,6 @@
 """Tests for UpperLimit2DPlot's dataset-scoped band styling."""
+import re
+
 import matplotlib
 matplotlib.use('Agg')
 
@@ -458,3 +460,86 @@ class TestConstructorSurface:
             limits, styles_map={'1sigma': {'fill_between': {'hatch': 'oo'}}})
         plot.draw()
         assert band_by_label(plot, ONE_SIGMA).get_hatch() == 'oo'
+def make_crossing_limits():
+    """Limit curves crossing the mu=1 theory line between grid samples."""
+    x = np.linspace(0.5, 5, 10)
+    return pd.DataFrame({'0': 2.03 / x, '-1': 1.6 / x, '1': 2.4 / x,
+                         '-2': 1.2 / x, '2': 2.8 / x, 'obs': 2.13 / x},
+                        index=x)
+
+
+class TestConstraintOptions:
+    """The constraint annotation options merge over the class defaults, so a
+    partial override keeps the remaining options."""
+
+    def test_the_default_annotation_is_unchanged(self):
+        plot = UpperLimit2DPlot(make_crossing_limits(),
+                                analysis_label_options=None)
+        ax = plot.draw(xlabel='m', draw_interval=True)
+        texts = [t.get_text() for t in ax.texts]
+        assert 'Expected: m$\\in [N.A., 2.04]$' in texts
+        assert 'Observed: m$\\in [N.A., 2.15]$' in texts
+
+    def test_the_decimal_precision_lives_in_the_template(self):
+        # the bounds are raw floats: a label-map template sets the precision
+        assert 'decimal_place' not in \
+            UpperLimit2DPlot.CONFIG['constraint_options']
+        plot = UpperLimit2DPlot(
+            make_crossing_limits(), analysis_label_options=None,
+            label_map={'expected_interval':
+                       r'Expected: %(xlabel)s$\in '
+                       r'[%(lower_interval).3f, %(upper_interval).3f]$'})
+        ax = plot.draw(xlabel='m', draw_interval=True)
+        texts = [t.get_text() for t in ax.texts]
+        assert any(re.search(r'Expected: m\$\\in \[N\.A\., 2\.\d{3}\]\$', t)
+                   for t in texts)
+        # the untouched observed template keeps the default 2 decimals
+        assert any(re.search(r'Observed: m\$\\in \[N\.A\., 2\.\d{2}\]\$', t)
+                   for t in texts)
+
+    def test_a_partial_config_override_keeps_the_rest(self):
+        plot = UpperLimit2DPlot(
+            make_crossing_limits(), analysis_label_options=None,
+            config={'constraint_options': {'loc': (0.5, 0.8)}})
+        ax = plot.draw(xlabel='m', draw_interval=True)
+        annotations = [t for t in ax.texts
+                       if t.get_text().startswith('Expected')]
+        # the overridden loc places the block; the untouched dy still
+        # spaces the lines from it
+        assert (0.5, 0.8) in [tuple(t.xy) for t in annotations]
+
+    def test_a_partial_option_argument_keeps_the_rest(self):
+        plot = UpperLimit2DPlot(make_crossing_limits(),
+                                analysis_label_options=None)
+        ax = plot.draw(xlabel='m')
+        plot.draw_constraint(ax, plot.data, xlabel='m',
+                             option={'loc': (0.5, 0.5)})
+        annotations = [t for t in ax.texts if t.get_text().startswith('Expected')]
+        assert (0.5, 0.5) in [tuple(t.xy) for t in annotations]
+
+    def test_the_class_config_is_not_mutated(self):
+        before = {key: dict(value) if isinstance(value, dict) else value
+                  for key, value in UpperLimit2DPlot.CONFIG.items()}
+        plot = UpperLimit2DPlot(
+            make_crossing_limits(), analysis_label_options=None,
+            config={'constraint_options': {'dy': 0.08}})
+        plot.draw(xlabel='m', draw_interval=True, draw_length=True)
+        after = {key: dict(value) if isinstance(value, dict) else value
+                 for key, value in UpperLimit2DPlot.CONFIG.items()}
+        assert after == before
+
+
+class TestPerDatasetConfigRemoved:
+    """The per-dataset config option was accepted and silently ignored; it is
+    rejected outright now."""
+
+    def test_add_data_takes_no_config(self, limits):
+        plot = UpperLimit2DPlot(limits)
+        with pytest.raises(TypeError):
+            plot.add_data(make_limits(offset=0.5), config={'anything': 1})
+
+    def test_draw_single_data_takes_no_config(self, limits):
+        plot = UpperLimit2DPlot(limits)
+        ax = plot.draw()
+        with pytest.raises(TypeError):
+            plot.draw_single_data(ax, plot.data, config={'anything': 1})

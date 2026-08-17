@@ -1,4 +1,5 @@
-"""Tests for MultiPanel1DPlot's panel-target normalization and legends."""
+"""Tests for MultiPanel1DPlot's panel handling: target normalization,
+legends, and per-panel argument validation."""
 import matplotlib
 matplotlib.use('Agg')
 
@@ -90,3 +91,44 @@ class TestPanelLegends:
                          legend_order=['b', 'a'])
         assert _legend_texts(axes[0]) == ['b', 'a']
         assert _legend_texts(axes[1]) == ['b']
+
+
+class TestPerPanelValidation:
+    """Every per-panel argument is either a scalar (broadcast) or a list of
+    one entry per panel; a wrong-length list raises instead of truncating."""
+
+    def test_scalar_arguments_broadcast(self, frame):
+        plot = MultiPanel1DPlot({'A': frame, 'B': frame})
+        axes = plot.draw('x', 'y', panel_targets=['A', 'B'], logys=True)
+        assert [ax.get_yscale() for ax in axes] == ['log', 'log']
+
+    def test_per_panel_logys_apply(self, frame):
+        plot = MultiPanel1DPlot({'A': frame, 'B': frame})
+        axes = plot.draw('x', 'y', panel_targets=['A', 'B'],
+                         logys=[True, False])
+        assert [ax.get_yscale() for ax in axes] == ['log', 'linear']
+
+    @pytest.mark.parametrize('length', [1, 3])
+    def test_wrong_length_logys_raise(self, frame, length):
+        plot = MultiPanel1DPlot({'A': frame, 'B': frame})
+        with pytest.raises(ValueError, match='`logys` must be a boolean'):
+            plot.draw('x', 'y', panel_targets=['A', 'B'],
+                      logys=[True] * length)
+
+    def test_numeric_arguments_report_their_type(self, frame):
+        plot = MultiPanel1DPlot({'A': frame, 'B': frame})
+        with pytest.raises(ValueError, match='`ymins` must be a number'):
+            plot.draw('x', 'y', panel_targets=['A', 'B'], ymins=[0.0])
+
+    def test_string_arguments_report_their_type(self, frame):
+        plot = MultiPanel1DPlot({'A': frame, 'B': frame})
+        with pytest.raises(ValueError, match='`ylabels` must be a string'):
+            plot.draw('x', 'y', panel_targets=['A', 'B'],
+                      ylabels=['only one'])
+
+    def test_matched_lengths_draw(self, frame):
+        plot = MultiPanel1DPlot({'A': frame, 'B': frame})
+        axes = plot.draw('x', 'y', panel_targets=['A', 'B'],
+                         ylabels=['top', 'bottom'], ymins=[0.0, 0.0],
+                         ymaxs=[10.0, 10.0])
+        assert [ax.get_ylabel() for ax in axes] == ['top', 'bottom']

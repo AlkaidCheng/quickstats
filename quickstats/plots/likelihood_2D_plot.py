@@ -259,7 +259,14 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         x, y, z = x[mask], y[mask], z[mask]
         X, Y, Z = self.get_interp_data(x, y, z)
         X, Y, Z = X.flatten(), Y.flatten(), Z.flatten()
-        bestfit_idx = np.argmin(Z)
+        # the interpolated grid can carry NaN (e.g. outside the convex hull
+        # of the samples) even after the input mask
+        if np.all(np.isnan(Z)):
+            raise ValueError(
+                'cannot locate the bestfit: the interpolated likelihood '
+                'values are all NaN'
+            )
+        bestfit_idx = np.nanargmin(Z)
         return X[bestfit_idx], Y[bestfit_idx], Z[bestfit_idx]
 
     def _remove_points_near_shapes(
@@ -307,8 +314,14 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         x: np.ndarray,
         y: np.ndarray,
         z: np.ndarray,
+        domain: Optional[str] = None,
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """Get interpolated data handling NaN regions."""
+        """Get interpolated data handling NaN regions.
+
+        The shapes of any NaN regions are stored in ``nan_shapes`` under
+        `domain`, the target the data belongs to, where
+        :meth:`draw_single_data` picks them up for shading.
+        """
         X, Y, Z = super().get_interp_data(x, y, z)
 
         distance = self.config.get('remove_nan_points_within_distance')
@@ -316,7 +329,11 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         if distance or shade_nan_points:
             alpha = self.config.get('alphashape_alpha', 2)
             nan_shapes = get_nan_shapes(x, y, z, alpha=alpha)
-            self.nan_shapes[domain] = nan_shapes
+            # only a NaN-carrying computation stores: the bestfit search
+            # re-interpolates NaN-masked data through this method, and an
+            # empty result must not displace the shapes of the full data
+            if nan_shapes:
+                self.nan_shapes[domain] = nan_shapes
         else:
             nan_shapes = None
 

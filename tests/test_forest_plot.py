@@ -595,6 +595,24 @@ class TestTextObjects:
         ax = plot.draw()
         assert r'$1.04^{+0.06}_{-0.05}$' in [t.get_text() for t in ax.texts]
 
+    def test_value_text_without_uncertainties_is_value_only(self):
+        # the 'uncertainty_text' entry is blanked for a series without
+        # uncertainties, so the default shows the bare value instead of a
+        # dangling '\pm'
+        plot = ForestPlot(_data(), series_map={'bestfit': {'value': 'mu'}},
+                          config={'show_values': True})
+        ax = plot.draw()
+        texts = [t.get_text() for t in ax.texts]
+        assert texts[:1] == ['$1.00$']
+        assert all(r'\pm' not in text for text in texts)
+
+    def test_uncertainty_text_is_overridable(self):
+        plot = ForestPlot(_data(), series_map=SINGLE_SPEC,
+                          config={'show_values': True},
+                          label_map={'uncertainty_text': r' \pm %(unc1_hi).3f'})
+        ax = plot.draw()
+        assert [t.get_text() for t in ax.texts][:1] == [r'$1.00 \pm 0.200$']
+
     def test_value_text_suppressed_by_none(self):
         # an explicit None template suppresses the text (stored-None map
         # semantics); set post-construction since the ctor merge drops None

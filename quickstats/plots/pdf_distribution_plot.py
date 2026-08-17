@@ -4,6 +4,7 @@ import numbers
 import numpy as np
 
 from quickstats import DescriptiveEnum
+from quickstats.core import mappings as mp
 from quickstats.utils.common_utils import combine_dict
 
 from .core import ErrorDisplayFormat
@@ -273,7 +274,9 @@ class PdfDistributionPlot(AbstractPlot):
             handle = ax.errorbar(x, y, xerr=xerr, yerr=yerr,
                                  **combined_options)
         elif (error_format == ErrorDisplayFormat.ERRORBAR):
-            combined_options = combine_dict(combined_options, error_styles)
+            # combined_options is already a private copy: concat merges the
+            # error styles over it without deep-copying the whole dict again
+            combined_options = mp.concat((combined_options, error_styles))
             handle = ax.errorbar(x, y, xerr=xerr, yerr=yerr,
                                  **combined_options)
         elif (error_format == ErrorDisplayFormat.FILL):

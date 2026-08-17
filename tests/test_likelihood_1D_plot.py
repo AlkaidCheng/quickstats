@@ -1,6 +1,4 @@
 """Tests for Likelihood1DPlot's level line, interval and state handling."""
-import re
-
 import matplotlib
 matplotlib.use('Agg')
 
@@ -16,6 +14,12 @@ from quickstats.plots import Likelihood1DPlot
 @pytest.fixture
 def scan():
     x = np.linspace(-2, 2, 81)
+    return pd.DataFrame({'mu': x, 'qmu': x ** 2})
+
+
+@pytest.fixture
+def nll():
+    x = np.linspace(-3, 3, 61)
     return pd.DataFrame({'mu': x, 'qmu': x ** 2})
 
 
@@ -46,42 +50,6 @@ class TestLevelLineCollisions:
     def test_the_default_level_lines_keep_zorder_zero(self, scan):
         ax = Likelihood1DPlot(scan).draw('mu')
         assert any(c.get_zorder() == 0 for c in ax.collections)
-
-
-def _interval_texts(ax):
-    return [t.get_text() for t in ax.texts if r'\in' in t.get_text()]
-
-
-def _decimal_places(texts):
-    """The decimal-place counts of every interval bound in the texts."""
-    return {len(match) for text in texts
-            for match in re.findall(r'\d+\.(\d+)', text)}
-
-
-class TestLevelIntervalStyles:
-    """The per-domain 'level_interval' entry resolves through the framework
-    cascade, so wildcard and suffix scopes reach the annotations."""
-
-    def test_wildcard_scope_resolves(self, scan):
-        plot = Likelihood1DPlot(
-            {'A': scan}, styles={'*.level_interval': {'decimal_place': 4}})
-        ax = plot.draw('mu', xlabel=r'$\mu$', draw_level_intervals=True)
-        texts = _interval_texts(ax)
-        assert texts and _decimal_places(texts) == {4}
-
-    def test_exact_domain_scope_resolves(self, scan):
-        plot = Likelihood1DPlot(
-            {'A': scan},
-            styles_map={'A': {'level_interval': {'decimal_place': 3}}})
-        ax = plot.draw('mu', xlabel=r'$\mu$', draw_level_intervals=True)
-        texts = _interval_texts(ax)
-        assert texts and _decimal_places(texts) == {3}
-
-    def test_default_precision(self, scan):
-        ax = Likelihood1DPlot({'A': scan}).draw(
-            'mu', xlabel=r'$\mu$', draw_level_intervals=True)
-        texts = _interval_texts(ax)
-        assert texts and _decimal_places(texts) == {2}
 
 
 class TestLevelLineStyles:
@@ -182,3 +150,82 @@ class TestLevelLabel:
         # than crashing the level formatting
         plot = Likelihood1DPlot(scan, label_map={'confidence_level': None})
         assert plot.get_level_label(0.95) == ''
+
+
+def interval_texts(ax):
+    return [t.get_text() for t in ax.texts if r'\in' in t.get_text()]
+
+
+class TestLevelIntervalAnnotations:
+    """The annotation text and its number formatting live in the label map
+    ('interval_text' and the 'level_interval' components); the block
+    placement in the 'level_interval' config entry; the artist options in
+    the 'annotate' styles entry."""
+
+    def test_the_default_annotations_are_unchanged(self, nll):
+        ax = Likelihood1DPlot(nll).draw('mu', 'qmu', xlabel=r'$\mu$',
+                                        draw_level_intervals=True)
+        assert interval_texts(ax) == [
+            '1 $\\sigma$: $\\mu$$\\in [-1.00, 1.00]$',
+            '2 $\\sigma$: $\\mu$$\\in [-2.00, 2.00]$',
+        ]
+
+    def test_no_xlabel_leaves_no_literal_none(self, nll):
+        ax = Likelihood1DPlot(nll).draw('mu', 'qmu',
+                                        draw_level_intervals=True)
+        texts = interval_texts(ax)
+        assert texts and all('None' not in text for text in texts)
+
+    def test_the_entry_moved_from_styles_to_config(self):
+        assert 'level_interval' in Likelihood1DPlot.CONFIG
+        assert 'level_interval' not in Likelihood1DPlot.STYLES
+        # the number formatting is part of the interval label template
+        assert 'decimal_place' not in Likelihood1DPlot.CONFIG['level_interval']
+
+    def test_the_decimal_precision_lives_in_the_interval_template(self, nll):
+        plot = Likelihood1DPlot(
+            nll, label_map={'level_interval.interval': '[%(lo).3f, %(hi).3f]'})
+        ax = plot.draw('mu', 'qmu', xlabel=r'$\mu$',
+                       draw_level_intervals=True)
+        assert interval_texts(ax)[0] == \
+            '1 $\\sigma$: $\\mu$$\\in [-1.000, 1.000]$'
+
+    def test_a_domain_scoped_interval_template(self, nll):
+        plot = Likelihood1DPlot(
+            {'A': nll},
+            label_map={'A.level_interval.interval': '[%(lo).4f, %(hi).4f]'})
+        ax = plot.draw('mu', 'qmu', xlabel=r'$\mu$',
+                       draw_level_intervals=True)
+        assert interval_texts(ax)[0] == \
+            '1 $\\sigma$: $\\mu$$\\in [-1.0000, 1.0000]$'
+
+    def test_the_separator_is_a_label_entry(self):
+        # a W-shaped scan: qmu <= 1 on [-2, -1] and [1, 2], two ranges
+        x = np.linspace(-3, 3, 241)
+        wshape = pd.DataFrame({'mu': x, 'qmu': 4 * (np.abs(x) - 1.5) ** 2})
+        plot = Likelihood1DPlot(
+            wshape, label_map={'level_interval.separator': ' or '})
+        ax = plot.draw('mu', 'qmu', xlabel=r'$\mu$',
+                       draw_level_intervals=True)
+        text = interval_texts(ax)[0]
+        assert ' or ' in text and r'\cup' not in text
+
+    def test_a_partial_config_override_keeps_the_rest(self, nll):
+        plot = Likelihood1DPlot(nll, config={'level_interval': {'dy': 0.1}})
+        ax = plot.draw('mu', 'qmu', xlabel=r'$\mu$',
+                       draw_level_intervals=True)
+        annotations = [t for t in ax.texts if r'\in' in t.get_text()]
+        # the default loc (0.2, 0.4) still applies; the overridden dy
+        # spaces the first line one step below it
+        assert tuple(annotations[0].xy) == pytest.approx((0.2, 0.3))
+
+    def test_a_domain_scoped_config_merges_over_the_global(self, nll):
+        # a dotted config key is config_map shorthand: it scopes the option
+        # to one target and merges over the global entry
+        plot = Likelihood1DPlot(
+            {'A': nll}, config={'A.level_interval': {'loc': (0.5, 0.8)}})
+        ax = plot.draw('mu', 'qmu', xlabel=r'$\mu$',
+                       draw_level_intervals=True)
+        annotations = [t for t in ax.texts if r'\in' in t.get_text()]
+        # the scoped loc applies; the default dy (0.05) is retained
+        assert tuple(annotations[0].xy) == pytest.approx((0.5, 0.75))

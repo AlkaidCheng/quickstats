@@ -123,9 +123,24 @@ class MultiPanel1DPlot(General1DPlot):
         hspace: Optional[float] = None
     ) -> tuple[Axes, ...]:
 
-        self.reset_metadata()
-
         nrows = len(panel_targets)
+
+        kwargs = {}
+        for name, args, kind in [('yattribs', yattribs, 'string'),
+                                 ('yerrloattribs', yerrloattribs, 'string'),
+                                 ('yerrhiattribs', yerrhiattribs, 'string'),
+                                 ('ylabels', ylabels, 'string'),
+                                 ('ymins', ymins, 'number'),
+                                 ('ymaxs', ymaxs, 'number'),
+                                 ('ypads', ypads, 'number'),
+                                 ('logys', logys, 'boolean')]:
+            if not is_indexable_sequence(args):
+                args = [args] * nrows
+            if len(args) != nrows:
+                raise ValueError(
+                    f'`{name}` must be a {kind} or a list of {kind} with size matching the number of panels from `panel_targets`'
+                )
+            kwargs[name] = args
 
         gridspec = {}
         if height_ratios is not None:
@@ -139,27 +154,11 @@ class MultiPanel1DPlot(General1DPlot):
             nrows=nrows,
             frametype='multirow',
             logxs=logx,
-            logys=logys,
+            logys=kwargs['logys'],
             styles=custom_styles
         )
         if nrows == 1:
             axes = [axes]
-
-        kwargs = {}
-        for name, args in [('yattribs', yattribs),
-                           ('yerrloattribs', yerrloattribs),
-                           ('yerrhiattribs', yerrhiattribs),
-                           ('ylabels', ylabels),
-                           ('ymins', ymins),
-                           ('ymaxs', ymaxs),
-                           ('ypads', ypads)]:
-            if not is_indexable_sequence(args):
-                args = [args] * nrows
-            if len(args) != nrows:
-                raise ValueError(
-                    f'`{name}` must be a string or a list of string with size matching the number of panels from `panel_targets`'
-                )
-            kwargs[name] = args
 
         for index, ax in enumerate(axes):
             targets = panel_targets[index]

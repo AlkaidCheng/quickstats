@@ -103,21 +103,6 @@ class LegendEntry:
     label: str
     axis_index: Optional[int]
 
-    def to_dict(self) -> dict[str, Any]:
-        """Convert entry to dictionary format."""
-        return {
-            "handle": self.handle,
-            "label": self.label
-        }
-
-    @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "LegendEntry":
-        """Create entry from dictionary format."""
-        return cls(
-            handle=data["handle"],
-            label=data["label"]
-        )
-
     def has_valid_label(self) -> bool:
         """Check if entry has a valid label for legend."""
         return bool(self.label and not self.label.startswith('_'))
@@ -597,15 +582,19 @@ class AbstractPlot(AbstractObject):
         mean the same thing. They are merged here in increasing precedence
         (class under caller, map form under the dotted form), then the dotted
         keys are nested, so the store holds global options at the null domain
-        and every scoped option under its domain.
+        and every scoped option under its domain. The merge is deep: a
+        caller overriding one key of a dict-valued option (e.g. one entry of
+        ``'level_key'``) keeps the class defaults for the rest.
         """
         try:
-            data: dict[str, Any] = self._flatten_domain_map(
-                dict(mp.merge_classattr(type(self), 'CONFIG_MAP', copy=True))
+            data: dict[str, Any] = mp.concat(
+                (self._flatten_domain_map(
+                     dict(mp.merge_classattr(type(self), 'CONFIG_MAP'))),
+                 mp.merge_classattr(type(self), 'CONFIG'),
+                 self._flatten_domain_map(config_map),
+                 config),
+                copy=True
             )
-            data.update(dict(mp.merge_classattr(type(self), 'CONFIG', copy=True)))
-            data.update(self._flatten_domain_map(config_map))
-            data.update(config or {})
             # nest the merged keys: a global option stays at the null domain, a
             # '<domain>.<option>' key becomes config_map[domain][option]
             root_config: dict[str, Any] = {}

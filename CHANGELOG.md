@@ -54,6 +54,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- UpperLimitBenchmarkPlot's data option takes a mapping of DataFrames for multi-dataset plots: each key is its dataset's styling domain in the ordinary maps, the bare keys are the shared defaults, and draw's datasets option (required for mapping data) selects and orders what is drawn. (!537)
+- UpperLimitBenchmarkPlot honors the draw_legend config option instead of always drawing the legend. (!537)
 - ScoreDistributionPlot's constructor takes the standard color_map, color_cycle, label_map, styles_map, config_map, template and verbosity options. (!530)
 - ScoreDistributionPlot's plot_options is optional — without it each sample forms its own group — and a resolve_plot_options stage validates and standardizes each group's options (samples default to the group name; empty, duplicated or unknown samples raise). (!530)
 - ScoreDistributionPlot's group format key is plot_format (was type), parsed against the standard hist and errorbar formats with its default in config['plot_format']. (!530)
@@ -135,6 +137,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- UpperLimitBenchmarkPlot's add_alternative_data method, its per-dataset color_map/label_map/styles_map arguments, the reserved 'primary' dataset name, and the built-in 'alt' styling defaults; a second dataset is now a mapping entry styled through domain-qualified keys. (!537)
 - UpperLimit1DPlot's unread curve_line_styles and curve_fill_styles config entries. (!531)
 - UpperLimit3DPlot's unused curve_line_styles and curve_fill_styles config entries. (!529)
 - The CollectiveDataPlot class, superseded by MultiDataPlot. (!521)

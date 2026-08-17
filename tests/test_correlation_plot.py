@@ -92,3 +92,35 @@ class TestTickLength:
         ax = plot.draw()
         assert ax.xaxis.get_major_ticks()[0].tick1line.get_markersize() == 5
         assert ax.yaxis.get_major_ticks()[0].tick1line.get_markersize() == 5
+
+
+def colorbar_axes(ax):
+    fig = ax.figure
+    fig.canvas.draw()
+    caxs = [axes for axes in fig.axes if axes is not ax]
+    assert len(caxs) == 1
+    return caxs[0]
+
+
+class TestColorbarAxesStyles:
+    """The colorbar-axes geometry is a styles entry ('axis_divider'), not a
+    config value, so it rides the standard styles surface."""
+
+    def test_the_default_geometry_is_unchanged(self, corr):
+        ax = CorrelationPlot(corr).draw(draw_colorbar=True)
+        bounds = colorbar_axes(ax).get_position().bounds
+        assert bounds == pytest.approx(
+            (0.863889, 0.133889, 0.036111, 0.722222), abs=1e-4)
+
+    def test_a_styles_override_reshapes_the_axes(self, corr):
+        default_ax = CorrelationPlot(corr).draw(draw_colorbar=True)
+        default_width = colorbar_axes(default_ax).get_position().width
+        wide_ax = CorrelationPlot(
+            corr, styles={'axis_divider': {'size': '10%'}}
+        ).draw(draw_colorbar=True)
+        wide_width = colorbar_axes(wide_ax).get_position().width
+        assert wide_width == pytest.approx(2 * default_width, rel=0.05)
+
+    def test_the_config_key_is_gone(self):
+        assert 'cax_kwargs' not in CorrelationPlot.CONFIG
+        assert 'axis_divider' in CorrelationPlot.STYLES

@@ -46,6 +46,8 @@ class MultiDataPlot(AbstractPlot):
             Mapping of targets to colors
         color_cycle : Optional[ColormapType], default None
             Color cycle for automatic color assignment
+        color_cycle_map : Optional[Dict[str, ColormapType]], default None
+            Mapping of targets to color cycles
         label_map : Optional[Dict[str, str]], default None
             Mapping of targets to display labels
         styles : Optional[Dict[str, Any]], default None
@@ -64,6 +66,10 @@ class MultiDataPlot(AbstractPlot):
             configuration file (JSON, YAML or TOML), or a dict of override
             fragments (``styles``, ``styles_map``, ``color_map``,
             ``label_map``, ``config``).
+        figure_index : Optional[int], default None
+            Index of the matplotlib figure to draw on
+        verbosity : Union[int, str], default 'INFO'
+            Logging verbosity
 
         Raises
         ------

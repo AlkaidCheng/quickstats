@@ -421,6 +421,7 @@ class General2DPlot(MultiDataPlot):
         x: np.ndarray,
         y: np.ndarray,
         z: np.ndarray,
+        domain: Optional[str] = None,
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """
         Interpolate the sampled points onto the drawing grid.
@@ -429,6 +430,9 @@ class General2DPlot(MultiDataPlot):
         ----------
         x, y, z : numpy.ndarray
             The sampled coordinates and the value at each point
+        domain : str, optional
+            The target the grid belongs to; unused here, it keys any
+            per-target bookkeeping a subclass derives from the grid
 
         Returns
         -------
@@ -520,7 +524,7 @@ class General2DPlot(MultiDataPlot):
 
         # Get interpolated data if needed
         if draw_colormesh or draw_contour or draw_contourf:
-            X, Y, Z = self.get_interp_data(x, y, z)
+            X, Y, Z = self.get_interp_data(x, y, z, domain=domain)
             self.Z_interp[domain] = Z
 
         handles: dict[str, Any] = {}

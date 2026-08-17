@@ -259,7 +259,6 @@ class HypoTestInverterPlot(AbstractPlot):
         if nsig < 0 or nsig > 2:
             raise ValueError("nsig must be between 0 and 2")
 
-        self.reset_metadata()
         ax = self.draw_frame()
 
         self.draw_expected(ax, nsig=nsig)

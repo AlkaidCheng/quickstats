@@ -136,13 +136,13 @@ class UpperLimit2DPlot(AbstractPlot):
         # by name; overridable per-name through `label_map`
         'curve'    : 'Theory prediction',
         'highlight': 'SM prediction',
-        # the allowed-interval annotation lines; the intervals and length
-        # come pre-formatted at the constraint's decimal_place. The template
-        # syntax is documented in docs/plotting/label-templates.md
-        'expected_interval': r'Expected: %(xlabel)s$\in [%(lower_interval)s, %(upper_interval)s]$',
-        'observed_interval': r'Observed: %(xlabel)s$\in [%(lower_interval)s, %(upper_interval)s]$',
-        'expected_length': r'Allowed range: %(length)s',
-        'observed_length': r'Allowed range: %(length)s'
+        # the allowed-interval annotation lines; the bounds and length are
+        # raw floats, so the decimal precision is part of the template. The
+        # template syntax is documented in docs/plotting/label-templates.md
+        'expected_interval': r'Expected: %(xlabel)s$\in [%(lower_interval).2f, %(upper_interval).2f]$',
+        'observed_interval': r'Observed: %(xlabel)s$\in [%(lower_interval).2f, %(upper_interval).2f]$',
+        'expected_length': r'Allowed range: %(length).2f',
+        'observed_length': r'Allowed range: %(length).2f'
     }
 
     CONFIG = {
@@ -150,7 +150,6 @@ class UpperLimit2DPlot(AbstractPlot):
         'constraint_options': {
             'loc': (0.05, 0.25),
             'dy': 0.06,
-            'decimal_place': 2,
             'use_signal_strength': True
         }
     }
@@ -211,7 +210,28 @@ class UpperLimit2DPlot(AbstractPlot):
             ``{'observed': 'obs_run2'}``). An entry left out keeps its default.
             See :attr:`UpperLimit2DPlot.COLUMN_MAP`.
         config : dict, optional
-            Plot configuration overrides. See :attr:`UpperLimit2DPlot.CONFIG`.
+            Plot configuration overrides. The class-specific options:
+
+            - ``'theory_granularity'`` : int, default 1000
+              Number of points the theory line is sampled at when
+              intersecting it with a limit curve.
+            - ``'constraint_options'`` : dict
+              Options of the allowed-range annotations drawn by
+              ``draw(draw_interval=True)`` / ``draw(draw_length=True)``:
+              ``'loc'`` is the axes-fraction position of the first
+              annotation line and ``'dy'`` the vertical spacing between
+              lines; with ``'use_signal_strength'`` (the default) the limit
+              curve is intersected with the unit line on the
+              signal-strength scale, while disabling it (together with
+              ``scale_theory`` and a theory function) intersects the scaled
+              limit with the theory prediction on the cross-section scale.
+              A partial override keeps the remaining defaults, e.g.
+              ``config={'constraint_options': {'dy': 0.08}}``. The
+              annotation texts are the ``'expected_interval'`` /
+              ``'observed_interval'`` / ``'expected_length'`` /
+              ``'observed_length'`` label-map entries, with the decimal
+              precision part of the template
+              (``'[%(lower_interval).2f, %(upper_interval).2f]'``).
         styles : dict or str, optional
             Global styles for plot elements. The sigma-band fills are styled
             through the ``'fill_between'`` entry, a band of one dataset
@@ -393,15 +413,7 @@ class UpperLimit2DPlot(AbstractPlot):
                          draw_expected:bool=True,
                          draw_observed:bool=True,
                          draw_errorband:bool=True,
-                         config:Optional[dict]=None,
                          domain:Optional[str]=None):
-        # per-dataset config carries non-artist settings for this dataset;
-        # artist options are resolved from the styles surface below
-        if config is None:
-            config = self.config
-        else:
-            config = combine_dict(self.config, config)
-
         if column is None:
             x = data.index.astype(float).values
         else:
@@ -463,8 +475,7 @@ class UpperLimit2DPlot(AbstractPlot):
     def add_data(self, data:pd.DataFrame, colors:Optional[dict]=None,
                  labels:Optional[dict]=None, draw_expected:bool=True,
                  draw_observed:bool=False,
-                 draw_errorband:bool=False,
-                 config:Optional[dict]=None):
+                 draw_errorband:bool=False):
         """
         Add the secondary limit dataset, overlaid on the same axis.
 
@@ -488,10 +499,6 @@ class UpperLimit2DPlot(AbstractPlot):
             the standard labels.
         draw_expected, draw_observed, draw_errorband : bool, optional
             Which components of this dataset to draw.
-        config : dict, optional
-            Per-dataset plot configuration overrides (non-artist settings);
-            artist styling for this dataset is set through the styles surface
-            under its ``'secondary'`` domain.
 
         Raises
         ------
@@ -510,18 +517,22 @@ class UpperLimit2DPlot(AbstractPlot):
         if colors is not None:
             for key, color in colors.items():
                 self.color_map[self.color_map.format(domain, key)] = color
-        config = {
+        self.additional_data.append({
             "data": self.parse_dataset(data),
             "draw_observed": draw_observed,
             "draw_expected": draw_expected,
-            "draw_errorband": draw_errorband,
-            "config": config
-        }
-        self.additional_data.append(config)
+            "draw_errorband": draw_errorband
+        })
+
+    def get_constraint_options(self, option:Optional[dict]=None) -> dict:
+        """The ``'constraint_options'`` config entry with the per-call
+        `option` overrides merged over it."""
+        return combine_dict(self.get_target_config('constraint_options'),
+                            option)
 
     def get_interval_and_length(self, x, y, scale_theory:bool=False):
         theo_x = np.linspace(np.min(x), np.max(x), self.config['theory_granularity'])
-        use_signal_strength = self.config['constraint_options']['use_signal_strength']
+        use_signal_strength = self.get_constraint_options()['use_signal_strength']
         if (not use_signal_strength) and (scale_theory and (self.theory_func is not None)):
             _, scale_y, _, _ = self.get_theory_prediction(x)
             _, theo_y, _, _ = self.get_theory_prediction(theo_x)
@@ -544,9 +555,7 @@ class UpperLimit2DPlot(AbstractPlot):
                         draw_interval:bool=True,
                         draw_length:bool=True,
                         option:Optional[dict]=None):
-        if option is None:
-            option = self.config['constraint_options']
-        decimal_place = option['decimal_place']
+        option = self.get_constraint_options(option)
         loc = option['loc']
         dy  = option['dy']
         texts = []
@@ -558,17 +567,19 @@ class UpperLimit2DPlot(AbstractPlot):
             y = data[self.column_map[key]].values
             interval, length = self.get_interval_and_length(x, y, scale_theory=scale_theory)
             if draw_interval and (interval is not None):
+                # the bounds are raw floats: the decimal precision is part
+                # of the label template; an unbounded edge formats as inf
+                # and renders as N.A.
                 interval_str = self.get_target_label(
                     f'{key}_interval',
                     values={'xlabel': xlabel,
-                            'lower_interval': f'{interval[0]:.{decimal_place}f}',
-                            'upper_interval': f'{interval[1]:.{decimal_place}f}'})
+                            'lower_interval': interval[0],
+                            'upper_interval': interval[1]})
                 interval_str = interval_str.replace('-inf', r'N.A.').replace('inf', 'N.A.')
                 texts.append(interval_str)
             if draw_length and (length is not None):
                 texts.append(self.get_target_label(
-                    f'{key}_length',
-                    values={'length': f'{length:.{decimal_place}f}'}))
+                    f'{key}_length', values={'length': length}))
         annotate_styles = self.get_target_styles('annotate')
         annotate_styles.setdefault('xycoords', 'axes fraction')
         for i, text in enumerate(texts):
@@ -622,16 +633,15 @@ class UpperLimit2DPlot(AbstractPlot):
         # dataset resolves from the bare keys
         primary_domain = self.PRIMARY_DOMAIN if self.additional_data else None
 
-        for config in self.additional_data:
-            data_i = config["data"].copy().sort_index()
+        for entry in self.additional_data:
+            data_i = entry["data"].copy().sort_index()
             self.draw_single_data(ax, data_i, column=column,
                                   logx=logx, logy=logy,
                                   scale_theory=scale_theory,
-                                  draw_expected=config["draw_expected"],
-                                  draw_observed=config["draw_observed"],
-                                  draw_errorband=config["draw_errorband"],
-                                  domain=self.SECONDARY_DOMAIN,
-                                  config=config["config"])
+                                  draw_expected=entry["draw_expected"],
+                                  draw_observed=entry["draw_observed"],
+                                  draw_errorband=entry["draw_errorband"],
+                                  domain=self.SECONDARY_DOMAIN)
 
         self.draw_single_data(ax, self.data, column=column,
                               logx=logx, logy=logy,

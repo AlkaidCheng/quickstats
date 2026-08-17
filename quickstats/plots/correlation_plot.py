@@ -29,6 +29,8 @@ class CorrelationPlot(AbstractPlot):
     - ``'gridline'``   : options forwarded to the separating ``ax.axhline`` /
       ``ax.axvline`` calls (``linestyle``, ``color``); toggled by the
       ``draw_gridlines`` config flag.
+    - ``'axis_divider'`` : geometry of the colorbar axes (``position``,
+      ``size``, ``pad``), forwarded to the axis divider's ``append_axes``.
     - ``'xticklabel'`` / ``'yticklabel'`` : options for the tick labels
       (``rotation``, ``fontsize``), plus ``'pad'`` (tick-label padding) and
       ``'position'`` (the axis side the ticks sit on).
@@ -88,6 +90,11 @@ class CorrelationPlot(AbstractPlot):
             'fontsize': 15
         },
         'colorbar_axis': {},
+        'axis_divider': {
+            'position': 'right',
+            'size': '5%',
+            'pad': 0.05
+        },
         'matshow': {
             'cmap': 'RdBu_r',
             'vmin': -1,
@@ -118,12 +125,7 @@ class CorrelationPlot(AbstractPlot):
     }
 
     CONFIG = {
-        'draw_gridlines': True,
-        'cax_kwargs': {
-            'position': 'right',
-            'size': '5%',
-            'pad' : 0.05
-        }
+        'draw_gridlines': True
     }
 
     def __init__(self, data:pd.DataFrame,
@@ -185,7 +187,7 @@ class CorrelationPlot(AbstractPlot):
         if draw_colorbar:
             from mpl_toolkits.axes_grid1 import make_axes_locatable
             divider = make_axes_locatable(ax)
-            cax = divider.append_axes(**self.config['cax_kwargs'])
+            cax = divider.append_axes(**self.get_target_styles('axis_divider'))
             colorbar_styles = self.get_target_styles('colorbar')
             colorbar_styles['cax'] = cax
             cbar = self.figure.colorbar(handle, **colorbar_styles)

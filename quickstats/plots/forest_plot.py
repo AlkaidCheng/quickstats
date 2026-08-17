@@ -177,10 +177,13 @@ class ForestPlot(AbstractPlot):
         uncertainty ``u`` with ``%(u)`` (symmetric only), ``%(u_lo)`` and
         ``%(u_hi)``; the positional aliases ``%(unc1)``, ``%(unc1_lo)``,
         ``%(unc1_hi)`` (and so on, in spec order) work across series, and
-        the ``unc<N>`` name shape is reserved for them. The class default
-        references ``%(unc1_hi)``, so a series without uncertainties needs
-        a value-only template (``label_map={'value_text': '$%(value).2f$'}``)
-        when ``show_values`` is on.
+        the ``unc<N>`` name shape is reserved for them. The default
+        template renders the value followed by its uncertainty: its
+        ``%(uncertainty_text)s`` placeholder pulls the
+        ``'uncertainty_text'`` entry, which renders the
+        ``\\pm <uncertainty>`` part of the text. For a series without
+        uncertainties that entry is filled with an empty string, so the
+        annotation shows the bare value.
     styles : dict, optional
         Global styles. Artist entries: ``plot`` (the marker), ``errorbar``
         / ``fill_between`` (bands), ``hline`` (separators),
@@ -450,9 +453,14 @@ class ForestPlot(AbstractPlot):
     }
 
     LABEL_MAP: dict[str, str] = {
-        # the value-text template; %(unc1_hi) is the first uncertainty's
-        # upper magnitude, present for both symmetric and asymmetric specs
-        "value_text": r"$%(value).2f \pm %(unc1_hi).2f$",
+        # the value-text template; the uncertainty half of the text is
+        # delegated to the 'uncertainty_text' entry below
+        "value_text": r"$%(value).2f%(uncertainty_text)s$",
+        # the '\pm <uncertainty>' part of the value text; %(unc1_hi) is the
+        # first uncertainty's upper magnitude, present for both symmetric
+        # and asymmetric specs. Filled with an empty string for a series
+        # without uncertainties, so the value text shows the bare value.
+        "uncertainty_text": r" \pm %(unc1_hi).2f",
     }
 
     # the default palette with the forest identity colour promoted to the
@@ -469,7 +477,8 @@ class ForestPlot(AbstractPlot):
     ]
 
     RESERVED_NAMES = frozenset(
-        {"value_text", "target_label", "group_label", "row_band"}
+        {"value_text", "target_label", "group_label", "row_band",
+         "uncertainty_text"}
     )
 
     _SUPPORTED_ARTISTS = ("errorbar", "fill_between")
@@ -1469,6 +1478,10 @@ class ForestPlot(AbstractPlot):
                 entries[unc] = float(data[upper_col])
             values.update(entries)
         values["value"] = nominal
+        if not spec["uncs"]:
+            # nothing to fill the uncertainty text with: blank it so the
+            # value text shows the bare value
+            values["uncertainty_text"] = ""
 
         # the styles overlay resolves the value template (with the per-draw
         # values threaded through) and injects it as the 'label' entry: the

@@ -117,7 +117,31 @@ class TwoAxis1DPlot(General1DPlot):
         -------
         tuple of matplotlib.axes.Axes
             The primary and secondary axes ``(ax1, ax2)``.
+
+        Raises
+        ------
+        ValueError
+            If a target is listed more than once on one axis, or on both
+            axes.
         """
+        # each target may appear once, on one axis: a repeated target would be
+        # drawn twice and collide in the legend registry mid-draw
+        for name, targets in (('targets_first', targets_first),
+                              ('targets_second', targets_second)):
+            duplicated = {t for t in targets if targets.count(t) > 1}
+            if duplicated:
+                raise ValueError(
+                    f'duplicated target(s) in `{name}`: '
+                    f'{sorted(duplicated, key=repr)}'
+                )
+        overlap = set(targets_first) & set(targets_second)
+        if overlap:
+            raise ValueError(
+                'target(s) assigned to both axes: '
+                f'{sorted(overlap, key=repr)}; a target may be drawn on '
+                'either the primary or the secondary axis, not both'
+            )
+
         self.reset_metadata()
 
         ax1 = self.draw_frame(logx=logx, logy=logy_first)

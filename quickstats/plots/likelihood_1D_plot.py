@@ -38,11 +38,6 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
             'x': 0.98,
             'ha': 'right',
             'color': 'gray'
-        },
-        'level_interval': {
-            'loc': (0.2, 0.4),
-            'dy': 0.05,
-            'decimal_place': 2
         }
     }
 
@@ -53,12 +48,28 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         # template syntax is documented in docs/plotting/label-templates.md
         'interval_text': r'%(level_label)s: %(xlabel)s$\in %(intervals)s$',
         'interval_main_text': None,
+        # the components %(intervals)s is assembled from, under the
+        # 'level_interval' domain so a data target can scope them (e.g.
+        # '<target>.level_interval.interval'): one 'interval' entry per
+        # allowed range, with the decimal precision part of the template,
+        # joined by the 'separator' entry
+        'level_interval.interval': '[%(lo).2f, %(hi).2f]',
+        'level_interval.separator': r' \cup ',
     }
 
     CONFIG = {
         'level_key': {
             'confidence_level': '{level_str}_CL',
             'sigma_level': '{level_str}_sigma',
+        },
+        # placement of the interval annotations: 'loc' is the axes-fraction
+        # position of the block (data-semantic arguments of ax.annotate, not
+        # artist options) and 'dy' the vertical spacing between lines; the
+        # text and its number formatting live in LABEL_MAP and the artist
+        # options in the 'annotate' styles entry
+        'level_interval': {
+            'loc': (0.2, 0.4),
+            'dy': 0.05
         }
     }
 
@@ -147,9 +158,10 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         return x[bestfit_idx], y[bestfit_idx]
 
     def get_intervals(self, x:np.ndarray, y:np.ndarray,
-                      level_specs: Optional[list[dict[str, Any]]] = None):
+                      level_specs: Optional[dict[str, dict[str, Any]]] = None
+                      ) -> Optional[dict[str, np.ndarray]]:
         if not level_specs:
-            return
+            return None
         intervals = {}
         for key, spec in level_specs.items():
             intervals[key] = get_intervals(x, y, spec['chi2'])
@@ -160,7 +172,20 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         ax: Any,
         level_specs: Optional[dict[str, dict[str, Any]]] = None
     ) -> None:
-        """Draw horizontal lines indicating confidence/sigma levels."""
+        r"""Draw horizontal lines indicating confidence/sigma levels.
+
+        Parameters
+        ----------
+        ax : matplotlib.axes.Axes
+            The axes to draw on.
+        level_specs : dict, optional
+            The levels to draw, as built by :meth:`get_level_specs`: each
+            entry maps a level key to its chi-square threshold and display
+            label, e.g. ::
+
+                {'1_sigma': {'chi2': 1.0, 'label': r'1 $\sigma$'},
+                 '2_sigma': {'chi2': 4.0, 'label': r'2 $\sigma$'}}
+        """
         if not level_specs:
             return
 
@@ -195,9 +220,41 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         level_specs: Optional[dict[str, dict[str, Any]]] = None,
         domain: Optional[str] = None
     ) -> None:
-        """Draw confidence/sigma interval annotations."""
+        r"""Draw confidence/sigma interval annotations.
+
+        One line per level states the allowed ranges, under an optional
+        heading. The text comes from the label map (``'interval_text'``,
+        ``'interval_main_text'`` and the ``'level_interval'`` components,
+        see :meth:`format_intervals`); the block placement from the
+        ``'level_interval'`` config entry (``'loc'``, ``'dy'``); the artist
+        options from the ``'annotate'`` styles entry.
+
+        Parameters
+        ----------
+        ax : matplotlib.axes.Axes
+            The axes to draw on.
+        x, y : numpy.ndarray
+            The scan points the intervals are extracted from.
+        xlabel : str, optional
+            The scanned variable's label, filled into the interval text.
+        level_specs : dict, optional
+            The levels to annotate, as built by :meth:`get_level_specs`:
+            each entry maps a level key to its chi-square threshold and
+            display label, e.g. ::
+
+                {'1_sigma': {'chi2': 1.0, 'label': r'1 $\sigma$'},
+                 '2_sigma': {'chi2': 4.0, 'label': r'2 $\sigma$'}}
+        domain : str, optional
+            The data target being annotated; scopes the config and label
+            lookups.
+        """
         if not level_specs:
             return
+
+        # an absent axis label leaves the interval text without a variable
+        # name rather than printing a literal 'None'
+        if xlabel is None:
+            xlabel = ''
 
         # stored per target, so a multi-target draw retains every target's
         # intervals; `intervals` keeps the plain accessor for the
@@ -209,7 +266,14 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         if all(not len(intervals) for intervals in target_intervals.values()):
             return
 
-        styles = self.get_target_styles('level_interval', domain)
+        # the global entry with any domain-scoped entry merged over it, so a
+        # partial scoped override keeps the remaining options (with no scoped
+        # entry both lookups return the global one)
+        options = mp.concat(
+            (self.get_target_config('level_interval'),
+             self.get_target_config('level_interval', domain)),
+            copy=True
+        )
 
         # the interval texts are positioned in axes fractions by construction
         annotate_styles = self.get_target_styles('annotate', domain)
@@ -217,27 +281,51 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
 
         main_text = self.get_target_label('interval_main_text', domain)
         if main_text:
-            ax.annotate(main_text, styles['loc'], **annotate_styles)
+            ax.annotate(main_text, options['loc'], **annotate_styles)
 
         for i, (key, spec) in enumerate(level_specs.items()):
             intervals = target_intervals.get(key)
             if not len(intervals):
                 continue
 
-            interval_str = self._format_intervals(intervals, styles['decimal_place'])
+            interval_str = self.format_intervals(intervals, domain)
             text = self.get_target_label(
                 'interval_text', domain,
                 values={'level_label': spec['label'], 'xlabel': xlabel,
                         'intervals': interval_str})
 
-            y_pos = styles['loc'][1] - (i + 1) * styles['dy']
-            ax.annotate(text, (styles['loc'][0], y_pos), **annotate_styles)
+            y_pos = options['loc'][1] - (i + 1) * options['dy']
+            ax.annotate(text, (options['loc'][0], y_pos), **annotate_styles)
 
-    @staticmethod
-    def _format_intervals(intervals: list[tuple[float, float]], dp: int) -> str:
-        """Format intervals for display."""
-        parts = [f"[{lo:.{dp}f}, {hi:.{dp}f}]" for lo, hi in intervals]
-        return r" \cup ".join(parts).replace('-inf', 'N.A.').replace('inf', 'N.A.')
+    def format_intervals(
+        self,
+        intervals: list[tuple[float, float]],
+        domain: Optional[str] = None
+    ) -> str:
+        """Format the allowed ranges of one level through the
+        ``'level_interval'`` label components: each range fills the
+        ``'interval'`` template (``%(lo)`` / ``%(hi)``, with the decimal
+        precision part of the template) and the pieces are joined with the
+        ``'separator'`` entry. Unbounded edges render as ``N.A.``.
+
+        Parameters
+        ----------
+        intervals : list of (float, float)
+            The allowed ranges, as returned by :meth:`get_intervals`.
+        domain : str, optional
+            The data target being annotated; scopes the label lookups
+            (``'<domain>.level_interval.interval'`` and so on).
+        """
+        target = ('level_interval' if domain is None
+                  else f'{domain}.level_interval')
+        parts = [
+            self.get_target_label('interval', target,
+                                  values={'lo': lo, 'hi': hi})
+            for lo, hi in intervals
+        ]
+        separator = self.get_target_label('separator', target)
+        return (separator.join(parts)
+                .replace('-inf', 'N.A.').replace('inf', 'N.A.'))
 
     def draw(
         self,

@@ -55,6 +55,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Plot config options merge deeply at construction, so overriding one key of a dict-valued option keeps the class defaults for the rest. (!542)
+- Likelihood1DPlot's level-interval annotations: the block placement is the level_interval config entry, and the per-range bracket template and joining separator are level_interval label-map entries with the decimal precision part of the template. (!542)
+- UpperLimit2DPlot's allowed-range annotations bake the decimal precision into the interval and length label templates; the constraint_options decimal_place option is removed. (!542)
+- CorrelationPlot's colorbar-axes geometry is an axis_divider styles entry rather than the cax_kwargs config option. (!542)
+- MultiPanel1DPlot validates the length of every per-panel argument including logys, and TwoAxis1DPlot rejects duplicated or both-axes target assignments before drawing. (!542)
 - Hard-coded labels and artist options are declared on their proper surfaces: HypoTestInverterPlot's CL threshold line moves to a STYLES cl_line entry with a config threshold, its axis labels and limits become draw parameters with their defaults in the signature (as do TestStatisticDistributionPlot's placeholder labels), the stats-box text and the m2sigma clip_on move onto LABEL_MAP/STYLES, and LikelihoodMixin.get_level_label, Likelihood2DPlot's bestfit label, Likelihood1DPlot's interval annotations and UpperLimit2DPlot's constraint annotations all resolve through get_target_label with per-draw values, their templates in the standard placeholder grammar. (!540)
 - The standard constructor options are in place across every plot class, each accepted exactly where the class consumes it: template, figure_index and verbosity complete the framework surface module-wide (UpperLimit1DPlot, ForestPlot, TwoPanel1DPlot, HistogramPlot, DataModelingPlot, VariableDistributionPlot and the limit/statistics classes among the adopters), CorrelationPlot's color_map and styles_map address registry artists, and General1DPlot makes its kwargs-only options explicit. (!539)
 - UpperLimitBenchmarkPlot's data option takes a mapping of DataFrames for multi-dataset plots: each key is its dataset's styling domain in the ordinary maps, the bare keys are the shared defaults, and draw's datasets option (required for mapping data) selects and orders what is drawn. (!537)
@@ -140,6 +145,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- The unused per-dataset config parameter of UpperLimit2DPlot.add_data and draw_single_data. (!542)
 - UpperLimit2DPlot's constraint_options template entries (expected/observed_interval_fmt and _length_fmt); the annotation texts are label map entries (expected_interval, observed_interval, expected_length, observed_length) in the standard placeholder grammar. (!540)
 - The config_map option is removed from the twelve classes where nothing reads per-target configuration (it stays on the General1DPlot family and the histogram-based classes, which consume it), so passing it there raises instead of being silently ignored. (!539)
 - UpperLimitBenchmarkPlot's add_alternative_data method, its per-dataset color_map/label_map/styles_map arguments, the reserved 'primary' dataset name, and the built-in 'alt' styling defaults; a second dataset is now a mapping entry styled through domain-qualified keys. (!537)
@@ -174,6 +180,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Likelihood2DPlot: the bestfit search ignores NaN grid points instead of reporting one as the minimum, and NaN-region shading works for named targets. (!542)
+- UpperLimit2DPlot: a partial constraint_options config override keeps the remaining defaults instead of crashing on the missing keys. (!542)
+- ForestPlot: a series without uncertainties annotates the bare value instead of a dangling plus-minus. (!542)
 - Legend entries that never rendered: General1DPlot's single-frame curve now registers under the addressable name 'plot' (its error band no longer carries a literal '{}' label), MultiPanel1DPlot legends every panel's labelled entries without an explicit legend_order, TwoAxis1DPlot draws the combined legend on the top axes so secondary-axis artists no longer paint over it, and add_annotation/add_text document that text artists carry no legend entry instead of promising one. (!538)
 - Draw paths that mutated caller or instance state: General1DPlot's configure_stats no longer shares one list across targets and the caller, Likelihood1DPlot keeps every target's level intervals (intervals_map, with intervals as the last-drawn accessor), UpperLimitBenchmarkPlot's draw leaves the caller's comparison_options untouched and names missing keys, and ForestPlot's single-series shortcut keeps the one-role name guard active through the draw. (!535)
 - Crashes on degenerate inputs: HypoTestInverterPlot draws results without expected p-value distributions (a bare KeyError before), Likelihood2DPlot survives sigma_levels=None and a single-level filled contour, UpperLimit2DPlot's constraint interval tolerates the limit curve touching the theory line exactly at a sample, MultiDataPlot names invalid targets in its error, and MultiPanel1DPlot accepts panel_targets with bare None entries for single-frame data. (!534)

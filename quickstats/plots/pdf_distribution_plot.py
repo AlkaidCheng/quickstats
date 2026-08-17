@@ -546,7 +546,6 @@ class PdfDistributionPlot(AbstractPlot):
                 plot_options = combine_dict(plot_options, styles)
                 if ('color' not in plot_options) and (target in self.colors):
                     plot_options['color'] = self.colors[target]
-                plot_options.update(styles)
                 if (reference not in self.error_options) or \
                    (self.error_options[reference]["display_format"] is None):
                     error_format = None

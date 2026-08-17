@@ -1819,7 +1819,7 @@ class AbstractPlot(AbstractObject):
         axis_index: int = 0,
         **kwargs
     ) -> None:
-        """
+        r"""
         Add a (possibly multiline) text to the plot.
 
         Parameters

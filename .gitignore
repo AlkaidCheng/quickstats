@@ -30,3 +30,6 @@ CLAUDE.local.md
 AGENTS.md
 AGENTS.local.md
 
+# Sphinx build outputs (docs/generated holds autosummary's API stubs)
+docs/_build/
+docs/generated/

@@ -54,6 +54,13 @@ all = [
     "colstore",
     "ipython",
 ]
+# The documentation toolchain; not a feature extra and not part of `all`.
+docs = [
+    "sphinx",
+    "myst-parser",
+    "furo",
+    "sphinxcontrib-mermaid",
+]
 
 [project.urls]
 Homepage = "https://gitlab.cern.ch/clcheng/quickstats"

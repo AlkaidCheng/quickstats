@@ -192,6 +192,29 @@ class TestNamingValidation:
                            match='both as a series and as a group_label'):
             plot.draw(group_labels=[(0, 1, 'bestfit')])
 
+    def test_group_label_series_collision_rejected_in_quick_form(self):
+        # the quick form binds its series transiently, and the one-role
+        # guard covers it for the whole draw: a group label named after the
+        # live series (or one of its rows) is refused just as it is for a
+        # declared series
+        plot = ForestPlot(_data())
+        with pytest.raises(ValueError,
+                           match='both as a series and as a group_label'):
+            plot.draw('mu', errors='err', group_labels=[(0, 1, 'mu')])
+        plot = ForestPlot(_data())
+        with pytest.raises(ValueError,
+                           match='both as a row and as a group_label'):
+            plot.draw('mu', errors='err', group_labels=[(0, 1, 'chanA')])
+
+    def test_quick_form_names_freed_after_draw(self):
+        # the quick form's atoms are bound for its draw only: afterwards the
+        # names are free for a declared series, and a redraw does not clash
+        plot = ForestPlot(_data())
+        plot.draw('mu', errors='err')
+        plot.draw('mu', errors='err')
+        plot.add_series('fit', {'value': 'mu', 'total': 'err'})
+        plot.draw()
+
     def test_group_label_legal_text_renders_and_redraws(self):
         # a dot-free, non-reserved, non-colliding label still renders, its
         # <text>.group_label colour override still applies, and because the

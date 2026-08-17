@@ -655,6 +655,17 @@ class ForestPlot(AbstractPlot):
         if name not in self._data_map:
             self._data_map[name] = frame
 
+    def _register_series_atoms(self, name: str, transient: bool = False) -> None:
+        """Bind a declared series' naming atoms — its name, its uncertainty
+        names and its row names — under the roles :meth:`add_series`
+        validated them for."""
+        spec = self._series_specs[name]
+        self._register_name(name, "series", transient=transient)
+        for unc in spec["uncs"]:
+            self._register_name(unc, "uncertainty", transient=transient)
+        for row in spec["frame"].index:
+            self._register_name(row, "row", transient=transient)
+
     @property
     def rows(self) -> list[str]:
         """All row names: the index union across series, first-seen order."""
@@ -918,6 +929,12 @@ class ForestPlot(AbstractPlot):
 
             self.reset_metadata()
             ax = self.draw_frame(logx=logx)
+            if value is not None:
+                # draw_frame's reset drops transient atoms, the quick form's
+                # included; rebind them so the one-role name guard covers the
+                # rest of this draw (group labels, per-row scopes) exactly as
+                # it does for declared series
+                self._register_series_atoms(value, transient=True)
 
             if self.config["draw_row_bands"]:
                 self._draw_row_bands(ax, targets, y_positions, gaps)
@@ -1056,10 +1073,16 @@ class ForestPlot(AbstractPlot):
             return ax
         finally:
             if value is not None:
-                # the quick form's series is bound for this draw only; its
-                # atoms are transient and go with the next reset_metadata
-                self._series_specs.pop(value, None)
+                # the quick form's series is bound for this draw only: drop
+                # its spec, its frame binding and its transient atoms, so a
+                # later add_series is free to reuse the names
+                spec = self._series_specs.pop(value, None)
                 self._data_map.pop(value, None)
+                if spec is not None:
+                    for atom in {value, *spec["uncs"], *spec["frame"].index}:
+                        entry = self._name_roles.get(atom)
+                        if entry is not None and entry.transient:
+                            self._name_roles.pop(atom)
 
     def _resolve_auto(
         self,

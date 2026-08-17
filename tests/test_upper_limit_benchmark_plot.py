@@ -159,6 +159,28 @@ class TestUpperLimitBenchmarkPlot:
         assert UpperLimitBenchmarkPlot.STYLES_MAP == before_styles
         assert UpperLimitBenchmarkPlot.COLOR_MAP == before_colors
 
+    def test_comparison_options_not_consumed(self, plot):
+        """draw() takes a copy: the caller's comparison_options dict stays
+        untouched and reusable for a second draw."""
+        plot.add_alternative_data(_data(1.3))
+        options = {'components': [{'reference': 'primary', 'target': 'alt'}]}
+        snapshot = copy.deepcopy(options)
+        plot.draw(comparison_options=options)
+        assert options == snapshot
+        plot.draw(comparison_options=options)     # a reused dict draws again
+        assert options == snapshot
+
+    def test_comparison_options_missing_keys_raise(self, plot):
+        """An incomplete comparison_options raises a descriptive ValueError,
+        not a bare KeyError."""
+        plot.add_alternative_data(_data(1.3))
+        with pytest.raises(ValueError, match="'components'"):
+            plot.draw(comparison_options={})
+        with pytest.raises(ValueError, match='"target"'):
+            plot.draw(comparison_options={'components': [{'reference': 'primary'}]})
+        with pytest.raises(ValueError, match='"reference"'):
+            plot.draw(comparison_options={'components': [{'target': 'alt'}]})
+
     def test_an_alternative_dataset_reaches_the_legend(self, plot):
         """The defect: an alternative dataset registers its handles under its own
         domain, which a legend order of bare keys never named, so it drew

@@ -76,15 +76,32 @@ _POSITIONAL_ALIAS_RE = re.compile(r"unc\d+$")
 
 
 class ForestPlot(AbstractPlot):
-    """Forest plot comparing point estimates with named uncertainty bands.
+    """Forest plot: point estimates with error bands, one row per compared item.
 
-    Every row (a DataFrame index entry) carries one or more **series**:
-    independent named measurements, each with a central marker and any number
-    of **named uncertainties**. Rows are laid out top-to-bottom, with the
-    series of a row dodged vertically around the row position.
+    The pieces of the plot:
 
-    Columns bind to a series in one of two ways. A one-off single-series
-    plot can bind them at draw time:
+    * **Row** — one horizontal line of the plot, holding the results of one
+      compared item (one analysis, one channel, one parameter, ...). The
+      rows come from the DataFrame index and are laid out top-to-bottom.
+    * **Series** — one named set of results with one value per row, for
+      example the observed measurements across all analyses. A series draws
+      one marker per row; when several series are declared, each row shows
+      one marker per series, offset vertically around the row's position.
+    * **Uncertainty** — a named error band belonging to a series, for
+      example its statistical or systematic error. A series may carry any
+      number of them; each draws as an error bar or a filled band around
+      the marker, stacked in declaration order, and each appears in the
+      legend under its name.
+    * **Value text** — an optional numeric annotation next to each marker,
+      e.g. ``1.09 ± 0.12`` (``config['show_values']``).
+    * **Row band** — the alternating background shading behind the rows
+      that makes long plots easier to read across.
+    * **Group label** — a text label spanning a contiguous block of rows,
+      e.g. an experiment name over its analyses (the `group_labels` draw
+      option).
+
+    The columns of `data` bind to series in one of two ways. To draw a
+    single series — one value per row — name the columns at draw time:
 
     >>> ForestPlot(df).draw("mu", errors="err")
 
@@ -111,20 +128,30 @@ class ForestPlot(AbstractPlot):
         DataFrame per series (rows are the index union in first-seen
         order). Dict keys must match the `series_map` keys.
     series_map : dict[str, SeriesSpec] or SeriesSpec, optional
-        Per-series column specification::
+        The series to draw and the columns each one reads, keyed by series
+        name. In each spec, the reserved ``'value'`` key names the column
+        holding the series' central values; every other key declares one
+        uncertainty band — the key is the band's name (it labels the band
+        in the legend and keys its colour/label/style overrides), and its
+        entry names the column(s) holding the error sizes: a single column
+        for a symmetric error, or a ``(lower, upper)`` pair of columns for
+        an asymmetric one (the downward and upward error sizes). A series
+        may declare any number of uncertainty entries::
 
             series_map={
-                "observed": {"value": "obs",              # nominal column
-                             "stat": "obs_stat",          # symmetric band
-                             "syst": ("s_lo", "s_hi")},   # asymmetric band
+                "observed": {
+                    "value": "obs",            # central values
+                    "stat": "obs_stat",        # symmetric band from one column
+                    "syst": ("s_lo", "s_hi"),  # asymmetric band from two
+                },
                 "expected": {"value": "exp", "total": "exp_err"},
             }
 
         Spec insertion order is the band stacking order (first underneath).
         With dict-form `data` and identical column layouts, a single
         ``SeriesSpec`` may be passed and is applied to every dict key.
-        Series may also be added incrementally with :meth:`add_series`,
-        or, for a quick single-series plot, bound at draw time through
+        Series may also be added incrementally with :meth:`add_series`, or
+        a single series bound at draw time through
         ``draw(value=..., errors=...)``.
     color_map : dict[str, ColorType], optional
         Colour overrides keyed by the grammar above. The marker resolves
@@ -196,7 +223,8 @@ class ForestPlot(AbstractPlot):
     -----
     **The naming grammar.** Three name categories combine into one dotted
     domain per drawable object: ``<row>`` (an index entry), ``<series>`` (a
-    key of `series_map` or the quick form's value column) and ``<unc>`` (a
+    key of `series_map`, or the value column of the single-series
+    ``draw(value=...)`` shortcut) and ``<unc>`` (a
     series-spec key other than the ``'value'`` binding keyword). That domain
     (or a suffix of it) is the key in *every* map:
 
@@ -227,6 +255,13 @@ class ForestPlot(AbstractPlot):
         df = pd.DataFrame({"mu": [1.09, 0.98], "err": [0.12, 0.21]},
                           index=["Combined", "ggF"])
         ForestPlot(df).draw("mu", errors="err", xlabel=r"$\\hat{\\mu}$")
+
+    The same data with value texts next to the markers, a separating line
+    above the first row, and a group label spanning both rows::
+
+        ForestPlot(df, config={"show_values": True}).draw(
+            "mu", errors="err", xlabel=r"$\\hat{\\mu}$",
+            line_indices=[1], group_labels=[(0, 1, "Run 2")])
 
     Two series with stat/syst bands and merged, custom-labelled legend
     entries::
@@ -522,13 +557,25 @@ class ForestPlot(AbstractPlot):
             of the reserved role words, distinct from every row and
             uncertainty name.
         spec : SeriesSpec
-            ``{'value': <column>, '<unc name>': <column | (lo, hi)>, ...}``.
-            Insertion order of the uncertainty keys is the band stacking
-            order (first underneath).
+            The columns the series reads. The reserved ``'value'`` key
+            names the column holding the central values. Every other key
+            declares one uncertainty band: the key is the band's name
+            (shown in the legend and used to key its colour/label/style
+            overrides), and its entry names the column(s) holding the
+            error sizes — one column for a symmetric error, or a
+            ``(lower, upper)`` pair of columns for an asymmetric one (the
+            downward and upward error sizes). Any number of uncertainty
+            entries may be given; their insertion order is the band
+            stacking order (first underneath)::
+
+                {'value': 'mu',
+                 'stat': 'stat_err',            # symmetric
+                 'syst': ('sys_lo', 'sys_hi')}  # asymmetric
+
         transient : bool, default False
             Register the series' names for the current draw only, so a
-            redraw drops them (used by the quick single-series
-            ``draw(value=..., errors=...)`` form).
+            redraw drops them (used by the single-series
+            ``draw(value=..., errors=...)`` shortcut).
 
         Raises
         ------
@@ -733,20 +780,25 @@ class ForestPlot(AbstractPlot):
         Parameters
         ----------
         value : str, optional
-            The quick single-series form: the nominal column to draw,
-            binding the columns for this draw only
-            (``ForestPlot(df).draw("mu", errors="err")``) instead of
-            declaring series up front. The series takes the value
-            column's name. Cannot be combined with declared series; a
-            column whose name is itself reserved (e.g. a column named
-            ``'value'``) needs the `series_map` form, which names the
-            series freely.
+            Shortcut for drawing a single series — one value per row —
+            without declaring it in `series_map`: the name of the column
+            holding the values (``ForestPlot(df).draw("mu",
+            errors="err")``). The binding lasts for this draw only, and
+            the series takes the column's name. Cannot be combined with
+            declared series; a column whose name is itself reserved
+            (e.g. a column named ``'value'``) needs the `series_map`
+            form, which names the series freely.
         errors : str, (str, str), or dict, optional
-            The quick form's uncertainty columns: one column name (a
-            symmetric band named after the column), one ``(lower,
-            upper)`` pair (an asymmetric band named ``'error'``), or a
-            full ``{name: column | (lower, upper)}`` spec for several
-            named bands. Requires `value`.
+            The error bands accompanying `value`. A single column name
+            draws a symmetric band named after the column: the column
+            holds the size of the error, applied below and above each
+            value. A ``(lower, upper)`` pair of column names draws an
+            asymmetric band named ``'error'``: the first column holds
+            the downward error sizes and the second the upward ones. A
+            dict declares several named bands, each entry shaped exactly
+            like an uncertainty entry of a `series_map` spec
+            (``{<band name>: <column> or (<lower column>, <upper
+            column>), ...}``). Requires `value`.
         targets : sequence of str, optional
             Rows to render, in display order top-to-bottom. Defaults to
             all rows (the index union across series, first-seen order).
@@ -864,19 +916,19 @@ class ForestPlot(AbstractPlot):
             under a present nominal value.
         """
         if errors is not None and value is None:
-            raise ValueError("`errors` requires `value` (the quick "
-                             "single-series form).")
+            raise ValueError("`errors` requires `value` (the single-series "
+                             "shortcut).")
         if value is not None:
             if self._series_specs:
                 raise ValueError(
-                    "value=/errors= is the quick single-series form and "
+                    "value=/errors= is the single-series shortcut and "
                     "cannot be combined with declared series; use "
                     "series_map / add_series for multi-series plots."
                 )
             if value in self.RESERVED_NAMES:
                 raise ValueError(
                     f"column name {value!r} collides with the reserved "
-                    "role words, so it cannot name the quick form's "
+                    "role words, so it cannot name the shortcut's "
                     "series; declare the series instead, e.g. "
                     f"series_map={{'bestfit': {{'value': {value!r}, ...}}}}."
                 )
@@ -894,13 +946,14 @@ class ForestPlot(AbstractPlot):
                     "column pair, or a {name: column | (lower, upper)} "
                     f"dict; got {type(errors).__name__}."
                 )
-            # the quick form binds its series for this draw only
+            # the shortcut binds its series for this draw only
             self.add_series(value, spec, transient=True)
         try:
             targets = self.resolve_targets(targets)
             drawn_series = self._resolve_series(series)
-            # the series, row and uncertainty atoms are now bound, the quick
-            # form's included (reset_metadata drops the transient ones later);
+            # the series, row and uncertainty atoms are now bound, the
+            # shortcut's included (reset_metadata drops the transient ones
+            # later);
             # validate every config_map scope before any option is consulted
             self._validate_config_scope_names()
             merge_map = self._normalize_legend_merge(legend_merge, drawn_series)
@@ -930,7 +983,7 @@ class ForestPlot(AbstractPlot):
             self.reset_metadata()
             ax = self.draw_frame(logx=logx)
             if value is not None:
-                # draw_frame's reset drops transient atoms, the quick form's
+                # draw_frame's reset drops transient atoms, the shortcut's
                 # included; rebind them so the one-role name guard covers the
                 # rest of this draw (group labels, per-row scopes) exactly as
                 # it does for declared series
@@ -1073,7 +1126,7 @@ class ForestPlot(AbstractPlot):
             return ax
         finally:
             if value is not None:
-                # the quick form's series is bound for this draw only: drop
+                # the shortcut's series is bound for this draw only: drop
                 # its spec, its frame binding and its transient atoms, so a
                 # later add_series is free to reuse the names
                 spec = self._series_specs.pop(value, None)

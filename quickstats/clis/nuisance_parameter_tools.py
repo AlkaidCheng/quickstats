@@ -207,10 +207,11 @@ def plot_pulls(**kwargs):
     from quickstats.plots.np_ranking_plot import NPRankingPlot
     inputdir, poi = kwargs.pop('inputdir'), kwargs.pop('poi')
     template = kwargs.pop('style')
-    # the class draws no analysis label unless configured; this tool places
-    # the block below the rows (loc in row heights) and fills its contents
-    # from the label options of the command
+    # the plot draws no analysis label unless one is added; this tool places
+    # the ATLAS block below the rows (loc in row heights) and fills its
+    # contents from the label options of the command
     analysis_label_options = {
+        'collab': 'ATLAS',
         'loc': (0.02, -1.0),
         'transform_y': 'data',
         'dy': 0.03,
@@ -234,9 +235,9 @@ def plot_pulls(**kwargs):
     ranking_plot = NPRankingPlot(
         inputdir, poi=poi, template=template,
         config=config,
-        analysis_label_options=analysis_label_options,
         styles={'text': {'fontsize': label_fontsize}},
     )
+    ranking_plot.add_analysis_label(**analysis_label_options)
     ranking_plot.plot(**kwargs)
 
 @cli.command(name='np_correlation')

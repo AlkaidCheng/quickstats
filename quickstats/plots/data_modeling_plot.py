@@ -123,7 +123,6 @@ class DataModelingPlot(HistogramPlot):
         label_map: Optional[dict[str, str]] = None,
         styles: Optional[dict[str, Any]] = None,
         styles_map: Optional[dict[str, Union[dict[str, Any], str]]] = None,
-        analysis_label_options: Optional[Union[str, dict[str, Any]]] = None,
         config: Optional[dict[str, Any]] = None,
         config_map: Optional[dict[str, dict[str, Any]]] = None,
         template: Optional[Union[dict, str]] = None,
@@ -163,8 +162,6 @@ class DataModelingPlot(HistogramPlot):
             ``'<target>.hist'``.
         styles_map : Optional[Dict[str, Union[Dict[str, Any], str]]], default None
             Per-domain style overrides, merged over `styles`.
-        analysis_label_options : Optional[Union[str, Dict[str, Any]]], default None
-            Options for the analysis label block.
         config : Optional[Dict[str, Any]], default None
             Configuration overrides, e.g. ``plot_format`` / ``error_format``
             (the un-scoped defaults), ``isolate_error_legend`` or
@@ -197,7 +194,6 @@ class DataModelingPlot(HistogramPlot):
             label_map=label_map,
             styles=styles,
             styles_map=styles_map,
-            analysis_label_options=analysis_label_options,
             config=config,
             config_map=config_map,
             template=template,

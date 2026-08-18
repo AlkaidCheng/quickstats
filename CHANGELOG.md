@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- An add_analysis_label method on AbstractPlot drawing the analysis label as a registered artist, with options presets and per-domain text styling. (!553)
 - A Sphinx documentation site skeleton building the plotting design notes and a generated quickstats.plots API reference, installable via the docs optional-dependency extra. (!541)
 - Custom axis domain names on the multirow frame: draw_frame(frametype='multirow', domains=...) keys each axis's styles and color cycle by name. (!519)
 - An offset_error option on ErrorBand, add_errorband and UpperLimit2DPlot's curve inputs, reading band values as offsets from the curve. (!508)
@@ -55,6 +56,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- UpperLimit2DPlot, UpperLimit3DPlot and TestStatisticDistributionPlot no longer draw an analysis label by default. (!553)
+- draw_analysis_label takes collab in place of colab and no longer assumes a default collaboration or status. (!553)
 - The plotting docstrings are trimmed to user-facing reference prose, with missing docstrings added on the major public draw surfaces. (!552)
 - PdfDistributionPlot's blind-segment and comparison reference lines are styled through the styles surface, its draw gains a legend_order option, and the blind_linestyle and ratio_line_styles config entries are removed. (!551)
 - Axis limits and legend borders route through the shared framework mechanisms in the limit and distribution plots. (!547)
@@ -152,6 +155,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- The analysis_label_options constructor option of the plot classes and the analysis-label parameter of the frame builders; the label is added through add_analysis_label. (!553)
 - General2DPlot's config_map constructor option, which nothing in its chain consumed. (!551)
 - UpperLimit2DPlot's add_data method, the additional_data constructor option, and the built-in primary/secondary dataset vocabulary with its hatch and colour defaults. (!546)
 - The unused per-dataset config parameter of UpperLimit2DPlot.add_data and draw_single_data. (!542)

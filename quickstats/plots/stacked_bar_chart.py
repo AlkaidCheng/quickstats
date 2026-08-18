@@ -67,8 +67,6 @@ class StackedBarChart(AbstractPlot):
         text within its bar section as fractional (x, y) coordinates;
         ``text_color_threshold`` is the
         darkness threshold of :meth:`get_text_color`.
-    analysis_label_options : dict or str, optional
-        Options for the analysis label block; not drawn when omitted.
     template : str or dict, optional
         A template configuration applied under the other options.
     figure_index : int, optional
@@ -154,7 +152,6 @@ class StackedBarChart(AbstractPlot):
         styles: Optional[Union[dict, str]] = None,
         styles_map: Optional[dict[str, Any]] = None,
         config: Optional[dict[str, Any]] = None,
-        analysis_label_options: Optional[Union[str, dict]] = None,
         template: Optional[Union[str, dict]] = None,
         figure_index: Optional[int] = None,
         verbosity: Union[int, str] = 'INFO',
@@ -166,7 +163,6 @@ class StackedBarChart(AbstractPlot):
                          styles=styles,
                          styles_map=styles_map,
                          config=config,
-                         analysis_label_options=analysis_label_options,
                          template=template,
                          figure_index=figure_index,
                          verbosity=verbosity)

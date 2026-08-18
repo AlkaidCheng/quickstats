@@ -62,8 +62,6 @@ class BumpHunt1DPlot(AbstractPlot):
         bin-width bars on the data points; ``significance_ref`` draws
         the zero reference line in the significance panel;
         ``polygon_legend_handle`` sets the legend handle style.
-    analysis_label_options : dict or str, optional
-        Options for the analysis label block; not drawn when omitted.
     template : str or dict, optional
         A template configuration applied under the other options.
     figure_index : int, optional
@@ -142,7 +140,6 @@ class BumpHunt1DPlot(AbstractPlot):
                  styles: Optional[Union[dict, str]] = None,
                  styles_map: Optional[dict[str, Any]] = None,
                  config: Optional[dict[str, Any]] = None,
-                 analysis_label_options: Optional[Union[str, dict]] = None,
                  template: Optional[Union[str, dict]] = None,
                  figure_index: Optional[int] = None,
                  verbosity: Optional[Union[int, str]] = 'INFO'):
@@ -152,7 +149,6 @@ class BumpHunt1DPlot(AbstractPlot):
                          styles=styles,
                          styles_map=styles_map,
                          config=config,
-                         analysis_label_options=analysis_label_options,
                          template=template,
                          figure_index=figure_index,
                          verbosity=verbosity)

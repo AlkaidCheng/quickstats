@@ -78,8 +78,6 @@ class Embedding2DPlot(AbstractPlot):
         options (``draw_density_contours``, ``density_contour_*``,
         ``use_marker_cycle``, ``marker_cycle``, ``shuffle_points``,
         ``shuffle_seed``) cascade through it.
-    analysis_label_options : Optional[Union[str, Dict[str, Any]]], default None
-        Options for analysis labels.
     template : Optional[Union[str, Dict[str, Any]]], default None
         A template configuration applied under the other options.
     figure_index : Optional[int], default None
@@ -183,7 +181,6 @@ class Embedding2DPlot(AbstractPlot):
         styles_map: Optional[dict[str, Union[dict[str, Any], str]]] = None,
         config: Optional[dict[str, Any]] = None,
         config_map: Optional[dict[str, dict[str, Any]]] = None,
-        analysis_label_options: Optional[Union[str, dict[str, Any]]] = None,
         template: Optional[Union[str, dict[str, Any]]] = None,
         figure_index: Optional[int] = None,
         verbosity: Union[int, str] = "INFO",
@@ -197,7 +194,6 @@ class Embedding2DPlot(AbstractPlot):
             styles_map=styles_map,
             config=config,
             config_map=config_map,
-            analysis_label_options=analysis_label_options,
             template=template,
             figure_index=figure_index,
             verbosity=verbosity,

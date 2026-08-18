@@ -124,7 +124,6 @@ class UpperLimit1DPlot(AbstractPlot):
         styles: Optional[dict[str, Any]] = None,
         config: Optional[dict[str, Any]] = None,
         styles_map: Optional[dict[str, dict[str, Any]]] = None,
-        analysis_label_options: Optional[Union[dict, str]] = None,
         template: Optional[Union[dict, str]] = None,
         figure_index: Optional[int] = None,
         verbosity: Union[int, str] = 'INFO'
@@ -153,7 +152,6 @@ class UpperLimit1DPlot(AbstractPlot):
             styles=styles,
             config=config,
             styles_map=styles_map,
-            analysis_label_options=analysis_label_options,
             template=template,
             figure_index=figure_index,
             verbosity=verbosity

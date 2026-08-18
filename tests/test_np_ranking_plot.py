@@ -111,12 +111,13 @@ class TestNPRankingRender:
         ax_pull, _ = NPRankingPlot().draw(_data(), theta_max=3)
         assert ax_pull.get_xlim() == (-3.0, 3.0)
 
-    def test_no_analysis_label_without_options(self):
+    def test_no_analysis_label_by_default(self):
         ax_pull, _ = NPRankingPlot().draw(_data())
         assert not ax_pull.texts
 
     def test_analysis_and_rank_labels_drawn_when_configured(self):
-        plotter = NPRankingPlot(analysis_label_options={'status': 'int'})
+        plotter = NPRankingPlot()
+        plotter.add_analysis_label(collab='ATLAS', status='int')
         ax_pull, _ = plotter.draw(_data())
         texts = {t.get_text() for t in ax_pull.texts}
         assert 'ATLAS' in texts
@@ -187,8 +188,10 @@ class TestNPRankingFrameworkResolution:
         # matplotlib draws the marker line 0.1 above the errorbar zorder
         assert ax_pull.containers[0][0].get_zorder() == pytest.approx(5.1)
 
-    def test_analysis_label_options_accepts_a_preset_name(self):
-        plotter = NPRankingPlot(analysis_label_options='atlas_run2')
+    def test_add_analysis_label_accepts_a_preset_name(self):
+        plotter = NPRankingPlot()
+        plotter.add_analysis_label('atlas_run2')
+        assert plotter.has_artist('analysis_label')
         ax_pull, _ = plotter.draw(_data())
         assert any('13 TeV' in t.get_text() for t in ax_pull.texts)
 

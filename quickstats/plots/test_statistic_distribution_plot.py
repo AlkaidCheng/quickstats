@@ -159,7 +159,6 @@ class TestStatisticDistributionPlot(AbstractPlot):
                  styles:Optional[Union[dict, str]]=None,
                  config:Optional[dict]=None,
                  styles_map:Optional[dict]=None,
-                 analysis_label_options:Optional[Union[dict, str]]='default',
                  template:Optional[Union[dict, str]]=None,
                  figure_index:Optional[int]=None,
                  verbosity:Union[int, str]='INFO'):
@@ -208,8 +207,6 @@ class TestStatisticDistributionPlot(AbstractPlot):
             :attr:`TestStatisticDistributionPlot.CONFIG`.
         styles_map : dict, optional
             Per-domain style overrides, merged over `styles`.
-        analysis_label_options : dict or str, optional
-            Options for analysis-label rendering.
         template : dict or str, optional
             Template configuration merged beneath the explicit options: the
             name of a class template (see :attr:`TEMPLATES`), the path to a
@@ -223,7 +220,6 @@ class TestStatisticDistributionPlot(AbstractPlot):
         """
         super().__init__(color_map=color_map, label_map=label_map, styles=styles,
                          config=config, styles_map=styles_map,
-                         analysis_label_options=analysis_label_options,
                          template=template,
                          figure_index=figure_index,
                          verbosity=verbosity)

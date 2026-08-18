@@ -8,7 +8,6 @@ from collections.abc import Iterable, Sequence
 from typing import (
     Optional, Union, Any
 )
-from dataclasses import dataclass
 import re
 import math
 from enum import Enum
@@ -984,7 +983,6 @@ def multirow_frame(
     main_prop_cycle: Optional[list[str]] = None,
     styles_map: Optional[dict[str, Union[dict[str, Any], str]]] = None,
     prop_cycle_map: Optional[dict[str, list[str]]] = None,
-    analysis_label_options: Optional[Union[dict[str, Any], str]] = None,
     figure_index: Optional[int] = None
 ) -> tuple[Figure, Any]:
     """
@@ -1012,8 +1010,6 @@ def multirow_frame(
         Plot styles for individual frames. Axis specified by index in the form "axis_{index}"
     prop_cycle_map: Optional[Dict[str, List[str]]]
         Color cycle for individual frames. Axis specified by index in the form "axis_{index}"
-    analysis_label_options : Optional[Union[Dict[str, Any], str]]
-        Options for drawing analysis label
     figure_index : Optional[int]
         Figure number to use
     Returns
@@ -1102,15 +1098,6 @@ def multirow_frame(
         if domain_prop_cycle is not None:
             axis.set_prop_cycle(domain_prop_cycle)
 
-    if analysis_label_options is not None:
-        # the frame's text styles seed text_options, with the caller's own
-        # text_options merged over them; assigned on a copy so the caller's
-        # dict cannot collide with the text_options keyword
-        options = dict(analysis_label_options)
-        options['text_options'] = mp.concat(
-            (main_styles.get("text"), options.get('text_options')), copy=True)
-        draw_analysis_label(axes[0], **options)
-
     if nrows == 1:
         return figure, axes[0]
     return figure, axes
@@ -1119,7 +1106,6 @@ def single_frame(
     logx: bool = False,
     logy: bool = False,
     styles: Optional[Union[dict[str, Any], str]] = None,
-    analysis_label_options: Optional[Union[dict[str, Any], str]] = None,
     prop_cycle: Optional[list[str]] = None,
     figure_index: Optional[int] = None,
 ) -> tuple[Figure, Axes]:
@@ -1134,8 +1120,6 @@ def single_frame(
         Use logarithmic y-axis
     styles : Optional[Union[Dict[str, Any], str]]
         Plot styles
-    analysis_label_options : Optional[Union[Dict[str, Any], str]]
-        Options for analysis label
     prop_cycle : Optional[List[str]]
         Color cycle
     figure_index : Optional[int]
@@ -1153,7 +1137,6 @@ def single_frame(
         logys=logy,
         main_styles=styles,
         main_prop_cycle=prop_cycle,
-        analysis_label_options=analysis_label_options,
         figure_index=figure_index
     )
 
@@ -1163,7 +1146,6 @@ def ratio_frame(
     logy_lower: Optional[bool] = None,
     styles: Optional[Union[dict[str, Any], str]] = None,
     styles_lower: Optional[Union[dict[str, Any], str]] = None,
-    analysis_label_options: Optional[Union[dict[str, Any], str]] = None,
     prop_cycle: Optional[list[str]] = None,
     prop_cycle_lower: Optional[list[str]] = None,
     figure_index: Optional[int] = None,
@@ -1183,8 +1165,6 @@ def ratio_frame(
         Plot styles
     styles_lower : Optional[Union[Dict[str, Any], str]]
         Plot styles for the ratio plot
-    analysis_label_options : Optional[Union[Dict[str, Any], str]]
-        Options for analysis label
     prop_cycle : Optional[List[str]]
         Color cycle for main plot
     prop_cycle_lower : Optional[List[str]]
@@ -1226,152 +1206,31 @@ def ratio_frame(
         main_prop_cycle=prop_cycle,
         styles_map=styles_map,
         prop_cycle_map=prop_cycle_map,
-        analysis_label_options=analysis_label_options,
         figure_index=figure_index
     )
-
-@dataclass
-class AnalysisLabelConfig:
-    """Configuration for analysis labels."""
-    loc: tuple[float, float] = (0.05, 0.95)
-    fontsize: float = 25
-    status: Union[str, ResultStatus] = "int"
-    energy: Optional[str] = None
-    lumi: Optional[str] = None
-    colab: Optional[str] = "ATLAS"
-    main_text: Optional[str] = None
-    extra_text: Optional[str] = None
-    dy: float = 0.02
-    dy_main: float = 0.01
-    transform_x: TransformType = "axis"
-    transform_y: TransformType = "axis"
-    vertical_align: str = "top"
-    horizontal_align: str = "left"
-    text_options: Optional[dict[str, Any]] = None
-
 
 def draw_analysis_label(
     axis: Axes,
     **kwargs: Any
 ) -> None:
     """
-    Draw analysis label with comprehensive options.
+    Draw the analysis label block on an axis.
 
     Parameters
     ----------
     axis : matplotlib.axes.Axes
         The axes to draw on
     **kwargs : Any
-        Configuration options (see AnalysisLabelConfig)
+        The label parameters (see
+        :class:`~quickstats.plots.artists.AnalysisLabel`): `loc`,
+        `fontsize`, `status`, `energy`, `lumi`, `collab`, `main_text`,
+        `extra_text`, `dy`, `dy_main`, `transform_x`, `transform_y`,
+        `vertical_align`, `horizontal_align` and `text_options`, the
+        text options of the additional lines
     """
-    config = AnalysisLabelConfig(**kwargs)
-
-    try:
-        status_text = ResultStatus.parse(config.status).display_text
-    except (ValueError, AttributeError):
-        status_text = str(config.status)
-
-    with change_axis(axis):
-        x_pos, y_pos = config.loc
-
-        # Draw main texts
-        y_pos = _draw_main_texts(
-            axis,
-            x_pos,
-            y_pos,
-            config.main_text,
-            config.colab,
-            status_text,
-            config
-        )
-
-        # Draw additional texts
-        _draw_additional_texts(
-            axis,
-            x_pos,
-            y_pos,
-            config.energy,
-            config.lumi,
-            config.extra_text,
-            config
-        )
-
-
-def _draw_main_texts(
-    axis: Axes,
-    x_pos: float,
-    y_pos: float,
-    main_text: Optional[str],
-    colab: Optional[str],
-    status_text: str,
-    config: AnalysisLabelConfig
-) -> float:
-    """Helper function to draw main texts of analysis label."""
-    main_texts = []
-
-    if main_text:
-        main_texts.extend(main_text.split("//"))
-
-    if colab:
-        colab_text = r"\bolditalic{" + colab + "}  " + status_text
-        main_texts.append(colab_text)
-
-    current_y = y_pos
-    for text in main_texts:
-        _, _, current_y, _ = draw_text(
-            axis,
-            x_pos,
-            current_y,
-            text,
-            fontsize=config.fontsize,
-            transform_x=config.transform_x,
-            transform_y=config.transform_y,
-            horizontalalignment=config.horizontal_align,
-            verticalalignment=config.vertical_align
-        )
-        current_y -= config.dy_main
-
-    return current_y
-
-def _draw_additional_texts(
-    axis: Axes,
-    x_pos: float,
-    y_pos: float,
-    energy: Optional[str],
-    lumi: Optional[str],
-    extra_text: Optional[str],
-    config: AnalysisLabelConfig
-) -> None:
-    """Helper function to draw additional texts of analysis label."""
-    texts = []
-
-    # Combine energy and luminosity
-    elumi_parts = []
-    if energy:
-        elumi_parts.append(r"$\sqrt{s} = $" + energy)
-    if lumi:
-        elumi_parts.append(lumi)
-
-    if elumi_parts:
-        texts.append(", ".join(elumi_parts))
-
-    # Add extra text
-    if extra_text:
-        texts.extend(extra_text.split("//"))
-
-    # Draw all texts
-    text_options = config.text_options or {}
-    current_y = y_pos
-
-    for text in texts:
-        _, _, current_y, _ = draw_text(
-            axis,
-            x_pos,
-            current_y - config.dy,
-            text,
-            **text_options
-        )
-        current_y -= config.dy
+    from .artists import AnalysisLabel
+    text_options = kwargs.pop('text_options', None)
+    AnalysisLabel(styles=text_options, **kwargs).draw(axis)
 
 
 def draw_text(

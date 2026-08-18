@@ -2050,16 +2050,21 @@ class TestSplatCollisions:
     def test_a_user_text_weight_survives_special_markup(self):
         # the analysis label renders bold markup; a weight in its text
         # options must not collide with the markup's font styles
-        plot = TestPlot(analysis_label_options={
-            'text_options': {'weight': 'light'}})
+        plot = TestPlot()
+        plot.add_analysis_label(collab='ATLAS', extra_text=r'\bold{X}',
+                                text_options={'weight': 'light'})
         ax = plot.draw_frame()
-        assert ax.texts
+        plot.finalize()
+        markup = next(t for t in ax.texts if t.get_text() == 'X')
+        assert markup.get_fontweight() == 'bold'
 
     def test_multirow_analysis_label_takes_user_text_options(self):
-        plot = TestPlot(analysis_label_options={
-            'text_options': {'fontsize': 11.0}})
+        plot = TestPlot()
+        plot.add_analysis_label('atlas_run2', text_options={'fontsize': 11.0})
         axes = plot.draw_frame(frametype='multirow', nrows=2)
-        assert any(t for ax in axes for t in ax.texts)
+        plot.finalize()
+        assert any(t.get_fontsize() == 11.0
+                   for ax in axes for t in ax.texts)
 
     def test_a_user_border_facecolor_does_not_collide(self):
         plot = TestPlot(styles={'legend_border': {'facecolor': 'red'}},
@@ -2070,3 +2075,110 @@ class TestSplatCollisions:
         plot.update_legend_handles({'band': band})
         plot.draw_legend(ax, targets=['band'])
         assert ax.get_legend() is not None
+
+
+class TestAnalysisLabelArtist:
+    """add_analysis_label registers the label block as a named artist:
+    finalize() draws it and its text lines style through the styles map."""
+
+    @pytest.fixture(autouse=True)
+    def _close(self):
+        yield
+        plt.close('all')
+
+    @pytest.fixture
+    def plot(self):
+        return TestPlot()
+
+    def finalized(self, plot, **kwargs):
+        ax = plot.draw_frame(**kwargs)
+        plot.finalize()
+        return ax
+
+    def elumi_line(self, ax):
+        return next(t for t in ax.texts if '13 TeV' in t.get_text())
+
+    def test_it_registers_and_draws_the_label(self, plot):
+        from quickstats.plots.artists import AnalysisLabel
+        plot.add_analysis_label(collab='ATLAS', loc=(0.1, 0.9))
+        assert isinstance(plot._artists['analysis_label'], AnalysisLabel)
+        ax = self.finalized(plot)
+        colab = next(t for t in ax.texts if t.get_text() == 'ATLAS')
+        assert colab.get_position() == (0.1, 0.9)
+
+    def test_a_label_without_content_is_refused(self, plot):
+        with pytest.raises(PlottingError, match='at least one of'):
+            plot.add_analysis_label()
+
+    def test_a_status_alone_is_refused(self, plot):
+        with pytest.raises(PlottingError, match='alongside'):
+            plot.add_analysis_label(status='int')
+
+    def test_free_text_alone_is_refused(self, plot):
+        with pytest.raises(PlottingError, match='text artist'):
+            plot.add_analysis_label(main_text='Search', extra_text='ggF')
+
+    def test_the_wordmark_carries_its_status(self, plot):
+        plot.add_analysis_label(collab='ATLAS', status='int')
+        ax = self.finalized(plot)
+        texts = {t.get_text() for t in ax.texts}
+        assert 'ATLAS' in texts
+        assert '  Internal' in texts
+
+    def test_a_preset_name_resolves(self, plot):
+        plot.add_analysis_label('atlas_run2')
+        ax = self.finalized(plot)
+        elumi = self.elumi_line(ax).get_text()
+        assert '140 fb' in elumi
+
+    def test_an_explicit_kwarg_overrides_the_preset(self, plot):
+        plot.add_analysis_label('atlas_run2', energy='13.6 TeV')
+        ax = self.finalized(plot)
+        elumi = next(t for t in ax.texts if '13.6 TeV' in t.get_text())
+        # the preset's other options survive the override
+        assert '140 fb' in elumi.get_text()
+
+    def test_an_unknown_parameter_raises(self, plot):
+        with pytest.raises(TypeError):
+            plot.add_analysis_label(bogus=1)
+
+    def test_the_template_helper_draws_through_the_same_artist(self):
+        from quickstats.plots.template import draw_analysis_label
+        plot = TestPlot()
+        ax = plot.draw_frame()
+        draw_analysis_label(ax, energy='13 TeV', text_options={'fontsize': 11.0})
+        elumi = self.elumi_line(ax)
+        assert elumi.get_fontsize() == 11.0
+
+    def test_the_text_styles_entry_reaches_the_additional_lines(self):
+        plot = TestPlot(styles={'text': {'color': 'red'}})
+        plot.add_analysis_label('atlas_run2')
+        ax = self.finalized(plot)
+        assert self.elumi_line(ax).get_color() == 'red'
+
+    def test_the_domain_entry_overrides_the_base_entry(self):
+        plot = TestPlot(styles={'text': {'color': 'red'},
+                                'analysis_label.text': {'color': 'blue'}})
+        plot.add_analysis_label('atlas_run2')
+        ax = self.finalized(plot)
+        assert self.elumi_line(ax).get_color() == 'blue'
+
+    def test_a_text_options_kwarg_wins_over_the_styles(self):
+        plot = TestPlot(styles={'text': {'color': 'red'},
+                                'analysis_label.text': {'color': 'blue'}})
+        plot.add_analysis_label('atlas_run2', text_options={'color': 'green'})
+        ax = self.finalized(plot)
+        assert self.elumi_line(ax).get_color() == 'green'
+
+    def test_the_artist_persists_across_draws(self, plot):
+        plot.add_analysis_label(collab='ATLAS')
+        self.finalized(plot)
+        ax = self.finalized(plot)
+        assert any(t.get_text() == 'ATLAS' for t in ax.texts)
+
+    def test_axis_index_routes_the_label_on_a_ratio_frame(self, plot):
+        plot.add_analysis_label(collab='ATLAS', axis_index=1)
+        ax, ax_ratio = plot.draw_frame(frametype='double')
+        plot.finalize()
+        assert not ax.texts
+        assert any(t.get_text() == 'ATLAS' for t in ax_ratio.texts)

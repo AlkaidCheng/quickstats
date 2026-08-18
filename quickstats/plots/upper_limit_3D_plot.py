@@ -120,7 +120,6 @@ class UpperLimit3DPlot(AbstractPlot):
                  styles:Optional[Union[dict, str]]=None,
                  styles_map:Optional[dict]=None,
                  config:Optional[dict]=None,
-                 analysis_label_options:Optional[Union[dict, str]]='default',
                  template:Optional[Union[dict, str]]=None,
                  figure_index:Optional[int]=None,
                  verbosity:Union[int, str]='INFO'):
@@ -171,8 +170,6 @@ class UpperLimit3DPlot(AbstractPlot):
             Per-domain style overrides, merged over `styles`.
         config : dict, optional
             Plot configuration overrides. See :attr:`UpperLimit3DPlot.CONFIG`.
-        analysis_label_options : dict or str, optional
-            Options for analysis-label rendering.
         template : dict or str, optional
             Template configuration merged beneath the explicit options: the
             name of a class template (see :attr:`TEMPLATES`), the path to a
@@ -193,7 +190,6 @@ class UpperLimit3DPlot(AbstractPlot):
                          styles=styles,
                          styles_map=styles_map,
                          config=config,
-                         analysis_label_options=analysis_label_options,
                          template=template,
                          figure_index=figure_index,
                          verbosity=verbosity)

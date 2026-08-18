@@ -2323,8 +2323,9 @@ class ExtendedModel(AbstractObject):
 
             init_options_i['analytic_model'] = analytic
             init_options_i['figure_index'] = i
-            if 'analysis_label_options' in init_options_i:
-                options = init_options_i['analysis_label_options']
+            analysis_label_options = init_options_i.pop('analysis_label_options', None)
+            if isinstance(analysis_label_options, dict):
+                options = analysis_label_options
                 if 'extra_text' in options:
                     options['extra_text'] = options['extra_text'].format(category=category_label_map.get(category, category))
             hide_i = hide_map.get(category, None)
@@ -2332,6 +2333,8 @@ class ExtendedModel(AbstractObject):
                 for histogram in histograms.values():
                     histogram.mask(hide_i)
             plotter = DataModelingPlot(histograms, **init_options_i)
+            if analysis_label_options is not None:
+                plotter.add_analysis_label(analysis_label_options)
 
             if merge:
                 obs_name = 'Observable'

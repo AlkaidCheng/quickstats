@@ -55,6 +55,7 @@ from .template import (
     get_axis_limits,
     CUSTOM_HANDLER_MAP,
     PlottingError,
+    ResultStatus,
     TransformType,
     CustomHandlerTuple,
 )
@@ -65,6 +66,7 @@ from .artists import (
     HLine,
     FillBetween,
     ErrorBand,
+    AnalysisLabel,
     Annotation,
     Text,
     Ellipse,
@@ -135,8 +137,6 @@ class AbstractPlot(AbstractObject):
         Target-specific style updates
     config_map : Optional[Dict[str, Dict[str, Any]]], default None
         Target-specific configuration updates
-    analysis_label_options : Optional[Union[str, Dict[str, Any]]], default None
-        Options for analysis labels
     template : Optional[Union[str, Dict[str, Any]]], default None
         Template configuration merged beneath the explicit options: the
         name of a class template (see ``TEMPLATES``), the path to a
@@ -272,7 +272,6 @@ class AbstractPlot(AbstractObject):
         config: Optional[dict[str, Any]] = None,
         styles_map: Optional[dict[str, StylesType]] = None,
         config_map: Optional[dict[str, dict[str, Any]]] = None,
-        analysis_label_options: Optional[Union[str, dict[str, Any]]] = None,
         template: Optional[Union[str, dict[str, Any]]] = None,
         figure_index: Optional[int] = None,
         verbosity: Union[int, str] = "INFO",
@@ -303,7 +302,6 @@ class AbstractPlot(AbstractObject):
         self._init_label_map(label_map)
         self._init_styles_map(styles, styles_map)
         self._init_config_map(config, config_map)
-        self._init_analysis_options(analysis_label_options)
         self.figure_index = figure_index
 
         self.reset()
@@ -755,21 +753,6 @@ class AbstractPlot(AbstractObject):
         except Exception as e:
             raise PlottingError(f"Failed to initialize config map: {str(e)}") from e
 
-    def _init_analysis_options(
-        self,
-        options: Optional[Union[str, dict[str, Any]]] = None
-    ) -> Optional[dict[str, Any]]:
-        """Initialize analysis label options with validation."""
-        if options is None:
-            self._analysis_label_options = None
-            return
-        try:
-            self._analysis_label_options = template_analysis_label_options.parse(options)
-        except Exception as e:
-            raise PlottingError(
-                f"Failed to initialize analysis label options: {str(e)}"
-            ) from e
-
     @property
     def color_map(self) -> NamedTreeNode:
         return self._color_map
@@ -811,10 +794,6 @@ class AbstractPlot(AbstractObject):
     @property
     def styles_map(self) -> NamedTreeNode:
         return self._styles_map
-
-    @property
-    def analysis_label_options(self) -> Optional[dict[str, Any]]:
-        return self._analysis_label_options
 
     @property
     def color_index(self) -> int:
@@ -1978,6 +1957,93 @@ class AbstractPlot(AbstractObject):
                       label=label, styles=kwargs)
         self.add_artist(artist, name=name, axis_index=axis_index)
 
+    def add_analysis_label(
+        self,
+        preset: Optional[Union[str, dict[str, Any]]] = None,
+        *,
+        collab: Optional[str] = None,
+        status: Optional[Union[str, ResultStatus]] = None,
+        energy: Optional[str] = None,
+        lumi: Optional[str] = None,
+        main_text: Optional[str] = None,
+        extra_text: Optional[str] = None,
+        name: str = 'analysis_label',
+        axis_index: int = 0,
+        **kwargs: Any
+    ) -> None:
+        """
+        Add the analysis label block to the plot: the collaboration wordmark
+        with its result status, the energy / luminosity line, and any
+        surrounding text. Only the pieces given, directly or through
+        `preset`, are drawn; an explicit parameter overrides the preset's
+        entry, while None leaves the preset entry in force.
+
+        Parameters
+        ----------
+        preset : Optional[Union[str, dict[str, Any]]], default None
+            A named options preset (``'atlas'``, ``'atlas_run2'``,
+            ``'atlas_run3'``, ``'cms'``; see
+            :mod:`~quickstats.plots.template_analysis_label_options`) or a
+            dict of options.
+        collab : Optional[str], default None
+            Collaboration wordmark rendered in bold italics at the label
+            position, e.g. ``'ATLAS'`` or ``'CMS'``.
+        status : Optional[Union[str, ResultStatus]], default None
+            Result status annotating the wordmark: a
+            :class:`~quickstats.plots.template.ResultStatus` name, e.g.
+            ``'int'`` (rendered "Internal"), ``'wip'``, ``'prelim'``,
+            ``'sim'``, ``'final'`` (rendered without text), or free text
+            used verbatim. Drawn only together with `collab`.
+        energy : Optional[str], default None
+            Centre-of-mass energy, e.g. ``'13 TeV'``; drawn below the
+            wordmark with a sqrt(s) prefix.
+        lumi : Optional[str], default None
+            Integrated luminosity, e.g. ``'140 fb$^{-1}$'``; joined with
+            `energy` on the same line.
+        main_text : Optional[str], default None
+            Text above the wordmark, e.g. an analysis title; ``//`` starts
+            a new line.
+        extra_text : Optional[str], default None
+            Text below the energy / luminosity line, e.g. a channel or
+            selection label (``'ggF category//2 b-tags'``); ``//`` starts
+            a new line.
+        name : str, default 'analysis_label'
+            Registry name of the artist; also the styles domain, so
+            ``styles['<name>.text']`` styles the additional text lines.
+        axis_index : int, default 0
+            Index of the axis to draw on
+        **kwargs : Any
+            The remaining label parameters (see
+            :class:`~quickstats.plots.artists.AnalysisLabel`): `loc`,
+            `fontsize`, `dy`, `dy_main`, `transform_x`, `transform_y`,
+            `vertical_align`, `horizontal_align` and `text_options`, the
+            extra text options of the additional lines, merged over the
+            ``'text'`` styles entry.
+
+        Raises
+        ------
+        PlottingError
+            If the resolved options carry none of `collab`, `energy` and
+            `lumi`: the label refuses to draw as pure free text (use
+            :meth:`add_text` for that).
+        """
+        options = dict(template_analysis_label_options.parse(preset))
+        explicit = {
+            'collab': collab,
+            'status': status,
+            'energy': energy,
+            'lumi': lumi,
+            'main_text': main_text,
+            'extra_text': extra_text,
+        }
+        options.update(
+            {key: value for key, value in explicit.items() if value is not None}
+        )
+        options.update(kwargs)
+        text_options = options.pop('text_options', None)
+        artist = AnalysisLabel(styles=text_options, **options)
+        self.add_artist(artist, name=name, axis_index=axis_index)
+
     def set_color_cycle(self, color_cycle: Optional[ColormapType] = None) -> None:
         """
         Set the color cycle for the plot.
@@ -2363,7 +2429,6 @@ class AbstractPlot(AbstractObject):
         # alias and mutate the instance styles across draws
         styles = mp.concat((self.styles, kwargs.pop('styles', None)), copy=True)
         standard_kwargs = {
-            "analysis_label_options" : self.analysis_label_options,
             "figure_index" : self.figure_index,
             **kwargs
         }

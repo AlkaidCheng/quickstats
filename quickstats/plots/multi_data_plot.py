@@ -28,7 +28,6 @@ class MultiDataPlot(AbstractPlot):
         label_map: Optional[dict[str, str]] = None,
         styles: Optional[dict[str, Any]] = None,
         styles_map: Optional[dict[str, Union[dict[str, Any], str]]] = None,
-        analysis_label_options: Optional[Union[str, dict[str, Any]]] = None,
         config: Optional[dict[str, Any]] = None,
         config_map: Optional[dict[str, dict[str, Any]]] = None,
         template: Optional[Union[dict[str, Any], str]] = None,
@@ -55,8 +54,6 @@ class MultiDataPlot(AbstractPlot):
             Global plot styles
         styles_map : Optional[Dict[str, Union[Dict[str, Any], str]]], default None
             Target-specific style overrides
-        analysis_label_options : Optional[Union[str, Dict[str, Any]]], default None
-            Options for analysis labels
         config : Optional[Dict[str, Any]], default None
             Additional configuration parameters
         config_map : Optional[Dict[str, Dict[str, Any]]], default None
@@ -88,7 +85,6 @@ class MultiDataPlot(AbstractPlot):
             label_map=label_map,
             styles=styles,
             styles_map=styles_map,
-            analysis_label_options=analysis_label_options,
             config=config,
             config_map=config_map,
             template=template,

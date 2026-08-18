@@ -50,7 +50,7 @@ the un-domained base still comes from its null domain, `self.styles`) through tw
 domains: its **kind** (`base_domain`, shared by all artists of that type) and its
 **name**:
 
-```python
+```text
 # resolve_styles(styles_map, keys, domain, label) -> select_base_styles + own styles
 base = styles_map.data['plot']              # when merge_base (the null-domain default)
      ⊕ styles_map['<base_domain>']['plot']  # the kind's shared defaults

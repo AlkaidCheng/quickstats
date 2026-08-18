@@ -226,7 +226,7 @@ class HypoTestInverterPlot(AbstractPlot):
              xlabel:str=r'$\mu$', ylabel:str='p value',
              xmin:Optional[float]=None, xmax:Optional[float]=None,
              ymin:float=-0.01):
-        """
+        r"""
         Parameters
         ----------
         nsig : int, default 2
@@ -243,7 +243,7 @@ class HypoTestInverterPlot(AbstractPlot):
             Whether to draw the observed curves.
         legend_order : list, optional
             Custom order for legend entries.
-        xlabel : str, default ``'$\\mu$'``
+        xlabel : str, default ``'$\mu$'``
             X-axis label.
         ylabel : str, default 'p value'
             Y-axis label.

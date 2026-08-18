@@ -8,7 +8,7 @@ more **series** (named measurements), each with a central marker and any number
 of named uncertainty bands.
 
 The naming grammar, its fallback chains and the legend model are documented in
-``docs/plotting/forest-series-grammar.md``.
+:doc:`/plotting/forest-series-grammar`.
 """
 
 import re
@@ -76,7 +76,7 @@ _POSITIONAL_ALIAS_RE = re.compile(r"unc\d+$")
 
 
 class ForestPlot(AbstractPlot):
-    """Forest plot: point estimates with error bands, one row per compared item.
+    r"""Forest plot: point estimates with error bands, one row per compared item.
 
     The pieces of the plot:
 
@@ -181,7 +181,7 @@ class ForestPlot(AbstractPlot):
         template renders the value followed by its uncertainty: its
         ``%(uncertainty_text)s`` placeholder pulls the
         ``'uncertainty_text'`` entry, which renders the
-        ``\\pm <uncertainty>`` part of the text. For a series without
+        ``\pm <uncertainty>`` part of the text. For a series without
         uncertainties that entry is filled with an empty string, so the
         annotation shows the bare value.
     styles : dict, optional
@@ -200,7 +200,7 @@ class ForestPlot(AbstractPlot):
     config : dict, optional
         Plot configuration. Each option is documented at its default in
         :attr:`ForestPlot.CONFIG`; the sizing options are covered in
-        ``docs/plotting/forest-series-grammar.md``. A domain-scoped option may
+        :doc:`/plotting/forest-series-grammar`. A domain-scoped option may
         also be given here as a dotted ``config['<domain>.<option>']`` key;
         this is `config_map` shorthand, exactly as a dotted `styles` key is
         `styles_map` shorthand.
@@ -258,7 +258,7 @@ class ForestPlot(AbstractPlot):
     distinct across categories (validated; uncertainty names may repeat
     across series). ``'value_text'``, ``'target_label'`` and
     ``'group_label'`` are reserved role words. The full reference, with the colour and label chains,
-    lives in ``docs/plotting/forest-series-grammar.md``.
+    lives in :doc:`/plotting/forest-series-grammar`.
 
     Examples
     --------
@@ -266,13 +266,13 @@ class ForestPlot(AbstractPlot):
 
         df = pd.DataFrame({"mu": [1.09, 0.98], "err": [0.12, 0.21]},
                           index=["Combined", "ggF"])
-        ForestPlot(df).draw("mu", errors="err", xlabel=r"$\\hat{\\mu}$")
+        ForestPlot(df).draw("mu", errors="err", xlabel=r"$\hat{\mu}$")
 
     The same data with value texts next to the markers, a separating line
     above the first row, and a group label spanning both rows::
 
         ForestPlot(df, config={"show_values": True}).draw(
-            "mu", errors="err", xlabel=r"$\\hat{\\mu}$",
+            "mu", errors="err", xlabel=r"$\hat{\mu}$",
             line_indices=[1], group_labels=[(0, 1, "Run 2")])
 
     Two series with stat/syst bands and merged, custom-labelled legend
@@ -287,7 +287,7 @@ class ForestPlot(AbstractPlot):
                              "syst": ("e_lo", "e_hi")},
             },
             color_map={"observed": "k"},
-            label_map={"observed": r"Observed (stat $\\oplus$ syst)"},
+            label_map={"observed": r"Observed (stat $\oplus$ syst)"},
         )
         plotter.draw(legend_merge={"observed": True, "expected": ["stat"]},
                      legend_order=["observed", "expected", "expected.syst"])

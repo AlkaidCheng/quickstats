@@ -537,7 +537,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         sigma_levels: Optional[tuple[float, ...]] = (1, 2),
         confidence_levels: Optional[tuple[float, ...]] = None
     ) -> Axes:
-        """
+        r"""
         Draw 2D likelihood plot.
 
         Parameters
@@ -556,7 +556,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             Custom order for legend entries
         xlabel, ylabel : Optional[str], default None
             Axis labels
-        zlabel : Optional[str], default ``'$-2\\Delta ln(L)$'``
+        zlabel : Optional[str], default ``'$-2\Delta ln(L)$'``
             Colorbar label for the likelihood values
         title : Optional[str], default None
             Plot title

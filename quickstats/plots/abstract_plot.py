@@ -1630,7 +1630,7 @@ class AbstractPlot(AbstractObject):
         is resolved automatically. LaTeX braces and ``str.format`` fields are left
         untouched; an unresolved placeholder becomes an empty string (with a
         warning). The full syntax, with examples, is documented in
-        ``docs/plotting/label-templates.md``.
+        :doc:`/plotting/label-templates`.
 
         A label that resolves to an empty string is rejected (raises); to hide a
         legend entry, use a ``'_'``-prefixed label (matplotlib's convention).

@@ -650,7 +650,7 @@ class NPRankingPlot(AbstractPlot):
         rank_start: int = 1,
         legend_order: Optional[list[str]] = None,
     ) -> tuple[Axes, Axes]:
-        """
+        r"""
         Draw one page of the ranking plot.
 
         :meth:`plot` drives this per page and writes the output files; call
@@ -676,7 +676,7 @@ class NPRankingPlot(AbstractPlot):
         spacing : float, default 0.0
             Vertical gap between impact bars; must be non-negative and
             smaller than `height`.
-        display_poi : str, default r'$\\mu$'
+        display_poi : str, default ``r'$\mu$'``
             POI text filled into the ``%(poi)s`` label placeholders.
         rank_start : int, default 1
             Rank of the topmost row, used in the rank label.

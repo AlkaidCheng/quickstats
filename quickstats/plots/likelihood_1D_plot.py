@@ -340,7 +340,7 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         sigma_levels: Optional[tuple[float, ...]] = (1, 2),
         confidence_levels: Optional[tuple[float, ...]] = None
     ) -> Any:
-        """
+        r"""
         Draw likelihood profile plot.
 
         Parameters
@@ -351,7 +351,7 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
             Column name for likelihood values
         xlabel : Optional[str]
             X-axis label
-        ylabel : Optional[str], default ``'$-2\\Delta ln(L)$'``
+        ylabel : Optional[str], default ``'$-2\Delta ln(L)$'``
             Y-axis label
         title : Optional[str], default None
             Title

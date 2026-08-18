@@ -330,7 +330,7 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         xlabel: Optional[str] = None,
         ylabel: Optional[str] = r"$-2\Delta ln(L)$",
         title: Optional[str] = None,
-        targets: Optional[list[str]] = None,
+        datasets: Optional[list[str]] = None,
         ymin: float = 0,
         ymax: float = 7,
         xmin: Optional[float] = None,
@@ -355,8 +355,8 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
             Y-axis label
         title : Optional[str], default None
             Title
-        targets : Optional[List[str]]
-            Targets to plot
+        datasets : Optional[List[str]]
+            The datasets to draw, by name; None draws every dataset
         ymin, ymax : float
             Y-axis limits
         xmin, xmax : Optional[float]
@@ -371,14 +371,13 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
             Confidence levels to indicate
         """
 
-        targets = self.resolve_targets(targets)
         ax = super().draw(
             xattrib=xattrib,
             yattrib=yattrib,
             xlabel=xlabel,
             ylabel=ylabel,
             title=title,
-            targets=targets,
+            datasets=datasets,
             ymin=ymin,
             ymax=ymax,
             xmin=xmin,
@@ -391,15 +390,15 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
             self.draw_level_lines(ax, level_specs)
 
         if draw_level_intervals:
-            for target in targets:
-                data = self.data[target]
+            for name in self.resolve_datasets(datasets):
+                data = self.get_dataset(name, copy=False)
                 self.draw_level_intervals(
                     ax,
                     data[xattrib].values,
                     data[yattrib].values,
                     xlabel=xlabel,
                     level_specs=level_specs,
-                    domain=target
+                    domain=name
                 )
 
         return ax

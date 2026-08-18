@@ -434,7 +434,7 @@ class DataModelingPlot(HistogramPlot):
             'MODEL': model_targets
         }
         return super().draw(
-            targets=targets,
+            datasets=targets,
             xlabel=xlabel,
             ylabel=ylabel,
             unit=unit,

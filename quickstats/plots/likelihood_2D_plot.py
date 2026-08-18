@@ -511,7 +511,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         xattrib: str,
         yattrib: str,
         zattrib: str = 'qmu',
-        targets: Optional[list[str]] = None,
+        datasets: Optional[list[str]] = None,
         colorbar_targets: Optional[list[str]] = None,
         legend_order: Optional[list[str]] = None,
         xlabel: Optional[str] = None,
@@ -548,10 +548,11 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             Column name for y values
         zattrib : str, default 'qmu'
             Column name for likelihood values
-        targets : Optional[List[str]], default None
-            Target datasets to plot
+        datasets : Optional[List[str]], default None
+            The datasets to draw, by name; None draws every dataset
         colorbar_targets : Optional[List[str]], default None
-            Targets to draw colorbars for
+            The datasets to draw colorbars for, by name; None draws one
+            for every drawn dataset
         legend_order : Optional[List[str]], default None
             Custom order for legend entries
         xlabel, ylabel : Optional[str], default None
@@ -600,18 +601,19 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         Raises
         ------
         RuntimeError
-            If no targets to draw
+            If there are no datasets to draw
         ValueError
-            If incompatible normalization options specified
+            If the dataset selection is invalid or incompatible
+            normalization options are specified
         """
         self.reset_metadata()
         ax = self.draw_frame(logx=logx, logy=logy)
 
-        targets = self.resolve_targets(targets)
-        if not targets:
-            raise RuntimeError('No targets to draw')
+        names = self.resolve_datasets(datasets)
+        if not names:
+            raise RuntimeError('No datasets to draw')
 
-        colorbar_targets = colorbar_targets or list(targets)
+        colorbar_targets = colorbar_targets or list(names)
 
         if zmax is not None:
             if norm is not None:
@@ -619,7 +621,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             norm = Normalize(vmin=0, vmax=zmax)
 
         if norm is None:
-            norm = self.get_global_norm(zattrib, targets)
+            norm = self.get_global_norm(zattrib, datasets)
 
         level_specs = self.get_level_specs(
             sigma_levels=sigma_levels,
@@ -632,19 +634,19 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             draw_contourf = False
 
         target_styles = self.resolve_target_styles(
-            targets=targets,
+            targets=names,
             norm=norm,
             cmap=cmap,
             level_specs=level_specs
         )
 
-        for target in targets:
-            data = self.data[target]
+        for name in names:
+            data = self.get_dataset(name, copy=False)
             x = data[xattrib].values
             y = data[yattrib].values
             z = data[zattrib].values
 
-            target_draw_colorbar = draw_colorbar and target in colorbar_targets
+            target_draw_colorbar = draw_colorbar and name in colorbar_targets
 
             self.draw_single_data(
                 ax, x, y, z,
@@ -656,9 +658,9 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
                 draw_clabel=draw_clabel,
                 draw_colorbar=target_draw_colorbar,
                 draw_bestfit=draw_bestfit,
-                styles=target_styles[target],
+                styles=target_styles[name],
                 level_specs=level_specs,
-                domain=target
+                domain=name
             )
 
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel, title=title)

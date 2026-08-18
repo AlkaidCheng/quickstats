@@ -88,16 +88,16 @@ def _scan(shift=0.0, curvature=1.0):
 
 
 class TestLevelIntervals:
-    """Confidence/sigma intervals stored per target."""
+    """Confidence/sigma intervals stored per dataset."""
 
     @pytest.fixture(autouse=True)
     def _close_figures(self):
         yield
         plt.close('all')
 
-    def test_multi_target_draw_retains_every_targets_intervals(self):
+    def test_multi_dataset_draw_retains_every_datasets_intervals(self):
         plot = Likelihood1DPlot({'A': _scan(), 'B': _scan(shift=0.5, curvature=1.4)})
-        plot.draw('mu', targets=['A', 'B'], draw_level_intervals=True, xlabel='mu')
+        plot.draw('mu', datasets=['A', 'B'], draw_level_intervals=True, xlabel='mu')
         assert sorted(plot.intervals_map) == ['A', 'B']
         interval_a = np.asarray(plot.intervals_map['A']['1_sigma'])
         interval_b = np.asarray(plot.intervals_map['B']['1_sigma'])
@@ -105,7 +105,7 @@ class TestLevelIntervals:
         assert np.allclose(interval_a, [[-1.0, 1.0]], atol=0.05)
         assert not np.allclose(interval_a, interval_b)
 
-    def test_plain_accessor_keeps_the_single_target_reading(self):
+    def test_plain_accessor_keeps_the_single_dataset_reading(self):
         plot = Likelihood1DPlot({'A': _scan()})
         plot.draw('mu', draw_level_intervals=True, xlabel='mu')
         assert np.allclose(np.asarray(plot.intervals['1_sigma']),
@@ -113,8 +113,8 @@ class TestLevelIntervals:
 
     def test_redraw_resets_the_stored_intervals(self):
         plot = Likelihood1DPlot({'A': _scan(), 'B': _scan(shift=0.5)})
-        plot.draw('mu', targets=['A', 'B'], draw_level_intervals=True, xlabel='mu')
-        plot.draw('mu', targets=['A'], draw_level_intervals=True, xlabel='mu')
+        plot.draw('mu', datasets=['A', 'B'], draw_level_intervals=True, xlabel='mu')
+        plot.draw('mu', datasets=['A'], draw_level_intervals=True, xlabel='mu')
         assert sorted(plot.intervals_map) == ['A']
 
 
@@ -221,7 +221,7 @@ class TestLevelIntervalAnnotations:
 
     def test_a_domain_scoped_config_merges_over_the_global(self, nll):
         # a dotted config key is config_map shorthand: it scopes the option
-        # to one target and merges over the global entry
+        # to one dataset and merges over the global entry
         plot = Likelihood1DPlot(
             {'A': nll}, config={'A.level_interval': {'loc': (0.5, 0.8)}})
         ax = plot.draw('mu', 'qmu', xlabel=r'$\mu$',

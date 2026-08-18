@@ -467,8 +467,7 @@ class AbstractPlot(AbstractObject):
         self._unregister_names('dataset')
         if isinstance(data, dict):
             for name in data:
-                if name is not None:
-                    self._register_name(name, 'dataset')
+                self._register_name(name, 'dataset')
 
     def is_single_data(self) -> bool:
         """Whether the loaded data is one unnamed dataset (not a mapping)."""
@@ -476,11 +475,11 @@ class AbstractPlot(AbstractObject):
 
     @property
     def dataset_names(self) -> list[str]:
-        """The named datasets of dict-form data, in data order; single-frame
+        """The dataset names of dict-form data, in data order; single-frame
         data names nothing."""
         if not isinstance(self.data, dict):
             return []
-        return [name for name in self.data if name is not None]
+        return list(self.data)
 
     def get_dataset(self, name: Optional[str] = None, copy: bool = True) -> Any:
         """
@@ -531,7 +530,15 @@ class AbstractPlot(AbstractObject):
         targets draws them all in data order, while a class built around
         one predominant dataset (:attr:`DATASETS_REQUIRED`) requires the
         selection.
+
+        Raises
+        ------
+        RuntimeError
+            If no data is loaded: there is nothing to resolve a selection
+            against.
         """
+        if self.data is None:
+            raise RuntimeError('no data loaded')
         if not isinstance(self.data, dict):
             if datasets is not None:
                 raise ValueError(
@@ -1406,8 +1413,8 @@ class AbstractPlot(AbstractObject):
     ) -> list[str]:
         """Resolve a draw-time selection of items against the known ones.
 
-        This is the pattern behind arguments like ``draw(targets=...)`` /
-        ``draw(datasets=...)``: the caller picks which of the `known` items to
+        This is the pattern behind arguments like ``draw(datasets=...)``:
+        the caller picks which of the `known` items to
         render and in what order. ``None`` selects everything, in the known
         order; otherwise the selection must be a duplicate-free subset of
         `known`, returned in the requested order. An item not in `known` raises,

@@ -58,13 +58,13 @@ class TestResolution:
 
     def test_color_map_colors_the_scatter(self, data):
         plot = General2DPlot(data, color_map={'A': 'red'})
-        ax = plot.draw('x', 'y', 'z', targets=['A'], draw_colormesh=False,
+        ax = plot.draw('x', 'y', 'z', datasets=['A'], draw_colormesh=False,
                        draw_scatter=True, draw_colorbar=False)
         assert _scatter_facecolor(ax) == tuple(np.round(to_rgb('red'), 4))
 
     def test_label_map_labels_the_legend(self, data):
         plot = General2DPlot(data, label_map={'A': 'Dataset A'})
-        ax = plot.draw('x', 'y', 'z', targets=['A'], draw_colormesh=False,
+        ax = plot.draw('x', 'y', 'z', datasets=['A'], draw_colormesh=False,
                        draw_scatter=True, draw_colorbar=False)
         assert 'Dataset A' in [t.get_text() for t in ax.get_legend().get_texts()]
 
@@ -78,7 +78,7 @@ class TestResolution:
     def test_color_map_does_not_leak_into_the_colormesh(self, data):
         # a color_map entry must not inject a scalar color into pcolormesh
         plot = General2DPlot(data, color_map={'A': 'red'})
-        ax = plot.draw('x', 'y', 'z', targets=['A'])  # must not raise
+        ax = plot.draw('x', 'y', 'z', datasets=['A'])  # must not raise
         assert ax.collections
 
 
@@ -113,10 +113,10 @@ class TestDrawArguments:
 
 class TestColormapResolution:
     """Each field carries its own colormap; color_cycle_map replaces it by
-    artist, by target, or by both."""
+    artist, by dataset, or by both."""
 
-    def _cmap(self, plot, target, artist):
-        value = plot.resolve_target_styles([target])[target][artist]['cmap']
+    def _cmap(self, plot, name, artist):
+        value = plot.resolve_target_styles([name])[name][artist]['cmap']
         return getattr(value, 'name', value)
 
     def test_each_field_carries_its_own(self, data):
@@ -124,13 +124,13 @@ class TestColormapResolution:
         assert self._cmap(plot, 'A', 'pcolormesh') == 'plasma'
         assert self._cmap(plot, 'A', 'contour') == 'GnBu'
 
-    def test_an_artist_key_maps_every_target(self, data):
+    def test_an_artist_key_maps_every_dataset(self, data):
         plot = General2DPlot(data, color_cycle_map={'contour': 'magma'})
         assert self._cmap(plot, 'A', 'contour') == 'magma'
         assert self._cmap(plot, 'B', 'contour') == 'magma'
         assert self._cmap(plot, 'A', 'pcolormesh') == 'plasma'
 
-    def test_a_target_key_maps_its_fields(self, data):
+    def test_a_dataset_key_maps_its_fields(self, data):
         plot = General2DPlot(data, color_cycle_map={'A': 'viridis'})
         assert self._cmap(plot, 'A', 'pcolormesh') == 'viridis'
         assert self._cmap(plot, 'A', 'contour') == 'viridis'
@@ -167,19 +167,24 @@ class TestContourLabels:
 
 class TestGlobalNorm:
 
-    def test_an_unknown_target_raises(self, data):
-        with pytest.raises(ValueError, match='Invalid targets'):
+    def test_an_unknown_dataset_raises(self, data):
+        with pytest.raises(ValueError, match="unknown dataset name.*'nope'"):
             General2DPlot(data).get_global_norm('z', ['A', 'nope'])
 
     def test_a_missing_column_raises(self, data):
         with pytest.raises(ValueError, match='No column "nope"'):
             General2DPlot(data).get_global_norm('nope', ['A'])
 
-    def test_no_targets_raises(self, data):
-        with pytest.raises(ValueError, match='No targets'):
+    def test_an_empty_selection_raises(self, data):
+        with pytest.raises(ValueError, match='at least one dataset'):
             General2DPlot(data).get_global_norm('z', [])
 
-    def test_the_range_spans_every_target(self, data):
+    def test_no_selection_spans_every_dataset(self, data):
+        norm = General2DPlot(data).get_global_norm('z')
+        both = np.concatenate([data['A']['z'].values, data['B']['z'].values])
+        assert (norm.vmin, norm.vmax) == (both.min(), both.max())
+
+    def test_the_range_spans_the_selected_datasets(self, data):
         norm = General2DPlot(data).get_global_norm('z', ['A', 'B'])
         both = np.concatenate([data['A']['z'].values, data['B']['z'].values])
         assert (norm.vmin, norm.vmax) == (both.min(), both.max())

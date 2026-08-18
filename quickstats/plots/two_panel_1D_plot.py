@@ -13,25 +13,25 @@ class TwoPanel1DPlot(General1DPlot):
     r"""
     Plot 1D data on two vertically stacked panels sharing the x-axis.
 
-    Each dataset of `data` is a named target drawn with the parent
+    Each dataset of `data` is drawn with the parent
     :class:`General1DPlot` machinery (a ``plot`` line, optionally an error
-    band resolved from the ``<target>.error`` sub-domain). The two panels
-    are the fixed domains ``upper`` and ``lower``: a target drawn in a
-    panel registers its legend entry under ``<panel>.<target>``, so the
-    same target may appear in both panels and each panel legends its own
+    band resolved from the ``<dataset>.error`` sub-domain). The two panels
+    are the fixed domains ``upper`` and ``lower``: a dataset drawn in a
+    panel registers its legend entry under ``<panel>.<dataset>``, so the
+    same dataset may appear in both panels and each panel legends its own
     entries. The panel names are reserved and cannot be used as dataset
     names.
 
     Colors resolve through `color_map`, keyed by dataset name: the
-    ``<target>`` entry colors that dataset's line (and, under
-    ``inherit_color``, its error band), a ``<target>.error`` entry colors
-    the band alone, and a panel-qualified ``upper.<target>`` /
-    ``lower.<target>`` entry scopes the color to one panel. A dataset
+    ``<dataset>`` entry colors that dataset's line (and, under
+    ``inherit_color``, its error band), a ``<dataset>.error`` entry colors
+    the band alone, and a panel-qualified ``upper.<dataset>`` /
+    ``lower.<dataset>`` entry scopes the color to one panel. A dataset
     without a mapped color takes the next color of its panel's cycle.
     Labels resolve through `label_map` (dataset names, plus the
-    ``<target>.error`` entries for isolated error legends). Styles resolve
+    ``<dataset>.error`` entries for isolated error legends). Styles resolve
     through `styles` / `styles_map` with the artist-qualified keys
-    ``<target>.plot`` and, for the error band, ``<target>.error.<artist>``
+    ``<dataset>.plot`` and, for the error band, ``<dataset>.error.<artist>``
     (e.g. ``A.error.fill_between``; ``error.<artist>`` addresses every
     band). Each panel's legend resolves from the domain-qualified
     ``upper.legend`` / ``lower.legend`` entries falling back to the base
@@ -52,8 +52,8 @@ class TwoPanel1DPlot(General1DPlot):
         Input data. Either a single DataFrame or a dictionary mapping
         dataset names to DataFrames.
     color_map : dict, optional
-        Color overrides by dataset name (``<target>``, ``<target>.error``,
-        panel-scoped ``<panel>.<target>``); see the class docstring.
+        Color overrides by dataset name (``<dataset>``, ``<dataset>.error``,
+        panel-scoped ``<panel>.<dataset>``); see the class docstring.
     color_cycle : ColormapType, optional
         The color cycle of both panels, for datasets without a `color_map`
         entry; each panel cycles independently.
@@ -74,7 +74,7 @@ class TwoPanel1DPlot(General1DPlot):
         ``inherit_color`` colors the error band from its line and
         ``error_on_top`` stacks the error band above the line.
     config_map : dict, optional
-        Per-target configuration overrides.
+        Per-dataset configuration overrides.
     template : dict or str, optional
         Template configuration merged beneath the explicit options: the
         name of a class template, the path to a configuration file (JSON,
@@ -183,7 +183,7 @@ class TwoPanel1DPlot(General1DPlot):
         config : dict, optional
             Configuration overrides.
         config_map : dict, optional
-            Per-target configuration overrides.
+            Per-dataset configuration overrides.
         template : dict or str, optional
             Template configuration merged beneath the explicit options.
         figure_index : int, optional
@@ -213,7 +213,7 @@ class TwoPanel1DPlot(General1DPlot):
     ) -> Optional[list[str]]:
         """Qualify a user legend order with its panel domain.
 
-        The legend registry keys are panel-qualified (``<panel>.<target>``);
+        The legend registry keys are panel-qualified (``<panel>.<dataset>``);
         a bare name addresses the entry within the panel, while an already
         qualified name is kept as given.
         """
@@ -227,8 +227,8 @@ class TwoPanel1DPlot(General1DPlot):
         xattrib: str,
         yattrib_upper: str,
         yattrib_lower: str,
-        targets_upper: Optional[list[str]] = None,
-        targets_lower: Optional[list[str]] = None,
+        datasets_upper: Optional[list[str]] = None,
+        datasets_lower: Optional[list[str]] = None,
         yerrloattrib_upper: Optional[str] = None,
         yerrhiattrib_upper: Optional[str] = None,
         yerrloattrib_lower: Optional[str] = None,
@@ -260,8 +260,9 @@ class TwoPanel1DPlot(General1DPlot):
             Column name for the x values (shared by both panels).
         yattrib_upper, yattrib_lower : str
             Column name for each panel's y values.
-        targets_upper, targets_lower : Optional[list[str]]
-            Targets to draw in each panel; None draws all datasets.
+        datasets_upper, datasets_lower : Optional[list[str]]
+            Datasets to draw in each panel, by name; None draws all
+            datasets.
         yerrloattrib_upper, yerrhiattrib_upper : Optional[str], default None
             Columns for the upper panel's lower/upper y errors.
         yerrloattrib_lower, yerrhiattrib_lower : Optional[str], default None
@@ -308,15 +309,15 @@ class TwoPanel1DPlot(General1DPlot):
             logys=(logy_upper, logy_lower)
         )
 
-        for (domain, ax, targets, yattrib,
+        for (domain, ax, datasets, yattrib,
              yerrloattrib, yerrhiattrib) in [
-            ('upper', ax_upper, targets_upper, yattrib_upper, yerrloattrib_upper, yerrhiattrib_upper),
-            ('lower', ax_lower, targets_lower, yattrib_lower, yerrloattrib_lower, yerrhiattrib_lower)
+            ('upper', ax_upper, datasets_upper, yattrib_upper, yerrloattrib_upper, yerrhiattrib_upper),
+            ('lower', ax_lower, datasets_lower, yattrib_lower, yerrloattrib_lower, yerrhiattrib_lower)
         ]:
-            for target in self.resolve_targets(targets):
-                self.draw_single_target(
+            for name in self.resolve_datasets(datasets):
+                self.draw_single_dataset(
                     ax,
-                    target=target,
+                    name=name,
                     xattrib=xattrib,
                     yattrib=yattrib,
                     yerrloattrib=yerrloattrib,

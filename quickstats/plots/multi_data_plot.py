@@ -12,8 +12,9 @@ class MultiDataPlot(AbstractPlot):
     """
     Plot class supporting multiple datasets with customizable styles.
 
-    This class extends AbstractPlot to handle multiple pandas DataFrames,
-    allowing separate styling and labeling for each dataset.
+    Data is a single pandas DataFrame or a mapping of dataset names to
+    DataFrames; each named dataset styles and labels through its name as
+    the domain.
     """
 
 
@@ -41,23 +42,23 @@ class MultiDataPlot(AbstractPlot):
         ----------
         data : Union[pd.DataFrame, Dict[str, T]]
             Input data. Either a single data object or a dictionary mapping
-            target names to data objects
+            dataset names to data objects
         color_map : Optional[Dict[str, ColorType]], default None
-            Mapping of targets to colors
+            Mapping of datasets to colors
         color_cycle : Optional[ColormapType], default None
             Color cycle for automatic color assignment
         color_cycle_map : Optional[Dict[str, ColormapType]], default None
-            Mapping of targets to color cycles
+            Mapping of datasets to color cycles
         label_map : Optional[Dict[str, str]], default None
-            Mapping of targets to display labels
+            Mapping of datasets to display labels
         styles : Optional[Dict[str, Any]], default None
             Global plot styles
         styles_map : Optional[Dict[str, Union[Dict[str, Any], str]]], default None
-            Target-specific style overrides
+            Dataset-specific style overrides
         config : Optional[Dict[str, Any]], default None
             Additional configuration parameters
         config_map : Optional[Dict[str, Dict[str, Any]]], default None
-            Target-specific configuration updates
+            Dataset-specific configuration updates
         template : dict or str, optional
             Template configuration merged beneath the explicit options: the
             name of a class template (see :attr:`TEMPLATES`), the path to a
@@ -75,7 +76,7 @@ class MultiDataPlot(AbstractPlot):
             If the input, or a dataset within it, cannot be read as a
             DataFrame
         ValueError
-            If a target name is not a valid naming atom
+            If a dataset name is not a valid naming atom
         """
         super().__init__(
             data=data,
@@ -91,85 +92,3 @@ class MultiDataPlot(AbstractPlot):
             figure_index=figure_index,
             verbosity=verbosity
         )
-
-    def parse_data(
-        self,
-        data: Union[T, dict[str, T]]
-    ) -> dict[Optional[str], T]:
-        """
-        Validate the input and return it as a mapping of target name to
-        dataset.
-
-        Parameters
-        ----------
-        data : Union[pd.DataFrame, Dict[str, pd.DataFrame]]
-            Input data. A single dataset is stored under the key None
-
-        Returns
-        -------
-        Dict[Optional[str], T]
-            The datasets, keyed by target name
-
-        Raises
-        ------
-        TypeError
-            If the input, or a dataset within it, is of the wrong type
-        """
-        data = super().parse_data(data)
-        # the lone dataset is un-scoped, so its key names nothing
-        return data if isinstance(data, dict) else {None: data}
-
-
-    def is_single_data(self) -> bool:
-        """
-        Check if plot contains only a single dataset.
-
-        Returns
-        -------
-        bool
-            True if only one dataset is present with key None
-        """
-        return len(self.data) == 1 and None in self.data
-
-    def resolve_targets(
-        self,
-        targets: Optional[list[str]] = None
-    ) -> list[Optional[str]]:
-        """
-        Resolve target names for plotting.
-
-        Parameters
-        ----------
-        targets : Optional[List[str]], default None
-            Requested target names. If None, uses all available targets
-
-        Returns
-        -------
-        List[Optional[str]]
-            Resolved list of target names
-
-        Raises
-        ------
-        ValueError
-            If targets specified for single dataset or invalid targets provided
-        """
-        if self.is_single_data():
-            if targets and set(targets) != {None}:
-                raise ValueError(
-                    "Cannot specify targets when only one dataset is present"
-                )
-            return [None]
-
-        if targets is None:
-            return list(self.data.keys())
-
-        # Validate all requested targets exist
-        invalid_targets = set(targets) - set(self.data.keys())
-        if invalid_targets:
-            # the offenders may mix None with strings, which sorted() cannot
-            # compare directly
-            raise ValueError(
-                f"Invalid targets specified: {sorted(invalid_targets, key=repr)}"
-            )
-
-        return targets

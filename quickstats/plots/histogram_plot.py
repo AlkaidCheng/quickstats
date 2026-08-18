@@ -219,7 +219,7 @@ class HistogramPlot(MultiDataPlot):
 
     def get_histogram_data(
         self,
-        target: Optional[str],
+        name: Optional[str],
         normalize: bool = True,
         divide_bin_width: bool = False,
         remove_errors: bool = False,
@@ -227,13 +227,11 @@ class HistogramPlot(MultiDataPlot):
         **kwargs,
     ) -> Histogram1D:
         """
-        Return a copy of the target's histogram with the requested
-        normalization, error removal and masking applied; raises RuntimeError
-        for an unknown target.
+        Return a copy of the named dataset's histogram with the requested
+        normalization, error removal and masking applied; an unknown dataset
+        name raises (see :meth:`get_dataset`).
         """
-        if target not in self.data:
-            raise RuntimeError(f'No input found for the target: {target}')
-        histogram = self.data[target].copy()
+        histogram = self.get_dataset(name)
         if normalize:
             histogram.normalize(density=divide_bin_width, inplace=True)
         if remove_errors:
@@ -260,21 +258,21 @@ class HistogramPlot(MultiDataPlot):
 
     def resolve_plot_options(
         self,
-        targets: list[Optional[str]]
+        datasets: Optional[list[str]] = None
     ) -> dict[str, Any]:
-        targets = self.resolve_targets(targets)
-        if not targets:
-            raise RuntimeError('No targets to draw')
+        datasets = self.resolve_datasets(datasets)
+        if not datasets:
+            raise RuntimeError('No datasets to draw')
         self.reset_color_index()
         plot_options = {}
-        for target in targets:
+        for name in datasets:
             plot_format = PlotFormat.parse(
-                self.get_target_config('plot_format', target)
+                self.get_target_config('plot_format', name)
             )
             styles = self.get_target_styles(
-                plot_format.artist, target, merge=False, default_label=target
+                plot_format.artist, name, merge=False, default_label=name
             )
-            data = self.data.get(target)
+            data = self.get_dataset(name, copy=False)
             if isinstance(data, StackedHistogram):
                 # a stacked draw needs one color per component
                 styles.setdefault(
@@ -289,27 +287,27 @@ class HistogramPlot(MultiDataPlot):
                 )
 
             error_format = ErrorDisplayFormat.parse(
-                self.get_target_config('error_format', target)
+                self.get_target_config('error_format', name)
             )
-            error_styles = self.get_target_styles(error_format.artist, target, merge=False)
-            isolate_error_legend = self.get_target_config('isolate_error_legend', target)
+            error_styles = self.get_target_styles(error_format.artist, name, merge=False)
+            isolate_error_legend = self.get_target_config('isolate_error_legend', name)
             if isolate_error_legend:
-                error_target = self.label_map.format(target, 'error')
+                error_target = self.label_map.format(name, 'error')
                 # assigned, not defaulted: the styles resolution injected the
-                # target's own label, which the isolated entry replaces
+                # dataset's own label, which the isolated entry replaces
                 error_styles['label'] = (
-                    self.get_target_label('error', target) or error_target)
+                    self.get_target_label('error', name) or error_target)
             else:
                 error_styles.setdefault('label', styles.get('label'))
-            inherit_color = self.get_target_config('inherit_color', target)
+            inherit_color = self.get_target_config('inherit_color', name)
             if inherit_color:
                 error_styles.setdefault('color', styles['color'])
             masked_styles = self.get_target_styles(
-                f'masked_{plot_format.artist}', target, merge=False
+                f'masked_{plot_format.artist}', name, merge=False
             ) or None
             if masked_styles:
-                masked_styles['label'] = self.get_target_label('masked', target)
-            plot_options[target] = {
+                masked_styles['label'] = self.get_target_label('masked', name)
+            plot_options[name] = {
                 'plot_format': plot_format,
                 'error_format': error_format,
                 'styles': styles,
@@ -1082,7 +1080,7 @@ class HistogramPlot(MultiDataPlot):
 
     def draw(
         self,
-        targets: Optional[list[str]] = None,
+        datasets: Optional[list[str]] = None,
         xlabel: Optional[str] = None,
         ylabel: Optional[str] = None,
         unit: Optional[str] = None,
@@ -1102,14 +1100,14 @@ class HistogramPlot(MultiDataPlot):
         primary_target: Optional[list[str]] = None,
     ) -> Union[Axes, tuple[Axes, Axes]]:
         """
-        Draw all targets as histograms, with an optional comparison
+        Draw the selected datasets as histograms, with an optional comparison
         (ratio/difference) panel driven by `comparison_options`; returns the
         main axes, or the (main, comparison) axes when a comparison panel is
         drawn.
         """
         self.reset_metadata()
 
-        plot_options = self.resolve_plot_options(targets)
+        plot_options = self.resolve_plot_options(datasets)
         comparison_options = self.resolve_comparison_options(comparison_options, plot_options)
 
         if comparison_options is not None:
@@ -1124,15 +1122,15 @@ class HistogramPlot(MultiDataPlot):
             'remove_errors': not show_error,
             'mask_condition': mask_condition
         }
-        for target, options in plot_options.items():
+        for name, options in plot_options.items():
             histogram = self.get_histogram_data(
-                target=target,
+                name=name,
                 **hist_options
             )
             self.draw_histogram_data(
                 ax,
                 histogram=histogram,
-                domain=target,
+                domain=name,
                 **options
             )
 
@@ -1158,10 +1156,10 @@ class HistogramPlot(MultiDataPlot):
 
         if comparison_options is not None:
             inputs = self.get_comparison_inputs(comparison_options)
-            for target in inputs:
-                if target not in self.histograms:
-                    self.histograms[target] = self.get_histogram_data(
-                        target=target,
+            for name in inputs:
+                if name not in self.histograms:
+                    self.histograms[name] = self.get_histogram_data(
+                        name=name,
                         **hist_options
                     )
             components = comparison_options.pop('components')

@@ -1871,7 +1871,7 @@ class ForestPlot(AbstractPlot):
                 if not name.startswith("_") and name not in self.legend_order
             )
         else:
-            registered = set(self.get_labelled_legend_domains())
+            registered = set(self.get_labeled_legend_domains())
             unknown = [key for key in legend_order if key not in registered]
             if unknown:
                 raise ValueError(

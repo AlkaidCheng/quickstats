@@ -1005,7 +1005,7 @@ class VariableDistributionPlot(HistogramPlot):
 
         if self.config['draw_legend']:
             if legend_order is None:
-                legend_order = self.get_labelled_legend_domains()
+                legend_order = self.get_labeled_legend_domains()
             self.draw_legend(ax, targets=legend_order)
 
         if comparison_options is not None:

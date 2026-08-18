@@ -430,7 +430,7 @@ class Embedding2DPlot(AbstractPlot):
 
         handles: dict[str, Any] = {}
         for class_index, class_name in enumerate(classes):
-            coords = self.data[class_name]
+            coords = self.get_dataset(class_name, copy=False)
 
             # Optionally shuffle points so that no single class dominates the
             # foreground due to draw order.

@@ -69,7 +69,7 @@ written into it cascades by specificity like every other.)
 
 The names that become domain components — datasets, targets, series,
 elements — are *naming atoms*. A class that accepts user-supplied names
-registers each with a role in the `AbstractPlot._register_atom` ledger,
+registers each with a role in the `AbstractPlot._register_name` ledger,
 which enforces that atoms are non-empty, carry no character the grammar owns,
 fall outside the class's `RESERVED_NAMES`, and never carry two roles — the
 properties that keep a dotted key parsing unambiguous. `ForestPlot` (rows /

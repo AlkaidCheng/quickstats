@@ -247,7 +247,7 @@ class AbstractPlot(AbstractObject):
     LEGEND_ORDER: tuple[str, ...] = ()
     # the characters the dotted-domain grammar owns, mapped to what each one
     # means, and private because they belong to the grammar rather than to a
-    # class: a naming atom (see _register_atom) may not carry any of them, and
+    # class: a naming atom (see _register_name) may not carry any of them, and
     # a subclass replacing RESERVED_NAMES cannot drop them
     _RESERVED_CHARS: dict[str, str] = {
         '.': ("the scope separator. Use a separator-free name and put the "
@@ -258,7 +258,7 @@ class AbstractPlot(AbstractObject):
               "styles key 'primary.*.fill_between')."),
     }
     # role words a subclass reserves for itself in the dotted-domain grammar;
-    # a naming atom (see _register_atom) may not use them
+    # a naming atom (see _register_name) may not use them
     RESERVED_NAMES: frozenset[str] = frozenset()
 
     def __init__(

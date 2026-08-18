@@ -220,6 +220,50 @@ class TestValidation:
         assert BidirectionalBarChart.STYLES == before
 
 
+class TestDatasetSelection:
+    """The uniform datasets= selection and its diagnostics."""
+
+    def test_the_selection_order_assigns_the_roles(self, data):
+        # the first named dataset draws as primary (solid bars), the second
+        # as secondary (dashed), and the dataset legend follows the order
+        plot = BidirectionalBarChart(data)
+        ax = _draw(plot, datasets=['B', 'A'])
+        texts = [t.get_text() for t in ax.get_legend().get_texts()]
+        assert texts == [r'+1$\sigma$', r'-1$\sigma$', 'B', 'A']
+        b_up = plot.legend_data['B.up'].handle
+        a_up = plot.legend_data['A.up'].handle
+        assert {p.get_linestyle() for p in b_up.patches} == {'-'}
+        assert {p.get_linestyle() for p in a_up.patches} == {'--'}
+
+    def test_an_unknown_dataset_name_raises_the_standard_diagnostic(self, data):
+        with pytest.raises(
+                ValueError,
+                match=r"unknown dataset name\(s\): 'nope'; known: \['A', 'B'\]"):
+            _draw(BidirectionalBarChart(data), datasets=['A', 'nope'])
+
+    def test_a_duplicate_selection_is_rejected(self, data):
+        with pytest.raises(ValueError, match='must not contain duplicates'):
+            _draw(BidirectionalBarChart(data), datasets=['A', 'A'])
+
+    def test_more_than_two_datasets_require_a_selection(self, data):
+        data['C'] = _frame(['a', 'b', 'c'], seed=2)
+        with pytest.raises(ValueError,
+                           match='datasets= must be given for data with more '
+                                 'than two datasets'):
+            _draw(BidirectionalBarChart(data))
+
+    def test_at_most_two_datasets_may_be_selected(self, data):
+        data['C'] = _frame(['a', 'b', 'c'], seed=2)
+        with pytest.raises(ValueError,
+                           match='only one or two dataset names'):
+            _draw(BidirectionalBarChart(data), datasets=['A', 'B', 'C'])
+
+    def test_merge_option_is_validated_with_a_single_dataset_too(self, data):
+        with pytest.raises(ValueError, match='unknown merge option: bogus'):
+            _draw(BidirectionalBarChart(data), datasets=['A'],
+                  merge_option='bogus')
+
+
 class TestWidthCollision:
     """The derived bar width assigns on the styles copy, so a user width
     never collides."""

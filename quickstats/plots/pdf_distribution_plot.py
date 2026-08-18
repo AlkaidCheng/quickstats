@@ -91,7 +91,9 @@ class PdfDistributionPlot(AbstractPlot):
         self.annotation = None
 
     def load_data(self, data:Optional[dict]=None) -> None:
-        """Load the datasets and give each one its default error options."""
+        """Load the datasets and give each one its default error options;
+        options set for other names are kept, applying whenever a later
+        load holds a dataset of that name."""
         super().load_data(data)
         if data is None:
             return
@@ -265,7 +267,7 @@ class PdfDistributionPlot(AbstractPlot):
                    nbins:Optional[int]=None):
         combined_options = combine_dict(self.styles['errorbar'], plot_options)
         # resolve the markersize suggestion only after the styles merge so that
-        # a user-specified markersize (per-target options or styles['errorbar'])
+        # a user-specified markersize (per-dataset options or styles['errorbar'])
         # takes precedence over the suggestion
         if combined_options.get('markersize', None) is None:
             if nbins is None:
@@ -451,18 +453,20 @@ class PdfDistributionPlot(AbstractPlot):
             **styles
         }
 
-    def set_error_options(self, target:str,
+    def set_error_options(self, name:str,
                           display_format:Optional[Union[ErrorDisplayFormat, str]]="errorbar",
                           styles:Optional[dict]=None):
+        """Set how the errors of the dataset `name` are displayed; the
+        entry applies whenever a dataset of that name is drawn."""
         if display_format is not None:
             display_format = ErrorDisplayFormat.parse(display_format)
-        self.error_options[target] = {
+        self.error_options[name] = {
             "display_format": display_format,
             "styles": styles
         }
 
     def draw(self, xlabel:Optional[str]=None, ylabel:Optional[str]=None,
-             targets:Optional[list]=None,
+             datasets:Optional[list[str]]=None,
              logx:bool=False, logy:bool=False,
              blind_range:Optional[list[float]]=None,
              show_error:bool=True,
@@ -472,38 +476,35 @@ class PdfDistributionPlot(AbstractPlot):
              ymin:Optional[float]=None, ymax:Optional[float]=None,
              ypad:Optional[float]=None,
              legend_order:Optional[list[str]]=None):
-        """Draw every target distribution, with optional blinding and
-        comparison panels; returns the main axes, or (main, ratio) axes
-        when `comparison_options` is given."""
+        """Draw the selected datasets (all by default), with optional
+        blinding and comparison panels; returns the main axes, or
+        (main, ratio) axes when `comparison_options` is given."""
         plot_type = PdfPlotType.parse(plot_type)
+        datasets = self.resolve_datasets(datasets)
         if comparison_options is not None:
             ax, ax_ratio = self.draw_frame(frametype='ratio', logx=logx, logy=logy)
         else:
             ax = self.draw_frame(frametype='single', logx=logx, logy=logy)
             ax_ratio = None
 
-        if targets is None:
-            targets = list(self.data)
-        # a caller's order is verbatim; the default is the drawn targets
+        # a caller's order is verbatim; the default is the drawn datasets
         # with each blind entry appended as it is drawn
         if legend_order is not None:
             self.legend_order = list(legend_order)
-        default_order = list(targets)
-        for target in targets:
-            if target not in self.data:
-                raise RuntimeError(f'no input found for the target: {target}')
-            data = self.data[target]
-            label = self.get_target_label(target) or target
-            # the blind segment's label is the target-scoped 'blind' entry
-            label_blind = self.get_target_label('blind', target)
-            plot_options = self.plot_options.get(target, {})
-            if (target not in self.error_options) or \
-               (self.error_options[target]["display_format"] is None):
+        default_order = list(datasets)
+        for name in datasets:
+            data = self.get_dataset(name, copy=False)
+            label = self.get_target_label(name) or name
+            # the blind segment's label is the dataset-scoped 'blind' entry
+            label_blind = self.get_target_label('blind', name)
+            plot_options = self.plot_options.get(name, {})
+            if (name not in self.error_options) or \
+               (self.error_options[name]["display_format"] is None):
                 error_format = None
                 error_styles = None
             else:
-                error_format = self.error_options[target]["display_format"]
-                error_styles = self.error_options[target]["styles"]
+                error_format = self.error_options[name]["display_format"]
+                error_styles = self.error_options[name]["styles"]
             handle = self.draw_single_data(ax, data, label,
                                            label_blind=label_blind,
                                            blind_range=blind_range,
@@ -520,21 +521,21 @@ class PdfDistributionPlot(AbstractPlot):
             main_handle = handle[-1] if type(handle) is tuple else handle
             if plot_type == PdfPlotType.HIST:
                 # a BarContainer: the visible colour is the first bar's facecolor
-                self.colors[target] = main_handle[0].get_facecolor() if len(main_handle) else None
+                self.colors[name] = main_handle[0].get_facecolor() if len(main_handle) else None
             elif not main_handle.get_children():
-                self.colors[target] = main_handle.get_color()
+                self.colors[name] = main_handle.get_color()
             else:
-                self.colors[target] = main_handle[0].get_color()
+                self.colors[name] = main_handle[0].get_color()
             # the blind line-draw returns a (sideband, blind) pair of plain lines
             # (a tuple whose main handle has no child artists), which becomes two
             # legend entries: the main line and a separate "(blind)" line. Every
             # other tuple handle (fill + errorbar) is a single combined entry.
             if type(handle) is tuple and not main_handle.get_children():
-                blind_target = f"{target}_blind"
-                default_order.append(blind_target)
-                self.update_legend_handles({target: handle[0], blind_target: handle[1]})
+                blind_name = f"{name}_blind"
+                default_order.append(blind_name)
+                self.update_legend_handles({name: handle[0], blind_name: handle[1]})
             else:
-                self.update_legend_handles({target: handle})
+                self.update_legend_handles({name: handle})
 
         if legend_order is None:
             self.legend_order = default_order
@@ -571,8 +572,8 @@ class PdfDistributionPlot(AbstractPlot):
                 if comparison_show_error is None:
                     comparison_show_error = show_error
                 self.draw_comparison(ax_ratio,
-                                     self.data[reference],
-                                     self.data[target],
+                                     self.get_dataset(reference, copy=False),
+                                     self.get_dataset(target, copy=False),
                                      xlabel=ax.get_xlabel(),
                                      ylabel=ylabel, mode=mode,
                                      plot_options=plot_options,

@@ -151,8 +151,10 @@ class ScoreDistributionPlot(AbstractPlot):
         ax = self.draw_frame(logy=logy)
         plot_options = self.resolve_plot_options()
         for group, options in plot_options.items():
-            df = pd.concat([self.data[sample] for sample in options['samples']],
-                           ignore_index=True)
+            df = pd.concat(
+                [self.get_dataset(sample, copy=False) for sample in options['samples']],
+                ignore_index=True
+            )
             weights = df[weight_name].to_numpy() if weight_name is not None else None
             plot_format = options['plot_format']
 
@@ -206,7 +208,7 @@ class ScoreDistributionPlot(AbstractPlot):
         """
         plot_options = self.plot_options
         if plot_options is None:
-            plot_options = {name: {} for name in self.data}
+            plot_options = {name: {} for name in self.dataset_names}
         resolved = {}
         for group, options in plot_options.items():
             options = deepcopy(options)
@@ -217,7 +219,8 @@ class ScoreDistributionPlot(AbstractPlot):
                 raise ValueError(
                     f'found duplicated samples for the group "{group}": {samples}'
                 )
-            missing = [sample for sample in samples if sample not in self.data]
+            known = set(self.dataset_names)
+            missing = [sample for sample in samples if sample not in known]
             if missing:
                 raise ValueError(
                     f'the group "{group}" lists samples absent from the data: '

@@ -19,11 +19,12 @@ from matplotlib.lines import Line2D
 from matplotlib.container import BarContainer, ErrorbarContainer
 
 from quickstats.plots import PdfDistributionPlot
+from quickstats.plots.core import ErrorDisplayFormat
 from quickstats.plots.pdf_distribution_plot import PdfPlotType
 
 
 def _data(x, y, **err):
-    """A one-target data dict."""
+    """A one-dataset data dict."""
     return {'A': {'x': np.asarray(x, dtype=float),
                   'y': np.asarray(y, dtype=float),
                   **{k: np.asarray(v, dtype=float) for k, v in err.items()}}}
@@ -197,7 +198,7 @@ class TestPdfDistributionPlot:
 
     # -------------------------------------------------------------- two data
 
-    def test_two_targets_distinct_colors(self, gauss):
+    def test_two_datasets_distinct_colors(self, gauss):
         x, y = gauss
         data = {'A': {'x': x, 'y': y}, 'B': {'x': x, 'y': 0.5 * y + 0.2}}
         plot = PdfDistributionPlot(data)
@@ -270,7 +271,7 @@ class TestModernizationFixes:
 
 
 class TestBlindLabelResolution:
-    """The blind segment's label is the target-scoped 'blind' entry."""
+    """The blind segment's label is the dataset-scoped 'blind' entry."""
 
     def test_a_scoped_blind_entry_labels_the_segment(self):
         x = np.linspace(0, 10, 21)
@@ -284,10 +285,10 @@ class TestBlindLabelResolution:
 
 class TestLegendOrder:
     """A caller's legend_order applies verbatim; the default is the drawn
-    targets with blind entries as drawn."""
+    datasets with blind entries as drawn."""
 
     @staticmethod
-    def _two_target_plot():
+    def _two_dataset_plot():
         x = np.linspace(0, 10, 21)
         y = np.exp(-x / 5)
         return PdfDistributionPlot({'A': {'x': x, 'y': y},
@@ -299,17 +300,79 @@ class TestLegendOrder:
         return [t.get_text() for t in legend.get_texts()] if legend else []
 
     def test_a_caller_order_applies_verbatim(self):
-        plot = self._two_target_plot()
+        plot = self._two_dataset_plot()
         ax = plot.draw(legend_order=['B', 'A'])
         assert self._legend_texts(ax) == ['B', 'A']
 
     def test_a_caller_order_prunes(self):
-        plot = self._two_target_plot()
+        plot = self._two_dataset_plot()
         ax = plot.draw(legend_order=['B'])
         assert self._legend_texts(ax) == ['B']
         assert len(ax.lines) >= 2
 
-    def test_the_default_order_is_the_drawn_targets(self):
-        plot = self._two_target_plot()
+    def test_the_default_order_is_the_drawn_datasets(self):
+        plot = self._two_dataset_plot()
         ax = plot.draw()
         assert self._legend_texts(ax) == ['A', 'B']
+
+
+class TestDatasetSurface:
+    """The uniform datasets= selection and its diagnostics."""
+
+    def teardown_method(self):
+        plt.close('all')
+
+    @staticmethod
+    def _two_dataset_plot(**kwargs):
+        x = np.linspace(0, 10, 21)
+        y = np.exp(-x / 5)
+        return PdfDistributionPlot({'A': {'x': x, 'y': y},
+                                    'B': {'x': x, 'y': 0.5 * y}}, **kwargs)
+
+    def test_a_selection_draws_only_the_named_datasets(self):
+        plot = self._two_dataset_plot()
+        ax = plot.draw(datasets=['B'], plot_type='errorbar', show_error=False)
+        legend = ax.get_legend()
+        assert [t.get_text() for t in legend.get_texts()] == ['B']
+
+    def test_an_unknown_dataset_name_raises_the_standard_diagnostic(self):
+        plot = self._two_dataset_plot()
+        with pytest.raises(
+                ValueError,
+                match=r"unknown dataset name\(s\): 'nope'; known: \['A', 'B'\]"):
+            plot.draw(datasets=['nope'])
+
+    @pytest.mark.parametrize('role', ['reference', 'target'])
+    def test_an_unknown_comparison_name_raises_the_standard_diagnostic(self, role):
+        plot = self._two_dataset_plot()
+        options = {'reference': 'A', 'target': 'B', role: 'nope'}
+        with pytest.raises(
+                ValueError,
+                match=r"unknown dataset 'nope'; known: \['A', 'B'\]"):
+            plot.draw(comparison_options=options)
+
+    def test_an_extra_plot_options_key_is_latent_configuration(self):
+        # an entry naming no loaded dataset is kept for a later load or
+        # selection, like any other per-dataset map entry
+        plot = self._two_dataset_plot(plot_options={'C': {'color': 'red'}})
+        ax = plot.draw()
+        assert ax.lines or ax.patches
+
+    def test_error_options_apply_to_a_later_load_of_that_name(self):
+        plot = self._two_dataset_plot()
+        plot.set_error_options('C', display_format='fill',
+                               styles={'alpha': 0.5})
+        x = np.linspace(0, 10, 21)
+        plot.load_data({'A': {'x': x, 'y': x}, 'C': {'x': x, 'y': x}})
+        assert plot.error_options['C']['display_format'] == ErrorDisplayFormat.FILL
+        assert plot.error_options['C']['styles'] == {'alpha': 0.5}
+
+    def test_reload_keeps_options_and_seeds_defaults_for_new_names(self):
+        plot = self._two_dataset_plot()
+        plot.set_error_options('A', display_format='fill',
+                               styles={'alpha': 0.5})
+        x = np.linspace(0, 10, 21)
+        plot.load_data({'A': {'x': x, 'y': x}, 'C': {'x': x, 'y': x}})
+        assert plot.error_options['A']['display_format'] == ErrorDisplayFormat.FILL
+        assert plot.error_options['A']['styles'] == {'alpha': 0.5}
+        assert plot.error_options['C']['display_format'] == ErrorDisplayFormat.ERRORBAR

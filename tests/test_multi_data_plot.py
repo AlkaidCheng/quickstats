@@ -23,13 +23,13 @@ class TestTargetRegistration:
     def test_a_target_name_is_registered(self, scan):
         plot = Likelihood1DPlot({'a': scan, 'b': scan})
         assert {a: e.role for a, e in plot._name_roles.items()} == \
-            {'a': 'target', 'b': 'target'}
+            {'a': 'dataset', 'b': 'dataset'}
 
     def test_a_target_atom_is_persistent(self, scan):
         # a target is declared once, not bound by a draw
         plot = Likelihood1DPlot({'a': scan})
         plot.reset_metadata()
-        assert plot._name_roles['a'] == ('target', False)
+        assert plot._name_roles['a'] == ('dataset', False)
 
     def test_a_dotted_target_name_is_rejected(self, scan):
         # the separator would make the name a two-component domain, silently
@@ -49,13 +49,13 @@ class TestTargetRegistration:
 
     def test_a_target_name_cannot_take_a_second_role(self, scan):
         plot = Likelihood1DPlot({'a': scan})
-        with pytest.raises(ValueError, match='both as a target'):
+        with pytest.raises(ValueError, match='both as a dataset'):
             plot._register_name('a', 'series')
 
     def test_reloading_data_registers_the_new_targets(self, scan):
         plot = Likelihood1DPlot({'a': scan})
         plot.load_data({'a': scan, 'c': scan})
-        assert plot._name_roles['c'].role == 'target'
+        assert plot._name_roles['c'].role == 'dataset'
 
     def test_reloading_data_drops_the_replaced_targets(self, scan):
         # an atom outliving its dataset refused that name for the plot's life
@@ -81,14 +81,15 @@ class TestTargetRegistration:
 
 
 class TestRegistrationCoversTheFamily:
-    """One registration in load_data reaches every MultiDataPlot subclass."""
+    """One registration in AbstractPlot.load_data (via register_data_names)
+    reaches every plot class; General1DPlot witnesses the family."""
 
     def test_general_1d_rejects_a_dotted_target(self):
         with pytest.raises(ValueError, match=r"contains '\.'"):
             General1DPlot({'s.1': pd.DataFrame({'x': [1, 2], 'y': [1, 2]})})
 
     def test_every_data_class_derives_from_multi_data_plot(self):
-        # the registration lives in one place; this pins that it is the place
+        # the family still shares the MultiDataPlot draw surface (targets=)
         assert issubclass(Likelihood1DPlot, MultiDataPlot)
         assert issubclass(General1DPlot, MultiDataPlot)
 

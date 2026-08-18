@@ -234,15 +234,7 @@ class UpperLimit1DPlot(AbstractPlot):
         self,
         targets: Optional[list[str]]=None
     ) -> list[str]:
-        if targets is None:
-            targets = list(self.df.index)
-        else:
-            targets = list(targets)
-            invalid_targets = list(set(targets) - set(self.df.index))
-            if invalid_targets:
-                raise RuntimeError(
-                    f'Target(s) not found: {", ".join(invalid_targets)}'
-                )
+        targets = self._resolve_selection(targets, list(self.df.index), 'row')
         # the rows come from the index and are re-derived every draw, so they
         # are bound rather than declared; a row of '125.09' is a mass point
         for target in targets:

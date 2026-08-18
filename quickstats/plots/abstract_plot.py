@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import re
+from copy import deepcopy
 
 from typing import (
     Optional, Union, Any,
@@ -186,6 +187,12 @@ class AbstractPlot(AbstractObject):
     # the form the input may take: one dataset, a mapping of named datasets,
     # or either. How one dataset is read is parse_dataset.
     DATA_FORMAT: DataFormat = DataFormat.ANY
+    # whether draw's datasets= selection must be explicit for dict-form
+    # data. False: the datasets are ordinary co-equal targets, and no
+    # selection draws them all, in data order. True: the class's predominant
+    # use is a single dataset — extra datasets are opt-in comparisons, so a
+    # draw of dict-form data must name what it wants. See resolve_datasets.
+    DATASETS_REQUIRED: bool = False
     COLOR_MAP: dict[str, ColorType] = {}
     COLOR_CYCLE: str = "default"
     LABEL_MAP: dict[str, str] = {}
@@ -386,6 +393,16 @@ class AbstractPlot(AbstractObject):
             raise ValueError(
                 'dict-form data must hold at least one dataset'
             )
+        for name in data:
+            if name is None:
+                raise ValueError(
+                    'a mapping names each dataset by a string key; for one '
+                    'unnamed dataset pass it directly, not under a None key'
+                )
+            if not isinstance(name, str) or not name:
+                raise ValueError(
+                    f'dataset name {name!r} is not a non-empty string'
+                )
         parsed = {}
         for name, dataset in data.items():
             try:
@@ -439,17 +456,146 @@ class AbstractPlot(AbstractObject):
         Declare the naming atoms `data` introduces, replacing those of the
         data it succeeds.
 
-        A plot whose datasets are named registers their names here (see
-        :meth:`_register_name`), so that a name carrying a grammar character,
-        or one already taken by another role, is refused before the data is
-        stored. The base plot names nothing.
+        The keys of dict-form data are registered as 'dataset' atoms. Each
+        key becomes a domain component, which the styles/color/label
+        resolvers take apart and match as a pattern, so a name carrying a
+        grammar character would silently address another dataset's entries
+        (e.g. ``'alt.signal'`` stealing ``color_map['signal']``);
+        registration refuses such a name, or one already taken by another
+        role, before the data is stored. Non-dict data names nothing; a
+        plot with an additional naming scheme extends this hook (see
+        :meth:`_register_name`).
 
         Parameters
         ----------
         data : Any
             The parsed data, as :meth:`parse_data` returned it.
         """
-        return
+        self._unregister_names('dataset')
+        if isinstance(data, dict):
+            for name in data:
+                if name is not None:
+                    self._register_name(name, 'dataset')
+
+    def is_single_data(self) -> bool:
+        """Whether the loaded data is one unnamed dataset (not a mapping)."""
+        return not isinstance(self.data, dict)
+
+    @property
+    def dataset_names(self) -> list[str]:
+        """The named datasets of dict-form data, in data order; single-frame
+        data names nothing."""
+        if not isinstance(self.data, dict):
+            return []
+        return [name for name in self.data if name is not None]
+
+    def get_dataset(self, name: Optional[str] = None, copy: bool = True) -> Any:
+        """
+        One dataset of the loaded data.
+
+        Parameters
+        ----------
+        name : str, optional
+            ``None`` names single-frame data's one dataset; a dict key names
+            one of dict-form data's.
+        copy : bool, default True
+            Return a copy, so edits to the result cannot reach the stored
+            data; ``False`` returns the stored object itself.
+        """
+        if self.data is None:
+            raise RuntimeError('no data loaded')
+        if name is None:
+            if isinstance(self.data, dict):
+                raise ValueError(
+                    'dict-form data holds named datasets; pass one of '
+                    f'{list(self.data)}'
+                )
+            data = self.data
+        else:
+            if not isinstance(self.data, dict):
+                raise ValueError(
+                    'single-frame data holds one unnamed dataset; pass '
+                    'name=None'
+                )
+            if name not in self.data:
+                raise ValueError(
+                    f'unknown dataset {name!r}; known: {list(self.data)}'
+                )
+            data = self.data[name]
+        if not copy:
+            return data
+        return data.copy() if hasattr(data, 'copy') else deepcopy(data)
+
+    def resolve_datasets(self, datasets: Optional[list[str]] = None) -> list[Optional[str]]:
+        """
+        Resolve a ``datasets=`` selection against the data.
+
+        Single-frame data holds one unnamed dataset, so `datasets` must be
+        left as ``None`` and the dataset draws under the null domain (bare
+        keys). For dict-form data `datasets` names the keys to draw, in
+        order, each drawn dataset taking its key as its styling domain;
+        with no selection, a class whose datasets are ordinary co-equal
+        targets draws them all in data order, while a class built around
+        one predominant dataset (:attr:`DATASETS_REQUIRED`) requires the
+        selection.
+        """
+        if not isinstance(self.data, dict):
+            if datasets is not None:
+                raise ValueError(
+                    'datasets= applies to dict-form data only; single-frame '
+                    'data holds one unnamed dataset'
+                )
+            return [None]
+        if datasets is None:
+            if self.DATASETS_REQUIRED:
+                raise ValueError(
+                    'dict-form data requires datasets=: the datasets to '
+                    f'draw, in order, chosen from {list(self.data)}'
+                )
+            return list(self.data)
+        if isinstance(datasets, str):
+            raise TypeError(
+                'datasets must be a list of dataset names, not a string; '
+                f'wrap the name: datasets=[{datasets!r}]'
+            )
+        if not datasets:
+            raise ValueError(
+                'datasets= must name at least one dataset to draw'
+            )
+        return self._resolve_selection(datasets, list(self.data), 'dataset')
+
+    @staticmethod
+    def _per_dataset(option: Any, dataset: Optional[str], default: Any = None) -> Any:
+        """
+        Resolve a per-draw option for one dataset.
+
+        A plain value applies to every dataset; a dict keyed by dataset name
+        applies per dataset, a dataset it does not name taking `default`.
+        The dict form is unambiguous because these options' plain values
+        (a data-key sequence, a bool) are never themselves dicts.
+        """
+        if isinstance(option, dict):
+            return option.get(dataset, default)
+        return option
+
+    @staticmethod
+    def _check_dataset_options(drawn: list[Optional[str]], **options: Any) -> None:
+        """Refuse a per-dataset option that names a dataset not drawn."""
+        for name, option in options.items():
+            if not isinstance(option, dict):
+                continue
+            if drawn == [None]:
+                raise ValueError(
+                    f'{name} is keyed by dataset name, which applies to '
+                    'dict-form data only; pass a plain value for '
+                    'single-frame data'
+                )
+            unknown = [dataset for dataset in option if dataset not in drawn]
+            if unknown:
+                raise ValueError(
+                    f'{name} names dataset(s) not drawn: '
+                    f'{sorted(unknown, key=repr)}; drawn datasets are {drawn}'
+                )
 
     def _init_color_map(
         self,

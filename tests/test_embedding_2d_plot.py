@@ -208,7 +208,7 @@ class TestClassSelection:
     """draw(classes=...) is validated against the declared classes."""
 
     def test_unknown_class_raises_with_known_names(self, data):
-        with pytest.raises(ValueError, match="unknown class name.*'nope'"):
+        with pytest.raises(ValueError, match="unknown dataset name.*'nope'"):
             Embedding2DPlot(data).draw(classes=["nope"])
 
     def test_duplicate_selection_rejected(self, data):

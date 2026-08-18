@@ -548,39 +548,61 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                              benchmarks:Optional[list[str]]=None,
                              mode:Union[HistComparisonMode, str]="ratio",
                              ignore_index:bool=False,
-                             compare_expected:bool=True,
-                             compare_observed:bool=True,
-                             compare_errorband:bool=False):
+                             compare_keys:Optional[Iterable[str]]=('expected', 'observed')):
+        """Draw a target/reference comparison onto `ax`.
+
+        Parameters
+        ----------
+        ax : matplotlib.axes.Axes
+            The comparison axes to draw on.
+        reference_data, target_data : pandas.DataFrame
+            The drawn limit data of the reference and target datasets.
+        target : str, optional
+            The target's dataset name, scoping the styling domains.
+        benchmarks : list of str, optional
+            The benchmark rows to compare (all by default).
+        mode : str, default "ratio"
+            ``'ratio'`` divides the target by the reference, ``'difference'``
+            subtracts it.
+        ignore_index : bool, default False
+            Compare row by row, ignoring the benchmark index.
+        compare_keys : iterable of str, default ('expected', 'observed')
+            The standard keys to compare, chosen from
+            :attr:`LEGEND_ORDER`; ``None`` compares every key. The error
+            bands (``'1sigma'``, ``'2sigma'``) can be compared only in the
+            ``'difference'`` mode: a band ratio is ill-defined.
+        """
         mode = HistComparisonMode.parse(mode)
+        keys = self._resolve_data_keys(compare_keys)
         comparison_data = target_data.copy()
         if ignore_index:
             comparison_data.index = reference_data.index
         cols = self._value_columns()
         if mode == HistComparisonMode.RATIO:
-            if compare_errorband:
-                raise ValueError('can not compare errorband when comparison mode is set to "ratio"')
+            bands = keys & {'1sigma', '2sigma'}
+            if bands:
+                raise ValueError(
+                    f'cannot compare the error band(s) {sorted(bands)} in '
+                    'ratio mode; use the "difference" mode or drop them '
+                    'from compare_keys'
+                )
             comparison_data.loc[:, cols] = comparison_data.loc[:, cols].divide(reference_data[cols], axis="index")
         elif mode == HistComparisonMode.DIFFERENCE:
             comparison_data.loc[:, cols] = comparison_data.loc[:, cols].subtract(reference_data[cols], axis="index")
-        # the comparison panel keeps its own flags: compare_errorband defaults
-        # off because a ratio cannot compare bands, so it cannot take the
-        # every-key default that draw() does
-        compared = {'expected': compare_expected, 'observed': compare_observed,
-                    '1sigma': compare_errorband, '2sigma': compare_errorband}
         self.draw_single_data(ax, comparison_data,
                               target=target,
-                              data_keys={key for key, drawn in compared.items() if drawn},
+                              data_keys=keys,
                               benchmarks=benchmarks,
                               update_handle=False)
 
         # expand ylim according to data range
         target_cols = []
-        if compare_expected:
+        if 'expected' in keys:
             target_cols.append(self.column_map['expected'])
-        if compare_observed:
+        if 'observed' in keys:
             target_cols.append(self.column_map['observed'])
-        if compare_errorband:
-            for key in ('1sigma', '2sigma'):
+        for key in ('1sigma', '2sigma'):
+            if key in keys:
                 target_cols.extend(self.column_map[key])
         y = comparison_data[target_cols].values
         ylim = list(ax.get_ylim())

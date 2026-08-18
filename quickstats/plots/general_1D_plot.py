@@ -239,24 +239,32 @@ class General1DPlot(MultiDataPlot):
         # the legend when labelled (a None key would store at the legend
         # registry root, which no legend renders)
         key = name if name is not None else 'plot'
-        # get_target_styles injects color_map[name] as 'color' and, when the
+        # a panel/axis `domain` scopes the whole resolution: a
+        # '<domain>.<key>' map or styles entry overrides the bare '<key>'
+        # entry for that panel alone, while the right-anchored cascade keeps
+        # bare entries shared across panels
+        target = key if domain is None else f'{domain}.{key}'
+        config_target = name if domain is None else target
+        # get_target_styles injects the mapped colour as 'color' and, when the
         # dataset is unmapped and unlabelled, falls back to the dataset name
-        styles = self.get_target_styles('plot', key, default_label=name)
+        styles = self.get_target_styles('plot', target, default_label=name)
         # ax.plot returns a list of lines; unpack the single 1D handle
         handles[key], = ax.plot(x, y, **styles)
 
         if (xerr is not None) or (yerr is not None):
-            error_format = self.get_target_config('error_format', name)
+            error_format = self.get_target_config('error_format', config_target)
             error_format = ErrorDisplayFormat.parse(error_format)
             # the error is its own sub-domain: styles, colour and label resolve
             # from '<name>.error', with the raw domain as the label fallback
             error_target = self.label_map.format(name, 'error')
-            error_styles = self.get_target_styles(error_format.artist, error_target,
+            error_scope = (error_target if domain is None
+                           else f'{domain}.{error_target}')
+            error_styles = self.get_target_styles(error_format.artist, error_scope,
                                                   default_label=error_target)
-            isolate_error_legend = self.get_target_config('isolate_error_legend', name)
-            error_on_top = self.get_target_config('error_on_top', name)
+            isolate_error_legend = self.get_target_config('isolate_error_legend', config_target)
+            error_on_top = self.get_target_config('error_on_top', config_target)
 
-            inherit_color = self.get_target_config('inherit_color', name)
+            inherit_color = self.get_target_config('inherit_color', config_target)
             if inherit_color and ('facecolor' not in error_styles) and ('edgecolor' not in error_styles):
                 error_styles.setdefault('color', handles[key].get_color())
 

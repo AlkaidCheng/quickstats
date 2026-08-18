@@ -57,6 +57,27 @@ class TestPanelScopedDraw:
             'x', 'up', 'dn', legend_order_upper=['B', 'A'])
         assert _legend_texts(ax_upper) == ['B', 'A']
 
+    def test_a_panel_scoped_color_reaches_one_panel_only(self, frame):
+        plot = TwoPanel1DPlot({'A': frame, 'B': frame},
+                              color_map={'upper.A': 'red'})
+        ax_upper, ax_lower = plot.draw('x', 'up', 'dn')
+        assert ax_upper.lines[0].get_color() == 'red'
+        assert ax_lower.lines[0].get_color() != 'red'
+
+    def test_a_panel_scoped_style_reaches_one_panel_only(self, frame):
+        plot = TwoPanel1DPlot({'A': frame},
+                              styles={'upper.A.plot': {'linestyle': '--'}})
+        ax_upper, ax_lower = plot.draw('x', 'up', 'dn')
+        assert ax_upper.lines[0].get_linestyle() == '--'
+        assert ax_lower.lines[0].get_linestyle() == '-'
+
+    def test_a_panel_scoped_label_reaches_one_panel_only(self, frame):
+        plot = TwoPanel1DPlot({'A': frame, 'B': frame},
+                              label_map={'upper.A': 'Upper A'})
+        ax_upper, ax_lower = plot.draw('x', 'up', 'dn')
+        assert _legend_texts(ax_upper) == ['Upper A', 'B']
+        assert _legend_texts(ax_lower) == ['A', 'B']
+
     def test_bare_dataset_styles_cascade_to_both_panels(self, frame):
         plot = TwoPanel1DPlot({'A': frame}, styles={'A.plot': {'linestyle': ':'}})
         ax_upper, ax_lower = plot.draw('x', 'up', 'dn')

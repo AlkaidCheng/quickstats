@@ -85,6 +85,13 @@ class TestPanelLegends:
         assert _legend_texts(axes[0]) == ['Dataset A']
         assert _legend_texts(axes[1]) == ['Dataset B']
 
+    def test_a_panel_scoped_color_reaches_one_panel_only(self, frame):
+        plot = MultiPanel1DPlot({'a': frame},
+                                color_map={'axis_0.a': 'purple'})
+        axes = plot.draw('x', 'y', panel_datasets=[['a'], ['a']])
+        assert axes[0].lines[0].get_color() == 'purple'
+        assert axes[1].lines[0].get_color() != 'purple'
+
     def test_explicit_legend_order(self, frame):
         plot = MultiPanel1DPlot({'a': frame, 'b': frame})
         axes = plot.draw('x', 'y', panel_datasets=[['a', 'b'], ['b']],

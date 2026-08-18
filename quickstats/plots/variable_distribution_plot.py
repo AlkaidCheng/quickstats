@@ -269,9 +269,10 @@ class VariableDistributionPlot(HistogramPlot):
 
         A drawn dataset may be a sample-group key defined in `plot_options`
         rather than a name of the input data, so an explicit selection is
-        taken verbatim. With no selection, dict-form data draws every
-        sample-group key plus every ungrouped sample; single-frame data
-        draws its one unnamed dataset.
+        validated against both: every name must be a dataset name or a
+        sample-group key, with no duplicates. With no selection, dict-form
+        data draws every sample-group key plus every ungrouped sample;
+        single-frame data draws its one unnamed dataset.
 
         Parameters
         ----------
@@ -289,25 +290,31 @@ class VariableDistributionPlot(HistogramPlot):
         ------
         ValueError
             If a selection is given when the data is a single unnamed
-            dataset
+            dataset, or names an unknown dataset/sample group or a
+            duplicate
         """
         if self.is_single_data():
             # the base rejects a selection over single-frame data
             return super().resolve_datasets(datasets)
 
-        if datasets is None:
-            all_samples = self.dataset_names
-            if plot_options is None:
-                return all_samples
+        if datasets is not None:
+            known = self.dataset_names
+            if plot_options is not None:
+                known.extend(key for key in plot_options if key not in known)
+            return self._resolve_selection(datasets, known, 'dataset or sample group')
 
-            datasets = []
-            grouped_samples = set()
-            for key, options in plot_options.items():
-                datasets.append(key)
-                samples = options.get("samples", [key])
-                grouped_samples |= set(samples)
+        all_samples = self.dataset_names
+        if plot_options is None:
+            return all_samples
 
-            datasets.extend([sample for sample in all_samples if sample not in grouped_samples])
+        datasets = []
+        grouped_samples = set()
+        for key, options in plot_options.items():
+            datasets.append(key)
+            samples = options.get("samples", [key])
+            grouped_samples |= set(samples)
+
+        datasets.extend([sample for sample in all_samples if sample not in grouped_samples])
 
         return datasets
 

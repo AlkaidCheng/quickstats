@@ -47,7 +47,7 @@ class BidirectionalBarChart(AbstractPlot):
     ----------
     data : pandas.DataFrame or dict of pandas.DataFrame
         The input data: one dataframe, or a dictionary of dataframes keyed
-        by dataset name (at most two datasets are drawn; use the `targets`
+        by dataset name (at most two datasets are drawn; use the `datasets`
         draw option to select).
     color_map : dict, optional
         Color overrides by target (``up``, ``down``, ``up.error``,
@@ -230,7 +230,7 @@ class BidirectionalBarChart(AbstractPlot):
                           yupattrib: str, ydownattrib: str,
                           yuperrattrib: Optional[str] = None,
                           ydownerrattrib: Optional[str] = None,
-                          targets: Optional[list[str]] = None,
+                          datasets: Optional[list[str]] = None,
                           merge_option: str = "intersection"):
         """
         Select and align the dataset(s) to draw.
@@ -243,8 +243,8 @@ class BidirectionalBarChart(AbstractPlot):
             The up/down value columns.
         yuperrattrib, ydownerrattrib : str, optional
             The up/down error columns; both or neither.
-        targets : list of str, optional
-            One or two dataset names to draw (dictionary input only);
+        datasets : list of str, optional
+            One or two dataset names to draw (dict-form data only);
             defaults to all datasets, of which there must be at most two.
         merge_option : {'intersection', 'union'}, default 'intersection'
             How two datasets' categories are aligned: the common categories
@@ -255,7 +255,8 @@ class BidirectionalBarChart(AbstractPlot):
         list of (name, pandas.DataFrame)
             The selected datasets, indexed by category.
         """
-        selected_data = []
+        if merge_option not in ("intersection", "union"):
+            raise ValueError(f"unknown merge option: {merge_option}")
         yattributes = [yupattrib, ydownattrib]
         if (yuperrattrib is not None) and (ydownerrattrib is not None):
             yattributes.extend([yuperrattrib, ydownerrattrib])
@@ -270,33 +271,25 @@ class BidirectionalBarChart(AbstractPlot):
                     f'{dataset} is missing the column(s): {", ".join(missing)}'
                 )
             return frame.set_index(xattrib)[yattributes]
-        if targets is not None:
-            if not isinstance(self.data, dict):
-                raise RuntimeError('can not specify targets: input data is not a dictionary')
-            n_target = len(targets)
-            if n_target not in [1, 2]:
-                raise ValueError('only one or two target(s) should be given')
-            for target in targets:
-                if target not in self.data:
-                    raise RuntimeError(f'target "{target}" not found in input data')
-            selected_data.append([targets[0], get_slim_df(targets[0], self.data[targets[0]])])
-            if n_target == 2:
-                selected_data.append([targets[1], get_slim_df(targets[1], self.data[targets[1]])])
-        else:
-            if isinstance(self.data, dict):
-                n_data = len(self.data)
-                if n_data > 2:
-                    raise RuntimeError('targets must be specified for input data with more than 2 keys')
-                for key, data in self.data.items():
-                    selected_data.append([key, get_slim_df(key, data)])
-            else:
-                selected_data.append(['data', get_slim_df('', self.data)])
+        names = self.resolve_datasets(datasets)
+        if len(names) > 2:
+            if datasets is None:
+                raise ValueError(
+                    'datasets= must be given for data with more than two '
+                    'datasets'
+                )
+            raise ValueError('only one or two dataset names should be given')
+        selected_data = []
+        for name in names:
+            key = 'data' if name is None else name
+            selected_data.append(
+                [key, get_slim_df(name, self.get_dataset(name, copy=False))])
         if len(selected_data) == 2:
             if merge_option == "intersection":
                 common_index = selected_data[0][1].index.intersection(selected_data[1][1].index)
                 selected_data[0][1] = selected_data[0][1].loc[common_index]
                 selected_data[1][1] = selected_data[1][1].loc[common_index]
-            elif merge_option == "union":
+            else:
                 diff_index = selected_data[0][1].index.difference(selected_data[1][1].index)
                 selected_data[1][1] = pd.concat([selected_data[1][1], selected_data[0][1].loc[diff_index]])
                 selected_data[1][1].loc[diff_index, yattributes] = 0
@@ -305,8 +298,6 @@ class BidirectionalBarChart(AbstractPlot):
                 selected_data[0][1].loc[diff_index, yattributes] = 0
                 selected_data[1][1] = selected_data[1][1].sort_index()
                 selected_data[0][1] = selected_data[0][1].sort_index()
-            else:
-                raise ValueError(f"unknown merge option: {merge_option}")
         if not len(selected_data[0][1].index):
             raise ValueError(
                 'no categories to draw: the selected datasets share no common '
@@ -324,7 +315,7 @@ class BidirectionalBarChart(AbstractPlot):
              ymax: Optional[float] = None,
              ymin: Optional[float] = None,
              xticklabel_rotation: Optional[float] = None,
-             targets: Optional[list[str]] = None,
+             datasets: Optional[list[str]] = None,
              merge_option: str = "intersection"):
         """
         Draw the chart.
@@ -347,8 +338,8 @@ class BidirectionalBarChart(AbstractPlot):
         xticklabel_rotation : float, optional
             Rotation of the category tick labels; overrides the
             ``xticklabel`` styles entry.
-        targets : list of str, optional
-            One or two dataset names to draw (dictionary input only).
+        datasets : list of str, optional
+            One or two dataset names to draw (dict-form data only).
         merge_option : {'intersection', 'union'}, default 'intersection'
             How two datasets' categories are aligned.
 
@@ -360,7 +351,7 @@ class BidirectionalBarChart(AbstractPlot):
         selected_data = self.get_selected_data(xattrib, yupattrib, ydownattrib,
                                                yuperrattrib=yuperrattrib,
                                                ydownerrattrib=ydownerrattrib,
-                                               targets=targets,
+                                               datasets=datasets,
                                                merge_option=merge_option)
         labels = selected_data[0][1].index.values
         n_label = len(labels)

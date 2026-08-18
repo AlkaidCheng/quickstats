@@ -73,6 +73,31 @@ class TestComparison:
                 'x', comparison_options={'components': [{'target': 'B'}]})
 
 
+class TestDatasetSelection:
+    """An explicit selection is validated against the dataset names and the
+    sample-group keys before any drawing starts."""
+
+    def test_an_unknown_selection_raises_up_front(self, data):
+        import matplotlib.pyplot as plt
+        plot = VariableDistributionPlot(
+            data, plot_options={'sig': {'samples': ['A']}})
+        before = plt.get_fignums()
+        with pytest.raises(
+                ValueError,
+                match=r"unknown dataset or sample group name\(s\): 'nope'; "
+                      r"known: \['A', 'B', 'sig'\]"):
+            plot.draw('x', datasets=['nope'])
+        # the selection fails before a frame is drawn: no figure is created
+        assert plt.get_fignums() == before
+
+    def test_a_sample_group_selection_draws(self, data):
+        plot = VariableDistributionPlot(
+            data, plot_options={'sig': {'samples': ['A', 'B']}})
+        ax = plot.draw('x', datasets=['sig'])
+        assert ax.patches
+        assert [t.get_text() for t in ax.get_legend().get_texts()] == ['sig']
+
+
 class TestStacked:
 
     def test_stacked_draws(self, data):

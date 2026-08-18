@@ -14,7 +14,7 @@ import pytest
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
-from matplotlib.colors import is_color_like
+from matplotlib.colors import is_color_like, to_hex
 from matplotlib.lines import Line2D
 from matplotlib.container import BarContainer, ErrorbarContainer
 
@@ -376,3 +376,52 @@ class TestDatasetSurface:
         assert plot.error_options['A']['display_format'] == ErrorDisplayFormat.FILL
         assert plot.error_options['A']['styles'] == {'alpha': 0.5}
         assert plot.error_options['C']['display_format'] == ErrorDisplayFormat.ERRORBAR
+
+class TestDomainScopedStyles:
+    """The draw artists resolve per-dataset styles and mapped colors through
+    the framework: color_map, '<dataset>.<artist>' styles entries and
+    styles_map scopes all reach them."""
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        yield
+        plt.close('all')
+
+    @staticmethod
+    def _data():
+        x = np.linspace(0, 10, 21)
+        return {'A': {'x': x, 'y': np.exp(-x / 3) * 100,
+                      'yerr': np.sqrt(np.exp(-x / 3) * 100)},
+                'B': {'x': x, 'y': np.exp(-x / 5) * 80,
+                      'yerr': np.sqrt(np.exp(-x / 5) * 80)}}
+
+    def test_a_mapped_color_reaches_the_dataset_artists(self):
+        plot = PdfDistributionPlot(self._data(), color_map={'A': 'red'})
+        ax = plot.draw()
+        assert to_hex('red') in {to_hex(line.get_color()) for line in ax.lines}
+
+    def test_a_dataset_scoped_styles_entry_applies(self):
+        plot = PdfDistributionPlot(self._data(),
+                                   styles={'A.errorbar': {'marker': 's'}})
+        ax = plot.draw()
+        markers = {line.get_marker() for line in ax.lines}
+        assert 's' in markers and 'o' in markers
+
+    def test_a_dataset_scoped_blind_entry_applies(self):
+        # the blind overlay draws on the error-free plot path
+        x = np.linspace(0, 10, 21)
+        data = {'A': {'x': x, 'y': np.exp(-x / 3) * 100}}
+        plot = PdfDistributionPlot(
+            data, styles={'A.blind.plot': {'linestyle': ':'}})
+        ax = plot.draw(blind_range=[3, 6])
+        assert ':' in {line.get_linestyle() for line in ax.lines}
+
+    def test_the_comparison_panel_scopes_to_its_target(self):
+        plot = PdfDistributionPlot(
+            self._data(),
+            styles={'B.errorbar': {'marker': 'v'}})
+        ax = plot.draw(comparison_options={'reference': 'A', 'target': 'B'})
+        ax_ratio = ax[1] if isinstance(ax, (tuple, list)) else None
+        assert ax_ratio is not None
+        assert 'v' in {line.get_marker() for line in ax_ratio.lines}
+

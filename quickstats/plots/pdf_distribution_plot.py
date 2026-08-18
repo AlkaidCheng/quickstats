@@ -145,7 +145,8 @@ class PdfDistributionPlot(AbstractPlot):
                          plot_options:Optional[dict]=None, show_error:bool=True,
                          error_format:Union[ErrorDisplayFormat, str]="errorbar",
                          error_styles:Optional[dict]=None,
-                         plot_type:Union[PdfPlotType, str]="errorbar"):
+                         plot_type:Union[PdfPlotType, str]="errorbar",
+                         name:Optional[str]=None):
         plot_type = PdfPlotType.parse(plot_type)
         pdata = self.process_data(data, blind_range=blind_range)
         has_errorbar = not ((pdata['xerr'] is None) and (pdata['yerr'] is None))
@@ -156,7 +157,7 @@ class PdfDistributionPlot(AbstractPlot):
             y = pdata['y']
             # a single bin has no np.diff; fall back to a unit bar width
             width = np.diff(x)[0] if len(x) > 1 else 1.0
-            combined_options = combine_dict(self.styles['bar'], plot_options)
+            combined_options = combine_dict(self.get_target_styles('bar', name), plot_options)
             # width/align assigned on the copy so a user 'width'/'align' in
             # the bar styles cannot collide with a splatted literal
             combined_options.setdefault('width', width)
@@ -165,7 +166,7 @@ class PdfDistributionPlot(AbstractPlot):
             handle = ax.bar(x, y, **combined_options)
         elif plot_type == PdfPlotType.ERRORBAR:
             if not has_errorbar:
-                combined_options = combine_dict(self.styles['plot'], plot_options)
+                combined_options = combine_dict(self.get_target_styles('plot', name), plot_options)
                 combined_options.setdefault('label', label)
                 if draw_blind:
                     # draw sideband low
@@ -178,8 +179,9 @@ class PdfDistributionPlot(AbstractPlot):
                     ax.plot(pdata['x'][pdata['sideband_hi']],
                             pdata['y'][pdata['sideband_hi']],
                             **combined_options)
+                    blind_domain = 'blind' if name is None else f'{name}.blind'
                     combined_options.update(
-                        self.get_target_styles('plot', 'blind', merge=False))
+                        self.get_target_styles('plot', blind_domain, merge=False))
                     if label_blind is None:
                         combined_options['label'] = f"{label} (blind)"
                     else:
@@ -229,6 +231,7 @@ class PdfDistributionPlot(AbstractPlot):
                     else:
                         yerr = yerr[y_nonzero]
                 handle = self._draw_data(ax, x, y, xerr, yerr,
+                                         name=name,
                                          plot_options=combined_options,
                                          error_format=error_format,
                                          error_styles=error_styles,
@@ -264,8 +267,9 @@ class PdfDistributionPlot(AbstractPlot):
                    plot_options:Optional[dict]=None,
                    error_format:Optional[Union[ErrorDisplayFormat, str]]="errorbar",
                    error_styles:Optional[dict]=None,
-                   nbins:Optional[int]=None):
-        combined_options = combine_dict(self.styles['errorbar'], plot_options)
+                   nbins:Optional[int]=None,
+                   name:Optional[str]=None):
+        combined_options = combine_dict(self.get_target_styles('errorbar', name), plot_options)
         # resolve the markersize suggestion only after the styles merge so that
         # a user-specified markersize (per-dataset options or styles['errorbar'])
         # takes precedence over the suggestion
@@ -291,7 +295,7 @@ class PdfDistributionPlot(AbstractPlot):
             combined_options['capthick'] = 0
             handle = ax.errorbar(x, y, xerr=xerr, yerr=yerr,
                                  **combined_options)
-            fill_options = combine_dict(self.styles['fill_between'], error_styles)
+            fill_options = combine_dict(self.get_target_styles('fill_between', name), error_styles)
             if "zorder" not in fill_options:
                 fill_options["zorder"] = 5
             if yerr is not None:
@@ -314,7 +318,7 @@ class PdfDistributionPlot(AbstractPlot):
             combined_options['capthick'] = 0
             handle = ax.errorbar(x, y, xerr=xerr, yerr=yerr,
                                  **combined_options)
-            bar_options = combine_dict(self.styles['fill_between'], error_styles)
+            bar_options = combine_dict(self.get_target_styles('fill_between', name), error_styles)
             bar_options.setdefault('zorder', 5)
             if yerr is not None:
                 if isinstance(yerr, tuple):
@@ -337,9 +341,11 @@ class PdfDistributionPlot(AbstractPlot):
                         blind_range:Optional[list[float]]=None,
                         error_format:Union[ErrorDisplayFormat, str]="errorbar",
                         error_styles:Optional[dict]=None,
-                        draw_ratio_line:bool=True):
+                        draw_ratio_line:bool=True,
+                        name:Optional[str]=None):
         """Draw a target/reference comparison onto `ax` — `mode` 'ratio'
-        or 'diff'/'difference' — and return the drawn handle."""
+        or 'diff'/'difference' — and return the drawn handle; `name` scopes
+        the styles resolution to the comparison target's dataset."""
         pdata_ref = self.process_data(reference_data, blind_range=blind_range)
         pdata_tgt = self.process_data(target_data, blind_range=blind_range)
         if not np.allclose(pdata_tgt['x'], pdata_ref['x']):
@@ -407,7 +413,8 @@ class PdfDistributionPlot(AbstractPlot):
                                  plot_options=combined_options,
                                  error_format=error_format,
                                  error_styles=error_styles,
-                                 nbins=len(pdata_comp['x']))
+                                 nbins=len(pdata_comp['x']),
+                                 name=name)
 
         ylim = list(ax.get_ylim())
         if ylim[0] > np.min(y):
@@ -512,7 +519,8 @@ class PdfDistributionPlot(AbstractPlot):
                                            show_error=show_error,
                                            error_format=error_format,
                                            error_styles=error_styles,
-                                           plot_type=plot_type)
+                                           plot_type=plot_type,
+                                           name=name)
             # a plain tuple handle groups several artists into one drawn entity:
             # a (fill, errorbar) band+points, or the blind (sideband, blind) line
             # pair. Its last element is the color-bearing artist. The exact
@@ -574,6 +582,7 @@ class PdfDistributionPlot(AbstractPlot):
                 self.draw_comparison(ax_ratio,
                                      self.get_dataset(reference, copy=False),
                                      self.get_dataset(target, copy=False),
+                                     name=target,
                                      xlabel=ax.get_xlabel(),
                                      ylabel=ylabel, mode=mode,
                                      plot_options=plot_options,
@@ -588,7 +597,7 @@ class PdfDistributionPlot(AbstractPlot):
             ax.tick_params(axis="x", labelbottom=False)
 
         if self.annotation:
-            kwargs = combine_dict(self.styles['annotate'], self.annotation)
+            kwargs = combine_dict(self.get_target_styles('annotate'), self.annotation)
             ax.annotate(**kwargs)
 
         if comparison_options is not None:

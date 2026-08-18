@@ -30,11 +30,6 @@ def plot(hist):
     return DataModelingPlot({'obs': hist})
 
 
-def role_styles(plot, domain, target):
-    """What the draw loop resolves: the domain's styles, then the target's."""
-    styles = dict(plot.get_target_styles('errorbar', domain, merge=False))
-    styles.update(plot.get_target_styles('errorbar', target, merge=False))
-    return styles
 
 
 class TestReservedRoleNames:
@@ -61,21 +56,43 @@ class TestReservedRoleNames:
             {'DATA', 'MODEL', 'COMPARISON', 'BINNED', 'ANALYTIC'})
 
 
+class TestRoleScopedStyling:
+    """Role defaults live under 'DATA.*' / 'MODEL.*' wildcard scopes and a
+    target's own entries override them through the one cascade."""
+
+    def test_a_role_wide_user_override_applies(self, hist):
+        plot = DataModelingPlot(
+            {'obs': hist, 'fit': hist},
+            styles_map={'MODEL.*': {'hist': {'linewidth': 4}}})
+        options = plot.resolve_plot_options({'DATA': ['obs'], 'MODEL': ['fit']})
+        assert options['fit']['styles']['linewidth'] == 4
+        assert 'linewidth' not in options['obs']['styles']
+
+    def test_a_target_entry_beats_the_role_default(self, hist):
+        plot = DataModelingPlot(
+            {'obs': hist, 'fit': hist},
+            styles={'fit.hist': {'linestyle': ':'}})
+        options = plot.resolve_plot_options({'DATA': ['obs'], 'MODEL': ['fit']})
+        assert options['fit']['styles']['linestyle'] == ':'
+        assert options['obs']['styles'].get('linestyle') != ':'
+
+    def test_a_mapped_color_reaches_the_target(self, hist):
+        plot = DataModelingPlot({'obs': hist, 'fit': hist},
+                                color_map={'fit': 'red'})
+        options = plot.resolve_plot_options({'DATA': ['obs'], 'MODEL': ['fit']})
+        assert options['fit']['styles']['color'] == 'red'
+
+
 class TestTheDefectsTheRejectionCloses:
     """Each reserved name is reserved because the class's own lookups reach it."""
 
-    def test_a_model_target_named_data_takes_the_data_markers(self, plot):
-        clean = role_styles(plot, 'MODEL', 'signal')
-        spelt = role_styles(plot, 'MODEL', 'DATA')
-        assert clean['marker'] == 'none' and clean['linestyle'] == '-'
-        # the model curve would render as a scatter of the data's markers
-        assert spelt['marker'] == 'o' and spelt['linestyle'] == 'none'
-
-    def test_a_data_target_named_model_takes_the_model_line(self, plot):
-        clean = role_styles(plot, 'DATA', 'obs')
-        spelt = role_styles(plot, 'DATA', 'MODEL')
-        assert clean['marker'] == 'o' and clean['linestyle'] == 'none'
-        assert spelt['marker'] == 'none' and spelt['linestyle'] == '-'
+    def test_a_role_named_target_would_take_the_role_config(self, plot):
+        # the '<scope>.<role>' config keys resolve by suffix, so a target
+        # named 'DATA' would inherit the 'BINNED.DATA' entry as its own
+        clean = plot.get_target_config('plot_format', 'obs')
+        spelt = plot.get_target_config('plot_format', 'DATA')
+        assert clean == plot.config['plot_format']
+        assert spelt == plot.config_map.get('BINNED.DATA')['plot_format']
 
     def test_a_comparison_config_entry_reaches_the_comparison_panel(self, hist):
         # the panel resolves get_target_config(option, f'{scope}.COMPARISON'),

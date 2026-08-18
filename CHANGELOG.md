@@ -55,6 +55,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- User axis limits route through the central axis helper in UpperLimit3DPlot, HypoTestInverterPlot, TestStatisticDistributionPlot and BumpHunt1DPlot, and UpperLimit3DPlot's legend border comes from the shared polygon_legend_border mechanism. (!547)
 - UpperLimit2DPlot takes its datasets directly in data — a single DataFrame, or a mapping of dataset name to DataFrame whose keys are the styling domains — with draw(datasets=...) selecting and ordering them and the draw flags accepting per-dataset {dataset: value} dicts. (!546)
 - UpperLimit2DPlot's constraint_options config entry is renamed interval_options, and draw_constraint to draw_intervals, matching the interval vocabulary of the annotation surface. (!546)
 - UpperLimit2DPlot reads the scan-parameter values from a data column named per draw — draw(column, ...) — replacing the index-based default. (!546)
@@ -185,6 +186,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Axis labels default to None (draw none) in PdfDistributionPlot and UpperLimitBenchmarkPlot, decorate_comparison_axis distinguishes an explicit empty label from the mode default, and ScoreDistributionPlot accepts ylabel=None. (!547)
 - Dict-form plot data must hold at least one dataset: an empty mapping is refused at intake across the plot classes instead of constructing a plot that can never draw. (!544)
 - Likelihood2DPlot: the bestfit search ignores NaN grid points instead of reporting one as the minimum, and NaN-region shading works for named targets. (!542)
 - UpperLimit2DPlot: a partial constraint_options config override keeps the remaining defaults instead of crashing on the missing keys. (!542)

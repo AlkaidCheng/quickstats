@@ -159,6 +159,40 @@ class TestUpperLimitBenchmarkPlot:
                   comparison_options=options)     # a reused dict draws again
         assert options == snapshot
 
+    def test_comparison_defaults_to_expected_and_observed(self):
+        plot = UpperLimitBenchmarkPlot({'nominal': _data(), 'run2': _data(1.3)})
+        ax, ax_ratio = plot.draw(
+            datasets=['nominal', 'run2'],
+            comparison_options={'components': [
+                {'reference': 'nominal', 'target': 'run2'}]})
+        # expected + observed lines per benchmark row, no band collections
+        assert ax_ratio.lines and not ax_ratio.collections
+
+    def test_compare_keys_selects_per_band_in_difference_mode(self):
+        plot = UpperLimitBenchmarkPlot({'nominal': _data(), 'run2': _data(1.3)})
+        _, ax_ratio = plot.draw(
+            datasets=['nominal', 'run2'],
+            comparison_options={'components': [
+                {'reference': 'nominal', 'target': 'run2',
+                 'mode': 'difference', 'compare_keys': ['expected', '1sigma']}]})
+        assert ax_ratio.collections   # the 1sigma band drew
+
+    def test_compare_keys_band_in_ratio_mode_raises(self):
+        plot = UpperLimitBenchmarkPlot({'nominal': _data(), 'run2': _data(1.3)})
+        with pytest.raises(ValueError, match=r"error band\(s\) \['2sigma'\]"):
+            plot.draw(datasets=['nominal', 'run2'],
+                      comparison_options={'components': [
+                          {'reference': 'nominal', 'target': 'run2',
+                           'compare_keys': ['expected', '2sigma']}]})
+
+    def test_compare_keys_unknown_key_raises(self):
+        plot = UpperLimitBenchmarkPlot({'nominal': _data(), 'run2': _data(1.3)})
+        with pytest.raises(ValueError, match='unknown data key'):
+            plot.draw(datasets=['nominal', 'run2'],
+                      comparison_options={'components': [
+                          {'reference': 'nominal', 'target': 'run2',
+                           'compare_keys': ['bogus']}]})
+
     def test_comparison_options_missing_keys_raise(self):
         """An incomplete comparison_options raises a descriptive ValueError,
         not a bare KeyError."""

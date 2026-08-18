@@ -325,46 +325,51 @@ def register_cmaps(
 
 def get_color_brightness(r: float, g: float, b: float) -> float:
     """
-    Returns a brightness measure (0.0 to 1.0) for an RGB color in [0, 1].
+    Return a perceived-brightness measure for an RGB color.
 
-    This uses a weighted root-mean-square approach:
+    Uses the weighted root mean square
+    ``sqrt(0.299*r^2 + 0.587*g^2 + 0.114*b^2)``, which approximates how
+    the eye weighs the channels (more on green, less on blue).
 
-        brightness = sqrt(0.299*r^2 + 0.587*g^2 + 0.114*b^2)
+    Parameters
+    ----------
+    r, g, b : float
+        Color components, each in [0, 1].
 
-    It roughly approximates how the human eye perceives brightness
-    (placing more emphasis on green, less on blue, etc.).
-
-    Args:
-        r: Red component of the color (0.0 to 1.0).
-        g: Green component of the color (0.0 to 1.0).
-        b: Blue component of the color (0.0 to 1.0).
-
-    Returns:
-        A float representing the brightness, where 0.0 is darkest and 1.0 is brightest.
+    Returns
+    -------
+    float
+        The brightness, from 0.0 (darkest) to 1.0 (brightest).
     """
 
     return math.sqrt((0.299 * r * r) + (0.587 * g * g) + (0.114 * b * b))
 
 def inverse_brightness_color(bg_brightness: float, min_contrast: float = 0.0) -> str:
     """
-    Generates a grayscale color with inverse brightness to the input value.
+    Return a grayscale color of inverse brightness to the input value.
 
-    Creates a contrasting color: bright inputs produce dark outputs and vice versa.
-    Useful for ensuring visibility of elements against varying background brightnesses.
+    Bright inputs produce dark outputs and vice versa, keeping an element
+    visible against a background of varying brightness.
 
-    Args:
-        bg_brightness: Input brightness value between 0.0 (black) and 1.0 (white)
-        min_contrast: Minimum contrast offset (0.0-1.0) to enhance differentiation
-                      Higher values push colors further from middle gray
+    Parameters
+    ----------
+    bg_brightness : float
+        Input brightness, from 0.0 (black) to 1.0 (white).
+    min_contrast : float, default 0.0
+        Minimum contrast offset in [0, 1]; higher values push the result
+        further from middle gray.
 
-    Returns:
-        Hex color string (format: "#RRGGBB") representing the inverse brightness
+    Returns
+    -------
+    str
+        Hex color string of the form ``"#RRGGBB"``.
 
-    Examples:
-        >>> inverse_brightness_color(0.9)  # High brightness input gets dark output
-        '#191919'
-        >>> inverse_brightness_color(0.1)  # Low brightness input gets light output
-        '#E6E6E6'
+    Examples
+    --------
+    >>> inverse_brightness_color(0.9)
+    '#191919'
+    >>> inverse_brightness_color(0.1)
+    '#E6E6E6'
     """
     # Ensure brightness is within valid range
     bg_brightness = max(0.0, min(1.0, bg_brightness))

@@ -41,7 +41,7 @@ class LikelihoodMixin(AbstractPlot):
         and ``%(level_percent)`` the value as a percentage (e.g.
         ``'%(level_percent).0f%% CL'``). A missing or suppressed (``None``)
         entry yields an empty label. The template syntax is documented in
-        ``docs/plotting/label-templates.md``.
+        :doc:`/plotting/label-templates`.
         """
         key = 'sigma_level' if use_sigma else 'confidence_level'
         label = self.get_target_label(

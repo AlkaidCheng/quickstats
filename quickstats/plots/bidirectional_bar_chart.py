@@ -220,13 +220,14 @@ class BidirectionalBarChart(AbstractPlot):
             # the resolved color must also reach the edge
             if styles.get('color') is not None:
                 styles.setdefault('edgecolor', styles['color'])
-            handles[direction] = ax.bar(x, y, width=width, **styles)
+            styles['width'] = width
+            handles[direction] = ax.bar(x, y, **styles)
             if yerr is not None:
                 error_styles = self.get_target_styles(
                     'bar', f'{dataset}.{direction}.error')
                 error_styles.pop('label', None)
-                ax.bar(x, height=yerr * 2, bottom=y - yerr, width=width,
-                       **error_styles)
+                error_styles['width'] = width
+                ax.bar(x, height=yerr * 2, bottom=y - yerr, **error_styles)
         return handles['up'], handles['down']
 
     def get_selected_data(self, xattrib: str,

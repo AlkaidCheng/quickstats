@@ -186,6 +186,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Derived artist values (bar widths, the stacked flag, grid visibility, tick geometry, analysis-label text options, the legend-border facecolor, titles and comparison reference lines) assign on resolved styles copies, so a user styles entry carrying the same key no longer raises a duplicate-keyword TypeError. (!548)
 - Axis labels default to None (draw none) in PdfDistributionPlot and UpperLimitBenchmarkPlot, decorate_comparison_axis distinguishes an explicit empty label from the mode default, and ScoreDistributionPlot accepts ylabel=None. (!547)
 - Dict-form plot data must hold at least one dataset: an empty mapping is refused at intake across the plot classes instead of constructing a plot that can never draw. (!544)
 - Likelihood2DPlot: the bestfit search ignores NaN grid points instead of reporting one as the minimum, and NaN-region shading works for named targets. (!542)

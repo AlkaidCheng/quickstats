@@ -2580,7 +2580,7 @@ class AbstractPlot(AbstractObject):
             ax.set_ylabel(ylabel, **combined_styles["ylabel"])
 
         if title is not None:
-            ax.set_title(title, **self.styles["title"])
+            ax.set_title(title, **combined_styles["title"])
 
     def draw_axis_components(
         self,
@@ -2764,18 +2764,19 @@ class AbstractPlot(AbstractObject):
         if not callable(mode):
             mode = HistComparisonMode.parse(mode)
             draw_reference_line = self.config.get('draw_reference_line')
+            reference_line_styles = self.get_target_styles('reference_line')
             if mode == HistComparisonMode.RATIO:
                 if do_centralize:
                     centralize_axis(ax_ratio, which="y", ref_value=1, padding=ypad)
                 if draw_reference_line:
-                    ax_ratio.axhline(1, **self.styles["reference_line"])
+                    ax_ratio.axhline(1, **reference_line_styles)
                 if ylabel is None:
                     ylabel = "Ratio"
             elif mode == HistComparisonMode.DIFFERENCE:
                 if do_centralize:
                     centralize_axis(ax_ratio, which="y", ref_value=0, padding=ypad)
                 if draw_reference_line:
-                    ax_ratio.axhline(0, **self.styles["reference_line"])
+                    ax_ratio.axhline(0, **reference_line_styles)
                 if ylabel is None:
                     ylabel = "Difference"
         self.draw_axis_components(ax_ratio, xlabel=xlabel, ylabel=ylabel)

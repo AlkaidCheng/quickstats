@@ -2036,3 +2036,37 @@ class TestComparisonAxisLabels:
 
     def test_explicit_ylabel_wins(self):
         assert self.decorate(AbstractPlot(), 'ratio', ylabel='R') == 'R'
+
+
+class TestSplatCollisions:
+    """Derived values assign on resolved copies, so a user entry carrying
+    the same key never raises a duplicate-kwarg TypeError."""
+
+    @pytest.fixture(autouse=True)
+    def _close(self):
+        yield
+        plt.close('all')
+
+    def test_a_user_text_weight_survives_special_markup(self):
+        # the analysis label renders bold markup; a weight in its text
+        # options must not collide with the markup's font styles
+        plot = TestPlot(analysis_label_options={
+            'text_options': {'weight': 'light'}})
+        ax = plot.draw_frame()
+        assert ax.texts
+
+    def test_multirow_analysis_label_takes_user_text_options(self):
+        plot = TestPlot(analysis_label_options={
+            'text_options': {'fontsize': 11.0}})
+        axes = plot.draw_frame(frametype='multirow', nrows=2)
+        assert any(t for ax in axes for t in ax.texts)
+
+    def test_a_user_border_facecolor_does_not_collide(self):
+        plot = TestPlot(styles={'legend_border': {'facecolor': 'red'}},
+                        config={'polygon_legend_border': True})
+        ax = plot.draw_frame()
+        band = ax.fill_between([0.0, 1.0], [0.0, 0.0], [1.0, 1.0],
+                               label='Band')
+        plot.update_legend_handles({'band': band})
+        plot.draw_legend(ax, targets=['band'])
+        assert ax.get_legend() is not None

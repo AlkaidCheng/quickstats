@@ -14,11 +14,12 @@ class ScoreDistributionPlot(AbstractPlot):
     """
     Plot the score distribution of one or more sample groups.
 
-    Each key of `plot_options` is a named sample group drawn as a normalized
-    histogram (``plot_format='hist'``) or as normalized points with errors
-    (``plot_format='errorbar'``); a group pools the rows of its listed
-    samples. Without `plot_options`, each sample forms its own group.
-    Optional score boundaries are marked with vertical lines.
+    Each key of `plot_options` is a named sample group drawn as a histogram
+    (``plot_format='hist'``) or as points with errors
+    (``plot_format='errorbar'``), normalized to unit area by default; a
+    group pools the rows of its listed samples. Without `plot_options`,
+    each sample forms its own group. Optional score boundaries are marked
+    with vertical lines.
 
     The named targets are the group keys. Colors resolve through `color_map`,
     labels through `label_map`, and styles through `styles` / `styles_map`
@@ -92,6 +93,12 @@ class ScoreDistributionPlot(AbstractPlot):
         # how a group whose plot_options entry gives no 'plot_format' is
         # drawn: 'hist' (a histogram) or 'errorbar' (points with error bars)
         "plot_format": "hist",
+        # the y-axis label a draw resolves when `ylabel` is not given, keyed
+        # by the normalization state; {bin_width} is filled from the binning
+        'default_ylabel': {
+            'unnormalized': 'Events / {bin_width:.2f}',
+            'normalized': 'Fraction of Events / {bin_width:.2f}',
+        },
     }
 
     def __init__(self, data: dict[str, pd.DataFrame],
@@ -119,7 +126,8 @@ class ScoreDistributionPlot(AbstractPlot):
 
     def draw(self, column_name: str = "score", weight_name: Optional[str] = "weight",
              xlabel: Optional[str] = "Score",
-             ylabel: Optional[str] = "Fraction of Events / {bin_width:.2f}",
+             ylabel: Optional[str] = None,
+             normalize: bool = True,
              boundaries: Optional[list[float]] = None, nbins: int = 25,
              xmin: float = 0, xmax: float = 1,
              ymin: float = 0, ymax: float = 1, logy: bool = False) -> Axes:
@@ -130,12 +138,15 @@ class ScoreDistributionPlot(AbstractPlot):
         column_name : str, default "score"
             Name of the score variable in the dataframe.
         weight_name : Optional[str], default "weight"
-            If specified, weight the histogram by this variable; the
-            distribution is normalized to unit area either way.
+            If specified, weight the histogram by this variable.
         xlabel : str, optional, default "Score"
             Label of x-axis; ``None`` draws none.
-        ylabel : str, optional, default "Fraction of Events / {bin_width:.2f}"
-            Label of y-axis; ``None`` draws none.
+        ylabel : str, optional
+            Label of y-axis; ``None`` resolves the
+            ``config['default_ylabel']`` entry for the normalization
+            state. A ``{bin_width}`` field is filled from the binning.
+        normalize : bool, default True
+            Normalize each group's distribution to unit area.
         boundaries : Optional[list of float], default None
             If specified, draw score boundaries at the given values.
         nbins : int, default 25
@@ -160,17 +171,21 @@ class ScoreDistributionPlot(AbstractPlot):
 
             if plot_format == PlotFormat.HIST:
                 self._draw_hist(ax, df[column_name].to_numpy(), weights,
-                                group, options['styles'], nbins, xmin, xmax)
+                                group, options['styles'], nbins, xmin, xmax,
+                                normalize=normalize)
             elif plot_format == PlotFormat.ERRORBAR:
                 self._draw_errorbar(ax, df[column_name].to_numpy(), weights,
-                                    group, options['styles'], nbins, xmin, xmax)
+                                    group, options['styles'], nbins, xmin, xmax,
+                                    normalize=normalize)
             else:
                 # PlotFormat.parse maps None to None
                 raise ValueError(f'invalid plot format: {plot_format}')
 
         bin_width = (xmax - xmin) / nbins
-        if ylabel is not None:
-            ylabel = ylabel.format(bin_width=bin_width)
+        if ylabel is None:
+            ylabel = self.config['default_ylabel'][
+                'normalized' if normalize else 'unnormalized']
+        ylabel = ylabel.format(bin_width=bin_width)
 
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax)
@@ -245,10 +260,16 @@ class ScoreDistributionPlot(AbstractPlot):
     def _draw_hist(self, ax: Axes, values: np.ndarray,
                    weights: Optional[np.ndarray], group: str,
                    styles: dict[str, Any], nbins: int,
-                   xmin: float, xmax: float) -> None:
-        norm_weights = None if weights is None else weights / weights.sum()
+                   xmin: float, xmax: float,
+                   normalize: bool = True) -> None:
+        if normalize:
+            # unit weights for unweighted input, so the bin heights sum to
+            # one in both cases
+            if weights is None:
+                weights = np.ones(values.shape, dtype=float)
+            weights = weights / weights.sum()
         _, _, patches = ax.hist(values, nbins, range=(xmin, xmax),
-                                weights=norm_weights, **styles)
+                                weights=weights, **styles)
         # a step histogram returns its polygons in a list, a bar histogram one
         # BarContainer; the label is passed explicitly because a bar histogram
         # labels its first bar while the container itself carries a hidden
@@ -260,12 +281,13 @@ class ScoreDistributionPlot(AbstractPlot):
     def _draw_errorbar(self, ax: Axes, values: np.ndarray,
                        weights: Optional[np.ndarray], group: str,
                        styles: dict[str, Any], nbins: int,
-                       xmin: float, xmax: float) -> None:
-        # the weighted histogram normalized to unit area; 'auto' errors give
-        # the Poisson interval for unit weights and the sumw2 error otherwise
+                       xmin: float, xmax: float,
+                       normalize: bool = True) -> None:
+        # 'auto' errors give the Poisson interval for unit weights and the
+        # sumw2 error otherwise
         y, bin_edges, yerr = histogram(
             values, weights=weights, bins=nbins, bin_range=(xmin, xmax),
-            normalize=True, evaluate_error=True, error_mode='auto')
+            normalize=normalize, evaluate_error=True, error_mode='auto')
         bin_centers = bin_edge_to_bin_center(bin_edges)
         handle = ax.errorbar(bin_centers, y, yerr=yerr, **styles)
         self.update_legend_handles({'errorbar': handle}, domain=group)

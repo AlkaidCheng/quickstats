@@ -56,6 +56,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The plotting docstrings cross-reference the design notes as documentation links and render cleanly in the Sphinx build. (!554)
 - UpperLimit2DPlot, UpperLimit3DPlot and TestStatisticDistributionPlot no longer draw an analysis label by default. (!553)
 - draw_analysis_label takes collab in place of colab and no longer assumes a default collaboration or status. (!553)
 - The plotting docstrings are trimmed to user-facing reference prose, with missing docstrings added on the major public draw surfaces. (!552)

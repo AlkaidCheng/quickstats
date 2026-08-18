@@ -1665,6 +1665,24 @@ class TestDataIntake:
         assert list(plot._name_roles) == ['a']
         assert plot.data is loaded
 
+    def test_an_empty_mapping_is_refused(self):
+        # a mapping must hold at least one dataset: an empty dict would
+        # construct a plot that can never draw
+        with pytest.raises(ValueError, match='at least one dataset'):
+            TestPlot(data={})
+
+    def test_a_mapping_format_refuses_an_empty_dict_too(self):
+        class MappingPlot(AbstractPlot):
+            DATA_FORMAT = DataFormat.MAPPING
+        with pytest.raises(ValueError, match='at least one dataset'):
+            MappingPlot(data={})
+
+    def test_a_refused_empty_reload_leaves_the_data(self):
+        plot = TestPlot(data={'a': [1.0]})
+        with pytest.raises(ValueError, match='at least one dataset'):
+            plot.load_data({})
+        assert list(plot.data) == ['a']
+
     def test_a_refused_type_leaves_the_plot_pristine(self):
         plot = TypedPlot(self._frame('a'))
         loaded = plot.data

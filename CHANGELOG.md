@@ -180,6 +180,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Dict-form plot data must hold at least one dataset: an empty mapping is refused at intake across the plot classes instead of constructing a plot that can never draw. (!544)
 - Likelihood2DPlot: the bestfit search ignores NaN grid points instead of reporting one as the minimum, and NaN-region shading works for named targets. (!542)
 - UpperLimit2DPlot: a partial constraint_options config override keeps the remaining defaults instead of crashing on the missing keys. (!542)
 - ForestPlot: a series without uncertainties annotates the bare value instead of a dangling plus-minus. (!542)

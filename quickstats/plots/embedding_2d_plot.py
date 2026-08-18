@@ -231,33 +231,6 @@ class Embedding2DPlot(AbstractPlot):
             raise ValueError(f'must have shape (N, 2), got {coords.shape}')
         return coords
 
-    def parse_data(self, data: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
-        """
-        Read the coordinates of every class, refusing an empty mapping.
-
-        Parameters
-        ----------
-        data : dict of str to numpy.ndarray
-            The two-column embedding coordinates per class, keyed by class
-            name.
-
-        Returns
-        -------
-        Dict[str, numpy.ndarray]
-            The coordinates per class.
-
-        Raises
-        ------
-        TypeError
-            If the input is not a dictionary of readable coordinates.
-        ValueError
-            If the dictionary is empty or an array is not two-column.
-        """
-        data = super().parse_data(data)
-        if not data:
-            raise ValueError("data must contain at least one entry")
-        return data
-
     def register_data_names(self, data: dict[str, np.ndarray]) -> None:
         """
         Register the class names.

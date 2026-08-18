@@ -56,6 +56,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- PdfDistributionPlot and BidirectionalBarChart select datasets by name through draw(datasets=...), with the standard up-front validation. (!556)
 - The MultiData plot family selects datasets through datasets-named options (General1DPlot and HistogramPlot draw(datasets=...), TwoPanel datasets_upper/lower, TwoAxis datasets_first/second, MultiPanel panel_datasets, configure_stats(datasets=...)), with unknown names rejected up front. (!555)
 - The plotting docstrings cross-reference the design notes as documentation links and render cleanly in the Sphinx build. (!554)
 - UpperLimit2DPlot, UpperLimit3DPlot and TestStatisticDistributionPlot no longer draw an analysis label by default. (!553)
@@ -195,6 +196,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- An unknown name in VariableDistributionPlot's explicit dataset selection or in PdfDistributionPlot's comparison options is rejected up front with the standard diagnostic instead of failing mid-draw. (!556)
 - Statistical annotations configured with the default selection now draw for dict-form data; each dataset gets its own configuration copy. (!555)
 - Two shared-state mutations: HistogramPlot.draw_errorbar no longer writes per-call overrides into the live styles store, and ratio_frame no longer mutates the caller's gridspec styles. (!551)
 - Legend labels for error bands, masked regions, blind segments and correlation-plot labels resolve through the framework label cascade, so templates fill, wildcard entries match, and isolated entries are reachable. (!550)

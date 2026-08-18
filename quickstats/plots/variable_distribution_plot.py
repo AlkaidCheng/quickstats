@@ -398,8 +398,6 @@ class VariableDistributionPlot(HistogramPlot):
             # merged underneath at the draw sites; injecting them here would trip
             # the cross-target consistency check for stacked targets
             error_styles = mp.concat(({}, options.get('error_styles', {})), copy=True)
-            # Reuse color of the plot for the error if not specified
-            error_styles['color'] = error_styles.get('color') or styles['color']
             error_target = self.label_map.format(target, 'error')
             error_styles.setdefault(
                 'label', self.get_target_label('error', target) or error_target)
@@ -471,7 +469,15 @@ class VariableDistributionPlot(HistogramPlot):
                 use_sequence_options=use_sequence_options
             )
             styles = mp.concat((styles, self.get_target_styles(options['plot_format'].artist, target, merge=False)))
-            error_styles_map = {t: components[t].pop('error_styles') for t in targets_group}
+            error_styles_map = {}
+            for t in targets_group:
+                member_error = components[t].pop('error_styles')
+                # a stack member's plot colour is fixed at resolve time (the
+                # stacked artist takes the colour list), so its error inherits
+                # that same colour here; the drawn stack realizes exactly it
+                if self.get_target_config('inherit_color', t):
+                    member_error.setdefault('color', styles_map[t].get('color'))
+                error_styles_map[t] = member_error
             use_sequence_options &= not combine_stacked_error
             error_styles = _merge_styles(
                 error_styles_map, primary_target,

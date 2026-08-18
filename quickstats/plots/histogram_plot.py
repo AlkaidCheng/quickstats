@@ -299,9 +299,6 @@ class HistogramPlot(MultiDataPlot):
                     self.get_target_label('error', name) or error_target)
             else:
                 error_styles.setdefault('label', styles.get('label'))
-            inherit_color = self.get_target_config('inherit_color', name)
-            if inherit_color:
-                error_styles.setdefault('color', styles['color'])
             masked_styles = self.get_target_styles(
                 f'masked_{plot_format.artist}', name, merge=False
             ) or None
@@ -775,7 +772,7 @@ class HistogramPlot(MultiDataPlot):
                 zorder = plot_handle.get_zorder()
                 if self.config['error_on_top']:
                     error_styles_current['zorder'] = zorder + 0.1
-                if self.config['inherit_color']:
+                if self.get_target_config('inherit_color', domain):
                     error_styles_current['color'] = color
 
             if error_styles_current.get('color', None) is None:
@@ -805,16 +802,23 @@ class HistogramPlot(MultiDataPlot):
         if (not isinstance(histogram, StackedHistogram)) or \
            (isinstance(histogram, StackedHistogram) and combine_stacked_error):
             error_color = error_styles.get('color')
-            # fall back to the artist default color at draw time
+            # a per-member color list cannot color the one combined artist;
+            # drop it so the realized plot color is inherited at draw time
             if isinstance(error_color, list):
                 error_color = None
             error_label = error_styles.get('label')
             if isinstance(error_label, list):
                 error_label = self.get_target_label('error', domain) or domain
             error_styles = mp.concat(
-                (error_styles, {'color': error_color, 'label': error_label}),
+                (error_styles, {'label': error_label}),
                 copy=True
             )
+            # an absent color stays absent (an explicit None key would read
+            # as a color specification and block the inheritance)
+            if error_color is None:
+                error_styles.pop('color', None)
+            else:
+                error_styles['color'] = error_color
             if masked_styles is not None:
                 masked_label = self.get_target_label('masked', domain) or domain
                 masked_styles = mp.concat(

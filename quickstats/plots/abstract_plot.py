@@ -348,14 +348,14 @@ class AbstractPlot(AbstractObject):
         dataset, a mapping of named datasets, or either, with each dataset
         read by :meth:`parse_dataset`. The form follows the input's own type,
         so under ``DataFormat.ANY`` a dict names datasets and anything else is
-        one dataset.
+        one dataset. A mapping must hold at least one dataset: an empty dict
+        would construct a plot that can never draw.
 
         A subclass overrides this for what it can only say about the input as
-        a whole (that a mapping may not be empty, that a lone dataset is
-        stored under a null key), calling up first and working on what that
-        returns; what it says about one dataset belongs in
-        :meth:`parse_dataset`. An override may take further keyword options,
-        which :meth:`load_data` forwards.
+        a whole (that a lone dataset is stored under a null key, say),
+        calling up first and working on what that returns; what it says about
+        one dataset belongs in :meth:`parse_dataset`. An override may take
+        further keyword options, which :meth:`load_data` forwards.
 
         Parameters
         ----------
@@ -381,6 +381,10 @@ class AbstractPlot(AbstractObject):
             raise TypeError(
                 f'data must be {self._data_form_text()}, '
                 f'got {type(data).__name__}'
+            )
+        if not data:
+            raise ValueError(
+                'dict-form data must hold at least one dataset'
             )
         parsed = {}
         for name, dataset in data.items():

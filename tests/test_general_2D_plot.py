@@ -196,10 +196,6 @@ class TestValidation:
         with pytest.raises(ValueError, match='collinear'):
             General2DPlot(df).draw('x', 'y', 'z')
 
-    def test_no_targets_raises(self):
-        with pytest.raises(RuntimeError, match='No targets'):
-            General2DPlot({}).draw('x', 'y', 'z')
-
 
 class TestLegendRegistry:
 

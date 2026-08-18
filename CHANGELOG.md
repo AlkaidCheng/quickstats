@@ -55,6 +55,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- PdfDistributionPlot's blind-segment and comparison reference lines are styled through the styles surface, its draw gains a legend_order option, and the blind_linestyle and ratio_line_styles config entries are removed. (!551)
 - Axis limits and legend borders route through the shared framework mechanisms in the limit and distribution plots. (!547)
 - UpperLimit2DPlot's data takes a single DataFrame or a mapping of named datasets, selected and styled by name through draw(datasets=...). (!546)
 - UpperLimit2DPlot's constraint_options config entry is renamed interval_options, and draw_constraint to draw_intervals, matching the interval vocabulary of the annotation surface. (!546)
@@ -150,6 +151,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- General2DPlot's config_map constructor option, which nothing in its chain consumed. (!551)
 - UpperLimit2DPlot's add_data method, the additional_data constructor option, and the built-in primary/secondary dataset vocabulary with its hatch and colour defaults. (!546)
 - The unused per-dataset config parameter of UpperLimit2DPlot.add_data and draw_single_data. (!542)
 - UpperLimit2DPlot's constraint *_fmt config templates; the annotation texts are label-map entries. (!540)
@@ -186,6 +188,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Two shared-state mutations: HistogramPlot.draw_errorbar no longer writes per-call overrides into the live styles store, and ratio_frame no longer mutates the caller's gridspec styles. (!551)
 - Legend labels for error bands, masked regions, blind segments and correlation-plot labels resolve through the framework label cascade, so templates fill, wildcard entries match, and isolated entries are reachable. (!550)
 - A user styles entry sharing a key with a draw site's derived value merges instead of raising a duplicate-keyword TypeError. (!548)
 - Axis labels default to None (draw none) across the remaining plot classes, and ScoreDistributionPlot no longer crashes on ylabel=None. (!547)

@@ -479,7 +479,8 @@ class Embedding2DPlot(AbstractPlot):
 
         if self.config["draw_grid"]:
             grid_styles = self.get_target_styles("grid")
-            ax.grid(True, **grid_styles)
+            grid_styles.setdefault('visible', True)
+            ax.grid(**grid_styles)
 
         # Artists registered via add_point, add_annotation, etc. render
         # before the legend so a labelled one takes its legend entry.

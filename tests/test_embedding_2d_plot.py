@@ -280,3 +280,16 @@ class TestReload:
         assert 'sig' in plot._name_roles
         assert list(plot.data) == ['sig']
         plot.draw()
+
+
+class TestGridCollision:
+    """The grid visibility rides the styles copy, so a user 'visible' entry
+    never collides with the draw_grid toggle."""
+
+    def test_a_user_grid_visible_does_not_collide(self, data):
+        # matplotlib turns the grid on whenever style kwargs accompany the
+        # call, so the entry cannot lower visibility; it must not crash
+        plot = Embedding2DPlot(data, styles={'grid': {'visible': True}},
+                               config={'draw_grid': True})
+        ax = plot.draw()
+        assert any(line.get_visible() for line in ax.get_xgridlines())

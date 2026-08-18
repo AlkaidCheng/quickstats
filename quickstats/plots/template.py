@@ -684,20 +684,12 @@ def _format_x_axis(
     if x_axis_styles:
         x_styles.update(x_axis_styles)
 
-    ax.tick_params(
-        axis="x",
-        which="major",
-        length=major_length,
-        width=major_width,
-        **x_styles
-    )
-    ax.tick_params(
-        axis="x",
-        which="minor",
-        length=minor_length,
-        width=minor_width,
-        **x_styles
-    )
+    ax.tick_params(axis="x", which="major",
+                   **{**x_styles, 'length': major_length,
+                      'width': major_width})
+    ax.tick_params(axis="x", which="minor",
+                   **{**x_styles, 'length': minor_length,
+                      'width': minor_width})
 
     set_axis_tick_styles(ax.xaxis, xtick_styles)
 
@@ -736,20 +728,12 @@ def _format_y_axis(
     if y_axis_styles:
         y_styles.update(y_axis_styles)
 
-    ax.tick_params(
-        axis="y",
-        which="major",
-        length=major_length,
-        width=major_width,
-        **y_styles
-    )
-    ax.tick_params(
-        axis="y",
-        which="minor",
-        length=minor_length,
-        width=minor_width,
-        **y_styles
-    )
+    ax.tick_params(axis="y", which="major",
+                   **{**y_styles, 'length': major_length,
+                      'width': major_width})
+    ax.tick_params(axis="y", which="minor",
+                   **{**y_styles, 'length': minor_length,
+                      'width': minor_width})
 
     set_axis_tick_styles(ax.yaxis, ytick_styles)
 
@@ -1141,11 +1125,13 @@ def multirow_frame(
             axis.set_prop_cycle(domain_prop_cycle)
 
     if analysis_label_options is not None:
-        draw_analysis_label(
-            axes[0],
-            text_options=main_styles.get("text"),
-            **analysis_label_options
-        )
+        # the frame's text styles seed text_options, with the caller's own
+        # text_options merged over them; assigned on a copy so the caller's
+        # dict cannot collide with the text_options keyword
+        options = dict(analysis_label_options)
+        options['text_options'] = mp.concat(
+            (main_styles.get("text"), options.get('text_options')), copy=True)
+        draw_analysis_label(axes[0], **options)
 
     if nrows == 1:
         return figure, axes[0]
@@ -1460,22 +1446,22 @@ def draw_text(
                 for pattern, font_styles in SPECIAL_TEXT_PATTERNS.items():
                     match = re.match(pattern, component)
                     if match:
+                        call_styles = {**styles, 'transform': transform,
+                                       **font_styles}
                         text = axis.text(
                             current_x,
                             y,
                             match.group(1),
-                            transform=transform,
-                            **styles,
-                            **font_styles
+                            **call_styles
                         )
                         break
             else:
+                call_styles = {**styles, 'transform': transform}
                 text = axis.text(
                     current_x,
                     y,
                     component,
-                    transform=transform,
-                    **styles
+                    **call_styles
                 )
 
             if text is not None:
@@ -1843,12 +1829,12 @@ def remake_handles(
                 isinstance(subhandle, (PolyCollection, BarContainer))
                 or (isinstance(subhandle, Polygon) and subhandle.get_fill())
             ):
-                border_style = border_styles or {}
+                border_style = dict(border_styles or {})
+                border_style['facecolor'] = 'none'
                 border_handle = Rectangle(
                     (0, 0),
                     1,
                     1,
-                    facecolor="none",
                     **border_style
                 )
                 new_subhandles.append(border_handle)

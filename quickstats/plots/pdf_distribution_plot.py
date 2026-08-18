@@ -316,7 +316,8 @@ class PdfDistributionPlot(AbstractPlot):
                 else:
                     yerr_lo = yerr_hi = yerr
                 width = np.diff(x)[0] if len(x) > 1 else 1.0
-                handle_shade = ax.bar(x, yerr_lo + yerr_hi, width=width,
+                bar_options.setdefault('width', width)
+                handle_shade = ax.bar(x, yerr_lo + yerr_hi,
                                       bottom=y - yerr_lo, **bar_options)
                 handle = (handle_shade, handle)
         else:

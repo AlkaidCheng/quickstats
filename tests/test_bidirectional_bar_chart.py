@@ -218,3 +218,12 @@ class TestValidation:
         _draw(plot)
         _draw(plot)
         assert BidirectionalBarChart.STYLES == before
+
+
+class TestWidthCollision:
+    """The derived bar width assigns on the styles copy, so a user width
+    never collides."""
+
+    def test_a_user_bar_width_does_not_collide(self, data):
+        plot = BidirectionalBarChart(data, styles={'bar': {'width': 0.4}})
+        _draw(plot)

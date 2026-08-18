@@ -418,11 +418,11 @@ class HistogramPlot(MultiDataPlot):
             if isinstance(histogram, StackedHistogram):
                 x = [h.bin_centers for h in histogram.histograms.values()]
                 y = [h.bin_content for h in histogram.histograms.values()]
+                styles['stacked'] = True
                 n, _, patches = ax.hist(
                     x,
                     weights=y,
                     bins=histogram.bin_edges,
-                    stacked=True,
                     **styles,
                 )
                 handles = list(patches)

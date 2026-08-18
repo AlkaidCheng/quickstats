@@ -232,6 +232,12 @@ class TestModernizationFixes:
         plot = _make(x, y, error_format='shade', yerr=e)
         plot.draw()
 
+    def test_a_user_shade_width_does_not_collide(self):
+        x, y, e = self._gauss()
+        plot = _make(x, y, error_format='shade', yerr=e)
+        plot.styles['fill_between']['width'] = 0.1
+        plot.draw()
+
     def test_hist_with_user_align_does_not_collide(self):
         x, y, e = self._gauss()
         plot = PdfDistributionPlot(_data(x, y, yerr=e),

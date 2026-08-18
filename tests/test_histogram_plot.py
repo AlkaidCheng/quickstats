@@ -41,3 +41,11 @@ class TestInputForms:
         ax = HistogramPlot({'stk': stack}).draw()
         facecolors = {patch.get_facecolor() for patch in ax.patches}
         assert len(facecolors) >= 2
+
+    def test_a_user_stacked_key_does_not_collide(self):
+        stack = StackedHistogram({'s1': _hist(np.full(10, 3.0)),
+                                  's2': _hist(np.full(10, 2.0))})
+        plot = HistogramPlot({'stk': stack},
+                             styles={'hist': {'stacked': False}})
+        ax = plot.draw()
+        assert len(ax.patches) > 0

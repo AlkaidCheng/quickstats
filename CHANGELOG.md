@@ -55,6 +55,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Plot data handling is one uniform surface: dict-form data's keys are validated dataset atoms (string keys only; a None key is refused), read back through get_dataset with optional copying, and drawn through a shared datasets= resolution — no selection draws every dataset for co-equal-dataset plots and is required for predominantly-single-dataset plots (DATASETS_REQUIRED); UpperLimitBenchmarkPlot's get_target_df is renamed get_dataset. (!545)
 - Plot config options merge deeply at construction, so overriding one key of a dict-valued option keeps the class defaults for the rest. (!542)
 - Likelihood1DPlot's level-interval annotations: the block placement is the level_interval config entry, and the per-range bracket template and joining separator are level_interval label-map entries with the decimal precision part of the template. (!542)
 - UpperLimit2DPlot's allowed-range annotations bake the decimal precision into the interval and length label templates; the constraint_options decimal_place option is removed. (!542)

@@ -57,7 +57,10 @@ class MultiPanel1DPlot(General1DPlot):
             Input data. Either a single DataFrame or a dictionary mapping
             dataset names to DataFrames.
         color_map : dict, optional
-            Color overrides by dataset name.
+            Color overrides by dataset name; a panel-scoped
+            ``'axis_<i>.<dataset>'`` entry overrides the bare entry for
+            that panel alone (the same scoping applies in `label_map`,
+            `styles` and `config_map`).
         color_cycle : ColormapType, optional
             Color cycle for automatic color assignment.
         color_cycle_map : dict, optional

@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Panel-scoped styling in the panel plot classes: a '<panel>.<dataset>' entry in color_map, label_map, styles or config_map overrides the bare entry for that panel alone. (!557)
 - An add_analysis_label method on AbstractPlot drawing the analysis label as a registered artist, with options presets and per-domain text styling. (!553)
 - A Sphinx documentation site skeleton building the plotting design notes and a generated quickstats.plots API reference, installable via the docs optional-dependency extra. (!541)
 - Custom axis domain names on the multirow frame: draw_frame(frametype='multirow', domains=...) keys each axis's styles and color cycle by name. (!519)

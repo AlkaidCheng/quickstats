@@ -2153,7 +2153,7 @@ class AbstractPlot(AbstractObject):
         List[str]
             The default legend targets.
         """
-        labeled = self.get_labelled_legend_domains()
+        labeled = self.get_labeled_legend_domains()
         if not self.LEGEND_ORDER:
             return labeled
         # a name owned by the artist registry (a user add_hline / add_point,
@@ -2164,7 +2164,7 @@ class AbstractPlot(AbstractObject):
         canonical = [name for name in self.LEGEND_ORDER if not self.has_artist(name)]
         return canonical + [name for name in labeled if name not in canonical]
 
-    def get_labelled_legend_domains(self) -> list[str]:
+    def get_labeled_legend_domains(self) -> list[str]:
         """
         Get list of domains that have valid legend labels.
 

@@ -210,7 +210,7 @@ class MultiPanel1DPlot(General1DPlot):
             # 'axis_<i>.<name>' paths, which must be cut back to panel-local
             # names before draw_legend re-scopes them with the panel domain
             labeled = (
-                self.get_labelled_legend_domains()
+                self.get_labeled_legend_domains()
                 if legend_order is None else None
             )
             for index, ax in enumerate(axes):

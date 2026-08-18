@@ -742,7 +742,7 @@ class General2DPlot(MultiDataPlot):
         if legend_order is not None:
             self.legend_order = legend_order
         else:
-            self.legend_order = self.get_labelled_legend_domains()
+            self.legend_order = self.get_labeled_legend_domains()
 
         if self.config['draw_legend']:
             self.draw_legend(ax)

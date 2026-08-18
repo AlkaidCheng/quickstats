@@ -383,7 +383,8 @@ class VariableDistributionPlot(HistogramPlot):
             # Reuse color of the plot for the error if not specified
             error_styles['color'] = error_styles.get('color') or styles['color']
             error_target = self.label_map.format(target, 'error')
-            error_styles.setdefault('label', self.label_map.get(error_target) or error_target)
+            error_styles.setdefault(
+                'label', self.get_target_label('error', target) or error_target)
 
             options.update({
                 'plot_format': plot_format,
@@ -463,8 +464,8 @@ class VariableDistributionPlot(HistogramPlot):
                 # one band covers the whole stack, so it belongs to the stack
                 # rather than to any target within it and is named by the stack
                 # (config['stacked_object_id'])
-                error_styles['label'] = self.label_map.get(
-                    f'{target}.error', f'{target}.error')
+                error_styles['label'] = (
+                    self.get_target_label('error', target) or f'{target}.error')
             options.update({
                 'styles': styles,
                 'error_styles': error_styles

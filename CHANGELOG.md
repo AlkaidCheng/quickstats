@@ -186,6 +186,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Legend labels for error bands, masked regions, blind segments and correlation-plot labels resolve through the framework label cascade, so templates fill, wildcard entries match, and isolated entries are reachable. (!550)
 - A user styles entry sharing a key with a draw site's derived value merges instead of raising a duplicate-keyword TypeError. (!548)
 - Axis labels default to None (draw none) across the remaining plot classes, and ScoreDistributionPlot no longer crashes on ylabel=None. (!547)
 - Dict-form plot data must hold at least one dataset: an empty mapping is refused at intake across the plot classes instead of constructing a plot that can never draw. (!544)

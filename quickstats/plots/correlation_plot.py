@@ -192,7 +192,7 @@ class CorrelationPlot(AbstractPlot):
             colorbar_styles['cax'] = cax
             cbar = self.figure.colorbar(handle, **colorbar_styles)
             if colorbar_label is None:
-                colorbar_label = self.label_map.get('colorbar')
+                colorbar_label = self.get_target_label('colorbar')
             if colorbar_label:
                 colorbar_label_styles = self.get_target_styles('colorbar_label')
                 colorbar_label_styles['label'] = colorbar_label
@@ -214,7 +214,8 @@ class CorrelationPlot(AbstractPlot):
         xlabelpad = xticklabel_styles.pop('pad', None)
         xlabelpos = xticklabel_styles.pop('position', 'top')
         ax.set_xticklabels(
-            [self.label_map.get(label, label) for label in self.data.columns],
+            [self.get_target_label(label) or label
+             for label in self.data.columns],
             **xticklabel_styles
         )
         if xlabelpad is not None:
@@ -226,7 +227,8 @@ class CorrelationPlot(AbstractPlot):
         ylabelpad = yticklabel_styles.pop('pad', None)
         ylabelpos = yticklabel_styles.pop('position', 'left')
         ax.set_yticklabels(
-            [self.label_map.get(label, label) for label in self.data.index],
+            [self.get_target_label(label) or label
+             for label in self.data.index],
             **yticklabel_styles
         )
         if ylabelpad is not None:

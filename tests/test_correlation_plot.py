@@ -124,3 +124,19 @@ class TestColorbarAxesStyles:
     def test_the_config_key_is_gone(self):
         assert 'cax_kwargs' not in CorrelationPlot.CONFIG
         assert 'axis_divider' in CorrelationPlot.STYLES
+
+
+class TestLabelResolution:
+    """The colorbar and tick labels resolve through get_target_label, so
+    map entries and templates reach the render."""
+
+    def test_mapped_tick_labels_render(self, corr):
+        plot = CorrelationPlot(corr, label_map={'a': 'Var A [GeV]'})
+        ax = plot.draw()
+        assert 'Var A [GeV]' in [t.get_text() for t in ax.get_xticklabels()]
+
+    def test_the_colorbar_label_resolves_from_the_map(self, corr):
+        plot = CorrelationPlot(corr, label_map={'colorbar': 'Corr'})
+        ax = plot.draw(draw_colorbar=True)
+        labels = [a.get_ylabel() for a in ax.figure.axes if a is not ax]
+        assert 'Corr' in labels

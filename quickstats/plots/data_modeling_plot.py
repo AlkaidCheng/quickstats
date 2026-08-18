@@ -292,7 +292,7 @@ class DataModelingPlot(HistogramPlot):
                 )
                 styles = self.get_target_styles(plot_format.artist, role, merge=False)
                 styles.update(self.get_target_styles(plot_format.artist, target, merge=False))
-                styles.setdefault('label', self.label_map.get(target) or target)
+                styles.setdefault('label', self.get_target_label(target) or target)
                 styles.setdefault('color', styles.get('color') or self.get_next_color())
 
                 error_format = ErrorDisplayFormat.parse(
@@ -304,7 +304,9 @@ class DataModelingPlot(HistogramPlot):
                 isolate_error_legend = self.get_target_config('isolate_error_legend', target)
                 if isolate_error_legend:
                     error_target = self.label_map.format(target, 'error')
-                    error_styles.setdefault('label', self.label_map.get(error_target) or error_target)
+                    error_styles.setdefault(
+                        'label',
+                        self.get_target_label('error', target) or error_target)
                 else:
                     error_styles.setdefault('label', styles['label'])
                 inherit_color = self.get_target_config('inherit_color', target)

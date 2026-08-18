@@ -520,7 +520,7 @@ class PdfDistributionPlot(AbstractPlot):
             # subclasses tuple).
             main_handle = handle[-1] if type(handle) is tuple else handle
             if plot_type == PdfPlotType.HIST:
-                # a BarContainer: the visible colour is the first bar's facecolor
+                # a BarContainer: the visible color is the first bar's facecolor
                 self.colors[name] = main_handle[0].get_facecolor() if len(main_handle) else None
             elif not main_handle.get_children():
                 self.colors[name] = main_handle.get_color()

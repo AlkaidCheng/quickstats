@@ -81,8 +81,8 @@ class General2DPlot(MultiDataPlot):
         The colormesh and the contours take a colormap instead, set
         through `cmap` or a ``cmap`` styles entry.
     color_cycle : ColormapType, optional
-        The plot's colormap, from which the axes take their color cycle and
-        anything without a mapped colormap of its own falls back.
+        The colormap the axes take their color cycle from; field artists
+        without a mapped colormap keep the one their styles carry.
     color_cycle_map : dict, optional
         Colormaps by artist, by dataset, or by both, replacing the
         colormap of the fields they address (see above).
@@ -215,8 +215,9 @@ class General2DPlot(MultiDataPlot):
         color_map : dict, optional
             Color overrides by dataset name, applied to the scatter overlay.
         color_cycle : ColormapType, optional
-            The plot's colormap, which the axes cycle through and which
-            anything without a mapped colormap falls back to.
+            The colormap the axes take their color cycle from; field
+            artists without a mapped colormap keep the one their styles
+            carry.
         color_cycle_map : dict, optional
             Colormaps by artist, by dataset, or by both.
         label_map : dict, optional

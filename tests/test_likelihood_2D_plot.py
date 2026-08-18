@@ -27,7 +27,7 @@ def level_color(plot, target, artist, key='1_sigma'):
 
 
 class TestReservedArtistNames:
-    """A level's colour is keyed by the artist drawing it, so an artist name
+    """A level's color is keyed by the artist drawing it, so an artist name
     is a domain component and a target may not take one."""
 
     @pytest.mark.parametrize('name', ['contour', 'contourf'])
@@ -44,7 +44,7 @@ class TestReservedArtistNames:
 
     def test_the_rejected_name_is_the_one_that_misresolved(self, nll):
         # a target named 'contour' spelled the line artist's key when asking
-        # for its own fill colour, and took the line's colour for its fill
+        # for its own fill color, and took the line's color for its fill
         plot = Likelihood2DPlot({'ds': nll})
         assert Likelihood2DPlot.COLOR_MAP['contour.1_sigma'] != \
             Likelihood2DPlot.COLOR_MAP['contourf.1_sigma']
@@ -54,7 +54,7 @@ class TestReservedArtistNames:
 
 class TestColorPrecedenceIsUnchanged:
     """The lookup order is not the defect and must stay: a caller's
-    target-scoped colour outranks the class's artist default."""
+    target-scoped color outranks the class's artist default."""
 
     def test_a_target_scoped_color_beats_the_artist_default(self, nll):
         plot = Likelihood2DPlot({'ds': nll}, color_map={'ds.1_sigma': 'red'})

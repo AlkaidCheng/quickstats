@@ -216,7 +216,7 @@ class TestResolution:
         # with a zero threshold no section counts as dark
         ax = StackedBarChart(
             df, config={'text_color_threshold': 0.0}).draw()
-        assert {t.get_color() for t in ax.texts} == {'darkgrey'}
+        assert {t.get_color() for t in ax.texts} == {'darkgray'}
 
     def test_dotted_category_name_raises(self, df):
         frame = df.rename(columns={'catA': 'cat.A'})
@@ -253,7 +253,7 @@ class TestLegend:
         plot.draw()
         assert plot.get_handle('catA') is not None
 
-    def test_labelled_artist_trails_the_legend(self, df):
+    def test_labeled_artist_trails_the_legend(self, df):
         plot = StackedBarChart(df)
         plot.add_vline(50.0, label='Half')
         ax = plot.draw()

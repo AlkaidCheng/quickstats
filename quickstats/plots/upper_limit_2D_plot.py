@@ -16,7 +16,7 @@ from quickstats.maths.interpolation import get_intervals_between_curves
 
 class UpperLimit2DPlot(AbstractPlot):
 
-    # the words the class leads a styles or colour key with, and does not
+    # the words the class leads a styles or color key with, and does not
     # itself use as an artist or dataset name. A curve or highlight named
     # through add_curve / add_highlight takes that name as its styling
     # domain, and a dataset of dict-form data takes its key as the leading

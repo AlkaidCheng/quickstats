@@ -225,7 +225,7 @@ class TestNamingValidation:
 
     def test_group_label_legal_text_renders_and_redraws(self):
         # a dot-free, non-reserved, non-colliding label still renders, its
-        # <text>.group_label colour override still applies, and because the
+        # <text>.group_label color override still applies, and because the
         # atom is transient a redraw does not clash with itself
         plot = ForestPlot(_data(), series_map=SINGLE_SPEC,
                           color_map={'grp.group_label': 'red'},
@@ -322,26 +322,26 @@ class TestLegend:
         assert [t.get_text() for t in ax.get_legend().get_texts()] == \
             ['observed', 'expected', 'stat', 'syst']
 
-    def test_default_order_includes_labelled_framework_artist(self):
+    def test_default_order_includes_labeled_framework_artist(self):
         plot = ForestPlot(_multi_data(), series_map=MULTI_SPEC,
                           config={'draw_legend': True})
         plot.add_vline(1.0, name='sm', label='SM prediction')
         ax = plot.draw(legend_merge={'observed': True})
-        # a labelled add_vline trails the series/band entries in the default
+        # a labeled add_vline trails the series/band entries in the default
         # legend, as it would under an explicit legend_order
         assert [t.get_text() for t in ax.get_legend().get_texts()] == \
             ['observed', 'expected', 'stat', 'syst', 'SM prediction']
 
-    def test_auto_order_includes_labelled_framework_artist(self):
+    def test_auto_order_includes_labeled_framework_artist(self):
         # the 'auto' legend (>1 series, default config) names the series
-        # alone; a labelled framework artist still trails it
+        # alone; a labeled framework artist still trails it
         plot = ForestPlot(_multi_data(), series_map=MULTI_SPEC)
         plot.add_vline(1.0, name='sm', label='SM prediction')
         ax = plot.draw()
         assert [t.get_text() for t in ax.get_legend().get_texts()] == \
             ['observed', 'expected', 'SM prediction']
 
-    def test_default_order_excludes_unlabelled_framework_artist(self):
+    def test_default_order_excludes_unlabeled_framework_artist(self):
         plot = ForestPlot(_multi_data(), series_map=MULTI_SPEC,
                           config={'draw_legend': True})
         plot.add_vline(1.0)  # anonymous (no label), so no legend entry
@@ -360,8 +360,8 @@ class TestLegend:
             ['SM prediction', 'observed', 'expected']
 
 
-class TestColours:
-    """The colour chains: identity inheritance, band overrides, the cycle."""
+class TestColors:
+    """The color chains: identity inheritance, band overrides, the cycle."""
 
     @pytest.fixture(autouse=True)
     def _close_figures(self):
@@ -373,19 +373,19 @@ class TestColours:
 
     @staticmethod
     def _bar_color(errorbar_container):
-        """The visible colour of an errorbar band (its bar LineCollection)."""
+        """The visible color of an errorbar band (its bar LineCollection)."""
         import matplotlib.colors as mcolors
         rgba = errorbar_container.lines[2][0].get_color()[0]
         return mcolors.to_hex(rgba)
 
-    def test_series_identity_colours_marker_and_bands(self):
+    def test_series_identity_colors_marker_and_bands(self):
         plot = ForestPlot(
             _multi_data(), series_map=MULTI_SPEC,
             color_map={'observed': '#003049'},
         )
         ax = plot.draw()
         assert '#003049' in {m.get_color() for m in self._markers(ax)}
-        # observed's bands inherit the identity colour, overriding the
+        # observed's bands inherit the identity color, overriding the
         # class's black ecolor
         assert self._bar_color(plot.legend_data.get('observed.stat').handle) \
             == '#003049'
@@ -411,7 +411,7 @@ class TestColours:
         assert 'red' in colors and 'k' in colors
 
     def test_cycle_stable_across_rows(self):
-        # two unmapped series consume two cycle colours, each constant
+        # two unmapped series consume two cycle colors, each constant
         # across rows; redraw restarts the cycle identically
         plot = ForestPlot(_multi_data(), series_map=MULTI_SPEC)
         first = [m.get_color() for m in self._markers(plot.draw())]
@@ -423,7 +423,7 @@ class TestColours:
         import matplotlib.colors as mcolors
         # the band's own chain ('stat') is more specific than the series
         # identity ('observed') and must win on the band while the marker
-        # keeps the identity colour
+        # keeps the identity color
         plot = ForestPlot(
             _multi_data(), series_map=MULTI_SPEC,
             color_map={'observed': 'k', 'stat': 'red'},
@@ -679,7 +679,7 @@ class TestGroupLabelYPos:
         assert self._label_y(ax) == pytest.approx(2.0)  # rows at y 3 and 1
 
     def test_default_midpoint_ignores_uneven_boundary_gaps(self):
-        # None is the midpoint of the terminal rows, NOT the centre of the
+        # None is the midpoint of the terminal rows, NOT the center of the
         # slot extent, even when the gaps around the block differ
         plot = ForestPlot(self._frame(), series_map=SINGLE_SPEC)
         ax = plot.draw(group_labels=[(0, 1, 'grp')],
@@ -921,7 +921,7 @@ class TestRowBandsAndGroupFrame:
         return [p for p in ax.patches if isinstance(p, Rectangle)]
 
     @staticmethod
-    def _band_colours(ax):
+    def _band_colors(ax):
         import matplotlib.colors as mcolors
         return [
             mcolors.to_hex(band.get_facecolor())
@@ -941,22 +941,22 @@ class TestRowBandsAndGroupFrame:
         plot = ForestPlot(_data(), series_map=SINGLE_SPEC,
                           config={'draw_row_bands': True})
         ax = plot.draw()
-        # every row is banded: primary (transparent) / secondary (grey)
-        assert self._band_colours(ax) == ['none', '#ebebeb', 'none']
+        # every row is banded: primary (transparent) / secondary (gray)
+        assert self._band_colors(ax) == ['none', '#ebebeb', 'none']
         bands = self._bands(ax)
         assert all(band.get_zorder() == 0 for band in bands)
         # each band covers its full row slot (half a gap each side)
         (_, y_lo), (_, y_hi) = bands[1].get_bbox().get_points()
         assert (y_lo, y_hi) == (pytest.approx(0.5), pytest.approx(1.5))
 
-    def test_phase_colour_control(self):
+    def test_phase_color_control(self):
         plot = ForestPlot(
             _data(), series_map=SINGLE_SPEC,
             color_map={'primary.row_band': '#FFF8E7',
                        'secondary.row_band': '#E3F0FA'},
             config={'draw_row_bands': True},
         )
-        assert self._band_colours(plot.draw()) == \
+        assert self._band_colors(plot.draw()) == \
             ['#fff8e7', '#e3f0fa', '#fff8e7']
 
     def test_per_row_beats_phase(self):
@@ -965,7 +965,7 @@ class TestRowBandsAndGroupFrame:
             color_map={'chanC.primary.row_band': '#FFE4E1'},
             config={'draw_row_bands': True},
         )
-        assert self._band_colours(plot.draw()) == \
+        assert self._band_colors(plot.draw()) == \
             ['none', '#ebebeb', '#ffe4e1']
 
     def test_band_styles_scope(self):
@@ -1182,7 +1182,7 @@ class TestHonestDefaults:
                          config={'draw_legend': False})
         assert off.draw().get_legend() is None
 
-    def test_band_colour_follows_series_auto(self):
+    def test_band_color_follows_series_auto(self):
         import matplotlib.colors as mcolors
         # one series keeps the traditional black bars
         one = ForestPlot(self._rows(3),
@@ -1190,18 +1190,18 @@ class TestHonestDefaults:
         one.draw()
         bar = one.legend_data.get('S.err').handle.lines[2][0]
         assert mcolors.to_hex(bar.get_color()[0]) == '#000000'
-        # several series colour their bars
+        # several series color their bars
         multi = ForestPlot(_multi_data(), series_map=MULTI_SPEC)
         multi.draw()
-        colours = {
+        colors = {
             mcolors.to_hex(
                 multi.legend_data.get(f'{s}.stat').handle.lines[2][0].get_color()[0]
             )
             for s in ('observed', 'expected')
         }
-        assert '#000000' not in colours and len(colours) == 2
+        assert '#000000' not in colors and len(colors) == 2
 
-    def test_band_colour_follows_series_can_be_disabled(self):
+    def test_band_color_follows_series_can_be_disabled(self):
         import matplotlib.colors as mcolors
         plot = ForestPlot(_multi_data(), series_map=MULTI_SPEC,
                           config={'band_color_follows_series': False})
@@ -1209,7 +1209,7 @@ class TestHonestDefaults:
         bar = plot.legend_data.get('observed.stat').handle.lines[2][0]
         assert mcolors.to_hex(bar.get_color()[0]) == '#000000'
 
-    def test_band_colour_follows_series_per_series(self):
+    def test_band_color_follows_series_per_series(self):
         import matplotlib.colors as mcolors
         # the toggle resolves per series, so config_map scopes it
         plot = ForestPlot(
@@ -1217,14 +1217,14 @@ class TestHonestDefaults:
             config_map={'observed': {'band_color_follows_series': False}},
         )
         plot.draw()
-        colours = {
+        colors = {
             series: mcolors.to_hex(
                 plot.legend_data.get(f'{series}.stat').handle.lines[2][0].get_color()[0]
             )
             for series in ('observed', 'expected')
         }
-        assert colours['observed'] == '#000000'
-        assert colours['expected'] != '#000000'
+        assert colors['observed'] == '#000000'
+        assert colors['expected'] != '#000000'
 
     @pytest.mark.parametrize('option', ['draw_legend',
                                         'band_color_follows_series'])

@@ -173,7 +173,7 @@ class TomographyPlot(AbstractPlot):
         # render any framework-registered artists (add_hline, ...) before the legend
         self.finalize()
         # nothing carries a visible label by default, so no legend appears
-        # unless the user maps one (label_map) or adds labelled artists
+        # unless the user maps one (label_map) or adds labeled artists
         if self.config['draw_legend']:
             self.draw_legend(ax)
 

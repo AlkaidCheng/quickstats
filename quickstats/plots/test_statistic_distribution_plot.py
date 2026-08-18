@@ -203,8 +203,7 @@ class TestStatisticDistributionPlot(AbstractPlot):
         styles : dict or str, optional
             Global styles for plot elements.
         config : dict, optional
-            Plot configuration overrides. See
-            :attr:`TestStatisticDistributionPlot.CONFIG`.
+            Plot configuration overrides. See :attr:`AbstractPlot.CONFIG`.
         styles_map : dict, optional
             Per-domain style overrides, merged over `styles`.
         template : dict or str, optional
@@ -239,7 +238,7 @@ class TestStatisticDistributionPlot(AbstractPlot):
                                  density=False, weights=weight/weight.sum())
         bin_centers  = 0.5*(bins[1:] + bins[:-1])
         bin_width    = bin_centers[1] - bin_centers[0]
-        # the colour and the (template-resolved) label both come from
+        # the color and the (template-resolved) label both come from
         # get_target_styles for the domain, via color_map / label_map
         styles = self.get_target_styles('errorbar', target)
         h = ax.errorbar(bin_centers, n, xerr=0.5*bin_width,
@@ -286,7 +285,7 @@ class TestStatisticDistributionPlot(AbstractPlot):
         asym_curve_null = np.array([self.get_qmutilde_cdf(i, mu, mu, sigma, bin_width) for i in bin_centers])
         asym_curve_alt  = np.array([self.get_qmutilde_cdf(i, mu, 0, sigma, bin_width) for i in bin_centers])
         # the asymptotic curves reuse the null / alt hue via color_map fallback
-        # (no 'asymptotic.<key>' colour entry); the label (with %(teststat)s filled)
+        # (no 'asymptotic.<key>' color entry); the label (with %(teststat)s filled)
         # is injected by get_target_styles from the 'asymptotic.<key>' domain
         null_styles = self.get_target_styles('plot', 'asymptotic.null')
         h_asym_null = ax.plot(bin_centers, asym_curve_null, **null_styles)
@@ -325,7 +324,7 @@ class TestStatisticDistributionPlot(AbstractPlot):
                        target:Optional[str]=None, ymax:float=0.7):
         # each quantile line shares the dataset's 'quantile' styles (its
         # linestyle); any per-leaf '<leaf>.quantile' entry (e.g. the m2sigma
-        # clip_on), then the colour (per quantile leaf) and label, layer on a
+        # clip_on), then the color (per quantile leaf) and label, layer on a
         # copy, splatted once. The label resolves from 'quantile.<leaf>', with
         # %(teststat)s filled under the dataset target
         base_styles = self.get_target_styles('quantile', target)

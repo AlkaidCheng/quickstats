@@ -63,7 +63,7 @@ def _legend_texts(ax):
 
 
 class TestPanelLegends:
-    """Each panel legends its own labelled entries by default; an explicit
+    """Each panel legends its own labeled entries by default; an explicit
     legend_order restricts and orders the entries on every panel."""
 
     def test_default_draw_legends_every_panel(self, frame):

@@ -114,7 +114,7 @@ def _legend_texts(ax):
 
 class TestSingleFrameLegend:
     """A single (un-named) DataFrame registers its curve under the stable
-    name 'plot', so the entry renders in the legend when labelled."""
+    name 'plot', so the entry renders in the legend when labeled."""
 
     def test_label_map_labels_the_curve(self, frame):
         plot = General1DPlot(frame, label_map={'plot': 'my data'})
@@ -127,12 +127,12 @@ class TestSingleFrameLegend:
         ax = plot.draw('x', 'y')
         assert _legend_texts(ax) == ['via styles']
 
-    def test_unlabelled_draw_renders_no_legend(self, frame):
+    def test_unlabeled_draw_renders_no_legend(self, frame):
         plot = General1DPlot(frame)
         ax = plot.draw('x', 'y', yerrloattrib='lo', yerrhiattrib='hi')
         assert ax.get_legend() is None
 
-    def test_labelled_curve_with_error_band(self, frame):
+    def test_labeled_curve_with_error_band(self, frame):
         plot = General1DPlot(frame, label_map={'plot': 'my data'})
         ax = plot.draw('x', 'y', yerrloattrib='lo', yerrhiattrib='hi')
         assert _legend_texts(ax) == ['my data']
@@ -148,7 +148,7 @@ class TestSingleFrameLegend:
         ax = plot.draw('x', 'y', yerrloattrib='lo', yerrhiattrib='hi')
         assert _legend_texts(ax) == ['curve', 'error']
 
-    def test_unlabelled_error_artist_carries_no_literal_label(self, frame):
+    def test_unlabeled_error_artist_carries_no_literal_label(self, frame):
         plot = General1DPlot(frame)
         ax = plot.draw('x', 'y', yerrloattrib='lo', yerrhiattrib='hi')
         labels = [coll.get_label() for coll in ax.collections]

@@ -182,10 +182,11 @@ class DataModelingPlot(HistogramPlot):
 
         Raises
         ------
+        TypeError
+            If `data`, or a value of the dictionary, is not a histogram.
         ValueError
-            If `data` is not a histogram or valid dictionary, or if a
-            target name is not a valid naming atom outside the reserved
-            vocabulary.
+            If a target name is not a valid naming atom outside the
+            reserved vocabulary.
         """
         super().__init__(
             data=data,
@@ -414,7 +415,7 @@ class DataModelingPlot(HistogramPlot):
             ``reference`` / ``target`` pairs to compare.
         legend_order : Optional[List[str]], default None
             The legend entries to draw, in order; defaults to every
-            labelled entry.
+            labeled entry.
         primary_target : Optional[str], default None
             The target whose binning resolves the ``default_ylabel``
             bin-width field.

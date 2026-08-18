@@ -61,12 +61,12 @@
   <!-- resolve_styles box -->
   <rect x="330" y="322" width="310" height="150" class="box"/>
   <text x="345" y="344" class="lbl" font-weight="600">resolve at draw (nothing baked)</text>
-  <text x="345" y="366" class="mono">base = styles['plot']  (merge_base)</text>
-  <text x="345" y="386" class="mono"> ⊕ styles_map['curve']['plot']</text>
-  <text x="360" y="402" class="cap">kind: base_domain</text>
+  <text x="345" y="366" class="mono">base = styles_map['curve']['plot']</text>
+  <text x="360" y="382" class="cap">kind: base_domain='curve', in place of</text>
+  <text x="360" y="398" class="cap">the null-domain styles['plot'] default</text>
   <text x="345" y="422" class="mono"> ⊕ styles_map['&lt;name&gt;']['plot']</text>
   <text x="360" y="438" class="cap">per-name (the domain)</text>
-  <text x="345" y="458" class="mono"> ⊕ per-call ⊕ {label_map[name]}</text>
+  <text x="345" y="458" class="mono"> ⊕ per-call; setdefault label_map[name]</text>
 
   <path class="flow" d="M250,352 L330,382" marker-end="url(#arrow)"/>
   <path class="flow" d="M485,278 L485,322" marker-end="url(#arrow)"/>

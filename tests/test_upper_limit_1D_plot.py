@@ -56,8 +56,8 @@ class TestTextAndHlineAreOverridable:
             limits, styles_map={'header': {'text': {'transform': None}}})
         assert plot.draw() is not None
 
-    def test_hline_colour_comes_from_the_colour_map(self, limits):
-        # colour is the colour map's channel; it outranks a styles entry
+    def test_hline_color_comes_from_the_color_map(self, limits):
+        # color is the color map's channel; it outranks a styles entry
         import matplotlib.colors as mcolors
         plot = UpperLimit1DPlot(limits, color_map={'hline': 'red'})
         ax = plot.draw()
@@ -66,13 +66,13 @@ class TestTextAndHlineAreOverridable:
         assert '#ff0000' in dashed
 
     def test_hline_line_options_come_from_styles(self, limits):
-        # everything about the line that is not its colour stays in styles
+        # everything about the line that is not its color stays in styles
         plot = UpperLimit1DPlot(limits, styles={'hline': {'ls': ':', 'lw': 3}})
         ax = plot.draw()
         assert any(line.get_linewidth() == 3 and line.get_linestyle() == ':'
                    for line in ax.lines)
 
-    def test_hline_keeps_its_default_colour(self, limits):
+    def test_hline_keeps_its_default_color(self, limits):
         import matplotlib.colors as mcolors
         ax = UpperLimit1DPlot(limits).draw()
         dashed = [mcolors.to_hex(line.get_color()) for line in ax.lines
@@ -117,13 +117,13 @@ class TestMapKeysAreTargetKeyed:
         for key in UpperLimit1DPlot.LABEL_MAP:
             assert not key.startswith(('legend.', 'text.'))
 
-    def test_colour_map_is_keyed_by_target(self, limits):
+    def test_color_map_is_keyed_by_target(self, limits):
         import matplotlib.colors as mcolors
         plot = UpperLimit1DPlot(limits, color_map={'2sigma': 'red'})
         ax = plot.draw()
-        faces = {mcolors.to_hex(colour)
+        faces = {mcolors.to_hex(color)
                  for coll in ax.collections if 'Poly' in type(coll).__name__
-                 for colour in coll.get_facecolor()}
+                 for color in coll.get_facecolor()}
         assert '#ff0000' in faces
 
     def test_a_column_carries_a_legend_label_and_a_header(self, limits):

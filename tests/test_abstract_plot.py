@@ -636,7 +636,7 @@ class TestArtistNameAtoms:
 
     @pytest.mark.parametrize('label', [None, ''])
     def test_the_helper_passes_an_absent_label_through(self, label):
-        # so add_artist's anonymous name still owns the unlabelled case
+        # so add_artist's anonymous name still owns the unlabeled case
         assert AbstractPlot._atom_from_label(label) is None
 
     # --- collisions ---
@@ -1034,7 +1034,7 @@ class TestLegendLabelOverrides:
 
 class StandardObjectPlot(AbstractPlot):
     """A canonical LEGEND_ORDER and no method override, so the default legend
-    order comes from the class attribute plus any trailing labelled artists."""
+    order comes from the class attribute plus any trailing labeled artists."""
     LEGEND_ORDER = ('observed', 'expected', '1sigma', '2sigma')
 
 
@@ -1045,7 +1045,7 @@ class PlainPlot(AbstractPlot):
 class TestLegendOrderAttribute:
     """The class-level ``LEGEND_ORDER`` drives the default legend order: the
     canonical names first (ones not drawn are dropped), then any further
-    labelled artist in registration order. An explicit ``legend_order`` still
+    labeled artist in registration order. An explicit ``legend_order`` still
     wins verbatim."""
 
     @pytest.fixture
@@ -1929,8 +1929,8 @@ class FieldPlot(AbstractPlot):
 
 
 class TestFieldStyles:
-    """A field artist colours a scalar field through a colormap, so the
-    target's mapped colour and label have nothing to attach to on it and the
+    """A field artist colors a scalar field through a colormap, so the
+    target's mapped color and label have nothing to attach to on it and the
     resolution leaves both off."""
 
     def test_the_cascade_still_applies(self):
@@ -1946,7 +1946,7 @@ class TestFieldStyles:
         assert 'label' not in FieldPlot().get_target_styles('pcolormesh', target='A')
 
     def test_a_styles_color_still_reaches_the_artist(self):
-        # only the overlay is skipped; a colour the user put in the styles is
+        # only the overlay is skipped; a color the user put in the styles is
         # theirs to pass on (ax.contour reads it through 'colors')
         plot = FieldPlot(styles={'contour': {'color': 'lime'}})
         assert plot.get_target_styles('contour', target='A')['color'] == 'lime'

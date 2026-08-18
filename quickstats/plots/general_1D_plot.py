@@ -35,7 +35,7 @@ class General1DPlot(MultiDataPlot):
 
     Examples
     --------
-    A single DataFrame, its curve labelled and colored through the
+    A single DataFrame, its curve labeled and colored through the
     ``'plot'`` key::
 
         plot = General1DPlot(df, label_map={'plot': 'Simulation'},
@@ -236,7 +236,7 @@ class General1DPlot(MultiDataPlot):
         # the lone dataset of a single-DataFrame plot has no name: it
         # registers and resolves under the artist name 'plot', so the entry is
         # addressable through label_map / color_map / styles_map and reaches
-        # the legend when labelled (a None key would store at the legend
+        # the legend when labeled (a None key would store at the legend
         # registry root, which no legend renders)
         key = name if name is not None else 'plot'
         # a panel/axis `domain` scopes the whole resolution: a
@@ -245,8 +245,8 @@ class General1DPlot(MultiDataPlot):
         # bare entries shared across panels
         target = key if domain is None else f'{domain}.{key}'
         config_target = name if domain is None else target
-        # get_target_styles injects the mapped colour as 'color' and, when the
-        # dataset is unmapped and unlabelled, falls back to the dataset name
+        # get_target_styles injects the mapped color as 'color' and, when the
+        # dataset is unmapped and unlabeled, falls back to the dataset name
         styles = self.get_target_styles('plot', target, default_label=name)
         # ax.plot returns a list of lines; unpack the single 1D handle
         handles[key], = ax.plot(x, y, **styles)
@@ -254,7 +254,7 @@ class General1DPlot(MultiDataPlot):
         if (xerr is not None) or (yerr is not None):
             error_format = self.get_target_config('error_format', config_target)
             error_format = ErrorDisplayFormat.parse(error_format)
-            # the error is its own sub-domain: styles, colour and label resolve
+            # the error is its own sub-domain: styles, color and label resolve
             # from '<name>.error', with the raw domain as the label fallback
             error_target = self.label_map.format(name, 'error')
             error_scope = (error_target if domain is None
@@ -269,7 +269,7 @@ class General1DPlot(MultiDataPlot):
                 error_styles.setdefault('color', handles[key].get_color())
 
             # a shared-legend error inherits the plot's label; an isolated error
-            # keeps its framework-injected '<target>.error' label. An unlabelled
+            # keeps its framework-injected '<target>.error' label. An unlabeled
             # plot hides the error entry instead of passing a missing label
             # through (styles is a defaultdict, so a plain lookup would hand
             # matplotlib the literal '{}')
@@ -384,8 +384,9 @@ class General1DPlot(MultiDataPlot):
             Column name for lower x errors
         xerrhiattrib : Optional[str], default None
             Column name for upper x errors
-        targets : Optional[List[str]], default None
-            Targets to plot
+        datasets : Optional[List[str]], default None
+            The datasets to draw, by name; None draws every dataset in
+            data order
         xlabel : Optional[str], default None
             X-axis label
         ylabel : Optional[str], default None

@@ -95,16 +95,16 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         ----------
         data : pandas.DataFrame or dict of (str, pandas.DataFrame)
             Likelihood scan data. Either a single DataFrame or a dictionary
-            mapping target names to DataFrames.
+            mapping dataset names to DataFrames.
         color_map : dict, optional
-            Color overrides by target name.
+            Color overrides by dataset name.
         color_cycle : ColormapType, optional
             Color cycle for automatic color assignment.
         color_cycle_map : dict, optional
             Per-target color-cycle overrides, replacing the color cycle
             for the targets they address.
         label_map : dict, optional
-            Mapping of targets to display labels.
+            Display label overrides by dataset name.
         styles : dict or str, optional
             Global style overrides.
         styles_map : dict, optional
@@ -307,7 +307,8 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         Parameters
         ----------
         intervals : list of (float, float)
-            The allowed ranges, as returned by :meth:`get_intervals`.
+            The allowed ranges of one level: a single entry of the
+            mapping :meth:`get_intervals` returns.
         domain : str, optional
             The data target being annotated; scopes the label lookups
             (``'<domain>.level_interval.interval'`` and so on).

@@ -30,7 +30,7 @@ def band_by_label(plot, label):
     for collection in plot.axes[0].collections:
         if collection.get_label() == label:
             return collection
-    raise AssertionError(f'no band labelled {label!r}')
+    raise AssertionError(f'no band labeled {label!r}')
 
 
 ONE_SIGMA = r'Expected limit $\pm 1\sigma$'
@@ -455,7 +455,7 @@ class TestTheDefectsTheRejectionCloses:
 
     def test_a_curve_named_after_a_limit_line_took_its_styles(self, plot):
         # the curve resolved 'observed.plot' (black, solid, lw 1) and the
-        # observed limit's label, instead of its own darkpink band colour
+        # observed limit's label, instead of its own darkpink band color
         styles = plot.get_target_styles('plot', 'observed')
         assert styles['label'] == 'Observed limit (95% CL)'
         assert styles['color'] == 'k'

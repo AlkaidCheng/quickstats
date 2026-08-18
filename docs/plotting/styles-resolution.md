@@ -52,23 +52,27 @@ domains: its **kind** (`base_domain`, shared by all artists of that type) and it
 
 ```text
 # resolve_styles(styles_map, keys, domain, label) -> select_base_styles + own styles
-base = styles_map.data['plot']              # when merge_base (the null-domain default)
-     ⊕ styles_map['<base_domain>']['plot']  # the kind's shared defaults
+base = styles_map.data['plot']              # base_domain=GLOBAL_BASE (the default)
+  or   styles_map['<base_domain>']['plot']  # base_domain='<domain>': that entry instead
+  or   nothing                              # base_domain=None
      ⊕ styles_map['<domain>']['plot']       # the per-instance (registry name) override
      ⊕ artist per-call styles
-     ⊕ {'label': label}               # explicit, else label_map[name]
+    setdefault {'label': label}       # explicit, else label_map[name]
 ```
 
-`⊕` is a shallow merge in which later operands win. Two points matter:
+`⊕` is a shallow merge in which later operands win; the label is a `setdefault`,
+filling in only when no styles tier set one. Two points matter:
 
 - **Nothing is baked when the artist is added.** Styles, the kind defaults and
   the label are all resolved *at draw time* from the current maps, so editing
   `styles` / `label_map` before `draw()` takes effect.
-- **`base_domain` is the kind, distinct from the name.** All curves share
-  `base_domain='curve'`, so a curve registered under any name inherits the
-  `'curve.*'` defaults, then its own `'<name>.*'` entries override. `merge_base=
-  False` drops the un-domained default, giving a *self-contained* artist that
-  draws only from its kind / name (and per-call) styles.
+- **`base_domain` selects the base entry — one of three states, never
+  stacked.** The default, `GLOBAL_BASE`, merges onto the un-domained `'<key>'`
+  entry. A string names the **kind**, whose entry stands *in its place*: all
+  curves share `base_domain='curve'`, so a curve registered under any name
+  inherits the `'curve.*'` defaults, then its own `'<name>.*'` entries
+  override. `None` drops the base entirely, giving a *self-contained* artist
+  that draws only from its name (and per-call) styles.
 
 ![Artist styles resolution](img/styles-resolution.svg)
 
@@ -82,11 +86,11 @@ color  = self.get_target_color(name)               # color_map['<name>'] (fallba
 ```
 
 How that `color` then reaches the right matplotlib attribute — `'facecolor'`
-for a fill rather than `'color'`, and one colour split across the sub-parts of a
-composite artist — is covered in [colour resolution](color-resolution.md).
+for a fill rather than `'color'`, and one color split across the sub-parts of a
+composite artist — is covered in [color resolution](color-resolution.md).
 
 Adding several artists under different names therefore yields several
-independently-styled, independently-labelled, independently-colored pieces —
+independently-styled, independently-labeled, independently-colored pieces —
 there is no fixed slot. A name with no matching entry in a store falls
 back (styles → the base key or nothing; label/color → the base key), so an
 unconfigured name is harmless rather than an error.
@@ -94,11 +98,12 @@ unconfigured name is harmless rather than an error.
 ### Worked example — `UpperLimit2DPlot.add_curve`
 
 ```python
-def add_curve(self, x, y, yerrlo=None, yerrhi=None,
+def add_curve(self, x, y, yerrlo=None, yerrhi=None, offset_error=False,
               label=None, name='curve', line_styles=None, fill_styles=None):
     ...                                              # only per-call overrides are collected here
-    artist = ErrorBand(x=x, y=y, yerrlo=yerrlo, yerrhi=yerrhi, label=label,
-                       base_domain='curve', merge_base=False,      # kind = 'curve'
+    artist = ErrorBand(x=x, y=y, yerrlo=yerrlo, yerrhi=yerrhi,
+                       offset_error=offset_error, label=label,
+                       base_domain='curve',                        # kind = 'curve'
                        line_takes_fill_color=True, styles_map=styles_map or None)
     self.add_artist(artist, name=name, overwrite=True)             # name is the domain
 ```
@@ -195,6 +200,6 @@ then to the base.*
 - `get_target_label(name, target=None)` / `get_target_color(name, target=None)`
   → `map['<target>.<name>']`, cascading through every scope of the domain
   down to the bare `map['<name>']`: a target `'a.b'` tries `'a.b.<name>'`,
-  `'a.b.*'`, `'b.<name>'`, `'a.*'`, then `'<name>'`. The target and the name
+  `'b.<name>'`, `'a.b.*'`, `'<name>'`, then `'a.*'`. The target and the name
   join into one domain, so every `.` in either cascades.
 - Never mutate `self.styles`, class-level dicts, or a caller's dict; copy first.

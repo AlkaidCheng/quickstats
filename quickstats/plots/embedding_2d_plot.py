@@ -23,7 +23,7 @@ from quickstats.plots.core import DataFormat, as_array
 from quickstats.plots.colors import ColorType, ColormapType
 
 
-# Marker cycle so that even in greyscale the classes remain distinguishable.
+# Marker cycle so that even in grayscale the classes remain distinguishable.
 _MARKER_CYCLE: list[str] = ["o", "s", "^", "D", "v", "P", "X", "p", "*", "h"]
 
 
@@ -50,19 +50,20 @@ class Embedding2DPlot(AbstractPlot):
 
     The legend is registry-driven and keyed by class name: the drawn scatter
     artists are the legend handles, and a ``draw(legend_order=...)`` of class
-    names reorders or prunes the entries. Labelled artists registered through
+    names reorders or prunes the entries. Labeled artists registered through
     ``add_point`` / ``add_hline`` / ... follow the class entries.
 
     Parameters
     ----------
     data : Dict[str, numpy.ndarray]
-        Mapping of class names to coordinate arrays.  Each value must be a
-        NumPy array with shape ``(n_events, 2)``; each key must be a valid
-        naming atom (no ``'.'`` or ``'*'``).
+        Mapping of class names to coordinate arrays.  Each value is
+        array-like of shape ``(n_events, 2)`` (any sequence of ``(x, y)``
+        points); each key must be a valid naming atom (no ``'.'`` or
+        ``'*'``).
     color_map : Optional[Dict[str, ColorType]], default None
         Explicit per-class color overrides, keyed by class name.
     color_cycle : Optional[ColormapType], default None
-        Colour cycle to use when ``color_map`` does not provide a color for
+        Color cycle to use when ``color_map`` does not provide a color for
         a given class.  Defaults to a colorblind-friendly palette.
     label_map : Optional[Dict[str, str]], default None
         Mapping from class names to display labels.
@@ -169,7 +170,7 @@ class Embedding2DPlot(AbstractPlot):
         "shuffle_seed": 42,
     }
 
-    # -- Initialisation ------------------------------------------------------
+    # -- Initialization ------------------------------------------------------
 
     def __init__(
         self,
@@ -312,7 +313,7 @@ class Embedding2DPlot(AbstractPlot):
         coords : numpy.ndarray
             Shape ``(N, 2)`` coordinate array.
         color : Any
-            Colour specification for the contour lines.
+            Color specification for the contour lines.
         class_name : str
             The class name (used for per-class styles and config lookup).
         """
@@ -414,8 +415,8 @@ class Embedding2DPlot(AbstractPlot):
             Use log scale on the y-axis.
         legend_order : Optional[List[str]], default None
             Custom legend ordering, as a list of class names (plus any
-            labelled registered artist names to include).  Defaults to the
-            drawn class order followed by labelled registered artists.
+            labeled registered artist names to include).  Defaults to the
+            drawn class order followed by labeled registered artists.
 
         Returns
         -------
@@ -479,7 +480,7 @@ class Embedding2DPlot(AbstractPlot):
             ax.grid(**grid_styles)
 
         # Artists registered via add_point, add_annotation, etc. render
-        # before the legend so a labelled one takes its legend entry.
+        # before the legend so a labeled one takes its legend entry.
         self.finalize()
 
         # Legend. The default order is the order the class handles were

@@ -32,7 +32,7 @@ class BumpHunt1DPlot(AbstractPlot):
     ``bump.line``).
 
     The default legend lists the main-panel entries (``data``, ``ref``,
-    ``bump``) plus any labelled registered artist drawn on the main panel;
+    ``bump``) plus any labeled registered artist drawn on the main panel;
     the significance-panel handles (``significance.data``,
     ``significance.bump``) are registered against that panel's axis, so they
     appear only in a legend drawn on it (``draw_legend(ax_significance)``).

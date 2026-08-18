@@ -156,3 +156,34 @@ ignore = [
 # package's public re-export surface, so "unused import" (F401) is expected there.
 # Both rules stay enforced everywhere else.
 "quickstats/**/__init__.py" = ["E402", "F401"]
+
+[tool.mypy]
+python_version = "3.10"
+files = ["quickstats"]
+# setuptools_scm generates this file at build time; it is git-ignored.
+exclude = ["quickstats/_version"]
+# Imports without type information (ROOT, pandas, ...) resolve to Any.
+ignore_missing_imports = true
+warn_unused_configs = true
+# Star imports make name-defined reports noise, as for ruff's F821.
+disable_error_code = ["name-defined"]
+
+# Staged backlog with each subpackage's error count; an entry is removed once
+# its errors are fixed. Unlisted modules are checked.
+[[tool.mypy.overrides]]
+module = [
+    "quickstats.plots.*",       #  888
+    "quickstats.components.*",  #  643
+    "quickstats.analysis.*",    #  347
+    "quickstats.concepts.*",    #  304
+    "quickstats.interface.*",   #  209
+    "quickstats.maths.*",       #  180
+    "quickstats.workspace.*",   #  178
+    "quickstats.core.*",        #  113
+    "quickstats.utils.*",       #   66
+    "quickstats.concurrent.*",  #   47
+    "quickstats.algorithms.*",  #   41
+    "quickstats.parsers.*",     #   17
+    "quickstats.extensions.*",  #    2
+]
+ignore_errors = true

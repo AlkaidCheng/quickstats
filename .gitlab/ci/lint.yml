@@ -15,3 +15,16 @@ ruff:
     - pip install ruff==0.15.17
   script:
     - ruff check .
+
+# mypy on the same image, blocking; the staged backlog lives in pyproject.toml.
+# The packages after mypy are installed only for their types.
+mypy:
+  extends: .skip_on_tags
+  stage: lint
+  image: registry.cern.ch/docker.io/library/python:3.12-slim
+  needs: []
+  before_script:
+    - pip install mypy==2.1.0 numpy==2.4.6 matplotlib==3.10.9 click==8.4.2
+      PyYAML==6.0.3 pydantic==2.13.4
+  script:
+    - mypy

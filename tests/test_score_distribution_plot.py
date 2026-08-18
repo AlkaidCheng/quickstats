@@ -163,15 +163,71 @@ class TestPlotOptionsResolution:
 
 
 class TestLabelDefaults:
-    """None labels draw nothing; the ylabel template fills only when given."""
+    """A None xlabel draws nothing; a None ylabel resolves the configured
+    default for the normalization state."""
 
-    def test_none_labels_draw_nothing(self, data):
+    def test_a_none_xlabel_draws_nothing(self, data):
         plot = ScoreDistributionPlot(data, _opts())
-        ax = plot.draw(xlabel=None, ylabel=None)
+        ax = plot.draw(xlabel=None)
         assert ax.get_xlabel() == ''
-        assert ax.get_ylabel() == ''
+        assert ax.get_ylabel() == 'Fraction of Events / 0.04'
 
     def test_the_default_ylabel_fills_the_bin_width(self, data):
         plot = ScoreDistributionPlot(data, _opts())
         ax = plot.draw(nbins=20)
         assert ax.get_ylabel() == 'Fraction of Events / 0.05'
+
+class TestNormalization:
+    """The drawn distribution is normalized to unit area by default; the
+    normalize option switches to raw counts and the default y-axis label
+    follows the normalization state."""
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        yield
+        import matplotlib.pyplot as plt
+        plt.close('all')
+
+    def _frame(self, weighted=False):
+        rng = np.random.default_rng(7)
+        data = {'score': rng.uniform(0, 1, 500)}
+        if weighted:
+            data['weight'] = rng.uniform(0, 2, 500)
+        return pd.DataFrame(data)
+
+    @staticmethod
+    def _hist_total(ax):
+        return sum(patch.get_height() for patch in ax.patches)
+
+    def test_an_unweighted_histogram_is_normalized(self):
+        ax = ScoreDistributionPlot({'s': self._frame()}).draw(weight_name=None)
+        assert self._hist_total(ax) == pytest.approx(1.0)
+
+    def test_a_weighted_histogram_is_normalized(self):
+        ax = ScoreDistributionPlot({'s': self._frame(weighted=True)}).draw()
+        assert self._hist_total(ax) == pytest.approx(1.0)
+
+    def test_normalize_off_draws_raw_counts(self):
+        ax = ScoreDistributionPlot({'s': self._frame()}).draw(
+            weight_name=None, normalize=False, ymax=None)
+        assert self._hist_total(ax) == pytest.approx(500)
+
+    def test_the_default_ylabel_follows_the_normalization(self):
+        ax = ScoreDistributionPlot({'s': self._frame()}).draw(weight_name=None)
+        assert ax.get_ylabel() == 'Fraction of Events / 0.04'
+        ax2 = ScoreDistributionPlot({'s': self._frame()}).draw(
+            weight_name=None, normalize=False, ymax=None)
+        assert ax2.get_ylabel() == 'Events / 0.04'
+
+    def test_a_user_ylabel_wins_and_fills_the_bin_width(self):
+        ax = ScoreDistributionPlot({'s': self._frame()}).draw(
+            weight_name=None, ylabel='Custom / {bin_width:.3f}')
+        assert ax.get_ylabel() == 'Custom / 0.040'
+
+    def test_the_errorbar_format_honors_normalize(self):
+        plot = ScoreDistributionPlot(
+            {'s': self._frame()},
+            plot_options={'s': {'plot_format': 'errorbar'}})
+        ax = plot.draw(weight_name=None, normalize=False, ymax=None)
+        assert sum(ax.lines[0].get_ydata()) == pytest.approx(500)
+

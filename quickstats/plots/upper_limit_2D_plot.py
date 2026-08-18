@@ -267,11 +267,7 @@ class UpperLimit2DPlot(AbstractPlot):
     @staticmethod
     def parse_dataset(data:pd.DataFrame) -> pd.DataFrame:
         """Return a copy of `data`, so the drawn limits are unaffected by
-        later edits to the caller's frame.
-
-        The scan-parameter values live in a data column, named per draw
-        (see :meth:`resolve_scan_values`), so the frame is stored as
-        given."""
+        later edits to the caller's frame."""
         return as_dataframe(data).copy()
 
     @staticmethod
@@ -280,10 +276,7 @@ class UpperLimit2DPlot(AbstractPlot):
         """The scan-parameter values of a dataset, and the dataset ordered
         along them.
 
-        The values are cast to float — string scan points would sort
-        lexicographically ('10' before '9') and zigzag the curves — and the
-        frame is sorted along them, the form the curves, bands and interval
-        extraction read.
+        The values are cast to float and the frame is sorted along them.
 
         Parameters
         ----------
@@ -295,9 +288,8 @@ class UpperLimit2DPlot(AbstractPlot):
         Returns
         -------
         (numpy.ndarray, pandas.DataFrame)
-            The sorted scan values, and the frame in that order. Data
-            already in ascending order passes through without a copy; only
-            an out-of-order frame is reindexed.
+            The sorted scan values, and the frame in that order. A frame
+            already in ascending order is returned uncopied.
         """
         if column not in data.columns:
             raise ValueError(

@@ -900,11 +900,9 @@ class ForestPlot(AbstractPlot):
             Padding for x-axis limits; forwarded to
             :meth:`AbstractPlot.set_axis_range`.
         ypad : float or (float, float), optional
-            Fractional padding for the y-axis limits. By default the
-            y-limits instead leave ``config['row_pad']`` row-gaps above the
-            first row and below the last; a fraction is the wrong unit for
-            an axis whose unit is a row, and grows without bound as rows are
-            added. An explicit `ypad` restores the fractional behaviour.
+            Fractional padding for the y-axis limits. When ``None`` (the
+            default), the y-limits instead leave ``config['row_pad']``
+            row-gaps above the first row and below the last.
         logx : bool, default False
             Whether to use a log scale on the x-axis.
         legend_order : sequence of str, optional
@@ -1190,11 +1188,9 @@ class ForestPlot(AbstractPlot):
     ) -> list[float]:
         """Vertical offsets of a row's series, first series on top.
 
-        With ``config['series_offset']`` unset, the step is
-        ``gap / (n_series + 1)``, sized so the gap between two rows stays
-        at least twice the gap between two series of one row; this keeps
-        the rows readable as groups at any series count and under any
-        ``row_spacing``. An explicit ``series_offset`` is used verbatim.
+        With ``config['series_offset']`` unset, the step is the smallest
+        row gap divided by ``n_series + 1``; an explicit ``series_offset``
+        is used verbatim.
         """
         if n_series < 2:
             return [0.0]
@@ -1735,14 +1731,6 @@ class ForestPlot(AbstractPlot):
         and minor ticks are scanned; ``tick.set_visible(False)`` hides
         the mark, label, *and* gridline associated with each matched
         tick.
-
-        Notes
-        -----
-        ``ax.get_xticks(...)`` supplies the resolved tick positions
-        because ``tick.get_loc()`` may return zero before the
-        axis has been rendered (the locator is lazy). The returned
-        positions are paired with the parallel
-        ``ax.xaxis.get_major_ticks() / get_minor_ticks()`` lists.
         """
         normalized: list[tuple[float, float]] = []
         for entry in ranges:
@@ -1795,8 +1783,7 @@ class ForestPlot(AbstractPlot):
         series also registers the generic ``'<series>'`` and
         ``'<series>.<unc>'`` keys, sharing the same artists but carrying
         series-level labels (via the registry's per-name label overrides,
-        so the shared artist is never mutated). The registry's duplicate
-        guard stays armed throughout: no direct ``legend_data`` writes.
+        so the shared artist is never mutated).
         """
         merged_uncs = merge_map.get(series)
         if merged_uncs:
@@ -2004,11 +1991,7 @@ class ForestPlot(AbstractPlot):
         gaps: np.ndarray,
         n_targets: int,
     ) -> None:
-        """Scale the axes height so visual row gaps track the gap values.
-
-        Without this the axis spans the same inches whatever the gaps are,
-        so ``row_spacing`` would stretch the data range but not the render.
-        """
+        """Scale the axes height so visual row gaps track the gap values."""
         if n_targets < 2:
             return
         scale = float(np.sum(gaps)) / (n_targets - 1)

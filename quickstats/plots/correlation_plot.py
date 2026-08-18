@@ -161,6 +161,8 @@ class CorrelationPlot(AbstractPlot):
              vmin: Optional[float] = None, vmax: Optional[float] = None,
              norm: Optional[Normalize] = None, draw_colorbar: bool = False,
              colorbar_label: Optional[str] = None):
+        """Draw the correlation matrix as an annotated heatmap and return
+        the matplotlib axes."""
         size = np.max([len(self.data.columns), len(self.data.index)])
         figsize = size * figscale
         ax = self.draw_frame()

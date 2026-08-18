@@ -55,6 +55,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The plotting docstrings are trimmed to user-facing reference prose, with missing docstrings added on the major public draw surfaces. (!552)
 - PdfDistributionPlot's blind-segment and comparison reference lines are styled through the styles surface, its draw gains a legend_order option, and the blind_linestyle and ratio_line_styles config entries are removed. (!551)
 - Axis limits and legend borders route through the shared framework mechanisms in the limit and distribution plots. (!547)
 - UpperLimit2DPlot's data takes a single DataFrame or a mapping of named datasets, selected and styled by name through draw(datasets=...). (!546)

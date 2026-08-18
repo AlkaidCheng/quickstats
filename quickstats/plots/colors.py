@@ -1,8 +1,6 @@
 """
-Enhanced color utilities for matplotlib.
-
-This module provides a comprehensive set of utilities for handling colors and colormaps
-in matplotlib, including color validation, registration, and visualization tools.
+Color and colormap utilities for matplotlib: validation, registration,
+conversion, and visualization.
 """
 
 from typing import Optional, Union
@@ -72,9 +70,10 @@ def get_cmap(
     Raises
     ------
     ColormapError
-        If source type is invalid or colormap creation fails.
-    ValueError
-        If size is negative.
+        If the source type is invalid, `size` is not positive, or colormap
+        creation fails.
+    ColorValidationError
+        If a colour in a list source is invalid.
 
     Examples
     --------

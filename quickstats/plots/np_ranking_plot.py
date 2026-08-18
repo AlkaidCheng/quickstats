@@ -623,9 +623,8 @@ class NPRankingPlot(AbstractPlot):
         """Resolve the analysis label options the frame draws with: the rank
         range is appended to the extra text when `ranking_label` is on, and a
         transform_y='data' loc, whose loc[1] is in row heights, is converted
-        to the axes fraction of the final y-limits (known here, so the frame
-        can draw the label before any data with limit-independent text
-        chaining). None (no options configured) draws no label block."""
+        to the axes fraction of the final y-limits. None (no options
+        configured) draws no label block."""
         if self.analysis_label_options is None:
             return None
         options = combine_dict(self.analysis_label_options)

@@ -322,9 +322,8 @@ class AbstractPlot(AbstractObject):
 
         A subclass says what it accepts in :meth:`parse_data`, which reads the
         input into what ``self.data`` holds, and which names the data
-        introduces in :meth:`register_data_names`. Both run before the
-        assignment and the name ledger is restored if either raises, so a
-        rejected input leaves the plot exactly as it was. A class whose input
+        introduces in :meth:`register_data_names`. A rejected input leaves the
+        plot exactly as it was. A class whose input
         needs more than the data itself (the parameter a source is read for,
         say) takes it as a keyword here, forwarded to its :meth:`parse_data`.
 
@@ -355,8 +354,7 @@ class AbstractPlot(AbstractObject):
         dataset, a mapping of named datasets, or either, with each dataset
         read by :meth:`parse_dataset`. The form follows the input's own type,
         so under ``DataFormat.ANY`` a dict names datasets and anything else is
-        one dataset. A mapping must hold at least one dataset: an empty dict
-        would construct a plot that can never draw.
+        one dataset. A mapping must hold at least one dataset.
 
         A subclass overrides this for what it can only say about the input as
         a whole (that a lone dataset is stored under a null key, say),
@@ -456,13 +454,10 @@ class AbstractPlot(AbstractObject):
         Declare the naming atoms `data` introduces, replacing those of the
         data it succeeds.
 
-        The keys of dict-form data are registered as 'dataset' atoms. Each
-        key becomes a domain component, which the styles/color/label
-        resolvers take apart and match as a pattern, so a name carrying a
-        grammar character would silently address another dataset's entries
-        (e.g. ``'alt.signal'`` stealing ``color_map['signal']``);
-        registration refuses such a name, or one already taken by another
-        role, before the data is stored. Non-dict data names nothing; a
+        The keys of dict-form data are registered as 'dataset' atoms. A key
+        carrying a reserved grammar character (see :attr:`_RESERVED_CHARS`)
+        or already taken by another role is refused before the data is
+        stored. Non-dict data names nothing; a
         plot with an additional naming scheme extends this hook (see
         :meth:`_register_name`).
 
@@ -1147,7 +1142,7 @@ class AbstractPlot(AbstractObject):
         addresses the target, least specific first; for a target ``'a.b.c'``:
         the ``c``, ``b.c``, then ``a.b.c`` domains (wildcard scopes included).
         A caller's ``styles_map`` is folded into the store at construction and
-        cascades as one of those scopes, not a separate final tier. When
+        cascades by specificity like any other scope. When
         `artist` is given, the target's ``color_map`` / ``label_map`` values
         (and any ``default_label``) are overlaid last (see
         :meth:`_resolve_target_color_label`).
@@ -1213,38 +1208,23 @@ class AbstractPlot(AbstractObject):
     ) -> None:
         """
         Overlay a target's ``color_map`` / ``label_map`` values onto a resolved
-        styles dict, in place. `values` is forwarded to the label resolution
-        to fill ``%(name)conv`` placeholders with per-draw numbers.
+        styles dict, in place. `values` fills ``%(name)conv`` placeholders in the
+        label (see :meth:`get_target_label`).
 
-        ``color_map`` sets the artist's major colour and ``label_map`` sets
-        ``'label'``, each only when the map holds an entry, so the precedence
-        is the resolved styles (the STYLES base then the ``styles_map`` domain)
-        underneath, with ``color_map`` / ``label_map`` on top. The colour
-        attribute(s) come from the artist registry via
-        :func:`~quickstats.plots.artists.get_artist_color_keys` (``'facecolor'``
-        for a fill artist, ``'c'`` for a scatter, ``'color'`` otherwise),
-        since setting ``'color'`` on a fill would also colour its edge and hatch.
-        Fine-grained colours (``edgecolor``, ``markerfacecolor``, ``ecolor``,
-        ...) stay in the styles and are not touched.
+        A mapped colour is written to the artist's colour attribute(s)
+        (:func:`~quickstats.plots.artists.get_artist_color_keys`) and a mapped
+        label to ``'label'``, each only when the map holds an entry; fine-grained
+        colours (``edgecolor``, ``markerfacecolor``, ``ecolor``, ...) are not
+        touched. A field artist (:func:`~quickstats.plots.artists.is_field_artist`)
+        instead takes the colormap resolved by :meth:`get_target_cmap` as
+        ``'cmap'`` (an unmapped object keeps the artist's own) and takes no mapped
+        colour or label.
 
-        A *field artist* (see :func:`~quickstats.plots.artists.is_field_artist`)
-        takes the colormap mapped to the object instead, resolved from
-        ``color_cycle_map`` by :meth:`get_target_cmap` and overlaid as
-        ``'cmap'``; an unmapped object keeps the artist's own. It takes no
-        mapped colour or label, a field's legend entry carrying one through
-        :meth:`update_legend_handles`.
-
-        ``target`` is the full domain; its last ``'.'``-separated component is
-        the object key and the rest is the domain, so ``'expected'`` resolves
-        ``color_map['expected']`` and ``'alt.expected'`` resolves
+        The last ``'.'``-separated component of `target` is the object key and the
+        rest is the domain, so ``'alt.expected'`` resolves
         ``color_map['alt.expected']`` falling back to ``color_map['expected']``
-        (see :meth:`get_target_color`).
-
-        ``default_label`` is a resolution-independent fallback label, applied
-        last via ``setdefault`` and not gated on ``target``: it fills ``'label'``
-        only when neither ``label_map`` nor the already-resolved styles provide
-        one. The resulting label precedence is ``label_map`` > resolved styles
-        label > ``default_label``.
+        (see :meth:`get_target_color`). `default_label` fills ``'label'`` only
+        when neither ``label_map`` nor the resolved styles supply one.
         """
         domain = key = None
         if target:
@@ -1360,9 +1340,7 @@ class AbstractPlot(AbstractObject):
 
     def _artist_scopes(self, artist: str, target: str) -> list[str]:
         """The domains carrying a ``<domain>.<artist>`` style that address
-        `target`, most specific first. The domains are searched rather than
-        derived from the target, because a wildcard domain cannot be recovered
-        from the target it matches."""
+        `target`, most specific first."""
         scopes = [
             domain for domain in self.styles_map.domains
             if artist in (self.styles_map.get(domain) or {})
@@ -1373,14 +1351,10 @@ class AbstractPlot(AbstractObject):
     def _atom_from_label(cls, label: Optional[str]) -> Optional[str]:
         """Derive a naming atom from a display label.
 
-        A caller who names an artist only by its label is not addressing it
-        through the maps: the label is prose, and prose carries the
-        characters the grammar owns (``'Obs. limit'``, ``'139 fb$^{-1}$'``).
-        Each is replaced with ``'_'`` so the label still names its artist
-        rather than being rejected for a name the caller never wrote.
-
-        Returns None for a label that is None or empty, leaving the artist to
-        :meth:`add_artist`'s anonymous name.
+        Each character of :attr:`_RESERVED_CHARS` is replaced with ``'_'``, so a
+        prose label (``'Obs. limit'``) still yields a valid atom. Returns None for
+        a label that is None or empty, leaving the artist to :meth:`add_artist`'s
+        anonymous name.
         """
         if not label:
             return None
@@ -1397,28 +1371,20 @@ class AbstractPlot(AbstractObject):
     ) -> None:
         """Record one name's role in the ledger.
 
-        Every name a class takes from a caller carries one role, so that a
-        name meaning two things is refused rather than resolving one of them.
         The name must be a non-empty string outside the class's
         :attr:`RESERVED_NAMES`, and no name may carry two different roles
         (registering the same name under the same role again is a no-op).
-        Nothing is recorded unless every check passes: a refused name left in
-        the ledger would deny that name to another role for the life of the
-        plot, which is what the ledger exists to prevent.
+        Nothing is recorded unless every check passes.
 
         `atomic` says the name becomes a component of a dotted domain (a
-        dataset, a target, a series, an element), and the resolvers take such
-        a domain apart at every separator and match it as a pattern, so the
-        name must survive both: no character of :attr:`_RESERVED_CHARS`. Pass
-        False for a name that is only ever looked up whole, such as a row
-        labelling an axis; the grammar has no claim on a name it never parses,
-        and a row of '125.09' is a mass point rather than two scopes.
+        dataset, a target, a series, an element) and so may not carry any
+        character of :attr:`_RESERVED_CHARS`. Pass False for a name that is
+        only ever looked up whole, such as a row labelling an axis.
 
-        `transient` says a draw binds the name from the data rather than a
-        caller declaring it, and :meth:`reset_metadata` drops it at the top of
-        the next draw, so a redraw does not clash with the names the last one
-        bound. A persistent name lives until the thing it names is removed,
-        which the class does through :meth:`_unregister_names`.
+        `transient` says a draw binds the name from the data;
+        :meth:`reset_metadata` drops it at the top of the next draw. A
+        persistent name lives until the thing it names is removed through
+        :meth:`_unregister_names`.
         """
         if not isinstance(name, str) or not name:
             raise ValueError(
@@ -1447,8 +1413,7 @@ class AbstractPlot(AbstractObject):
 
     def _unregister_names(self, role: str) -> None:
         """Drop every atom of `role`, for a store whose contents have been
-        removed or replaced. An atom outliving the thing it names would refuse
-        that name to another role for the life of the plot."""
+        removed or replaced."""
         self._name_roles = {
             atom: entry for atom, entry in self._name_roles.items()
             if entry.role != role
@@ -1739,9 +1704,8 @@ class AbstractPlot(AbstractObject):
         styles from the ``'<name>.<key>'`` entries and its colour and label
         from the maps, so the name must be a naming atom. `name` is the
         caller's own, and is rejected when it is not one. Without it the name
-        is taken from the artist's label, sanitised (see
-        :meth:`_atom_from_label`) because a label is prose the caller wrote
-        for a reader rather than an address. An artist with neither is
+        is taken from the artist's label, sanitised of reserved grammar
+        characters (see :meth:`_atom_from_label`). An artist with neither is
         anonymous: it is drawn without a domain, so it addresses nothing and
         is not registered as an atom.
         """
@@ -1792,7 +1756,8 @@ class AbstractPlot(AbstractObject):
         label : Optional[str], default None
             Point label
         name : Optional[str], default None
-            Point name for legend
+            Registry name of the artist (defaults to a name derived from the
+            label)
         axis_index : int, default 0
             Index of the axis to draw on
         **kwargs : Any
@@ -1896,6 +1861,7 @@ class AbstractPlot(AbstractObject):
         axis_index: int = 0,
         **kwargs
     ) -> None:
+        """Add a vertical line at `x`; `ymin` / `ymax` are axis fractions (0 bottom, 1 top)."""
         artist = VLine(x=x, ymin=ymin, ymax=ymax, label=label, styles=kwargs)
         self.add_artist(artist, name=name, axis_index=axis_index)
 
@@ -1909,6 +1875,7 @@ class AbstractPlot(AbstractObject):
         axis_index: int = 0,
         **kwargs
     ) -> None:
+        """Add a horizontal line at `y`; `xmin` / `xmax` are axis fractions (0 left, 1 right)."""
         artist = HLine(y=y, xmin=xmin, xmax=xmax, label=label, styles=kwargs)
         self.add_artist(artist, name=name, axis_index=axis_index)
 
@@ -2173,10 +2140,9 @@ class AbstractPlot(AbstractObject):
             legends drawn on that axis
         overwrite : bool, default False
             Whether to allow replacing an existing legend entry. When False, a
-            name already registered in the current draw raises: the single
-            check that stops a registry artist (added by name) from silently
-            clobbering a built-in handle of the same name. Each draw resets the
-            legend registry (see ``draw_frame``), so redraws start clean.
+            name already registered in the current draw raises. Each draw
+            resets the legend registry (see ``draw_frame``), so redraws start
+            clean.
         labels : Optional[Dict[str, Optional[str]]], default None
             Per-name label overrides, keyed like `handles`. A name present
             here (with a non-None value) registers with the given label
@@ -2701,13 +2667,15 @@ class AbstractPlot(AbstractObject):
         xpadhi : Optional[float], default None
             Upper x-padding fraction
         xpad : Optional[float], default None
-            Symmetric x-padding fraction
+            Upper x-padding fraction (shorthand for ``xpadhi``); a
+            (lower, upper) pair sets both
         ypadlo : Optional[float], default None
             Lower y-padding fraction
         ypadhi : Optional[float], default None
             Upper y-padding fraction
         ypad : Optional[float], default None
-            Symmetric y-padding fraction
+            Upper y-padding fraction (shorthand for ``ypadhi``); a
+            (lower, upper) pair sets both
         """
         try:
             xlim, ylim = get_axis_limits(
@@ -2813,6 +2781,8 @@ class AbstractPlot(AbstractObject):
         self.reset_artists()
 
     def draw_artists(self, ax: Axes) -> None:
+        """Draw the registered artists assigned to `ax` and register their
+        legend handles."""
         axis_index = self.get_axis_index(ax, raise_error=True)
         handles = {}
         for name, artist in self._artists.items():
@@ -2914,6 +2884,8 @@ class AbstractPlot(AbstractObject):
         logy:bool=False,
         legend_order:Optional[list[str]]=None,
     ):
+        """Draw the plot: create the frame, render the registered artists,
+        decorate the axes, and draw the legend. Returns the created axes."""
         self.reset_metadata()
         ax = self.draw_frame(logx=logx, logy=logy)
 

@@ -224,16 +224,26 @@ class VariableDistributionPlot(HistogramPlot):
 
             Note: If both `plot_format` and `error_format` are errorbar, "styles"
             is used instead of "error_styles" for the error styles
+        color_map : Optional[Dict[str, ColorType]], optional
+            Color overrides by target name
         label_map : Optional[Dict[str, str]], optional
             Mapping from target names to display labels
         color_cycle : Optional[ColormapType], optional
             Color cycle for plotting
         styles : Optional[Union[Dict[str, Any], str]], optional
             Global styles for plot artists
+        styles_map : Optional[Dict[str, Union[Dict[str, Any], str]]], optional
+            Target-specific style overrides
         analysis_label_options : Optional[Dict[str, Any]], optional
             Options for analysis labels
         config : Optional[Dict[str, Any]], optional
             Configuration parameters
+        config_map : Optional[Dict[str, Dict[str, Any]]], optional
+            Target-specific configuration updates
+        template : dict or str, optional
+            Template configuration merged beneath the explicit options
+        figure_index : Optional[int], optional
+            Index of the matplotlib figure to draw on
         verbosity : Union[int, str], optional
             Logging verbosity level, by default 'INFO'
         """
@@ -848,7 +858,9 @@ class VariableDistributionPlot(HistogramPlot):
         xlabel : str, optional
             Label of x-axis, by default "".
         ylabel : str, optional
-            Label of y-axis, by default "Fraction of Events / {bin_width:.2f}{unit}".
+            Label of y-axis; defaults to the configured ``default_ylabel``
+            template ('Fraction of Events / {bin_width:.2g}{space}{unit}'
+            when normalized).
         unit : str, optional
             Unit of the variable, by default None.
         bins : Union[int, Sequence], optional

@@ -195,7 +195,6 @@ class TestStatisticDistributionPlot(AbstractPlot):
               marker lines (``%(teststat)s``);
             - ``'header'``: comparison-plot stats-box header
               (``%(teststat)s``, ``%(source)s``);
-              (``%(teststat)s``; the per-draw ``%(binwidth).3f``);
             - ``'stats_box'``: the stats-box text (``%(source)s`` and the
               per-draw toy counts / p-values).
 

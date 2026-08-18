@@ -8,10 +8,8 @@ from .abstract_plot import AbstractPlot
 
 class LikelihoodMixin(AbstractPlot):
     """
-    Mixin class for likelihood plots providing statistical confidence level handling.
-
-    This mixin adds functionality for working with confidence levels and sigma
-    levels in likelihood plots, including chi-square conversion and labeling.
+    Mixin adding confidence-level and sigma-level handling to likelihood
+    plots: chi-square conversion, level labels, and level keys.
     """
 
     DOF: int = 1

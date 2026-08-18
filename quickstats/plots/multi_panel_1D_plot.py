@@ -9,6 +9,10 @@ from quickstats.plots.settings import AXES_DOMAIN_FMT
 from .colors import ColormapType
 
 class MultiPanel1DPlot(General1DPlot):
+    """
+    Plot 1D data on vertically stacked panels sharing the x-axis, one panel
+    per entry of ``panel_targets``.
+    """
 
     STYLES = {
         'fill_between': {
@@ -122,7 +126,13 @@ class MultiPanel1DPlot(General1DPlot):
         height_ratios: Optional[list[float]] = None,
         hspace: Optional[float] = None
     ) -> tuple[Axes, ...]:
-
+        """
+        Draw one panel per entry of `panel_targets` (each a target name or a
+        list of names); scalar-valued per-panel options (`yattribs`,
+        `ylabels`, `ymins`, ..., `logys`) broadcast to every panel while
+        list-valued ones must match the panel count. Returns the tuple of
+        panel axes.
+        """
         nrows = len(panel_targets)
 
         kwargs = {}

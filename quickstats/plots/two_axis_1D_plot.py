@@ -20,8 +20,8 @@ class TwoAxis1DPlot(General1DPlot):
     target name to per-target style / color overrides, exactly as in
     :class:`General1DPlot`. The tick/label sides of the two y-axes are declared
     in :attr:`STYLES_MAP` under the ``'primary_axis'`` and ``'secondary_axis'``
-    domains, so they can be customized through the ``styles_map`` constructor
-    option without touching the drawing code.
+    domains and can be customized through the ``styles_map`` constructor
+    option.
     """
 
     # Which sides carry ticks and tick labels for each y-axis. The primary

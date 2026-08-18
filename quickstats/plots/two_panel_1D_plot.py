@@ -189,6 +189,10 @@ class TwoPanel1DPlot(General1DPlot):
             Configuration overrides.
         config_map : dict, optional
             Per-target configuration overrides.
+        template : dict or str, optional
+            Template configuration merged beneath the explicit options.
+        figure_index : int, optional
+            Index of the matplotlib figure to draw on.
         verbosity : int or str, default 'INFO'
             Logging verbosity.
         """

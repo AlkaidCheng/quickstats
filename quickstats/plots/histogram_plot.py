@@ -228,6 +228,11 @@ class HistogramPlot(MultiDataPlot):
         mask_condition: Optional[Union[Sequence[float], Callable]] = None,
         **kwargs,
     ) -> Histogram1D:
+        """
+        Return a copy of the target's histogram with the requested
+        normalization, error removal and masking applied; raises RuntimeError
+        for an unknown target.
+        """
         if target not in self.data:
             raise RuntimeError(f'No input found for the target: {target}')
         histogram = self.data[target].copy()
@@ -409,10 +414,8 @@ class HistogramPlot(MultiDataPlot):
 
         Raises
         ------
-        TypeError
-            If histogram type is unsupported
         ValueError
-            If histogram data is invalid
+            If the histogram cannot be drawn or its type is unsupported
         """
         styles = mp.concat((self.styles["hist"], styles), copy=True)
 
@@ -477,11 +480,14 @@ class HistogramPlot(MultiDataPlot):
 
         Returns
         -------
-        Artist
-            Handle for error bar plot
+        Union[Artist, Tuple[Artist, Artist]]
+            Handle for the error bar plot; a masked histogram drawn with
+            `masked_styles` returns (unmasked handle, masked handle)
 
         Raises
         ------
+        RuntimeError
+            If the histogram is fully masked
         ValueError
             If error bar plotting fails
         """
@@ -576,10 +582,9 @@ class HistogramPlot(MultiDataPlot):
 
         Raises
         ------
-        RuntimeError
-            If histogram is fully masked
         ValueError
-            If filled error drawing fails
+            If filled error drawing fails, including when the histogram is
+            fully masked
         """
         styles = mp.concat((self.styles['fill_between'], styles), copy=True)
         x = histogram.bin_centers
@@ -1005,22 +1010,35 @@ class HistogramPlot(MultiDataPlot):
         divide_bin_width: bool = False,
         reference: Optional[str] = None,
     ) -> str:
-        """Resolves the y-axis label based on provided parameters and histogram configuration.
+        """
+        Resolve the y-axis label from the label template and the histogram
+        binning.
 
-        Args:
-            ylabel: Custom y-axis label that takes precedence if provided
-            unit: Unit of measurement (optional)
-            normalize: Whether the histogram is normalized
-            divide_bin_width: Whether the histogram is divided by bin width
-            reference: Name of reference histogram to consider the binning
+        Parameters
+        ----------
+        ylabel : str, optional
+            Custom y-axis label that takes precedence if provided
+        unit : str, optional
+            Unit of measurement
+        normalize : bool, default False
+            Whether the histogram is normalized
+        divide_bin_width : bool, default False
+            Whether the histogram is divided by bin width
+        reference : str, optional
+            Name of the reference histogram to take the binning from
 
-        Returns:
-            Formatted y-axis label string
+        Returns
+        -------
+        Optional[str]
+            Formatted y-axis label, or None if the plotted histograms have
+            different binnings and no reference is given
 
-        Raises:
-            ValueError: If histograms aren't initialized when needed
-            PlottingError: If reference histograms can't be accessed
-            RuntimeError: If histograms have different binnings
+        Raises
+        ------
+        ValueError
+            If histograms are not initialized when the bin width is needed
+        PlottingError
+            If the reference histogram cannot be accessed
         """
         ylabel = ylabel or self.config['default_ylabel'].get(
             'normalized' if normalize else 'unnormalized', ''
@@ -1085,7 +1103,12 @@ class HistogramPlot(MultiDataPlot):
         legend_order: Optional[list[str]] = None,
         primary_target: Optional[list[str]] = None,
     ) -> Union[Axes, tuple[Axes, Axes]]:
-
+        """
+        Draw all targets as histograms, with an optional comparison
+        (ratio/difference) panel driven by `comparison_options`; returns the
+        main axes, or the (main, comparison) axes when a comparison panel is
+        drawn.
+        """
         self.reset_metadata()
 
         plot_options = self.resolve_plot_options(targets)

@@ -215,25 +215,21 @@ class DataModelingPlot(HistogramPlot):
         """
         Resolve a per-target ``plot_format`` / ``error_format`` override.
 
-        Walks the ``config_map`` scopes addressing `target` (exact, suffix
-        or wildcard, most specific first — the :meth:`get_target_config`
-        cascade) and returns the first value carried; the un-scoped
-        ``config`` entry is deliberately not consulted, so an unconfigured
-        target falls back to the caller's ``'<scope>.<role>'`` default
-        rather than the global format.
+        Returns the value carried by the most specific ``config_map`` scope
+        addressing `target` (exact, suffix or wildcard). The un-scoped
+        ``config`` entry is not consulted.
 
         Parameters
         ----------
         name : str
             The config option ('plot_format' or 'error_format').
         target : Optional[str]
-            The target name; None (the un-named single-histogram mode)
-            addresses no scope and resolves no override.
+            The target name; None resolves no override.
 
         Returns
         -------
         Optional[Any]
-            The first value carried by a matching scope, or None.
+            The value carried by the most specific matching scope, or None.
         """
         if target is None:
             return None

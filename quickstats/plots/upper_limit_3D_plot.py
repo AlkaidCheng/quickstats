@@ -258,15 +258,7 @@ class UpperLimit3DPlot(AbstractPlot):
 
     @staticmethod
     def get_level_paths(cp):
-        """Get the list of contour paths at each level of a contour set.
-
-        On matplotlib >= 3.8, ``ContourSet.get_paths`` returns a single,
-        possibly compound, path per level; split each into its subpaths at
-        MOVETO codes to recover the per-level path lists. On older
-        matplotlib, fall back to ``ContourSet.collections`` (one line
-        collection per level), which provided those lists directly before
-        its deprecation in 3.8 and removal in 3.10.
-        """
+        """Get the list of contour paths at each level of a contour set."""
         if not hasattr(cp, 'get_paths'):
             # matplotlib < 3.8
             return [list(collection.get_paths()) for collection in cp.collections]

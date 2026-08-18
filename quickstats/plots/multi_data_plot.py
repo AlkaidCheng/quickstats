@@ -74,9 +74,11 @@ class MultiDataPlot(AbstractPlot):
 
         Raises
         ------
+        TypeError
+            If the input, or a dataset within it, cannot be read as a
+            DataFrame
         ValueError
-            If data is not a DataFrame or valid dictionary, or if a
-            target name is not a valid naming atom
+            If a target name is not a valid naming atom
         """
         super().__init__(
             data=data,

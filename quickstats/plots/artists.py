@@ -121,11 +121,7 @@ class LazyArtist(metaclass=_ArtistMeta):
         """
         Resolve the base style components for `keys`, in increasing precedence:
         the artist's base entry, named by :attr:`base_domain` and absent when
-        that is None, then the instance '<domain>.<key>' entry (when `domain`
-        is given, the artist's registry name). A single name drives its styles,
-        label and color resolution, mirroring how
-        AbstractPlot.get_target_styles resolves '<domain>.<artist>' entries and
-        get_target_label / get_target_color resolve '<domain>.<name>'.
+        that is None, then the '<domain>.<key>' entry when `domain` is given.
         """
         if base_styles_map is None:
             return (None,)
@@ -145,11 +141,9 @@ class LazyArtist(metaclass=_ArtistMeta):
 
     def _color_keys_for(self, keys: Union[str, tuple[str, ...]]) -> tuple[str, ...]:
         """
-        The colour keys ``color`` fills when resolving ``keys``. A single
-        registered artist key drives its own colour keys, so a composite's
-        sub-part resolves the sub-artist's keys (a band its ``'facecolor'``, a
-        line its ``'color'``); a tuple of styling layers falls back to this
-        artist's declared :attr:`color_keys`.
+        The colour keys a ``color`` override fills when resolving ``keys``: a
+        single registered artist name resolves that artist's colour keys; a
+        tuple falls back to this artist's :attr:`color_keys`.
         """
         return get_artist_color_keys(keys) if isinstance(keys, str) else self.color_keys
 
@@ -177,6 +171,11 @@ class LazyArtist(metaclass=_ArtistMeta):
         label: Optional[str] = None,
         color: Optional[str] = None
     ):
+        """
+        Draw the artist on ``ax``, resolving styles from ``base_styles_map``;
+        returns the handle for the legend entry, or None for artists with no
+        legend representation.
+        """
         raise NotImplementedError
 
 @enhanced_dataclass(kw_only=True)

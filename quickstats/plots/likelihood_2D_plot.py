@@ -319,8 +319,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         """Get interpolated data handling NaN regions.
 
         The shapes of any NaN regions are stored in ``nan_shapes`` under
-        `domain`, the target the data belongs to, where
-        :meth:`draw_single_data` picks them up for shading.
+        `domain`, the target the data belongs to.
         """
         X, Y, Z = super().get_interp_data(x, y, z)
 

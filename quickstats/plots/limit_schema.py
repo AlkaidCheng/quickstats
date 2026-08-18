@@ -1,16 +1,12 @@
 """
-The column layout of the limit table quickstats produces.
+The default column layout of the limit tables quickstats produces.
 
-``AsymptoticCLs.evaluate_limits`` records the median limit under the key ``0``,
-the band edges under ``-2``, ``-1``, ``1`` and ``2``, and the observed limit
-under ``'obs'``. The integer keys become strings when the table is written as
-JSON, which is why a limit table is read with columns named ``'0'`` and
-``'-1'``.
-
-Every plot class reading such a table maps its own standard keys onto those
-columns, so the mapping is declared once here. A class whose input renames a
-column overrides only that entry, through its ``COLUMN_MAP`` or the
-``column_map`` option; the rest of the mapping still resolves.
+``AsymptoticCLs.evaluate_limits`` records the median limit under the column
+``'0'``, the band edges under ``'-2'``, ``'-1'``, ``'1'`` and ``'2'``, and the
+observed limit under ``'obs'``. Plot classes map their standard keys onto
+these columns through ``DEFAULT_LIMIT_COLUMN_MAP``; a class whose input
+renames a column overrides only that entry, through its ``COLUMN_MAP`` or the
+``column_map`` option.
 """
 from typing import Union
 

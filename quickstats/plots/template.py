@@ -1,3 +1,7 @@
+"""Matplotlib building blocks for the plotting framework: frame constructors
+(:func:`single_frame`, :func:`ratio_frame`, :func:`multirow_frame`), axis tick
+and limit utilities, legend handlers and handle remaking, and text / analysis-label
+drawing."""
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
@@ -186,6 +190,8 @@ class CustomHandlerPathCollection(HandlerPathCollection):
         return artists
 
 class CustomHandlerTuple(HandlerTuple):
+    """Handler for tuple handles; with ``clip_to_patch`` (default True), line
+    components are clipped to the patch component and vertically centered."""
 
     def __init__(self, clip_to_patch: bool = True, **kwargs):
         super().__init__(**kwargs)
@@ -228,50 +234,27 @@ class CustomHandlerTuple(HandlerTuple):
 class CustomHandlerErrorbar(HandlerErrorbar):
     """Errorbar legend handler whose tick spans track the legend handle size.
 
-    matplotlib's default :class:`~matplotlib.legend_handler.HandlerErrorbar`
-    uses fixed values for the error-bar tick size (``xerr_size``,
-    ``yerr_size``), which can look disproportionately small (or large)
-    whenever ``handlelength`` or ``handleheight`` is overridden in the
-    legend styles. This subclass overrides
-    :meth:`HandlerErrorbar.get_err_size` so that:
-
-    * ``xerr_size`` defaults to ``legend.handlelength / 2``, half the
-      legend handle's horizontal extent,
-    * ``yerr_size`` defaults to ``legend.handleheight / 2``, half the
-      legend handle's vertical extent.
-
-    Either may be pinned to a fixed value by passing it to the
-    constructor; only the unspecified one(s) scale dynamically.
+    Unless pinned in the constructor, ``xerr_size`` defaults to
+    ``legend.handlelength / 2`` and ``yerr_size`` to
+    ``legend.handleheight / 2``, so the error-bar ticks scale with the legend
+    handle instead of matplotlib's fixed defaults. When the legend cannot
+    provide a size (e.g. ``handlelength`` is None), the parent handler's value
+    is used.
 
     Parameters
     ----------
     xerr_size : float, optional
-        Fixed x-direction tick size, in font-size units. When omitted
-        (the default), it is computed from ``legend.handlelength`` at
-        draw time.
+        Fixed x-direction tick size, in font-size units; computed from
+        ``legend.handlelength`` at draw time when omitted.
     yerr_size : float, optional
-        Fixed y-direction tick size, in font-size units. When omitted
-        (the default), it is computed from ``legend.handleheight`` at
-        draw time.
+        Fixed y-direction tick size, in font-size units; computed from
+        ``legend.handleheight`` at draw time when omitted.
     **kwargs : Any
-        Forwarded unchanged to the parent
-        :class:`~matplotlib.legend_handler.HandlerErrorbar`, keeping
-        the subclass usable across matplotlib versions that add or
-        remove other constructor parameters
-        (``marker_pad``, ``numpoints``, etc.).
-
-    Notes
-    -----
-    Only the public extension point :meth:`get_err_size` is overridden;
-    the parent's private attributes (``_xerr_size``, ``_yerr_size``) are
-    never touched directly. When neither the user nor the legend can
-    provide a size (e.g. ``legend.handlelength`` is ``None``), the
-    parent's :meth:`get_err_size` value is used as-is, so the handler
-    degrades gracefully to matplotlib's default behaviour.
+        Forwarded to :class:`~matplotlib.legend_handler.HandlerErrorbar`.
 
     Examples
     --------
-    Apply the handler to a single legend, with everything dynamic::
+    Apply the handler to a single legend::
 
         from matplotlib.container import ErrorbarContainer
         from quickstats.plots.template import CustomHandlerErrorbar
@@ -624,7 +607,13 @@ def format_axis_ticks(
     xtick_styles: Optional[dict[str, Any]] = None,
     ytick_styles: Optional[dict[str, Any]] = None,
 ) -> None:
-    """Format axis ticks with comprehensive styling options."""
+    """Format axis ticks, tick labels, and spines.
+
+    ``x_axis_styles`` / ``y_axis_styles`` hold ``Axes.tick_params`` options
+    plus ``major_length`` / ``minor_length`` / ``major_width`` /
+    ``minor_width`` overrides; ``xtick_styles`` / ``ytick_styles`` hold
+    formatter/locator options (see :func:`set_axis_tick_styles`).
+    """
     if x_axis:
         _format_x_axis(
             ax, major_length, minor_length, major_width, minor_width,
@@ -764,7 +753,10 @@ def set_axis_tick_styles(axis: Axis, styles: Optional[dict[str, Any]] = None) ->
     axis : matplotlib.axis.Axis
         The axis to style
     styles : Optional[Dict[str, Any]]
-        Style specifications
+        ``'format'``: a named formatter (``'numeric'``) or a
+        :class:`~matplotlib.ticker.Formatter`; ``'locator'``: ``'auto'`` or
+        ``'maxn'``, with locator parameters given alongside. The locator is
+        applied only on non-log axes.
     """
     if not styles:
         return
@@ -838,13 +830,8 @@ def snap_axis_ticks(
 ) -> None:
     """Polish axis edge ticks while respecting the installed major locator.
 
-    Reads the major locator already on the axis (set either by
-    matplotlib's default :class:`AutoLocator`, or by
-    :func:`format_axis_ticks` from ``xtick_styles['locator']`` /
-    ``ytick_styles['locator']`` through :func:`set_axis_tick_styles`)
-    and uses *its* tick positions. Tick density, step preferences, and
-    locator type therefore stay under the caller's control via the
-    existing styles plumbing.
+    Uses the tick positions of the major locator already installed on
+    the axis; the locator is never replaced.
 
     Two thresholds shape the polish, both expressed as fractions of
     the locator's natural tick step:
@@ -858,15 +845,7 @@ def snap_axis_ticks(
     * ``hide_threshold`` controls **mark hiding**: after any snap, the
       tick *mark* (not label) is hidden for any tick that lands within
       ``step * hide_threshold`` of a final view edge, inside or
-      outside. This catches both the snap-to-edge case (distance ~ 0)
-      and the "interior tick cramming the spine" case (a natural tick
-      that fell, say, 2% of a step inside the view).
-
-    Because the two thresholds are independent, view extension stays
-    generous (often half a step) while edge-mark hiding stays
-    conservative (only marks that visually sit on the spine corner
-    are removed). Ticks that the locator places comfortably inside
-    the view keep their marks.
+      outside.
 
     Log scales use the same algorithm in log space; ``step`` is then
     the median gap between consecutive ``log10`` tick positions
@@ -1019,7 +998,6 @@ def multirow_frame(
         Custom domain names for the axes, keying the per-axis entries of
         `styles_map` and `prop_cycle_map`; must name every axis. Defaults
         to the indexed axis domains.
-        Number of rows (axes) in the figure frame.
     sharex: bool, default = True
         Share the x-axis for all rows.
     logxs : bool or list of bool, default = False
@@ -1040,8 +1018,8 @@ def multirow_frame(
         Figure number to use
     Returns
     -------
-    Tuple[Figure, Array[Axes, ...]]
-        Figure and the corresponding axes
+    Tuple[Figure, Union[Axes, numpy.ndarray]]
+        The figure and its axes: a bare Axes when ``nrows`` is 1, an array of Axes otherwise.
     """
     if nrows <= 0:
         raise ValueError('`nrows` must be a positive integer')
@@ -1216,8 +1194,8 @@ def ratio_frame(
 
     Returns
     -------
-    Tuple[Axes, Axes]
-        Main plot axes and ratio plot axes
+    Tuple[Figure, numpy.ndarray]
+        The figure and the (main, ratio) axes.
     """
     if logy_lower is None:
         logy_lower = logy
@@ -1483,7 +1461,12 @@ def draw_multiline_text(
     transform_y: TransformType = "axis",
     **styles: Any
 ) -> None:
-    """Draw multi-line text with special formatting."""
+    """Draw multi-line text with special formatting.
+
+    `text` splits into lines on ``//`` or newline. Continuation lines are
+    positioned in axis coordinates regardless of `transform_x` /
+    `transform_y`.
+    """
 
     current_y = y
     lines = re.split("//|\n", text)
@@ -1959,17 +1942,19 @@ def get_axis_limits(
     xpadhi : Optional[float]
         Upper x-padding fraction.
     xpad : Optional[float or sequence of two floats]
-        Symmetric x-padding fraction (if scalar) or a two-element sequence
-        representing (lower, upper) x-padding. In the latter case, xpadlo and
-        xpadhi must be None.
+        Upper x-padding fraction if scalar (equivalent to ``xpadhi``; cannot
+        be combined with it), or a two-element sequence representing
+        (lower, upper) x-padding. In the latter case, xpadlo and xpadhi must
+        be None.
     ypadlo : Optional[float]
         Lower y-padding fraction.
     ypadhi : Optional[float]
         Upper y-padding fraction.
     ypad : Optional[float or sequence of two floats]
-        Symmetric y-padding fraction (if scalar) or a two-element sequence
-        representing (lower, upper) y-padding. In the latter case, ypadlo and
-        ypadhi must be None.
+        Upper y-padding fraction if scalar (equivalent to ``ypadhi``; cannot
+        be combined with it), or a two-element sequence representing
+        (lower, upper) y-padding. In the latter case, ypadlo and ypadhi must
+        be None.
 
     Returns
     -------
@@ -2079,6 +2064,9 @@ def contour_to_shapes(
     contour: "QuadContourSet",
     alpha:float = 0.1
 ):
+    """Convert each path of a contour set to a concave-hull shape via
+    :func:`alphashape.alphashape`; requires the optional ``alphashape``
+    package."""
     from quickstats.core.modules import require_module
     require_module("alphashape")
     from alphashape import alphashape
@@ -2092,6 +2080,9 @@ def ellipse_to_shape(
     ellipse_patch: "Ellipse",
     num_points: int = 1000
 ):
+    """Convert a matplotlib :class:`Ellipse` patch to a shapely ``Polygon``
+    sampled at `num_points` points; requires the optional ``shapely``
+    package."""
     from quickstats.core.modules import require_module
     require_module("shapely")
     from shapely.geometry import Polygon

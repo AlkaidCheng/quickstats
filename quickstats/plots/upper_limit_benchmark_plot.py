@@ -273,47 +273,21 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
     def _element_domain(key:str, dataset:Optional[str]=None,
                         benchmark:Optional[str]=None) -> str:
         """
-        The resolution domain for a drawn object: broad to narrow.
-
-        The object's ``key`` is scoped by its ``dataset`` and, when the object
-        is drawn per benchmark, its ``benchmark``: ``'<dataset>.<benchmark>.<key>'``,
-        in the dataset, in the benchmark row, the keyed object. The dataset sits
-        outermost, matching every other plot class, and single-frame data
-        leaves it off: its rows are addressed directly as
-        ``'<benchmark>.<key>'``, and its defaults as the bare ``'<key>'``.
-
-        Because every object carries a benchmark component, a default that
-        applies to a *whole* alternative dataset uses a wildcard benchmark
-        (``'<dataset>.*.<key>'``); an exact ``'<dataset>.<benchmark>.<key>'``
-        pins a single row and, being more specific, overrides it. The domain is
-        the ``target`` passed to :meth:`get_target_styles` /
-        :meth:`get_target_color` / :meth:`get_target_label`, which resolve the
-        styling, colour and label together.
+        The resolution domain of a drawn object:
+        ``'<dataset>.<benchmark>.<key>'``, with absent components omitted.
+        The result is the ``target`` passed to :meth:`get_target_styles`.
         """
         return '.'.join(part for part in (dataset, benchmark, key) if part)
 
     def _register_benchmarks(self, df:pd.DataFrame) -> None:
-        """
-        Declare a frame's benchmarks as names.
-
-        A benchmark scopes the handles of the row it names (the middle
-        component of '<dataset>.<benchmark>.<key>'), so it is split and matched:
-        an atom, and one that may carry neither the scope separator nor the
-        wildcard. It comes from the index and is re-derived every draw, so it is
-        transient: bound by the draw rather than declared by a caller.
-        """
+        """Register a frame's benchmark names as transient draw-bound names."""
         for benchmark in df.index:
             self._register_name(str(benchmark), 'benchmark', transient=True)
 
     @staticmethod
     def _benchmark_union(frames:Iterable[pd.DataFrame]) -> list[str]:
         """
-        The benchmark points across `frames`, in first-seen order.
-
-        Datasets are matched by benchmark *name*, not by position, so the axis
-        is the union of their indices rather than a shared length: the first
-        drawn dataset's rows first, then any benchmark a later dataset
-        introduces. ``dict.fromkeys`` de-duplicates while preserving
+        The benchmark points across `frames`, de-duplicated by name in
         first-seen order.
         """
         return list(dict.fromkeys(
@@ -382,14 +356,10 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
     def _resolve_legend_order(self, dataset_kwargs:dict,
                               draw_theory:bool) -> list[str]:
         """
-        Resolve the default legend order from what a draw actually draws.
-
-        A draw chooses its datasets through ``datasets`` and its keys through
-        ``data_keys``, so the order can only be settled once those are known. It
-        names the default '<dataset>.<key>' entry of each drawn key of each
-        drawn dataset, in draw order, so a dataset does not draw unlabelled,
-        followed by any framework-registered artist (``add_hline``, ...)
-        under its own name so an added, labelled one is shown.
+        Resolve the default legend order from what a draw draws: the
+        '<dataset>.<key>' entry of each drawn key of each drawn dataset in
+        draw order, then 'theory' when drawn, then any framework-registered
+        artist under its own name.
 
         Parameters
         ----------

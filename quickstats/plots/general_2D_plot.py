@@ -425,8 +425,8 @@ class General2DPlot(MultiDataPlot):
         x, y, z : numpy.ndarray
             The sampled coordinates and the value at each point
         domain : str, optional
-            The target the grid belongs to; unused here, it keys any
-            per-target bookkeeping a subclass derives from the grid
+            The target the data belongs to; unused by the base
+            implementation
 
         Returns
         -------

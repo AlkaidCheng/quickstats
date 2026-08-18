@@ -129,6 +129,18 @@ class UpperLimit1DPlot(AbstractPlot):
         figure_index: Optional[int] = None,
         verbosity: Union[int, str] = 'INFO'
     ):
+        """
+        Parameters
+        ----------
+        df : pandas.DataFrame
+            One row per drawn target, indexed by target name, with the
+            limit values read through :attr:`UpperLimit1DPlot.COLUMN_MAP`
+            ('observed'/'expected' as single columns, '1sigma'/'2sigma'
+            as (lower, upper) column pairs; `column_map` remaps entries).
+
+        The remaining options match the sibling limit plots' documented
+        options.
+        """
         self.df = df
         # merged up the MRO, as COLOR_MAP and LABEL_MAP are, so a subclass
         # renaming one column keeps the rest rather than replacing the map

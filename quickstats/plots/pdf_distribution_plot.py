@@ -18,6 +18,9 @@ class PdfPlotType(DescriptiveEnum):
     HIST     = (1, "Draw the distribution as histogram bars")
 
 class PdfDistributionPlot(AbstractPlot):
+    """Plot one or more binned distributions (points with error bars or
+    histogram bars), with optional blinding and ratio/difference
+    comparison panels."""
 
     parse_dataset = staticmethod(as_instance_of(dict))
     DATA_FORMAT = DataFormat.MAPPING
@@ -335,6 +338,8 @@ class PdfDistributionPlot(AbstractPlot):
                         error_format:Union[ErrorDisplayFormat, str]="errorbar",
                         error_styles:Optional[dict]=None,
                         draw_ratio_line:bool=True):
+        """Draw a target/reference comparison onto `ax` — `mode` 'ratio'
+        or 'diff'/'difference' — and return the drawn handle."""
         pdata_ref = self.process_data(reference_data, blind_range=blind_range)
         pdata_tgt = self.process_data(target_data, blind_range=blind_range)
         if not np.allclose(pdata_tgt['x'], pdata_ref['x']):
@@ -469,7 +474,9 @@ class PdfDistributionPlot(AbstractPlot):
              ymin:Optional[float]=None, ymax:Optional[float]=None,
              ypad:Optional[float]=None,
              legend_order:Optional[list[str]]=None):
-
+        """Draw every target distribution, with optional blinding and
+        comparison panels; returns the main axes, or (main, ratio) axes
+        when `comparison_options` is given."""
         plot_type = PdfPlotType.parse(plot_type)
         if comparison_options is not None:
             ax, ax_ratio = self.draw_frame(frametype='ratio', logx=logx, logy=logy)

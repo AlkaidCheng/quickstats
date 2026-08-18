@@ -79,8 +79,7 @@ def as_dataframe(data: Any) -> pd.DataFrame:
 def as_array(data: Any) -> np.ndarray:
     """
     Read `data` as a NumPy array: an array is taken as it is, and any sequence
-    is converted. ``np.ndarray`` itself is not the converter, its constructor
-    taking a shape rather than the values.
+    is converted.
     """
     try:
         return np.asarray(data)

@@ -58,6 +58,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- DataModelingPlot resolves each artist's styles in one domain cascade; role-wide style overrides take the wildcard spelling (styles_map={'MODEL.*': ...}). (!563)
 - UpperLimitBenchmarkPlot's comparison panel selects its curves through compare_keys, replacing the compare_expected/compare_observed/compare_errorband flags and allowing per-band selection. (!562)
 - PdfDistributionPlot's artists resolve per-dataset styles through the framework, so '<dataset>.<artist>' styles entries, styles_map scopes and color_map now apply to them. (!561)
 - AbstractPlot's get_labelled_legend_domains is renamed get_labeled_legend_domains. (!560)

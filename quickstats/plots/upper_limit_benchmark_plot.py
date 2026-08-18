@@ -380,7 +380,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         if draw_theory:
             order.append('theory')
         # artists registered through the framework (add_hline, ...) draw under
-        # their own name; list them last so an added, labelled one appears
+        # their own name; list them last so an added, labeled one appears
         order.extend(name for name in self._artists
                      if not name.startswith('_') and name not in order)
         return order
@@ -481,10 +481,10 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         band_keys = [key for key in painted if self._is_band(key)]
         point_keys = [key for key in painted if not self._is_band(key)]
         # each object is drawn per benchmark and resolved under its own
-        # '<dataset>.<benchmark>.<key>' domain, so a per-benchmark colour, label
+        # '<dataset>.<benchmark>.<key>' domain, so a per-benchmark color, label
         # or style override addresses a single row while everything not
         # overridden cascades through the dataset default ('<dataset>.*.<key>')
-        # to the base. get_target_styles injects the target's colour (onto
+        # to the base. get_target_styles injects the target's color (onto
         # 'facecolor' for a band, 'color' for a marker) and label together with
         # the styling. expected/observed are plain markers, one per benchmark:
         # independent points, no line between them.

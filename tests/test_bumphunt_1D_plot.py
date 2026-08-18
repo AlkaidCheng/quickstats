@@ -200,7 +200,7 @@ class TestSignificancePanel:
 
 
 class TestLegend:
-    """The default legend lists the main-panel targets plus labelled artists
+    """The default legend lists the main-panel targets plus labeled artists
     on the main panel; significance-panel handles are scoped to their axis."""
 
     def test_default_legend_lists_the_main_panel_only(self, hists):
@@ -208,7 +208,7 @@ class TestLegend:
         ax, _ = BumpHunt1DPlot(data, ref, sig_hist=sig).draw(bump_edge=(2.0, 4.0))
         assert _legend_texts(ax) == ['Data', 'Reference', 'Bump']
 
-    def test_labelled_artist_trails_the_default_legend(self, hists):
+    def test_labeled_artist_trails_the_default_legend(self, hists):
         data, ref, sig = hists
         plot = BumpHunt1DPlot(data, ref, sig_hist=sig)
         plot.add_hline(22.0, label='Threshold')

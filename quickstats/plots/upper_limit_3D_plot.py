@@ -350,8 +350,8 @@ class UpperLimit3DPlot(AbstractPlot):
         if inner2 is not None:
             ax.fill(inner2[0][:,0], inner2[0][:,1], **styles_excluded)
         if (outer2 is not None) and (len(outer2) > 1):
-            # the second open path is the excluded (unlabelled) region; it
-            # must not overwrite the labelled 2sigma legend handle
+            # the second open path is the excluded (unlabeled) region; it
+            # must not overwrite the labeled 2sigma legend handle
             ax.fill(outer2[1][:,0], outer2[1][:,1], **styles_excluded)
 
         if cp_obs and (observ is not None):

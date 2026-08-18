@@ -66,10 +66,10 @@ entry set to `None` suppresses the label (the resolver returns `None`); use a
   (`r'%(level_label)s: %(xlabel)s$\in %(intervals)s$'`) fills the level label,
   the axis label and the formatted interval list per level.
 - **Allowed-range annotations** (`UpperLimit2DPlot`): `'expected_interval'`
-  and friends receive their numbers pre-formatted
-  (`values={'lower_interval': f'{lo:.{decimal_place}f}', ...}`), because the
-  precision is itself a config option and `printf` conversions are fixed in
-  the template.
+  and friends receive the raw floats
+  (`values={'lower_interval': interval[0], ...}`); the decimal precision lives
+  in the template's `printf` conversion (`%(lower_interval).2f`), so a
+  `label_map` override changes the precision along with the wording.
 - **Stats box** (`TestStatisticDistributionPlot`): the `'stats_box'` template
   mixes both sources — `%(source)s` from the label map, the toy counts and
   p-values from per-draw `values`.

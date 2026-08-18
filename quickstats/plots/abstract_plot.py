@@ -1,8 +1,8 @@
 """
 Plotting base utilities with customizable styles, colors, labels, and annotations.
 
-This module provides the base class for plots, supporting both single and
-ratio frames.
+This module provides the base class for plots, supporting single, ratio
+and multirow frames.
 """
 
 from __future__ import annotations
@@ -127,6 +127,9 @@ class AbstractPlot(AbstractObject):
         Mapping of labels to colors
     color_cycle : Optional[ColormapType], default None
         Color cycle for sequential coloring
+    color_cycle_map : Optional[Dict[str, ColormapType]], default None
+        Target-specific color cycles, overriding `color_cycle` for the
+        targets they address
     label_map : Optional[Dict[str, str]], default None
         Mapping of internal labels to display labels
     styles : Optional[StylesType], default None
@@ -239,7 +242,7 @@ class AbstractPlot(AbstractObject):
     # their legend names (e.g. an upper-limit plot's 'observed', 'expected',
     # '1sigma', '2sigma'). A subclass whose drawable pieces have a fixed
     # standard naming declares it here and the framework uses it as the default
-    # legend order: names not drawn are dropped and any further labelled
+    # legend order: names not drawn are dropped and any further labeled
     # artists trail in registration order (see _default_legend_targets). Empty
     # means the default stays the registration order, unchanged. A plot with an
     # extra dimension (e.g. several datasets) feeds this in as the key-order
@@ -374,6 +377,9 @@ class AbstractPlot(AbstractObject):
         ------
         TypeError
             If the input's form is not accepted, or a dataset cannot be read.
+        ValueError
+            If a mapping is empty or names a dataset by a ``None`` or
+            non-string key; a dataset reader may raise either.
         """
         data_format = DataFormat.parse(self.DATA_FORMAT)
         if (data_format == DataFormat.SINGLE) or (
@@ -491,8 +497,11 @@ class AbstractPlot(AbstractObject):
             ``None`` names single-frame data's one dataset; a dict key names
             one of dict-form data's.
         copy : bool, default True
-            Return a copy, so edits to the result cannot reach the stored
-            data; ``False`` returns the stored object itself.
+            Return a top-level copy: an object with a ``copy`` method (a
+            DataFrame, say) is shallow-copied, so nested objects inside
+            builtin containers stay shared with the store; an object
+            without one is deep-copied. ``False`` returns the stored
+            object itself.
         """
         if self.data is None:
             raise RuntimeError('no data loaded')
@@ -831,7 +840,7 @@ class AbstractPlot(AbstractObject):
         return self._figure.get_axes()
 
     @property
-    def artists(self) -> dict[str, ArtistData]:
+    def artists(self) -> dict[str, LazyArtist]:
         return self._artists
 
     @property
@@ -1147,7 +1156,7 @@ class AbstractPlot(AbstractObject):
         default_label : Optional[str], default None
             Fallback label used when neither ``label_map`` nor the resolved
             styles supply a ``'label'`` (e.g. pass the target name to label an
-            otherwise-unlabelled artist). Applied only when `artist` is given.
+            otherwise-unlabeled artist). Applied only when `artist` is given.
         values : Optional[dict], default None
             Per-draw values forwarded to the label resolution, filling
             ``%(name)conv`` placeholders in a label template with numbers
@@ -1197,14 +1206,14 @@ class AbstractPlot(AbstractObject):
         styles dict, in place. `values` fills ``%(name)conv`` placeholders in the
         label (see :meth:`get_target_label`).
 
-        A mapped colour is written to the artist's colour attribute(s)
+        A mapped color is written to the artist's color attribute(s)
         (:func:`~quickstats.plots.artists.get_artist_color_keys`) and a mapped
         label to ``'label'``, each only when the map holds an entry; fine-grained
-        colours (``edgecolor``, ``markerfacecolor``, ``ecolor``, ...) are not
+        colors (``edgecolor``, ``markerfacecolor``, ``ecolor``, ...) are not
         touched. A field artist (:func:`~quickstats.plots.artists.is_field_artist`)
         instead takes the colormap resolved by :meth:`get_target_cmap` as
         ``'cmap'`` (an unmapped object keeps the artist's own) and takes no mapped
-        colour or label.
+        color or label.
 
         The last ``'.'``-separated component of `target` is the object key and the
         rest is the domain, so ``'alt.expected'`` resolves
@@ -1218,7 +1227,7 @@ class AbstractPlot(AbstractObject):
             domain = domain or None
         if is_field_artist(artist):
             # the colormap mapped to the object, where a discrete artist
-            # takes the colour; an unmapped object keeps the artist's own. No
+            # takes the color; an unmapped object keeps the artist's own. No
             # mapped label: a field's legend entry carries one through
             # update_legend_handles.
             cmap = self.get_target_cmap(artist, target, default=None)
@@ -1249,7 +1258,7 @@ class AbstractPlot(AbstractObject):
         Get a config value for a domain: ``config_map['<target>'][name]``,
         cascading (with `fallback`) through every scope of the target down to
         the un-scoped ``config[name]``. A target ``'a.b'`` tries
-        ``config_map['a.b']``, ``config_map['a.*']``, then ``config_map['b']``.
+        ``config_map['a.b']``, ``config_map['b']``, then ``config_map['a.*']``.
         ``name`` is the config option; ``target`` is the scope.
         """
         if target is not None:
@@ -1359,8 +1368,8 @@ class AbstractPlot(AbstractObject):
 
         The name must be a non-empty string outside the class's
         :attr:`RESERVED_NAMES`, and no name may carry two different roles
-        (registering the same name under the same role again is a no-op).
-        Nothing is recorded unless every check passes.
+        (re-registering under the same role updates the entry's transient
+        flag). Nothing is recorded unless every check passes.
 
         `atomic` says the name becomes a component of a dotted domain (a
         dataset, a target, a series, an element) and so may not carry any
@@ -1445,7 +1454,7 @@ class AbstractPlot(AbstractObject):
         Resolves ``color_map['<target>.<name>']``, cascading (with `fallback`)
         through every scope of the domain down to the bare
         ``color_map['<name>']``: a target ``'a.b'`` tries ``'a.b.<name>'``,
-        ``'a.b.*'``, ``'b.<name>'``, ``'a.*'``, then ``'<name>'`` (see
+        ``'b.<name>'``, ``'a.b.*'``, ``'<name>'``, then ``'a.*'`` (see
         :meth:`_scope_matches`). The first key that carries a value terminates
         the cascade, including an explicit ``None`` (suppression); only keys
         with no value fall through.
@@ -1487,7 +1496,7 @@ class AbstractPlot(AbstractObject):
     ) -> Optional[Any]:
         """
         Get the colormap mapped to an object, resolved exactly as
-        :meth:`get_target_color` resolves a colour: ``cmap_map['<target>.<name>']``,
+        :meth:`get_target_color` resolves a color: ``cmap_map['<target>.<name>']``,
         cascading (with `fallback`) through every scope of the domain down to
         the bare ``cmap_map['<name>']``.
 
@@ -1539,8 +1548,8 @@ class AbstractPlot(AbstractObject):
         """The raw ``label_map`` lookup: ``label_map['<target>.<name>']``,
         cascading (with `fallback`) through every scope of the domain down to
         the bare ``label_map['<name>']``: a target ``'a.b'`` tries
-        ``'a.b.<name>'``, ``'a.b.*'``, ``'b.<name>'``, ``'a.*'``, then
-        ``'<name>'`` (see :meth:`_scope_matches`). The first key that carries a
+        ``'a.b.<name>'``, ``'b.<name>'``, ``'a.b.*'``, ``'<name>'``, then
+        ``'a.*'`` (see :meth:`_scope_matches`). The first key that carries a
         value terminates the cascade, including an explicit ``None``
         (suppression); only keys with no value fall through."""
         if target is None:
@@ -1687,7 +1696,7 @@ class AbstractPlot(AbstractObject):
         under.
 
         The name is the artist's domain: :meth:`draw_artists` resolves its
-        styles from the ``'<name>.<key>'`` entries and its colour and label
+        styles from the ``'<name>.<key>'`` entries and its color and label
         from the maps, so the name must be a naming atom. `name` is the
         caller's own, and is rejected when it is not one. Without it the name
         is taken from the artist's label, sanitised of reserved grammar
@@ -2002,7 +2011,7 @@ class AbstractPlot(AbstractObject):
             ``'sim'``, ``'final'`` (rendered without text), or free text
             used verbatim. Drawn only together with `collab`.
         energy : Optional[str], default None
-            Centre-of-mass energy, e.g. ``'13 TeV'``; drawn below the
+            Center-of-mass energy, e.g. ``'13 TeV'``; drawn below the
             wordmark with a sqrt(s) prefix.
         lumi : Optional[str], default None
             Integrated luminosity, e.g. ``'140 fb$^{-1}$'``; joined with
@@ -2066,7 +2075,7 @@ class AbstractPlot(AbstractObject):
         Raises
         ------
         PlottingError
-            If colormap creation fails or colormap has no colors
+            If colormap creation fails
         """
         try:
             self.update_color_cycle_map({None: color_cycle})
@@ -2114,7 +2123,7 @@ class AbstractPlot(AbstractObject):
 
         Returns an empty list by default, so the legend order falls back at
         render time to the class-level :attr:`LEGEND_ORDER` plus any further
-        labelled artists (see :meth:`_default_legend_targets`). Override this to
+        labeled artists (see :meth:`_default_legend_targets`). Override this to
         seed a fixed order used verbatim, with no trailing artists appended.
 
         Returns
@@ -2133,7 +2142,7 @@ class AbstractPlot(AbstractObject):
         """Resolve the default legend targets when no explicit order is set.
 
         The class-level :attr:`LEGEND_ORDER` gives the canonical order of the
-        standard objects; any further labelled artists (a user ``add_hline``, a
+        standard objects; any further labeled artists (a user ``add_hline``, a
         theory curve) follow in registration order. Names in ``LEGEND_ORDER``
         that were not drawn are pruned downstream by
         :meth:`get_legend_handles_labels`. With an empty ``LEGEND_ORDER`` this
@@ -2144,16 +2153,16 @@ class AbstractPlot(AbstractObject):
         List[str]
             The default legend targets.
         """
-        labelled = self.get_labelled_legend_domains()
+        labeled = self.get_labelled_legend_domains()
         if not self.LEGEND_ORDER:
-            return labelled
+            return labeled
         # a name owned by the artist registry (a user add_hline / add_point,
         # rendered by finalize) is an extra, not the standard object, even when
         # it reuses a standard name, so it trails in registration order like
         # any other extra rather than taking the standard object's slot,
         # matching a plain registration-order default
         canonical = [name for name in self.LEGEND_ORDER if not self.has_artist(name)]
-        return canonical + [name for name in labelled if name not in canonical]
+        return canonical + [name for name in labeled if name not in canonical]
 
     def get_labelled_legend_domains(self) -> list[str]:
         """
@@ -2171,7 +2180,7 @@ class AbstractPlot(AbstractObject):
             ]
         except Exception as e:
             raise PlottingError(
-                f"Failed to get labelled legend domains: {str(e)}"
+                f"Failed to get labeled legend domains: {str(e)}"
             ) from e
 
     def get_handle(self, domain: str) -> Optional[Artist]:

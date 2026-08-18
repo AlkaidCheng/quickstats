@@ -647,7 +647,7 @@ class TestExpectedObservedAsMarkers:
 
 class TestPerBenchmarkGrammar:
     """Broad to narrow, '<dataset>.<benchmark>.<key>': the primary dataset drops
-    the dataset level, so '<benchmark>.<key>' styles, colours and labels a single
+    the dataset level, so '<benchmark>.<key>' styles, colors and labels a single
     primary benchmark while everything not overridden cascades to the base."""
 
     @staticmethod
@@ -668,7 +668,7 @@ class TestPerBenchmarkGrammar:
 
     @staticmethod
     def _band_at(ax, index):
-        """The bands whose horizontal extent is centred on a benchmark."""
+        """The bands whose horizontal extent is centerd on a benchmark."""
         bands = []
         for coll in ax.collections:
             if not isinstance(coll, PolyCollection):
@@ -692,7 +692,7 @@ class TestPerBenchmarkGrammar:
         assert self._points_at(ax, 1)[0].get_marker() == 'o'   # BM2 unchanged
         assert self._points_at(ax, 2)[0].get_marker() == 'o'   # BM3 unchanged
 
-    def test_a_benchmark_colour_override_addresses_one_row(self):
+    def test_a_benchmark_color_override_addresses_one_row(self):
         import matplotlib.colors as mcolors
         plot = UpperLimitBenchmarkPlot(
             self._frame(['BM1', 'BM2', 'BM3']),
@@ -701,7 +701,7 @@ class TestPerBenchmarkGrammar:
         assert mcolors.to_hex(self._points_at(ax, 0)[0].get_color()) == mcolors.to_hex('lime')
         assert mcolors.to_hex(self._points_at(ax, 1)[0].get_color()) == mcolors.to_hex('k')
 
-    def test_a_benchmark_band_colour_override_addresses_one_row(self):
+    def test_a_benchmark_band_color_override_addresses_one_row(self):
         import matplotlib.colors as mcolors
         plot = UpperLimitBenchmarkPlot(
             self._frame(['BM1', 'BM2', 'BM3']),

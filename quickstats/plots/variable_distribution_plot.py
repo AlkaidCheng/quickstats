@@ -194,8 +194,9 @@ class VariableDistributionPlot(HistogramPlot):
 
             (optional) "error_format" selects the matplotlib artist that
             draws the error information; allowed formats are "errorbar",
-            "fill" or "shade"; by default the internal value from
-            config['error_format'] is used
+            "fill" or "shade"; by default a target with `plot_format` =
+            "errorbar" uses "errorbar" and other formats use the internal
+            value from config['error_format']
 
             (optional) "show_error" specifies whether to show the errorbar/
             errorbands for this target
@@ -867,7 +868,7 @@ class VariableDistributionPlot(HistogramPlot):
             Filter the data with the given selection (a boolean expression), by default None.
             The selection is applied before any variable scaling.
         xlabel : str, optional
-            Label of x-axis, by default "".
+            Label of x-axis, by default None (no label).
         ylabel : str, optional
             Label of y-axis; defaults to the configured ``default_ylabel``
             template ('Fraction of Events / {bin_width:.2g}{space}{unit}'
@@ -909,8 +910,13 @@ class VariableDistributionPlot(HistogramPlot):
             Use log scale for x-axis, by default False.
         logy : bool, optional
             Use log scale for y-axis, by default False.
-        comparison_options : Union[Dict, List[Dict]], optional
-            Instructions for making comparison plots, by default None.
+        comparison_options : Dict, optional
+            Instructions for making comparison plots, by default None: a
+            dictionary whose "components" key carries the comparison
+            pair(s), each a dict with "target" and "reference" keys (a
+            single dict or a list of them); other keys ("mode",
+            "plot_format", "error_format") set defaults for every
+            component.
         legend_order : List[str], optional
             Order of legend labels, by default None.
 

@@ -63,7 +63,7 @@ scope itself breaks ties, so the order is total. Two consequences worth knowing:
   and that it is not one a group scope should reach.
 
 Past the bare `<key>`, the styles/config/cmap stores fall through to their
-null-domain global defaults; the colour and label maps return nothing.
+null-domain global defaults; the color and label maps return nothing.
 (`styles_map` is no exception — it is the same tree as `styles`, and any scope
 written into it cascades by specificity like every other.)
 
@@ -83,8 +83,8 @@ Two tiers are reserved, and they are reserved differently:
   `run*` yields the key `run*.fill_between`, whose scope matches `run2` and
   `runX` too. Private, so a subclass cannot drop them.
 - **`RESERVED_NAMES`** — the exact role words a class reserves for itself
-  (`ForestPlot` reserves `value_text`, `target_label`, `group_label`,
-  `row_band`). Per-class, and a subclass replaces it wholesale.
+  (`ForestPlot` reserves `value_text`, `uncertainty_text`, `target_label`,
+  `group_label`, `row_band`). Per-class, and a subclass replaces it wholesale.
 
 ## The map stores
 

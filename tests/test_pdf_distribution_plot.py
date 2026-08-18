@@ -108,7 +108,7 @@ class TestPdfDistributionPlot:
         assert plot.colors['A'] is None
 
     def test_hist_color_is_visible_facecolor(self, gauss):
-        # regression: bars' colour is the facecolor; get_edgecolor() was transparent
+        # regression: bars' color is the facecolor; get_edgecolor() was transparent
         x, y = gauss
         plot = _make(x, y)
         plot.draw(plot_type='hist')
@@ -177,7 +177,7 @@ class TestPdfDistributionPlot:
         ax = plot.draw()
         assert len(ax.collections) >= 1
 
-    # ------------------------------------------------------ colour extraction
+    # ------------------------------------------------------ color extraction
 
     @pytest.mark.parametrize('kw,err', [
         (dict(plot_type='errorbar', show_error=False), {}),

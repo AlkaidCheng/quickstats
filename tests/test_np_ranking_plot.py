@@ -3,8 +3,8 @@
 NPRankingPlot has no other tests and its only consumer is the run_pulls CLI,
 which writes files. These pin the structure of a drawn page (an instance's
 draw(data), which renders onto the figure) so framework changes can be
-checked behaviour-preserving. The assertions are computed from the synthetic
-input (pull positions, label text, colours from the class maps) rather than
+checked behavior-preserving. The assertions are computed from the synthetic
+input (pull positions, label text, colors from the class maps) rather than
 a stored golden image, so they survive matplotlib version drift while still
 catching a change in what is drawn.
 """

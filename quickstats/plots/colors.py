@@ -73,7 +73,7 @@ def get_cmap(
         If the source type is invalid, `size` is not positive, or colormap
         creation fails.
     ColorValidationError
-        If a colour in a list source is invalid.
+        If a color in a list source is invalid.
 
     Examples
     --------

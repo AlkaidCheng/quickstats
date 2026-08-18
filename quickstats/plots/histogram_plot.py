@@ -1097,7 +1097,7 @@ class HistogramPlot(MultiDataPlot):
         mask_condition: Optional[Union[Sequence[float], Callable]] = None,
         comparison_options: Optional[dict[str, Any]] = None,
         legend_order: Optional[list[str]] = None,
-        primary_target: Optional[list[str]] = None,
+        primary_target: Optional[str] = None,
     ) -> Union[Axes, tuple[Axes, Axes]]:
         """
         Draw the selected datasets as histograms, with an optional comparison

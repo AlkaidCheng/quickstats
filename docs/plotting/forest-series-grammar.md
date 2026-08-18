@@ -16,9 +16,10 @@ Three name categories, declared by the input, are the whole vocabulary:
 | `<series>` | a key of `series_map`                         | `observed`         |
 | `<unc>`    | a series-spec key other than `'value'`        | `stat`, `syst`     |
 
-Plus four reserved role words for the non-data objects: `value_text`,
-`target_label`, `group_label` and `row_band`. (`'value'` itself is only the
-spec binding keyword — a column, series or row named `value` is fine.)
+Plus five reserved role words: `value_text`, `target_label`, `group_label`
+and `row_band` for the non-data objects, and `uncertainty_text` for the value
+text's uncertainty-half label entry. (`'value'` itself is only the spec
+binding keyword — a column, series or row named `value` is fine.)
 
 Validation makes the atoms usable as key components: each must be a dot-free,
 non-empty, non-reserved string, and the three categories must be pairwise
@@ -48,29 +49,29 @@ keys, `legend_order`, `config_map`):
 Resolution cascades through the dotted suffixes (the framework rule from
 [domains and the map stores](domains-and-maps.md)): a band looks up
 `bbyy.observed.stat` → `observed.stat` → `stat`. The suffix levels are what
-make the grammar scale — `color_map={"syst": "gray"}` greys every series' syst
+make the grammar scale — `color_map={"syst": "gray"}` grays every series' syst
 band; `styles={"ATLAS.stat.errorbar": {"elinewidth": 2.5}}` thickens one
 series' stat bands on every row.
 
-### Colours
+### Colors
 
 - **Marker**: `color_map['<row>.<series>']` → `['<series>']` → a styles
-  colour → the series' cycle colour (one colour per drawn series, in draw
+  color → the series' cycle color (one color per drawn series, in draw
   order; a series with its own `color_map` entry consumes no cycle slot).
 - **Band**: the band chain (`<row>.<series>.<unc>` → `<series>.<unc>` →
-  `<unc>`), else the *marker chain* — so a bare series colour is the series'
-  **identity**, colouring marker and bands together. A mapped colour
-  overrides the styles colour, including an errorbar's `ecolor`, which the
+  `<unc>`), else the *marker chain* — so a bare series color is the series'
+  **identity**, coloring marker and bands together. A mapped color
+  overrides the styles color, including an errorbar's `ecolor`, which the
   class styles pin black. With no map hit, `config['band_color_follows_
   series']` decides: `'auto'` (the default) gives the band its series' cycle
-  colour only when several series are drawn — one series keeps the
+  color only when several series are drawn — one series keeps the
   traditional black bars, several need the bars to tell them apart.
 - **Texts**: the full domain, then the role word (`value_text`,
   `target_label`, `group_label`); class defaults are black. The row bands
   (`config['draw_row_bands']`) alternate between the `primary` and
   `secondary` phases, resolving `<row>.<phase>.row_band` →
   `<phase>.row_band` → `row_band` — by default the primary phase is
-  transparent and the secondary a light grey.
+  transparent and the secondary a light gray.
 
 ### Labels
 
@@ -150,7 +151,7 @@ read as groups. An explicit number is used verbatim.
 `config['draw_row_bands']` shades the rows with alternating full-width
 bands — the `primary` (first, third, ...) and `secondary` phases, each a
 separately-addressable domain (styles `row_band.axhspan` plus dotted
-scopes; colours through the phase chains). `config['draw_group_label_frame']` draws a
+scopes; colors through the phase chains). `config['draw_group_label_frame']` draws a
 `FancyBboxPatch` behind each group label, styled by the
 `group_label_frame` styles entry — its `boxstyle` key takes matplotlib's
 own box-style names (`'square'`, `'round'`, `'round4'`, `'sawtooth'`,

@@ -1,5 +1,6 @@
 from typing import Optional, Union
 
+import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
 
@@ -124,14 +125,14 @@ class MultiPanel1DPlot(General1DPlot):
         legend_order: Optional[list[str]] = None,
         height_ratios: Optional[list[float]] = None,
         hspace: Optional[float] = None
-    ) -> tuple[Axes, ...]:
+    ) -> Union[np.ndarray, list[Axes]]:
         """
         Draw one panel per entry of `panel_datasets` (each a dataset name or
         a list of names; a bare ``None`` entry addresses single-frame data's
         one un-named dataset); scalar-valued per-panel options (`yattribs`,
         `ylabels`, `ymins`, ..., `logys`) broadcast to every panel while
-        list-valued ones must match the panel count. Returns the tuple of
-        panel axes.
+        list-valued ones must match the panel count. Returns the array of
+        panel axes (a one-element list for a single panel).
         """
         nrows = len(panel_datasets)
 
@@ -204,20 +205,20 @@ class MultiPanel1DPlot(General1DPlot):
 
         if self.config['draw_legend']:
             # every entry registers under its panel's axis domain, so without
-            # an explicit order each panel legends its own labelled entries in
+            # an explicit order each panel legends its own labeled entries in
             # registration order; the framework default targets carry the full
             # 'axis_<i>.<name>' paths, which must be cut back to panel-local
             # names before draw_legend re-scopes them with the panel domain
-            labelled = (
+            labeled = (
                 self.get_labelled_legend_domains()
                 if legend_order is None else None
             )
             for index, ax in enumerate(axes):
                 domain = AXES_DOMAIN_FMT.format(index=index)
-                if labelled is not None:
+                if labeled is not None:
                     prefix = domain + self.legend_data.separator
                     targets = [
-                        name[len(prefix):] for name in labelled
+                        name[len(prefix):] for name in labeled
                         if name.startswith(prefix)
                     ]
                 else:

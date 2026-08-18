@@ -47,10 +47,10 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         }
     }
 
-    # Level colours are keyed by the artist that draws them
+    # Level colors are keyed by the artist that draws them
     # ('contour.1_sigma'), so artist names double as domain components and
     # cannot be target names: a target named 'contour' would look up its own
-    # colour under the line artist's key and take that colour.
+    # color under the line artist's key and take that color.
     RESERVED_NAMES = frozenset({'contour', 'contourf'})
 
     COLOR_MAP: dict[str, str] = {
@@ -110,7 +110,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         ----------
         data : pandas.DataFrame or dict of (str, pandas.DataFrame)
             Likelihood scan data. Either a single DataFrame or a dictionary
-            mapping target names to DataFrames.
+            mapping dataset names to DataFrames.
         color_map : dict, optional
             Color overrides, keyed by contour level and optionally scoped
             by target and artist (see :attr:`Likelihood2DPlot.COLOR_MAP`).

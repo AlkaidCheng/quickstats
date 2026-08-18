@@ -288,7 +288,8 @@ class UpperLimit1DPlot(AbstractPlot):
         xlabel : Optional[str], default None
             X-axis label.
         xpad, ypad : float or (lo, hi) pair, default 0.3 / 0.35
-            Axis padding fractions.
+            Axis padding fractions: a scalar pads the upper end only,
+            a ``(lo, hi)`` pair pads both ends.
         logx : bool, default False
             Use a logarithmic x-axis.
         legend_order : Optional[list[str]], default None

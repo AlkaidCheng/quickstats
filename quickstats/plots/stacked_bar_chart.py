@@ -125,7 +125,7 @@ class StackedBarChart(AbstractPlot):
         # the percentage-text contrast pair, chosen per bar section against
         # the section color (see get_text_color)
         'text_on_dark': 'white',
-        'text_on_light': 'darkgrey'
+        'text_on_light': 'darkgray'
     }
 
     CONFIG = {

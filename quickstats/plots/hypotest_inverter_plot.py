@@ -77,7 +77,7 @@ class HypoTestInverterPlot(AbstractPlot):
 
     # the canonical legend order of the standard objects: the three observed
     # curves, then the expected median, then the sigma bands. Names not drawn
-    # (nsig, draw_CLx, draw_observed) are dropped and any further labelled
+    # (nsig, draw_CLx, draw_observed) are dropped and any further labeled
     # artist (a user add_hline) trails; see AbstractPlot._default_legend_targets.
     LEGEND_ORDER = ('CLs', 'CLb', 'CLsplusb', 'expected', '1sigma', '2sigma')
 

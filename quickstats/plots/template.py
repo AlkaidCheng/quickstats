@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from typing import (
-    Optional, Union, Any
+    Optional, Union, Any, Literal
 )
 import re
 import math
@@ -859,9 +859,10 @@ def snap_axis_ticks(
         Which axis to polish. Default ``'x'``.
     snap_lower, snap_upper : bool, optional
         Whether to consider extending the lower / upper view limit
-        outward. Pass ``False`` for any side where the caller pinned
-        the limit to a value that must be honoured exactly. Default
-        ``True`` on both sides.
+        outward; ``False`` also leaves that side's edge marks visible.
+        Pass ``False`` for any side where the caller pinned the limit
+        to a value that must be honoured exactly. Default ``True`` on
+        both sides.
     hide_edge_marks : bool, optional
         Whether to hide tick marks near the final view edges. Default
         ``True``.
@@ -871,8 +872,8 @@ def snap_axis_ticks(
         view extension while still allowing mark hiding.
     hide_threshold : float, optional
         Mark-hiding threshold described above, as a fraction of the
-        natural tick step. Default ``0.1``. Set to ``0`` to hide marks
-        only when a tick lies exactly on a view edge.
+        natural tick step. Default ``0.1``. The comparison is strict,
+        so ``0`` disables mark hiding entirely.
 
     Notes
     -----
@@ -1149,7 +1150,7 @@ def ratio_frame(
     prop_cycle: Optional[list[str]] = None,
     prop_cycle_lower: Optional[list[str]] = None,
     figure_index: Optional[int] = None,
-) -> tuple[Axes, Any]:
+) -> tuple[Figure, np.ndarray]:
     """
     Create a ratio plot frame with shared x-axis.
 
@@ -1703,7 +1704,7 @@ def remake_handles(
 
 def isolate_contour_styles(
     styles: dict[str, Any]
-) -> Iterator[dict[str, Any]]:
+) -> Iterable[dict[str, Any]]:
     """
     Convert contour or contourf keyword arguments to a list of styles for each level.
 
@@ -1714,8 +1715,10 @@ def isolate_contour_styles(
 
     Returns
     -------
-    Iterator[Dict[str, Any]]
-        Iterator of style dictionaries, one per contour level
+    Iterable[Dict[str, Any]]
+        For scalar-only styles, an endlessly repeating style dictionary;
+        for per-level styles, a list of style dictionaries, one per
+        contour level
 
     Raises
     ------

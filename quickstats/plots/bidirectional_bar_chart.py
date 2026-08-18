@@ -33,7 +33,7 @@ class BidirectionalBarChart(AbstractPlot):
     direction with styles keys ``up.line`` / ``down.line``) and ``primary``
     / ``secondary`` (the dataset proxies — black lines carrying each
     dataset's bar line style, styles keys ``primary.line`` /
-    ``secondary.line`` — labelled by the dataset names), ordered by
+    ``secondary.line`` — labeled by the dataset names), ordered by
     ``LEGEND_ORDER``. With the ``merge_legend`` config option on (the
     default) one legend renders from the registry with the base ``legend``
     styles (top right, two columns, so the variation and dataset entries
@@ -41,7 +41,7 @@ class BidirectionalBarChart(AbstractPlot):
     separately with the ``updown.legend`` and ``dataset.legend`` styles
     entries. The bar handles also register in the registry under
     ``<dataset name>.<direction>`` (the dictionary key, or ``data`` for a
-    single-dataframe input), unlabelled so they stay out of the legends.
+    single-dataframe input), unlabeled so they stay out of the legends.
 
     Parameters
     ----------
@@ -375,7 +375,7 @@ class BidirectionalBarChart(AbstractPlot):
                 yuperr=yuperr,
                 ydownerr=ydownerr,
                 dataset=dataset)
-            # registered for registry consumers, unlabelled so they stay
+            # registered for registry consumers, unlabeled so they stay
             # out of the legends (the canonical proxies carry the labels)
             self.update_legend_handles(
                 {'up': handle_up, 'down': handle_down},
@@ -427,7 +427,7 @@ class BidirectionalBarChart(AbstractPlot):
 
     def _make_direction_handles(self) -> tuple[list, list]:
         """Build the variation-legend proxies: a thick line per direction,
-        colored and labelled through the maps (styles keys ``up.line`` /
+        colored and labeled through the maps (styles keys ``up.line`` /
         ``down.line``)."""
         handles = []
         labels = []
@@ -442,7 +442,7 @@ class BidirectionalBarChart(AbstractPlot):
     def _make_dataset_handles(self, names: list[str]) -> tuple[list, list]:
         """Build the dataset-legend proxies: a black line per dataset
         carrying its bar line style (styles keys ``primary.line`` /
-        ``secondary.line``), labelled by the dataset name through the
+        ``secondary.line``), labeled by the dataset name through the
         label map."""
         handles = []
         labels = []

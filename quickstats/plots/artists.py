@@ -24,7 +24,7 @@ StylesMapType = dict[str, StylesType]
 # single matplotlib counterpart, a descriptive name (``'error_band'``). Each
 # concrete :class:`LazyArtist` auto-registers under its ``__registry_key__`` and
 # declares the ``color_keys`` that ``color_map`` fills; retrieve a class by name
-# with :func:`get_artist_class` and its colour keys with
+# with :func:`get_artist_class` and its color keys with
 # :func:`get_artist_color_keys`.
 _ARTIST_REGISTRY = get_registry('plot_artists')
 _ArtistMeta = create_registry_metaclass(_ARTIST_REGISTRY)
@@ -50,9 +50,9 @@ def get_artist_color_keys(
     return artist.color_keys if artist is not None else default
 
 
-# The matplotlib artists that colour a scalar field through a colormap
-# (``cmap`` and ``norm``) instead of taking a discrete colour: a mesh, an
-# image, a contour set. A mapped colour has no key to fill on one; a mapped
+# The matplotlib artists that color a scalar field through a colormap
+# (``cmap`` and ``norm``) instead of taking a discrete color: a mesh, an
+# image, a contour set. A mapped color has no key to fill on one; a mapped
 # colormap fills its ``cmap``.
 FIELD_ARTISTS: frozenset[str] = frozenset({
     'contour',
@@ -68,8 +68,8 @@ FIELD_ARTISTS: frozenset[str] = frozenset({
 
 def is_field_artist(name: Optional[str]) -> bool:
     """
-    Whether ``name`` names a field artist: one whose colour is a colormap over
-    a scalar field rather than a discrete colour (see :data:`FIELD_ARTISTS`).
+    Whether ``name`` names a field artist: one whose color is a colormap over
+    a scalar field rather than a discrete color (see :data:`FIELD_ARTISTS`).
     """
     return name in FIELD_ARTISTS
 
@@ -104,7 +104,7 @@ class LazyArtist(metaclass=_ArtistMeta):
     # descriptive name for a composite (see the module registry). The base
     # classes keep '_base' so they are not registered.
     __registry_key__ = '_base'
-    # the styles keys the major colour (resolved from color_map, by draw_artists
+    # the styles keys the major color (resolved from color_map, by draw_artists
     # here and by get_target_styles for plot-class artists) fills; 'color' works
     # for every line/marker, a fill overrides to 'facecolor', a scatter to 'c'
     color_keys: ClassVar[tuple[str, ...]] = ('color',)
@@ -145,8 +145,8 @@ class LazyArtist(metaclass=_ArtistMeta):
 
     def _color_keys_for(self, keys: Union[str, tuple[str, ...]]) -> tuple[str, ...]:
         """
-        The colour keys a ``color`` override fills when resolving ``keys``: a
-        single registered artist name resolves that artist's colour keys; a
+        The color keys a ``color`` override fills when resolving ``keys``: a
+        single registered artist name resolves that artist's color keys; a
         tuple falls back to this artist's :attr:`color_keys`.
         """
         return get_artist_color_keys(keys) if isinstance(keys, str) else self.color_keys
@@ -300,7 +300,7 @@ class HLine(SingleArtist):
 @enhanced_dataclass(kw_only=True)
 class FillBetween(SingleArtist):
 
-    # a fill's colour is its face, not the line 'color' (which would also colour
+    # a fill's color is its face, not the line 'color' (which would also color
     # the edge and hatch)
     __registry_key__ = 'fill_between'
     color_keys: ClassVar[tuple[str, ...]] = ('facecolor',)
@@ -359,7 +359,7 @@ class Ellipse(SingleArtist):
 class ErrorBand(MixedArtist):
 
     # a composite line + fill band with no single matplotlib counterpart; the
-    # colour resolves per sub-part through each sub-artist's registered colour
+    # color resolves per sub-part through each sub-artist's registered color
     # keys: the line's 'color' and the band's 'facecolor'
     __registry_key__ = 'error_band'
 
@@ -387,7 +387,7 @@ class ErrorBand(MixedArtist):
         fill_styles = self.resolve_styles(base_styles_map, keys='fill_between', domain=domain, label=label, color=color)
         no_band = (self.yerrlo is None) and (self.yerrhi is None)
         if no_band and self.line_takes_fill_color:
-            # the band colours its facecolor (its registered colour key); fall
+            # the band colors its facecolor (its registered color key); fall
             # back to a styles-supplied 'color' for the fill face
             fill_color = fill_styles.get('facecolor') or fill_styles.get('color')
             if fill_color is not None:
@@ -611,7 +611,7 @@ class AnalysisLabel(SingleArtist):
 class Scatter(SingleArtist):
     """Data structure for a scatter of points."""
 
-    # a scatter's colour is its 'c' (the per-point colour kwarg of ax.scatter)
+    # a scatter's color is its 'c' (the per-point color kwarg of ax.scatter)
     __registry_key__ = 'scatter'
     color_keys: ClassVar[tuple[str, ...]] = ('c',)
 
@@ -638,7 +638,7 @@ class Scatter(SingleArtist):
 class Fill(SingleArtist):
     """Data structure for a filled polygon (ax.fill)."""
 
-    # a fill's colour is its face, not the line 'color'
+    # a fill's color is its face, not the line 'color'
     __registry_key__ = 'fill'
     color_keys: ClassVar[tuple[str, ...]] = ('facecolor',)
 

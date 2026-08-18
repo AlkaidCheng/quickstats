@@ -58,6 +58,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The plotting docstrings and design notes are corrected against the code (resolution-order examples, parameter defaults and exception classes, dead references, stale annotations) and use American spelling throughout. (!559)
 - PdfDistributionPlot and BidirectionalBarChart select datasets by name through draw(datasets=...), with the standard up-front validation. (!556)
 - The MultiData plot family selects datasets through datasets-named options (General1DPlot and HistogramPlot draw(datasets=...), TwoPanel datasets_upper/lower, TwoAxis datasets_first/second, MultiPanel panel_datasets, configure_stats(datasets=...)), with unknown names rejected up front. (!555)
 - The plotting docstrings cross-reference the design notes as documentation links and render cleanly in the Sphinx build. (!554)

@@ -1839,7 +1839,10 @@ def remake_handles(
                     **line_styles
                 )
             new_subhandles.append(subhandle)
-            if fill_border and isinstance(subhandle, (PolyCollection, BarContainer)):
+            if fill_border and (
+                isinstance(subhandle, (PolyCollection, BarContainer))
+                or (isinstance(subhandle, Polygon) and subhandle.get_fill())
+            ):
                 border_style = border_styles or {}
                 border_handle = Rectangle(
                     (0, 0),

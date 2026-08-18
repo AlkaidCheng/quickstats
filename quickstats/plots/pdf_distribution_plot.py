@@ -324,7 +324,8 @@ class PdfDistributionPlot(AbstractPlot):
         return handle
 
     def draw_comparison(self, ax, reference_data, target_data,
-                        xlabel:str="", ylabel:str="",  mode:str="ratio",
+                        xlabel:Optional[str]=None,
+                        ylabel:Optional[str]=None, mode:str="ratio",
                         plot_options:Optional[dict]=None, show_error:bool=True,
                         blind_range:Optional[list[float]]=None,
                         error_format:Union[ErrorDisplayFormat, str]="errorbar",
@@ -416,13 +417,11 @@ class PdfDistributionPlot(AbstractPlot):
             if draw_ratio_line:
                 ratio_linestyles = self.config['ratio_line_styles']
                 ax.axhline(0, **ratio_linestyles)
-        if not ylabel:
+        if ylabel is None:
             if vmode == 0:
                 ylabel = "Fit / Data"
             elif vmode == 1:
                 ylabel = "Fit - Data"
-            else:
-                ylabel = ""
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         return handle
 
@@ -457,7 +456,7 @@ class PdfDistributionPlot(AbstractPlot):
             "styles": styles
         }
 
-    def draw(self, xlabel:str="", ylabel:str="",
+    def draw(self, xlabel:Optional[str]=None, ylabel:Optional[str]=None,
              targets:Optional[list]=None,
              logx:bool=False, logy:bool=False,
              blind_range:Optional[list[float]]=None,
@@ -538,7 +537,7 @@ class PdfDistributionPlot(AbstractPlot):
                 reference = options['reference']
                 target    = options['target']
                 mode      = options.get('mode', "ratio")
-                ylabel    = options.get('label', "")
+                ylabel    = options.get('label')
                 labelsize = options.get('labelsize', None)
                 styles    = options.get('styles', {})
                 draw_ratio_line = options.get('draw_ratio_line', True)

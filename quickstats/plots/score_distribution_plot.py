@@ -122,7 +122,8 @@ class ScoreDistributionPlot(AbstractPlot):
                          verbosity=verbosity)
 
     def draw(self, column_name: str = "score", weight_name: Optional[str] = "weight",
-             xlabel: str = "Score", ylabel: str = "Fraction of Events / {bin_width:.2f}",
+             xlabel: Optional[str] = "Score",
+             ylabel: Optional[str] = "Fraction of Events / {bin_width:.2f}",
              boundaries: Optional[list[float]] = None, nbins: int = 25,
              xmin: float = 0, xmax: float = 1,
              ymin: float = 0, ymax: float = 1, logy: bool = False) -> Axes:
@@ -135,10 +136,10 @@ class ScoreDistributionPlot(AbstractPlot):
         weight_name : Optional[str], default "weight"
             If specified, weight the histogram by this variable; the
             distribution is normalized to unit area either way.
-        xlabel : str, default "Score"
-            Label of x-axis.
-        ylabel : str, default "Fraction of Events / {bin_width:.2f}"
-            Label of y-axis.
+        xlabel : str, optional, default "Score"
+            Label of x-axis; ``None`` draws none.
+        ylabel : str, optional, default "Fraction of Events / {bin_width:.2f}"
+            Label of y-axis; ``None`` draws none.
         boundaries : Optional[list of float], default None
             If specified, draw score boundaries at the given values.
         nbins : int, default 25
@@ -170,7 +171,8 @@ class ScoreDistributionPlot(AbstractPlot):
                 raise ValueError(f'invalid plot format: {plot_format}')
 
         bin_width = (xmax - xmin) / nbins
-        ylabel = ylabel.format(bin_width=bin_width)
+        if ylabel is not None:
+            ylabel = ylabel.format(bin_width=bin_width)
 
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax)

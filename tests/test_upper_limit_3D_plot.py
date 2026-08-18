@@ -308,8 +308,7 @@ class TestAxisLimits:
     """User xlim/ylim flow through the central axis helper."""
 
     def test_limits_land_on_the_axes(self):
-        plot = UpperLimit3DPlot(make_grid(), num_grid_points=N,
-                                analysis_label_options=None)
+        plot = UpperLimit3DPlot(make_grid(), num_grid_points=N)
         ax = draw(plot, xlim=(-1.0, 1.0), ylim=(0.5, 1.5))
         assert ax.get_xlim() == (-1.0, 1.0)
         assert ax.get_ylim() == (0.5, 1.5)

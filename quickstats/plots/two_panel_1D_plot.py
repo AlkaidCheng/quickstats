@@ -67,8 +67,6 @@ class TwoPanel1DPlot(General1DPlot):
         Style overrides, including the domain-qualified keys listed above.
     styles_map : dict, optional
         Per-domain style overrides, merged over `styles`.
-    analysis_label_options : dict or str, optional
-        Options for the analysis label block; not drawn when omitted.
     config : dict, optional
         Configuration overrides (see ``CONFIG``): ``error_format`` selects
         the error artist (``fill``, ``errorbar`` or ``shade``),
@@ -154,7 +152,6 @@ class TwoPanel1DPlot(General1DPlot):
         label_map: Optional[dict[str, str]] = None,
         styles: Optional[Union[dict[str, Any], str]] = None,
         styles_map: Optional[dict[str, Union[dict[str, Any], str]]] = None,
-        analysis_label_options: Optional[Union[str, dict[str, Any]]] = None,
         config: Optional[dict[str, Any]] = None,
         config_map: Optional[dict[str, dict[str, Any]]] = None,
         template: Optional[Union[dict, str]] = None,
@@ -183,8 +180,6 @@ class TwoPanel1DPlot(General1DPlot):
             Global style overrides.
         styles_map : dict, optional
             Per-domain style overrides.
-        analysis_label_options : dict or str, optional
-            Options for the analysis label block.
         config : dict, optional
             Configuration overrides.
         config_map : dict, optional
@@ -204,7 +199,6 @@ class TwoPanel1DPlot(General1DPlot):
             label_map=label_map,
             styles=styles,
             styles_map=styles_map,
-            analysis_label_options=analysis_label_options,
             config=config,
             config_map=config_map,
             template=template,

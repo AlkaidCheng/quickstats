@@ -2,6 +2,7 @@ import os
 import glob
 import json
 from collections.abc import Iterable
+from dataclasses import replace
 from typing import Any, Optional, Union
 
 import numpy as np
@@ -14,8 +15,8 @@ from matplotlib.patches import Rectangle
 
 from quickstats import semistaticmethod
 from quickstats.maths.numerics import ceildiv
-from quickstats.utils.common_utils import combine_dict
 from quickstats.plots.abstract_plot import AbstractPlot
+from quickstats.plots.artists import AnalysisLabel
 from quickstats.plots.core import DataFormat, as_dataframe
 from quickstats.plots.colors import ColorType
 from quickstats.plots.template import (
@@ -40,6 +41,12 @@ class NPRankingPlot(AbstractPlot):
     entries used when ``correlation`` is off); colors resolve from
     ``color_map`` except for the outline-only prefit bars, whose visible
     color is their styles ``edgecolor``.
+
+    An analysis label added through
+    :meth:`~AbstractPlot.add_analysis_label` is adapted to each page: the
+    rank range is appended to its extra text while the ``ranking_label``
+    config option is on, and with ``transform_y='data'`` its ``loc[1]`` is
+    in row heights.
 
     Parameters
     ----------
@@ -92,14 +99,6 @@ class NPRankingPlot(AbstractPlot):
         (True) combines all pages into a single PDF instead of one per
         page; ``fix_axis_scale`` (True) keeps the impact axis range of
         the first page on all pages.
-    analysis_label_options : dict or str, optional
-        Options for the analysis label block (``status``, ``energy``,
-        ``lumi``, ``extra_text``, ``loc``, ...); no block is drawn when
-        omitted. A string names a framework preset. With
-        ``transform_y='data'``, ``loc[1]`` is in row heights; the rank
-        label is appended to the extra text while ``ranking_label`` is
-        on, and the non-title texts are styled through the ``text``
-        styles entry.
     verbosity : int or str, optional
         Logging verbosity level.
     """
@@ -317,7 +316,6 @@ class NPRankingPlot(AbstractPlot):
         styles: Optional[dict[str, Any]] = None,
         styles_map: Optional[dict[str, dict[str, Any]]] = None,
         config: Optional[dict[str, Any]] = None,
-        analysis_label_options: Optional[Union[str, dict[str, Any]]] = None,
         verbosity: Optional[Union[int, str]] = None,
     ):
         super().__init__(
@@ -327,7 +325,6 @@ class NPRankingPlot(AbstractPlot):
             styles=styles,
             styles_map=styles_map,
             config=config,
-            analysis_label_options=analysis_label_options,
             verbosity=verbosity if verbosity is not None else 'INFO',
         )
         for name in ('pull', 'one_sigma', 'prefit_1', 'prefit_2',
@@ -611,38 +608,36 @@ class NPRankingPlot(AbstractPlot):
         ax.set_yticklabels(y_ticks_label, **self.get_target_styles('yticklabel'))
         ax.set_ylim((-padding * height, n * height + height / 2))
 
-    def _resolve_analysis_label_options(
+    def _adapt_analysis_label(
         self,
+        artist: AnalysisLabel,
         n_rows: int,
         height: float,
         padding: int,
         rank_start: int,
         rank_end: int,
         ranking_label: bool,
-    ) -> Optional[dict[str, Any]]:
-        """Resolve the analysis label options the frame draws with: the rank
-        range is appended to the extra text when `ranking_label` is on, and a
-        transform_y='data' loc, whose loc[1] is in row heights, is converted
-        to the axes fraction of the final y-limits. None (no options
-        configured) draws no label block."""
-        if self.analysis_label_options is None:
-            return None
-        options = combine_dict(self.analysis_label_options)
+    ) -> AnalysisLabel:
+        """Return a copy of the analysis label artist adapted to the page:
+        the rank range is appended to the extra text when `ranking_label` is
+        on, and a transform_y='data' loc, whose loc[1] is in row heights, is
+        converted to the axes fraction of the final y-limits."""
+        changes: dict[str, Any] = {}
         if ranking_label:
             rank_text = self.get_target_label(
                 'ranking',
                 values={'rank_start': rank_start, 'rank_end': rank_end},
             )
-            extra_texts = [options.get('extra_text'), rank_text]
-            options['extra_text'] = '//'.join(
+            extra_texts = [artist.extra_text, rank_text]
+            changes['extra_text'] = '//'.join(
                 text for text in extra_texts if text
             ) or None
-        if (options.get('transform_y') == 'data') and ('loc' in options):
-            x, y = options['loc']
+        if artist.transform_y == 'data':
+            x, y = artist.loc
             ymin, ymax = -padding * height, n_rows * height + height / 2
-            options['loc'] = (x, (y * height - ymin) / (ymax - ymin))
-            options['transform_y'] = 'axis'
-        return options
+            changes['loc'] = (x, (y * height - ymin) / (ymax - ymin))
+            changes['transform_y'] = 'axis'
+        return replace(artist, **changes)
 
     def draw(
         self,
@@ -722,10 +717,13 @@ class NPRankingPlot(AbstractPlot):
             shade, show_prefit, show_postfit = False, False, False
 
         self.reset_metadata()
-        # the frame draws the analysis label; the options are augmented per
-        # page with the rank range and the row-height loc scaling
-        ax_pull = self.draw_frame(
-            analysis_label_options=self._resolve_analysis_label_options(
+        # a registered analysis label is drawn from a per-page adapted copy
+        # (the rank range, the row-height loc scaling); the pristine artist
+        # is restored after the draw so a later page adapts the original
+        pristine_label = self._artists.get('analysis_label')
+        if pristine_label is not None:
+            adapted_label = self._adapt_analysis_label(
+                pristine_label,
                 n_rows=len(data),
                 height=height,
                 padding=padding,
@@ -733,7 +731,13 @@ class NPRankingPlot(AbstractPlot):
                 rank_end=rank_start + len(data) - 1,
                 ranking_label=ranking_label,
             )
-        )
+            self.add_artist(
+                adapted_label,
+                name='analysis_label',
+                axis_index=self.artist_axis_indices.get('analysis_label', 0),
+                overwrite=True,
+            )
+        ax_pull = self.draw_frame()
         ax_impact = ax_pull.twiny()
         self._setup_axes(ax_pull, ax_impact)
 
@@ -760,6 +764,8 @@ class NPRankingPlot(AbstractPlot):
 
         self.update_legend_handles(handles)
         self.finalize()
+        if pristine_label is not None:
+            self._artists['analysis_label'] = pristine_label
 
         label_values = {'poi': display_poi}
         self.draw_axis_labels(
@@ -815,8 +821,9 @@ class NPRankingPlot(AbstractPlot):
 
         The display toggles and the output policy (``ranking``,
         ``combine_pdf``, ``fix_axis_scale``) are set through the
-        constructor's `config` options and the analysis label block through
-        its ``analysis_label_options``.
+        constructor's `config` options; the analysis label block is added
+        through :meth:`~AbstractPlot.add_analysis_label` and adapted per
+        page (the rank range, the row-height loc scaling).
 
         Parameters
         ----------

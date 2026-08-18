@@ -98,7 +98,6 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         label_map: Optional[dict[str, str]] = None,
         styles: Optional[dict[str, Any]] = None,
         styles_map: Optional[dict[str, Union[dict[str, Any], str]]] = None,
-        analysis_label_options: Optional[Union[dict[str, Any], str]] = None,
         config: Optional[dict[str, Any]] = None,
         template: Optional[Union[dict[str, Any], str]] = None,
         figure_index: Optional[int] = None,
@@ -126,8 +125,6 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             Global style overrides.
         styles_map : dict, optional
             Per-domain style overrides, merged over `styles`.
-        analysis_label_options : dict or str, optional
-            Options for analysis-label rendering.
         config : dict, optional
             Plot configuration overrides. See
             :attr:`Likelihood2DPlot.CONFIG`.
@@ -152,7 +149,6 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             label_map=label_map,
             styles=styles,
             styles_map=styles_map,
-            analysis_label_options=analysis_label_options,
             config=config,
             template=template,
             figure_index=figure_index,

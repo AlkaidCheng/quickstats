@@ -67,7 +67,6 @@ class PdfDistributionPlot(AbstractPlot):
                  styles:Optional[Union[dict, str]]=None,
                  styles_map:Optional[dict]=None,
                  config:Optional[dict]=None,
-                 analysis_label_options:Optional[Union[dict, str]]=None,
                  template:Optional[Union[dict, str]]=None,
                  figure_index:Optional[int]=None,
                  verbosity:Union[int, str]='INFO'):
@@ -80,7 +79,6 @@ class PdfDistributionPlot(AbstractPlot):
                          styles=styles,
                          styles_map=styles_map,
                          config=config,
-                         analysis_label_options=analysis_label_options,
                          template=template,
                          figure_index=figure_index,
                          verbosity=verbosity)

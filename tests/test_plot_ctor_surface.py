@@ -82,8 +82,8 @@ class TestCorrelationPlot:
 
     def test_standard_options_accepted(self):
         plot = CorrelationPlot(
-            self._matrix(), analysis_label_options=None, template=TEMPLATE,
-            figure_index=None, verbosity='WARNING')
+            self._matrix(), template=TEMPLATE, figure_index=None,
+            verbosity='WARNING')
         assert plot.label_map['from_template'] == 'Templated'
 
     def test_default_render_still_draws(self):

@@ -12,22 +12,22 @@ REGISTRY['default'] = {
 REGISTRY.use('default')
 
 REGISTRY['atlas'] = REGISTRY.data & {
-    'colab': 'ATLAS'
+    'collab': 'ATLAS'
 }
 
 REGISTRY['atlas_run2'] = REGISTRY.data & {
-    'colab': 'ATLAS',
+    'collab': 'ATLAS',
     'energy' : '13 TeV',
     'lumi' : "140 fb$^{-1}$",
 }
 
 REGISTRY['atlas_run3'] = REGISTRY.data & {
-    'colab': 'ATLAS',
+    'collab': 'ATLAS',
     'energy' : '13.6 TeV'
 }
 
 REGISTRY['cms'] = REGISTRY.data & {
-    'colab': 'CMS'
+    'collab': 'CMS'
 }
 
 get = REGISTRY.get

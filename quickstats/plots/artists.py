@@ -8,8 +8,12 @@ from quickstats.core.decorators import enhanced_dataclass
 from quickstats.core.registries import get_registry, create_registry_metaclass
 from quickstats.core.typing import ArrayLike
 from .template import (
+    PlottingError,
+    ResultStatus,
     TransformType,
-    draw_multiline_text
+    change_axis,
+    draw_multiline_text,
+    draw_text
 )
 
 StylesType = dict[str, Any]
@@ -483,6 +487,122 @@ class Text(SingleArtist):
             transform_y=self.transform_y,
             **styles
         )
+        # a text artist has no matplotlib legend representation: no handle is
+        # returned and the artist registers no legend entry
+        return None
+
+@enhanced_dataclass(kw_only=True)
+class AnalysisLabel(SingleArtist):
+    """
+    The analysis label block: the collaboration name and result status,
+    the energy / luminosity line, and any extra text.
+
+    The main lines (`main_text`, then the collaboration name with the
+    result status) draw with `fontsize` and the alignment fields; the
+    additional lines (energy / luminosity, `extra_text`) draw with the
+    `styles` field, merged over the ``'text'`` styles entry at draw time.
+
+    At least one of `collab`, `energy` or `lumi` must be given: the label
+    refuses to draw as pure free text (`status` renders only alongside
+    `collab`; `main_text` and `extra_text` only surround the label).
+    """
+
+    __registry_key__ = 'analysis_label'
+
+    loc: tuple[float, float] = (0.05, 0.95)
+    fontsize: float = 25
+    status: Optional[Union[str, ResultStatus]] = None
+    energy: Optional[str] = None
+    lumi: Optional[str] = None
+    collab: Optional[str] = None
+    main_text: Optional[str] = None
+    extra_text: Optional[str] = None
+    dy: float = 0.02
+    dy_main: float = 0.01
+    transform_x: Union[str, TransformType] = "axis"
+    transform_y: Union[str, TransformType] = "axis"
+    vertical_align: str = "top"
+    horizontal_align: str = "left"
+
+    def __post_init__(self):
+        if not (self.collab or self.energy or self.lumi):
+            raise PlottingError(
+                'an analysis label needs at least one of `collab`, `energy` '
+                'or `lumi` (`status` renders only alongside `collab`); '
+                'standalone text belongs to a text artist'
+            )
+
+    def _draw_main_texts(self, ax, x: float, y: float) -> float:
+        """Draw the main lines and return the y position below them."""
+        texts = []
+        if self.main_text:
+            texts.extend(self.main_text.split("//"))
+        if self.collab:
+            collab_text = r"\bolditalic{" + self.collab + "}"
+            if self.status is not None:
+                try:
+                    status_text = ResultStatus.parse(self.status).display_text
+                except (ValueError, AttributeError):
+                    status_text = str(self.status)
+                if status_text:
+                    collab_text += "  " + status_text
+            texts.append(collab_text)
+        for text in texts:
+            _, _, y, _ = draw_text(
+                ax,
+                x,
+                y,
+                text,
+                fontsize=self.fontsize,
+                transform_x=self.transform_x,
+                transform_y=self.transform_y,
+                horizontalalignment=self.horizontal_align,
+                verticalalignment=self.vertical_align
+            )
+            y -= self.dy_main
+        return y
+
+    def _draw_additional_texts(
+        self,
+        ax,
+        x: float,
+        y: float,
+        text_options: StylesType
+    ) -> None:
+        """Draw the energy / luminosity line and the extra text lines."""
+        texts = []
+        elumi_parts = []
+        if self.energy:
+            elumi_parts.append(r"$\sqrt{s} = $" + self.energy)
+        if self.lumi:
+            elumi_parts.append(self.lumi)
+        if elumi_parts:
+            texts.append(", ".join(elumi_parts))
+        if self.extra_text:
+            texts.extend(self.extra_text.split("//"))
+        for text in texts:
+            _, _, y, _ = draw_text(
+                ax,
+                x,
+                y - self.dy,
+                text,
+                **text_options
+            )
+            y -= self.dy
+
+    def draw(
+        self,
+        ax,
+        base_styles_map: Optional[StylesMapType] = None,
+        domain: Optional[str] = None,
+        label: Optional[str] = None,
+        color: Optional[str] = None
+    ):
+        text_options = self.resolve_styles(base_styles_map, keys='text', domain=domain)
+        with change_axis(ax):
+            x, y = self.loc
+            y = self._draw_main_texts(ax, x, y)
+            self._draw_additional_texts(ax, x, y, text_options)
         # a text artist has no matplotlib legend representation: no handle is
         # returned and the artist registers no legend entry
         return None

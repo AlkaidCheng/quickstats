@@ -51,8 +51,6 @@ class ScoreDistributionPlot(AbstractPlot):
         Per-domain style overrides, merged over `styles`.
     config : dict, optional
         Configuration overrides (see ``CONFIG``).
-    analysis_label_options : dict or str, optional
-        Options for the analysis label block; not drawn when omitted.
     template : str or dict, optional
         A template configuration applied under the other options.
     figure_index : int, optional
@@ -104,7 +102,6 @@ class ScoreDistributionPlot(AbstractPlot):
                  styles: Optional[Union[dict, str]] = None,
                  styles_map: Optional[dict[str, Any]] = None,
                  config: Optional[dict[str, Any]] = None,
-                 analysis_label_options: Optional[dict] = None,
                  template: Optional[Union[dict, str]] = None,
                  figure_index: Optional[int] = None,
                  verbosity: Union[int, str] = 'INFO') -> None:
@@ -116,7 +113,6 @@ class ScoreDistributionPlot(AbstractPlot):
                          styles=styles,
                          styles_map=styles_map,
                          config=config,
-                         analysis_label_options=analysis_label_options,
                          template=template,
                          figure_index=figure_index,
                          verbosity=verbosity)

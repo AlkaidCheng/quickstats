@@ -55,8 +55,6 @@ class TestQuantileStyles:
 
 
 def make_plot(*args, **kwargs):
-    # the default analysis label would otherwise occupy ax.texts[0]
-    kwargs.setdefault('analysis_label_options', None)
     return DistributionPlot(*args, **kwargs)
 
 

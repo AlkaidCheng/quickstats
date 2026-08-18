@@ -82,7 +82,6 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         label_map: Optional[dict[str, str]] = None,
         styles: Optional[dict[str, Any]] = None,
         styles_map: Optional[dict[str, dict[str, Any]]] = None,
-        analysis_label_options: Optional[dict[str, Any]] = None,
         config: Optional[dict[str, Any]] = None,
         config_map: Optional[dict[str, dict[str, Any]]] = None,
         template: Optional[Union[dict[str, Any], str]] = None,
@@ -110,8 +109,6 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
             Global style overrides.
         styles_map : dict, optional
             Per-domain style overrides, merged over `styles`.
-        analysis_label_options : dict or str, optional
-            Options for analysis-label rendering.
         config : dict, optional
             Plot configuration overrides. See
             :attr:`Likelihood1DPlot.CONFIG`.
@@ -138,7 +135,6 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
             label_map=label_map,
             styles=styles,
             styles_map=styles_map,
-            analysis_label_options=analysis_label_options,
             config=config,
             config_map=config_map,
             template=template,

@@ -593,7 +593,7 @@ class TestIntervalAnnotation:
             {'m': x, '-2': x - 0.2 + offset, '-1': x - 0.1 + offset,
              '0': x + offset, '1': x + 0.1 + offset, '2': x + 0.2 + offset,
              'obs': x + 0.037 + offset})
-        plot = UpperLimit2DPlot(frame, analysis_label_options=None)
+        plot = UpperLimit2DPlot(frame)
         return plot.draw('m', draw_interval=True)
 
     def test_an_exact_grid_crossing_draws(self):
@@ -632,8 +632,7 @@ class TestIntervalOptions:
     partial override keeps the remaining options."""
 
     def test_the_default_annotation_is_unchanged(self):
-        plot = UpperLimit2DPlot(make_crossing_limits(),
-                                analysis_label_options=None)
+        plot = UpperLimit2DPlot(make_crossing_limits())
         ax = plot.draw('m', xlabel='m', draw_interval=True)
         texts = [t.get_text() for t in ax.texts]
         assert 'Expected: m$\\in [N.A., 2.04]$' in texts
@@ -642,7 +641,7 @@ class TestIntervalOptions:
     def test_the_decimal_precision_lives_in_the_template(self):
         # the bounds are raw floats: a label-map template sets the precision
         plot = UpperLimit2DPlot(
-            make_crossing_limits(), analysis_label_options=None,
+            make_crossing_limits(),
             label_map={'expected_interval':
                        r'Expected: %(xlabel)s$\in '
                        r'[%(lower_interval).3f, %(upper_interval).3f]$'})
@@ -656,7 +655,7 @@ class TestIntervalOptions:
 
     def test_a_partial_config_override_keeps_the_rest(self):
         plot = UpperLimit2DPlot(
-            make_crossing_limits(), analysis_label_options=None,
+            make_crossing_limits(),
             config={'interval_options': {'loc': (0.5, 0.8)}})
         ax = plot.draw('m', xlabel='m', draw_interval=True)
         annotations = [t for t in ax.texts
@@ -666,8 +665,7 @@ class TestIntervalOptions:
         assert (0.5, 0.8) in [tuple(t.xy) for t in annotations]
 
     def test_a_partial_option_argument_keeps_the_rest(self):
-        plot = UpperLimit2DPlot(make_crossing_limits(),
-                                analysis_label_options=None)
+        plot = UpperLimit2DPlot(make_crossing_limits())
         ax = plot.draw('m', xlabel='m')
         plot.draw_intervals(ax, plot.data, 'm', xlabel='m',
                             option={'loc': (0.5, 0.5)})
@@ -678,7 +676,7 @@ class TestIntervalOptions:
         before = {key: dict(value) if isinstance(value, dict) else value
                   for key, value in UpperLimit2DPlot.CONFIG.items()}
         plot = UpperLimit2DPlot(
-            make_crossing_limits(), analysis_label_options=None,
+            make_crossing_limits(),
             config={'interval_options': {'dy': 0.08}})
         plot.draw('m', xlabel='m', draw_interval=True, draw_length=True)
         after = {key: dict(value) if isinstance(value, dict) else value
@@ -704,8 +702,7 @@ class TestConstraintStacking:
 
     def test_interval_lines_stack_across_datasets(self):
         plot = UpperLimit2DPlot(
-            {'a': make_crossing_limits(), 'b': make_crossing_limits()},
-            analysis_label_options=None)
+            {'a': make_crossing_limits(), 'b': make_crossing_limits()})
         ax = plot.draw('m', datasets=['a', 'b'], xlabel='m', draw_interval=True)
         annotations = [t for t in ax.texts
                        if t.get_text().startswith(('Expected', 'Observed'))]
@@ -716,7 +713,6 @@ class TestConstraintStacking:
     def test_a_dataset_scoped_interval_label(self):
         plot = UpperLimit2DPlot(
             {'a': make_crossing_limits(), 'b': make_crossing_limits()},
-            analysis_label_options=None,
             label_map={'b.expected_interval': r'B only: %(upper_interval).2f'})
         ax = plot.draw('m', datasets=['a', 'b'], xlabel='m', draw_interval=True,
                        draw_observed=False)

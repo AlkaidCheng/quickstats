@@ -485,7 +485,7 @@ class HistogramPlot(MultiDataPlot):
         ValueError
             If error bar plotting fails
         """
-        styles = mp.concat((self.styles["errorbar"], styles))
+        styles = mp.concat((self.styles["errorbar"], styles), copy=True)
         x = histogram.bin_centers
         y = histogram.bin_content
 

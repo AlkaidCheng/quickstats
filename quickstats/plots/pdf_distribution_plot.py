@@ -43,14 +43,16 @@ class PdfDistributionPlot(AbstractPlot):
         },
         "ratio_frame": {
             "height_ratios": (4, 1)
-        }
-    }
-
-    CONFIG = {
-        "blind_linestyle": "--",
-        'ratio_line_styles':{
-            'color': 'gray',
+        },
+        # the blind segment's line overrides, merged over the resolved
+        # sideband options at the draw site
+        'blind.plot': {
             'linestyle': '--'
+        },
+        # the comparison panel's reference line; the inherited entry pins
+        # zorder 0, the class keeps the line at the artist default
+        'reference_line': {
+            'zorder': 2
         }
     }
 
@@ -173,7 +175,8 @@ class PdfDistributionPlot(AbstractPlot):
                     ax.plot(pdata['x'][pdata['sideband_hi']],
                             pdata['y'][pdata['sideband_hi']],
                             **combined_options)
-                    combined_options['linestyle'] = self.config['blind_linestyle']
+                    combined_options.update(
+                        self.get_target_styles('plot', 'blind', merge=False))
                     if label_blind is None:
                         combined_options['label'] = f"{label} (blind)"
                     else:
@@ -411,13 +414,11 @@ class PdfDistributionPlot(AbstractPlot):
         if vmode == 0:
             centralize_axis(ax, which="y", ref_value=1)
             if draw_ratio_line:
-                ratio_linestyles = self.config['ratio_line_styles']
-                ax.axhline(1, **ratio_linestyles)
+                ax.axhline(1, **self.get_target_styles('reference_line'))
         elif vmode == 1:
             centralize_axis(ax, which="y", ref_value=0)
             if draw_ratio_line:
-                ratio_linestyles = self.config['ratio_line_styles']
-                ax.axhline(0, **ratio_linestyles)
+                ax.axhline(0, **self.get_target_styles('reference_line'))
         if ylabel is None:
             if vmode == 0:
                 ylabel = "Fit / Data"
@@ -466,7 +467,8 @@ class PdfDistributionPlot(AbstractPlot):
              comparison_options:Optional[Union[dict, list[dict]]]=None,
              xmin:Optional[float]=None, xmax:Optional[float]=None,
              ymin:Optional[float]=None, ymax:Optional[float]=None,
-             ypad:Optional[float]=None):
+             ypad:Optional[float]=None,
+             legend_order:Optional[list[str]]=None):
 
         plot_type = PdfPlotType.parse(plot_type)
         if comparison_options is not None:
@@ -477,8 +479,11 @@ class PdfDistributionPlot(AbstractPlot):
 
         if targets is None:
             targets = list(self.data)
-        if not self.legend_order:
-            self.legend_order = list(targets)
+        # a caller's order is verbatim; the default is the drawn targets
+        # with each blind entry appended as it is drawn
+        if legend_order is not None:
+            self.legend_order = list(legend_order)
+        default_order = list(targets)
         for target in targets:
             if target not in self.data:
                 raise RuntimeError(f'no input found for the target: {target}')
@@ -521,10 +526,13 @@ class PdfDistributionPlot(AbstractPlot):
             # other tuple handle (fill + errorbar) is a single combined entry.
             if type(handle) is tuple and not main_handle.get_children():
                 blind_target = f"{target}_blind"
-                self.legend_order.append(blind_target)
+                default_order.append(blind_target)
                 self.update_legend_handles({target: handle[0], blind_target: handle[1]})
             else:
                 self.update_legend_handles({target: handle})
+
+        if legend_order is None:
+            self.legend_order = default_order
 
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, ypad=ypad)

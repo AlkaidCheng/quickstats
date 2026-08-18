@@ -33,7 +33,6 @@ def _make(x, y, error_format=None, **err):
     plot = PdfDistributionPlot(_data(x, y, **err))
     if error_format is not None:
         plot.set_error_options('A', display_format=error_format)
-    plot.legend_order = []
     return plot
 
 
@@ -174,7 +173,6 @@ class TestPdfDistributionPlot:
                                           'yerrlo': 0.1 * np.ones_like(x),
                                           'yerrhi': 0.2 * np.ones_like(x)}})
         plot.set_error_options('A', display_format='fill')
-        plot.legend_order = []
         ax = plot.draw()
         assert len(ax.collections) >= 1
 
@@ -203,7 +201,6 @@ class TestPdfDistributionPlot:
         x, y = gauss
         data = {'A': {'x': x, 'y': y}, 'B': {'x': x, 'y': 0.5 * y + 0.2}}
         plot = PdfDistributionPlot(data)
-        plot.legend_order = []
         plot.draw(plot_type='errorbar', show_error=False)
         assert plot.colors['A'] != plot.colors['B']
 
@@ -242,7 +239,6 @@ class TestModernizationFixes:
         x, y, e = self._gauss()
         plot = PdfDistributionPlot(_data(x, y, yerr=e),
                                    styles={'bar': {'align': 'edge'}})
-        plot.legend_order = []
         plot.draw(plot_type='hist')
 
     def test_standard_constructor_options(self):
@@ -269,7 +265,6 @@ class TestModernizationFixes:
         y = np.exp(-(x - 5) ** 2 / 2) + 0.5
         plot = PdfDistributionPlot({'A': {'x': x, 'y': y},
                                     'B': {'x': x, 'y': np.zeros_like(x)}})
-        plot.legend_order = []
         with pytest.raises(ValueError, match='no bins to compare'):
             plot.draw(comparison_options={'reference': 'A', 'target': 'B'})
 
@@ -282,7 +277,39 @@ class TestBlindLabelResolution:
         y = np.exp(-x / 5)
         plot = PdfDistributionPlot(_data(x, y),
                                    label_map={'A.blind': 'A (masked)'})
-        plot.legend_order = []
         ax = plot.draw(blind_range=[4.0, 6.0])
         labels = [line.get_label() for line in ax.lines]
         assert 'A (masked)' in labels
+
+
+class TestLegendOrder:
+    """A caller's legend_order applies verbatim; the default is the drawn
+    targets with blind entries as drawn."""
+
+    @staticmethod
+    def _two_target_plot():
+        x = np.linspace(0, 10, 21)
+        y = np.exp(-x / 5)
+        return PdfDistributionPlot({'A': {'x': x, 'y': y},
+                                    'B': {'x': x, 'y': 0.5 * y}})
+
+    @staticmethod
+    def _legend_texts(ax):
+        legend = ax.get_legend()
+        return [t.get_text() for t in legend.get_texts()] if legend else []
+
+    def test_a_caller_order_applies_verbatim(self):
+        plot = self._two_target_plot()
+        ax = plot.draw(legend_order=['B', 'A'])
+        assert self._legend_texts(ax) == ['B', 'A']
+
+    def test_a_caller_order_prunes(self):
+        plot = self._two_target_plot()
+        ax = plot.draw(legend_order=['B'])
+        assert self._legend_texts(ax) == ['B']
+        assert len(ax.lines) >= 2
+
+    def test_the_default_order_is_the_drawn_targets(self):
+        plot = self._two_target_plot()
+        ax = plot.draw()
+        assert self._legend_texts(ax) == ['A', 'B']

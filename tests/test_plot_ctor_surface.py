@@ -184,12 +184,14 @@ class TestModuleWideSurface:
     @pytest.mark.parametrize('case', [
         'pdf', 'score', 'ul3d', 'bumphunt', 'tomography', 'stacked',
         'bidirectional', 'hypotest', 'teststat', 'ul2d', 'correlation', 'l2d',
+        'g2d',
     ])
     def test_config_map_is_rejected_where_nothing_reads_it(self, case):
         from quickstats.plots import (
             PdfDistributionPlot, ScoreDistributionPlot, UpperLimit3DPlot,
             BumpHunt1DPlot, TomographyPlot, StackedBarChart,
-            BidirectionalBarChart, UpperLimit2DPlot, Likelihood2DPlot)
+            BidirectionalBarChart, UpperLimit2DPlot, Likelihood2DPlot,
+            General2DPlot)
         frame = pd.DataFrame({'x': [1.0], 'y': [1.0]})
         score = pd.DataFrame({'score': [0.5], 'weight': [1.0]})
         builders = {
@@ -206,6 +208,7 @@ class TestModuleWideSurface:
             'ul2d': lambda: UpperLimit2DPlot(_limit_frame(), config_map={}),
             'correlation': lambda: CorrelationPlot(pd.DataFrame(np.eye(2)), config_map={}),
             'l2d': lambda: Likelihood2DPlot(frame.assign(z=[1.0]), config_map={}),
+            'g2d': lambda: General2DPlot(frame.assign(z=[1.0]), config_map={}),
         }
         with pytest.raises(TypeError, match='config_map'):
             builders[case]()

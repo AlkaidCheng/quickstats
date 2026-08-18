@@ -341,8 +341,6 @@ class BumpHunt1DPlot(AbstractPlot):
             if ylim_significance is None:
                 centralize_axis(ax_significance, which="y", ref_value=0,
                                 padding=ypad_significance)
-            else:
-                ax_significance.set_ylim(ylim_significance)
 
             if self.config['significance_ref']:
                 line_styles = self.get_target_styles('line', 'significance.ref')
@@ -352,6 +350,7 @@ class BumpHunt1DPlot(AbstractPlot):
             self.draw_axis_components(
                 ax_significance, xlabel=xlabel,
                 ylabel=self.get_target_label('significance'),
+                ylim=ylim_significance,
             )
         else:
             self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel, title=title)

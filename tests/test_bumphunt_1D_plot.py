@@ -222,3 +222,14 @@ class TestLegend:
         plot.draw_legend(ax_significance)
         texts = _legend_texts(ax_significance)
         assert texts == ['Significance', 'Bump']
+
+
+class TestSignificanceLimits:
+    """The significance panel's ylim option flows through the central axis
+    helper; without it the panel centralizes around zero."""
+
+    def test_ylim_significance_lands(self, hists):
+        data, ref, sig = hists
+        plot = BumpHunt1DPlot(data, ref, sig_hist=sig)
+        _, ax_significance = plot.draw(ylim_significance=(-3.0, 3.0))
+        assert ax_significance.get_ylim() == (-3.0, 3.0)

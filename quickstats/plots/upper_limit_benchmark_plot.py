@@ -723,7 +723,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
              # shading
              shaded_benchmarks:Optional[list[str]]=None,
              # axes
-             xlabel:str="", ylabel:str="",
+             xlabel:Optional[str]=None, ylabel:Optional[str]=None,
              xticklabels:Optional[list[str]]=None,
              ylim=None, logy:bool=False,
              # legend and comparison panel
@@ -770,7 +770,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             The benchmark points to shade, selected by name; a name not among
             the drawn benchmarks raises. Defaults to none.
         xlabel, ylabel : str, optional
-            Axis labels.
+            Axis labels; ``None`` (the default) draws none.
         xticklabels : list[str], optional
             An explicit tick label for every benchmark point, overriding the
             per-benchmark resolution (its length must match the drawn points).

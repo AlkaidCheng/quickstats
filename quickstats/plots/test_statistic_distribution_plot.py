@@ -553,8 +553,7 @@ class TestStatisticDistributionPlot(AbstractPlot):
             self.draw_asymptotic(ax, xmax, nbins)
             primary_targets = primary_targets + ['asymptotic.null', 'asymptotic.alt']
 
-        ax.set_xlim([0, xmax])
-        ax.set_ylim([ymin, ymax])
+        self.draw_axis_components(ax, xlim=(0, xmax), ylim=(ymin, ymax))
 
         # render any framework-registered artists (add_hline, ...) before the legend
         self.finalize()

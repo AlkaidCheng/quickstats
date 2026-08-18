@@ -2733,7 +2733,7 @@ class AbstractPlot(AbstractObject):
         ax: Axes,
         ax_ratio: Axes,
         mode: Union[HistComparisonMode, str, Callable] = "ratio",
-        ylabel: str = "",
+        ylabel: Optional[str] = None,
         ylim: Optional[Sequence[float]] = None,
         ypad: Optional[float] = 0.1
     ) -> None:
@@ -2746,9 +2746,9 @@ class AbstractPlot(AbstractObject):
             The main axes; its x-label is moved to the ratio axis
         ax_ratio : Axes
             The comparison axes to decorate
-        ylabel : str, default ""
-            Y-axis label; when empty, the mode's default is used
-            ("Ratio" / "Difference")
+        ylabel : str, optional
+            Y-axis label; ``None`` (the default) uses the mode's default
+            ("Ratio" / "Difference"), and ``""`` draws none
         mode : Union[HistComparisonMode, str, Callable], default "ratio"
             Comparison mode
         ylim : Optional[Sequence[float]], default None
@@ -2769,13 +2769,15 @@ class AbstractPlot(AbstractObject):
                     centralize_axis(ax_ratio, which="y", ref_value=1, padding=ypad)
                 if draw_reference_line:
                     ax_ratio.axhline(1, **self.styles["reference_line"])
-                ylabel = ylabel or "Ratio"
+                if ylabel is None:
+                    ylabel = "Ratio"
             elif mode == HistComparisonMode.DIFFERENCE:
                 if do_centralize:
                     centralize_axis(ax_ratio, which="y", ref_value=0, padding=ypad)
                 if draw_reference_line:
                     ax_ratio.axhline(0, **self.styles["reference_line"])
-                ylabel = ylabel or "Difference"
+                if ylabel is None:
+                    ylabel = "Difference"
         self.draw_axis_components(ax_ratio, xlabel=xlabel, ylabel=ylabel)
         ax.set(xlabel=None)
         ax.tick_params(axis="x", labelbottom=False)

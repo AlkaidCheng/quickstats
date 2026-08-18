@@ -160,3 +160,18 @@ class TestPlotOptionsResolution:
     def test_unknown_sample_raises(self, data):
         with pytest.raises(ValueError, match='absent from the data'):
             ScoreDistributionPlot(data, {'S': {'samples': ['nope']}}).draw()
+
+
+class TestLabelDefaults:
+    """None labels draw nothing; the ylabel template fills only when given."""
+
+    def test_none_labels_draw_nothing(self, data):
+        plot = ScoreDistributionPlot(data, _opts())
+        ax = plot.draw(xlabel=None, ylabel=None)
+        assert ax.get_xlabel() == ''
+        assert ax.get_ylabel() == ''
+
+    def test_the_default_ylabel_fills_the_bin_width(self, data):
+        plot = ScoreDistributionPlot(data, _opts())
+        ax = plot.draw(nbins=20)
+        assert ax.get_ylabel() == 'Fraction of Events / 0.05'

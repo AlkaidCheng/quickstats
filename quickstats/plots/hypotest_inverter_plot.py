@@ -265,9 +265,6 @@ class HypoTestInverterPlot(AbstractPlot):
         if draw_observed:
             self.draw_observed(ax, draw_CLs=draw_CLs, draw_CLb=draw_CLb,
                                draw_CLsplusb=draw_CLsplusb)
-        self.draw_axis_labels(ax, xlabel=xlabel, ylabel=ylabel)
-
-        ax.set_ylim(ymin, ymax)
         n_entries = self.result.ArraySize()
         mu_list = []
         for i in range(n_entries):
@@ -276,7 +273,8 @@ class HypoTestInverterPlot(AbstractPlot):
             xmin = min(mu_list)
         if xmax is None:
             xmax = max(mu_list)
-        ax.set_xlim(xmin, xmax)
+        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel,
+                                  xlim=(xmin, xmax), ylim=(ymin, ymax))
 
         if draw_CL:
             line_styles = self.get_target_styles('cl_line')

@@ -1,7 +1,6 @@
 from typing import Optional, Union
 
 import numpy as np
-import matplotlib.patches as patches
 from matplotlib.path import Path
 
 from quickstats import mappings as mp
@@ -107,6 +106,9 @@ class UpperLimit3DPlot(AbstractPlot):
     COLUMN_MAP = DEFAULT_LIMIT_COLUMN_MAP
 
     CONFIG = {
+        # box every filled legend entry (the sigma bands) with the
+        # 'legend_border' styles
+        'polygon_legend_border': True,
         'sm_values': (1.0, 1.0),
     }
 
@@ -517,12 +519,8 @@ class UpperLimit3DPlot(AbstractPlot):
                               draw_observed=draw_observed,
                               styles_domain=primary_styles_domain)
 
-        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
-
-        if ylim is not None:
-            ax.set_ylim(*ylim)
-        if xlim is not None:
-            ax.set_xlim(*xlim)
+        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel,
+                                  xlim=xlim, ylim=ylim)
 
         if draw_sm_line:
             # zorder assigned on the copy so a user zorder in the sm_line
@@ -539,18 +537,10 @@ class UpperLimit3DPlot(AbstractPlot):
             ax.hlines(sm_values[1], xmin=0, xmax=1, transform=transform,
                       **sm_line_styles)
 
-        legend_domains = [None] + (['extra_data_1'] if self.data_sec is not None else [])
-
-        # border for the legend
-        border_styles = self.get_target_styles('legend_border')
-        border_styles['facecolor'] = 'none'
-        border_leg = patches.Rectangle((0, 0), 1, 1, **border_styles)
-        for domain in legend_domains:
-            self.add_legend_decoration(border_leg, ['1sigma', '2sigma'], domain=domain)
-
         # render any framework-registered artists (add_highlight, add_hline,
         # ...) before the legend
         self.finalize()
+        legend_domains = [None] + (['extra_data_1'] if self.data_sec is not None else [])
         # the standard keys interleave across datasets via domains=; the
         # registered artists (highlights among them) trail. Targets are given
         # explicitly: domains= would double-expand the domain-qualified

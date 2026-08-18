@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- A normalize option on ScoreDistributionPlot.draw, with the default y-axis label following the normalization state. (!558)
 - Panel-scoped styling in the panel plot classes: a '<panel>.<dataset>' entry in color_map, label_map, styles or config_map overrides the bare entry for that panel alone. (!557)
 - An add_analysis_label method on AbstractPlot drawing the analysis label as a registered artist, with options presets and per-domain text styling. (!553)
 - A Sphinx documentation site skeleton building the plotting design notes and a generated quickstats.plots API reference, installable via the docs optional-dependency extra. (!541)
@@ -197,6 +198,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- ScoreDistributionPlot normalizes unweighted histograms to unit area as documented. (!558)
 - An unknown name in VariableDistributionPlot's explicit dataset selection or in PdfDistributionPlot's comparison options is rejected up front with the standard diagnostic instead of failing mid-draw. (!556)
 - Statistical annotations configured with the default selection now draw for dict-form data; each dataset gets its own configuration copy. (!555)
 - Two shared-state mutations: HistogramPlot.draw_errorbar no longer writes per-call overrides into the live styles store, and ratio_frame no longer mutates the caller's gridspec styles. (!551)

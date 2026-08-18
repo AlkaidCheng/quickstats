@@ -55,6 +55,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- UpperLimit2DPlot takes its datasets directly in data — a single DataFrame, or a mapping of dataset name to DataFrame whose keys are the styling domains — with draw(datasets=...) selecting and ordering them and the draw flags accepting per-dataset {dataset: value} dicts. (!546)
+- UpperLimit2DPlot's constraint_options config entry is renamed interval_options, and draw_constraint to draw_intervals, matching the interval vocabulary of the annotation surface. (!546)
+- UpperLimit2DPlot reads the scan-parameter values from a data column named per draw — draw(column, ...) — replacing the index-based default. (!546)
 - Plot data handling is one uniform surface: dict-form data's keys are validated dataset atoms (string keys only; a None key is refused), read back through get_dataset with optional copying, and drawn through a shared datasets= resolution — no selection draws every dataset for co-equal-dataset plots and is required for predominantly-single-dataset plots (DATASETS_REQUIRED); UpperLimitBenchmarkPlot's get_target_df is renamed get_dataset. (!545)
 - Plot config options merge deeply at construction, so overriding one key of a dict-valued option keeps the class defaults for the rest. (!542)
 - Likelihood1DPlot's level-interval annotations: the block placement is the level_interval config entry, and the per-range bracket template and joining separator are level_interval label-map entries with the decimal precision part of the template. (!542)
@@ -146,6 +149,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- UpperLimit2DPlot's add_data method, the additional_data constructor option, and the built-in primary/secondary dataset vocabulary with its hatch and colour defaults. (!546)
 - The unused per-dataset config parameter of UpperLimit2DPlot.add_data and draw_single_data. (!542)
 - UpperLimit2DPlot's constraint_options template entries (expected/observed_interval_fmt and _length_fmt); the annotation texts are label map entries (expected_interval, observed_interval, expected_length, observed_length) in the standard placeholder grammar. (!540)
 - The config_map option is removed from the twelve classes where nothing reads per-target configuration (it stays on the General1DPlot family and the histogram-based classes, which consume it), so passing it there raises instead of being silently ignored. (!539)

@@ -16,10 +16,9 @@ from quickstats.plots.limit_schema import DEFAULT_LIMIT_COLUMN_MAP
 
 def make_limits(n=9, offset=0.0):
     x = np.linspace(1, 5, n)
-    return pd.DataFrame({'-2': x - 2 + offset, '-1': x - 1 + offset,
+    return pd.DataFrame({'m': x, '-2': x - 2 + offset, '-1': x - 1 + offset,
                          '0': x + offset, '1': x + 1 + offset,
-                         '2': x + 2 + offset, 'obs': x + 0.5 + offset},
-                        index=x)
+                         '2': x + 2 + offset, 'obs': x + 0.5 + offset})
 
 
 @pytest.fixture
@@ -42,79 +41,286 @@ class TestSingleDataset:
 
     def test_bands_take_no_hatch(self, limits):
         plot = UpperLimit2DPlot(limits)
-        plot.draw()
+        plot.draw('m')
         assert band_by_label(plot, ONE_SIGMA).get_hatch() is None
 
     def test_band_key_styles_the_band(self, limits):
         # the un-scoped key reaches the band of a lone dataset
         plot = UpperLimit2DPlot(
             limits, styles={'1sigma.fill_between': {'hatch': 'oo'}})
-        plot.draw()
+        plot.draw('m')
         assert band_by_label(plot, ONE_SIGMA).get_hatch() == 'oo'
         assert band_by_label(plot, TWO_SIGMA).get_hatch() is None
 
     def test_base_entry_styles_every_band(self, limits):
         plot = UpperLimit2DPlot(limits, styles={'fill_between': {'hatch': 'xx'}})
-        plot.draw()
+        plot.draw('m')
         assert band_by_label(plot, ONE_SIGMA).get_hatch() == 'xx'
         assert band_by_label(plot, TWO_SIGMA).get_hatch() == 'xx'
 
     def test_color_map_sets_the_facecolor(self, limits):
         plot = UpperLimit2DPlot(limits, color_map={'2sigma': 'red'})
-        plot.draw()
+        plot.draw('m')
         facecolor = band_by_label(plot, TWO_SIGMA).get_facecolor()[0]
         assert tuple(facecolor[:3]) == (1.0, 0.0, 0.0)
 
 
-class TestTwoDatasets:
+class TestDatasetMapping:
+    """Dict-form data maps dataset names to frames: each key is its
+    dataset's styling domain and draw(datasets=...) selects and orders."""
 
     @pytest.fixture
     def plot(self, limits):
-        plot = UpperLimit2DPlot(limits)
-        plot.add_data(make_limits(offset=1.5), draw_errorband=True)
-        return plot
+        return UpperLimit2DPlot({'nominal': limits,
+                                 'run2': make_limits(offset=1.5)})
 
-    def test_the_datasets_hatch_differently(self, plot):
-        plot.draw()
-        hatches = [c.get_hatch() for c in plot.axes[0].collections]
-        assert set(hatches) == {'///', '\\\\\\'}
+    def test_legend_keys_are_dataset_scoped(self, plot):
+        plot.draw('m', datasets=['nominal', 'run2'])
+        assert 'nominal.expected' in plot.handles
+        assert 'run2.expected' in plot.handles
+
+    def test_a_subset_draws_only_named_datasets(self, plot):
+        plot.draw('m', datasets=['run2'])
+        assert 'run2.expected' in plot.handles
+        assert 'nominal.expected' not in plot.handles
 
     def test_dataset_scoped_key_styles_one_band(self, plot):
-        plot.styles_map['secondary.1sigma'] = {'fill_between': {'hatch': 'oo'}}
-        plot.draw()
-        hatches = {c.get_hatch() for c in plot.axes[0].collections}
-        assert 'oo' in hatches
+        plot.styles_map['run2.1sigma'] = {'fill_between': {'hatch': 'oo'}}
+        plot.draw('m', datasets=['nominal', 'run2'])
+        hatches = [c.get_hatch() for c in plot.axes[0].collections]
+        assert hatches.count('oo') == 1
 
-    def test_band_key_reaches_both_datasets(self, limits):
-        # a '<key>' entry written for a lone dataset keeps working once a
-        # secondary is added: the cascade visits it under both scopes
+    def test_band_key_reaches_every_dataset(self, limits):
+        # a bare '<key>' entry addresses that band under every dataset
+        # scope: the cascade visits it as the suffix of '<dataset>.<key>'
         plot = UpperLimit2DPlot(
-            limits, styles={'1sigma.fill_between': {'linewidth': 3}})
-        plot.add_data(make_limits(offset=1.5), draw_errorband=True)
-        plot.draw()
+            {'a': limits, 'b': make_limits(offset=1.5)},
+            styles={'1sigma.fill_between': {'linewidth': 3}})
+        plot.draw('m', datasets=['a', 'b'])
         widths = [c.get_linewidth()[0] for c in plot.axes[0].collections
                   if c.get_label() == ONE_SIGMA]
         assert widths == [3.0, 3.0]
 
     def test_scoped_color_overrides_the_standard_one(self, plot):
-        plot.color_map['secondary.2sigma'] = 'purple'
-        plot.draw()
+        plot.color_map['run2.2sigma'] = 'purple'
+        plot.draw('m', datasets=['nominal', 'run2'])
         facecolors = [tuple(c.get_facecolor()[0][:3])
                       for c in plot.axes[0].collections
                       if c.get_label() == TWO_SIGMA]
         assert len(set(facecolors)) == 2
 
-    def test_add_data_colors_land_on_the_secondary(self, limits):
-        plot = UpperLimit2DPlot(limits)
-        plot.add_data(make_limits(offset=1.5), colors={'2sigma': 'purple'},
-                      draw_errorband=True)
-        assert plot.color_map['secondary.2sigma'] == 'purple'
+    def test_datasets_share_the_standard_colors_by_default(self, plot):
+        plot.draw('m', datasets=['nominal', 'run2'])
+        facecolors = [tuple(c.get_facecolor()[0][:3])
+                      for c in plot.axes[0].collections
+                      if c.get_label() == TWO_SIGMA]
+        assert len(facecolors) == 2 and len(set(facecolors)) == 1
 
-    def test_add_data_labels_land_on_the_secondary(self, limits):
+    def test_a_scoped_label_names_one_dataset(self, plot):
+        plot.label_map['run2.expected'] = 'Run 2 expected'
+        plot.draw('m', datasets=['nominal', 'run2'])
+        _, labels = plot.get_legend_handles_labels()
+        assert 'Run 2 expected' in labels
+        assert 'Expected limit (95% CL)' in labels
+
+    @pytest.mark.parametrize('order', [['nominal', 'run2'],
+                                       ['run2', 'nominal']])
+    def test_selection_order_sets_registration_order(self, limits, order):
+        plot = UpperLimit2DPlot({'nominal': limits,
+                                 'run2': make_limits(offset=1.5)})
+        plot.draw('m', datasets=order)
+        # the handle keys group by dataset, in the selection order
+        grouping = []
+        for key in plot.handles:
+            dataset = key.split('.')[0]
+            if not grouping or grouping[-1] != dataset:
+                grouping.append(dataset)
+        assert grouping == order
+
+    def test_legend_order_takes_dataset_scoped_names(self, plot):
+        plot.label_map['nominal.expected'] = 'Nominal expected'
+        plot.label_map['run2.expected'] = 'Run 2 expected'
+        plot.draw('m', datasets=['nominal', 'run2'],
+                  legend_order=['run2.expected', 'nominal.expected'])
+        _, labels = plot.get_legend_handles_labels()
+        assert labels == ['Run 2 expected', 'Nominal expected']
+
+    def test_a_single_entry_dict_stays_dataset_scoped(self, limits):
+        # a lone named dataset is still a named dataset: its keys carry
+        # the dataset scope, never the bare single-frame keys
+        plot = UpperLimit2DPlot({'a': limits})
+        plot.draw('m', datasets=['a'])
+        assert 'a.expected' in plot.handles
+        assert 'expected' not in plot.handles
+
+
+class TestScanValueResolution:
+    """The scan values come from the column named per draw: cast to float
+    and drawn sorted along it."""
+
+    def test_an_unknown_column_raises_naming_the_known_ones(self, limits):
         plot = UpperLimit2DPlot(limits)
-        plot.add_data(make_limits(offset=1.5), labels={'1sigma': 'ALT 1s'},
-                      draw_errorband=True)
-        assert plot.label_map['secondary.1sigma'] == 'ALT 1s'
+        with pytest.raises(ValueError, match="'nope' not found"):
+            plot.draw('nope')
+
+    def test_unsorted_input_draws_sorted_curves(self, limits):
+        shuffled = limits.sample(frac=1.0, random_state=1)
+        plot = UpperLimit2DPlot(shuffled)
+        ax = plot.draw('m')
+        xdata = np.asarray(ax.lines[0].get_xdata(), dtype=float)
+        assert (np.diff(xdata) > 0).all()
+
+class TestTheoryCurveSpan:
+    """The auto-added theory curve spans the drawn datasets' scan range."""
+
+    @staticmethod
+    def _frame(x):
+        return pd.DataFrame({'m': x, '0': 2.0 / x, '-1': 1.6 / x,
+                             '1': 2.4 / x, '-2': 1.2 / x, '2': 2.8 / x,
+                             'obs': 2.1 / x})
+
+    @pytest.fixture
+    def plot(self):
+        return UpperLimit2DPlot(
+            {'a': self._frame(np.linspace(1, 3, 5)),
+             'b': self._frame(np.linspace(2, 8, 5))},
+            theory_func=lambda v: v * 2)
+
+    def test_the_span_is_the_union_of_the_drawn_ranges(self, plot):
+        plot.draw('m', datasets=['a', 'b'], draw_theory_curve=True)
+        curve = plot._artists['curve']
+        assert min(curve.x) == pytest.approx(1.0)
+        assert max(curve.x) == pytest.approx(8.0)
+
+    def test_the_span_follows_a_subset_selection(self, plot):
+        plot.draw('m', datasets=['a'], draw_theory_curve=True)
+        curve = plot._artists['curve']
+        assert min(curve.x) == pytest.approx(1.0)
+        assert max(curve.x) == pytest.approx(3.0)
+
+
+class TestDatasetSelection:
+    """datasets= is required for dict-form data, refused for a single
+    frame; per-dataset draw flags take a value or a {dataset: value} dict."""
+
+    def test_single_frame_refuses_datasets(self, limits):
+        with pytest.raises(ValueError, match='single-frame'):
+            UpperLimit2DPlot(limits).draw('m', datasets=['a'])
+
+    def test_mapping_requires_datasets(self, limits):
+        with pytest.raises(ValueError, match='requires datasets='):
+            UpperLimit2DPlot({'a': limits}).draw('m')
+
+    def test_an_unknown_dataset_raises(self, limits):
+        with pytest.raises(ValueError, match="unknown dataset"):
+            UpperLimit2DPlot({'a': limits}).draw('m', datasets=['b'])
+
+    def test_a_duplicate_selection_raises(self, limits):
+        with pytest.raises(ValueError, match='duplicates'):
+            UpperLimit2DPlot({'a': limits}).draw('m', datasets=['a', 'a'])
+
+    def test_per_dataset_flags_resolve(self, limits):
+        plot = UpperLimit2DPlot({'a': limits, 'b': make_limits(offset=1.5)})
+        plot.draw('m', datasets=['a', 'b'], draw_observed={'b': False})
+        assert 'a.observed' in plot.handles
+        assert 'b.observed' not in plot.handles
+
+    def test_a_flag_naming_an_undrawn_dataset_raises(self, limits):
+        plot = UpperLimit2DPlot({'a': limits})
+        with pytest.raises(ValueError, match='not drawn'):
+            plot.draw('m', datasets=['a'], draw_observed={'b': False})
+
+    def test_a_dict_flag_with_single_frame_raises(self, limits):
+        with pytest.raises(ValueError, match='plain value'):
+            UpperLimit2DPlot(limits).draw('m', draw_observed={'a': False})
+
+    def test_an_empty_selection_raises(self, limits):
+        with pytest.raises(ValueError, match='at least one dataset'):
+            UpperLimit2DPlot({'a': limits}).draw('m', datasets=[])
+
+    def test_a_bare_string_selection_raises(self, limits):
+        with pytest.raises(TypeError, match='wrap the name'):
+            UpperLimit2DPlot({'a': limits}).draw('m', datasets='a')
+
+    def test_a_refused_draw_opens_no_figure(self, limits):
+        import matplotlib.pyplot as plt
+        open_before = set(plt.get_fignums())
+        with pytest.raises(ValueError):
+            UpperLimit2DPlot({'a': limits}).draw('m')
+        assert set(plt.get_fignums()) == open_before
+
+    def test_a_redraw_with_a_new_selection_drops_the_old_datasets(self, limits):
+        plot = UpperLimit2DPlot({'a': limits, 'b': make_limits(offset=1.5)})
+        plot.draw('m', datasets=['a', 'b'])
+        plot.draw('m', datasets=['b'])
+        assert 'b.expected' in plot.handles
+        assert not any(key.startswith('a.') for key in plot.handles)
+
+    def test_scale_theory_dict_form_scales_one_dataset(self, limits):
+        plot = UpperLimit2DPlot({'a': limits, 'b': limits},
+                                theory_func=lambda v: np.full_like(v, 5.0))
+        ax = plot.draw('m', datasets=['a', 'b'], scale_theory={'b': True},
+                       draw_observed=False, draw_errorband=False)
+        tops = sorted(max(line.get_ydata()) for line in ax.lines)
+        assert tops[1] == pytest.approx(5 * tops[0])
+
+
+class TestDatasetNames:
+    """Dict keys are registered naming atoms: validated on intake and
+    sharing one namespace with the artist names."""
+
+    def test_a_reserved_key_is_rejected(self, limits):
+        with pytest.raises(ValueError, match='is reserved'):
+            UpperLimit2DPlot({'expected': limits})
+
+    def test_a_dotted_key_is_rejected(self, limits):
+        with pytest.raises(ValueError, match='scope separator'):
+            UpperLimit2DPlot({'a.b': limits})
+
+    def test_a_dataset_and_curve_may_not_share_a_name(self, limits):
+        plot = UpperLimit2DPlot({'run2': limits}, theory_func=lambda v: v * 2)
+        x = np.linspace(1, 5, 5)
+        with pytest.raises(ValueError, match='both as a'):
+            plot.add_curve(x, x * 2, name='run2')
+
+
+    def test_get_dataset_names_a_dataset(self, limits):
+        plot = UpperLimit2DPlot({'a': limits})
+        assert plot.get_dataset('a').equals(plot.data['a'])
+        with pytest.raises(ValueError, match='named datasets'):
+            plot.get_dataset()
+        single = UpperLimit2DPlot(limits)
+        with pytest.raises(ValueError, match='name=None'):
+            single.get_dataset('a')
+
+    def test_get_dataset_returns_a_copy(self, limits):
+        plot = UpperLimit2DPlot({'a': limits})
+        frame = plot.get_dataset('a')
+        frame.iloc[0, 0] = -999.0
+        assert plot.data['a'].iloc[0, 0] != -999.0
+
+    def test_get_dataset_rejects_an_unknown_name(self, limits):
+        plot = UpperLimit2DPlot({'a': limits})
+        with pytest.raises(ValueError, match='unknown dataset'):
+            plot.get_dataset('zzz')
+
+    def test_an_empty_dict_is_rejected(self):
+        with pytest.raises(ValueError, match='at least one dataset'):
+            UpperLimit2DPlot({})
+
+    def test_a_rejected_reload_leaves_the_data_unchanged(self, limits):
+        plot = UpperLimit2DPlot({'a': limits})
+        with pytest.raises(ValueError, match='at least one dataset'):
+            plot.load_data({})
+        assert list(plot.data) == ['a']
+
+    def test_a_reload_clashing_with_a_curve_name_rolls_back(self, limits):
+        plot = UpperLimit2DPlot({'a': limits}, theory_func=lambda v: v * 2)
+        x = np.linspace(1, 5, 5)
+        plot.add_curve(x, x * 2, name='run2')
+        with pytest.raises(ValueError, match='both as a'):
+            plot.load_data({'run2': limits})
+        assert list(plot.data) == ['a']
 
 
 class TestArtistBaseStyles:
@@ -168,13 +374,13 @@ class TestReservedVocabulary:
     X = np.linspace(1, 5, 5)
 
     @pytest.mark.parametrize(
-        'name', ['expected', 'observed', 'primary', 'secondary'])
+        'name', ['expected', 'observed', '1sigma', '2sigma'])
     def test_a_name_spelling_the_vocabulary_is_rejected(self, plot, name):
         with pytest.raises(ValueError, match='is reserved'):
             plot.add_curve(self.X, self.X * 2, name=name)
 
     @pytest.mark.parametrize(
-        'name', ['expected', 'observed', 'primary', 'secondary'])
+        'name', ['expected', 'observed', '1sigma', '2sigma'])
     def test_a_highlight_name_is_rejected_too(self, plot, name):
         with pytest.raises(ValueError, match='is reserved'):
             plot.add_highlight(2.0, 3.0, name=name)
@@ -211,7 +417,7 @@ class TestOffsetErrorBands:
         plot = UpperLimit2DPlot(limits)
         plot.add_curve(self.X, self.X, yerrlo=self.X - 1.0, yerrhi=self.X + 1.0,
                        fill_styles=self.FILL)
-        plot.draw()
+        plot.draw('m')
         ys = self._band_y(plot)
         assert ys.min() == pytest.approx(self.X.min() - 1.0)
         assert ys.max() == pytest.approx(self.X.max() + 1.0)
@@ -221,7 +427,7 @@ class TestOffsetErrorBands:
         plot.add_curve(self.X, self.X, yerrlo=np.full(5, 0.25),
                        yerrhi=np.full(5, 0.5), offset_error=True,
                        fill_styles=self.FILL)
-        plot.draw()
+        plot.draw('m')
         ys = self._band_y(plot)
         assert ys.min() == pytest.approx(self.X.min() - 0.25)
         assert ys.max() == pytest.approx(self.X.max() + 0.5)
@@ -233,7 +439,7 @@ class TestOffsetErrorBands:
             lambda x: (x, x, np.full_like(x, 0.25), np.full_like(x, 0.5)),
             offset_error=True,
         )
-        plot.draw(draw_theory_curve=True)
+        plot.draw('m', draw_theory_curve=True)
         ys = self._band_y(plot)
         assert ys.min() == pytest.approx(self.X.min() - 0.25)
         assert ys.max() == pytest.approx(self.X.max() + 0.5)
@@ -256,85 +462,40 @@ class TestTheDefectsTheRejectionCloses:
         neutral = plot.get_target_styles('plot', 'run2')
         assert 'label' not in neutral and 'color' not in neutral
 
-    def test_a_dataset_scope_leads_only_a_two_part_key(self, plot):
-        # why 'primary' and 'secondary' are reserved against the future rather
-        # than against a defect: they lead a two-part scope, which an artist
-        # name cannot spell, so neither resolves anything today
-        assert plot.get_target_styles('plot', 'primary') == \
-            plot.get_target_styles('plot', 'run2')
 
+class TestHatching:
+    """The bands draw unhatched unless a dataset-scoped styles entry says
+    otherwise."""
 
-class TestDatasetCap:
-
-    def test_a_second_add_data_raises(self, limits):
-        plot = UpperLimit2DPlot(limits)
-        plot.add_data(make_limits(offset=1.5))
-        with pytest.raises(RuntimeError, match='at most two'):
-            plot.add_data(make_limits(offset=3.0))
-
-    def test_two_datasets_through_the_constructor_raise(self, limits):
-        with pytest.raises(RuntimeError, match='at most two'):
-            UpperLimit2DPlot(limits, additional_data=[
-                {'data': make_limits(offset=1.5)},
-                {'data': make_limits(offset=3.0)},
-            ])
-
-    def test_one_dataset_through_the_constructor_is_accepted(self, limits):
-        plot = UpperLimit2DPlot(
-            limits, additional_data=[{'data': make_limits(offset=1.5)}])
-        assert len(plot.additional_data) == 1
-
-
-class TestUnhatching:
-    """Hatching is a styles default, not a draw argument: it is dropped by
-    overriding the entries that set it."""
-
-    NO_HATCH = {f'{domain}.{key}.fill_between': {'hatch': None}
-                for domain in ('primary', 'secondary')
-                for key in ('1sigma', '2sigma')}
-
-    def test_overriding_the_scoped_entries_drops_the_hatch(self, limits):
-        plot = UpperLimit2DPlot(limits, styles=self.NO_HATCH)
-        plot.add_data(make_limits(offset=1.5), draw_errorband=True)
-        plot.draw()
+    def test_the_bands_draw_unhatched_by_default(self, limits):
+        plot = UpperLimit2DPlot({'a': limits, 'b': make_limits(offset=1.5)})
+        plot.draw('m', datasets=['a', 'b'])
         assert all(c.get_hatch() is None for c in plot.axes[0].collections)
 
-    def test_dropping_the_hatch_keeps_the_per_dataset_alpha(self, limits):
-        plot = UpperLimit2DPlot(limits, styles=self.NO_HATCH)
-        plot.add_data(make_limits(offset=1.5), draw_errorband=True)
-        plot.draw()
-        assert {c.get_alpha() for c in plot.axes[0].collections} == {0.9, 0.8}
+    def test_a_dataset_scoped_hatch_reaches_one_dataset(self, limits):
+        plot = UpperLimit2DPlot(
+            {'a': limits, 'b': make_limits(offset=1.5)},
+            styles={'b.1sigma.fill_between': {'hatch': '///'}})
+        plot.draw('m', datasets=['a', 'b'])
+        hatches = [c.get_hatch() for c in plot.axes[0].collections]
+        assert hatches.count('///') == 1
 
-    def test_the_base_entry_does_not_reach_a_scoped_hatch(self, limits):
-        # the dataset-scoped default is more specific than the base entry, so
-        # it stands: unhatching goes through the scoped entries
-        plot = UpperLimit2DPlot(limits, styles={'fill_between': {'hatch': None}})
-        plot.add_data(make_limits(offset=1.5), draw_errorband=True)
-        plot.draw()
-        assert {c.get_hatch() for c in plot.axes[0].collections} == {'///', '\\\\\\'}
-
-    def test_draw_takes_no_hatch_argument(self, limits):
-        plot = UpperLimit2DPlot(limits)
-        with pytest.raises(TypeError, match='draw_hatch'):
-            plot.draw(draw_hatch=False)
 
 
 class TestNoMutation:
 
     def test_the_class_styles_survive_a_draw(self, limits):
         before = UpperLimit2DPlot.STYLES['fill_between'].copy()
-        plot = UpperLimit2DPlot(limits)
-        plot.add_data(make_limits(offset=1.5), draw_errorband=True)
-        plot.draw()
-        plot.draw()
+        plot = UpperLimit2DPlot({'a': limits, 'b': make_limits(offset=1.5)})
+        plot.draw('m', datasets=['a', 'b'])
+        plot.draw('m', datasets=['a', 'b'])
         assert UpperLimit2DPlot.STYLES['fill_between'] == before
 
     def test_the_class_color_map_survives_a_draw(self, limits):
         before = dict(UpperLimit2DPlot.COLOR_MAP)
-        plot = UpperLimit2DPlot(limits)
-        plot.add_data(make_limits(offset=1.5), colors={'2sigma': 'purple'},
-                      draw_errorband=True)
-        plot.draw()
+        plot = UpperLimit2DPlot({'a': limits, 'b': make_limits(offset=1.5)},
+                                color_map={'b.2sigma': 'purple'})
+        plot.draw('m', datasets=['a', 'b'])
         assert dict(UpperLimit2DPlot.COLOR_MAP) == before
 
 
@@ -344,21 +505,21 @@ class TestStyleCollisions:
     def test_a_derived_key_in_user_styles_does_not_collide(self, limits, key):
         value = {'hatch': 'oo', 'alpha': 0.4, 'facecolor': 'red',
                  'label': 'mine'}[key]
-        plot = UpperLimit2DPlot(limits, styles={'fill_between': {key: value}})
-        plot.add_data(make_limits(offset=1.5), draw_errorband=True)
-        plot.draw()
+        plot = UpperLimit2DPlot({'a': limits, 'b': make_limits(offset=1.5)},
+                                styles={'fill_between': {key: value}})
+        plot.draw('m', datasets=['a', 'b'])
 
     def test_a_user_annotate_xycoords_does_not_collide_and_wins(self, limits):
         plot = UpperLimit2DPlot(limits,
                                 styles={'annotate': {'xycoords': 'data'}})
-        ax = plot.draw(xlabel='x', draw_interval=True)
+        ax = plot.draw('m', xlabel='x', draw_interval=True)
         annotations = [t for t in ax.texts if isinstance(t, Annotation)]
         assert annotations
         assert all(a.xycoords == 'data' for a in annotations)
 
     def test_the_constraint_defaults_to_axes_fraction(self, limits):
         plot = UpperLimit2DPlot(limits)
-        ax = plot.draw(xlabel='x', draw_interval=True)
+        ax = plot.draw('m', xlabel='x', draw_interval=True)
         annotations = [t for t in ax.texts if isinstance(t, Annotation)]
         assert annotations
         assert all(a.xycoords == 'axes fraction' for a in annotations)
@@ -388,11 +549,11 @@ class TestColumnMap:
         limit lines as the default-named one. The y-values are captured off
         each returned axes before the next draw, since a later draw resets the
         shared figure state."""
-        default_ax = UpperLimit2DPlot(limits).draw(
+        default_ax = UpperLimit2DPlot(limits).draw('m',
             draw_errorband=True, draw_observed=True, draw_expected=True)
         default_ys = self._line_ys(default_ax)
         renamed_ax = UpperLimit2DPlot(
-            limits.rename(columns=self.RENAMES), column_map=self.COLUMN_MAP).draw(
+            limits.rename(columns=self.RENAMES), column_map=self.COLUMN_MAP).draw('m',
             draw_errorband=True, draw_observed=True, draw_expected=True)
         assert self._line_ys(renamed_ax) == default_ys
 
@@ -401,13 +562,13 @@ class TestColumnMap:
         plot = UpperLimit2DPlot(frame, column_map={'observed': 'data'})
         assert plot.column_map['observed'] == 'data'
         assert plot.column_map['expected'] == '0'          # default kept
-        plot.draw(draw_observed=True, draw_expected=True, draw_errorband=True)
+        plot.draw('m', draw_observed=True, draw_expected=True, draw_errorband=True)
 
     def test_the_band_reads_the_mapped_columns(self, limits):
         """A renamed 1sigma band spans the mapped lower/upper columns."""
         renamed = UpperLimit2DPlot(limits.rename(columns=self.RENAMES),
                                    column_map=self.COLUMN_MAP)
-        renamed.draw(draw_errorband=True)
+        renamed.draw('m', draw_errorband=True)
         band_ys = band_by_label(renamed, ONE_SIGMA).get_paths()[0].vertices[:, 1]
         assert np.isclose(band_ys.min(), limits['-1'].min())
         assert np.isclose(band_ys.max(), limits['1'].max())
@@ -416,7 +577,7 @@ class TestColumnMap:
         before = dict(DEFAULT_LIMIT_COLUMN_MAP)
         plot = UpperLimit2DPlot(limits.rename(columns=self.RENAMES),
                                 column_map=self.COLUMN_MAP)
-        plot.draw(draw_errorband=True, draw_observed=True, draw_expected=True)
+        plot.draw('m', draw_errorband=True, draw_observed=True, draw_expected=True)
         plot.column_map['expected'] = 'mutated'     # an instance edit stays local
         assert dict(DEFAULT_LIMIT_COLUMN_MAP) == before
 
@@ -429,12 +590,11 @@ class TestIntervalAnnotation:
     def _draw(offset):
         x = np.linspace(0.5, 5, 9)
         frame = pd.DataFrame(
-            {'-2': x - 0.2 + offset, '-1': x - 0.1 + offset, '0': x + offset,
-             '1': x + 0.1 + offset, '2': x + 0.2 + offset,
-             'obs': x + 0.037 + offset},
-            index=x)
+            {'m': x, '-2': x - 0.2 + offset, '-1': x - 0.1 + offset,
+             '0': x + offset, '1': x + 0.1 + offset, '2': x + 0.2 + offset,
+             'obs': x + 0.037 + offset})
         plot = UpperLimit2DPlot(frame, analysis_label_options=None)
-        return plot.draw(draw_interval=True)
+        return plot.draw('m', draw_interval=True)
 
     def test_an_exact_grid_crossing_draws(self):
         # the expected curve y = x meets the unit theory line at x = 1.0,
@@ -458,38 +618,35 @@ class TestConstructorSurface:
     def test_styles_map_option_reaches_the_band(self, limits):
         plot = UpperLimit2DPlot(
             limits, styles_map={'1sigma': {'fill_between': {'hatch': 'oo'}}})
-        plot.draw()
+        plot.draw('m')
         assert band_by_label(plot, ONE_SIGMA).get_hatch() == 'oo'
 def make_crossing_limits():
     """Limit curves crossing the mu=1 theory line between grid samples."""
     x = np.linspace(0.5, 5, 10)
-    return pd.DataFrame({'0': 2.03 / x, '-1': 1.6 / x, '1': 2.4 / x,
-                         '-2': 1.2 / x, '2': 2.8 / x, 'obs': 2.13 / x},
-                        index=x)
+    return pd.DataFrame({'m': x, '0': 2.03 / x, '-1': 1.6 / x, '1': 2.4 / x,
+                         '-2': 1.2 / x, '2': 2.8 / x, 'obs': 2.13 / x})
 
 
-class TestConstraintOptions:
-    """The constraint annotation options merge over the class defaults, so a
+class TestIntervalOptions:
+    """The interval annotation options merge over the class defaults, so a
     partial override keeps the remaining options."""
 
     def test_the_default_annotation_is_unchanged(self):
         plot = UpperLimit2DPlot(make_crossing_limits(),
                                 analysis_label_options=None)
-        ax = plot.draw(xlabel='m', draw_interval=True)
+        ax = plot.draw('m', xlabel='m', draw_interval=True)
         texts = [t.get_text() for t in ax.texts]
         assert 'Expected: m$\\in [N.A., 2.04]$' in texts
         assert 'Observed: m$\\in [N.A., 2.15]$' in texts
 
     def test_the_decimal_precision_lives_in_the_template(self):
         # the bounds are raw floats: a label-map template sets the precision
-        assert 'decimal_place' not in \
-            UpperLimit2DPlot.CONFIG['constraint_options']
         plot = UpperLimit2DPlot(
             make_crossing_limits(), analysis_label_options=None,
             label_map={'expected_interval':
                        r'Expected: %(xlabel)s$\in '
                        r'[%(lower_interval).3f, %(upper_interval).3f]$'})
-        ax = plot.draw(xlabel='m', draw_interval=True)
+        ax = plot.draw('m', xlabel='m', draw_interval=True)
         texts = [t.get_text() for t in ax.texts]
         assert any(re.search(r'Expected: m\$\\in \[N\.A\., 2\.\d{3}\]\$', t)
                    for t in texts)
@@ -500,8 +657,8 @@ class TestConstraintOptions:
     def test_a_partial_config_override_keeps_the_rest(self):
         plot = UpperLimit2DPlot(
             make_crossing_limits(), analysis_label_options=None,
-            config={'constraint_options': {'loc': (0.5, 0.8)}})
-        ax = plot.draw(xlabel='m', draw_interval=True)
+            config={'interval_options': {'loc': (0.5, 0.8)}})
+        ax = plot.draw('m', xlabel='m', draw_interval=True)
         annotations = [t for t in ax.texts
                        if t.get_text().startswith('Expected')]
         # the overridden loc places the block; the untouched dy still
@@ -511,9 +668,9 @@ class TestConstraintOptions:
     def test_a_partial_option_argument_keeps_the_rest(self):
         plot = UpperLimit2DPlot(make_crossing_limits(),
                                 analysis_label_options=None)
-        ax = plot.draw(xlabel='m')
-        plot.draw_constraint(ax, plot.data, xlabel='m',
-                             option={'loc': (0.5, 0.5)})
+        ax = plot.draw('m', xlabel='m')
+        plot.draw_intervals(ax, plot.data, 'm', xlabel='m',
+                            option={'loc': (0.5, 0.5)})
         annotations = [t for t in ax.texts if t.get_text().startswith('Expected')]
         assert (0.5, 0.5) in [tuple(t.xy) for t in annotations]
 
@@ -522,24 +679,47 @@ class TestConstraintOptions:
                   for key, value in UpperLimit2DPlot.CONFIG.items()}
         plot = UpperLimit2DPlot(
             make_crossing_limits(), analysis_label_options=None,
-            config={'constraint_options': {'dy': 0.08}})
-        plot.draw(xlabel='m', draw_interval=True, draw_length=True)
+            config={'interval_options': {'dy': 0.08}})
+        plot.draw('m', xlabel='m', draw_interval=True, draw_length=True)
         after = {key: dict(value) if isinstance(value, dict) else value
                  for key, value in UpperLimit2DPlot.CONFIG.items()}
         assert after == before
 
 
-class TestPerDatasetConfigRemoved:
-    """The per-dataset config option was accepted and silently ignored; it is
-    rejected outright now."""
-
-    def test_add_data_takes_no_config(self, limits):
-        plot = UpperLimit2DPlot(limits)
-        with pytest.raises(TypeError):
-            plot.add_data(make_limits(offset=0.5), config={'anything': 1})
+class TestDrawSingleDataSurface:
+    """draw_single_data styles its artists through the styles surface and
+    takes no per-dataset config."""
 
     def test_draw_single_data_takes_no_config(self, limits):
         plot = UpperLimit2DPlot(limits)
-        ax = plot.draw()
+        ax = plot.draw('m')
         with pytest.raises(TypeError):
             plot.draw_single_data(ax, plot.data, config={'anything': 1})
+
+
+class TestConstraintStacking:
+    """A multi-dataset draw stacks every dataset's annotation lines in one
+    block instead of overprinting, and a per-dataset text is an ordinary
+    dataset-scoped label-map entry."""
+
+    def test_interval_lines_stack_across_datasets(self):
+        plot = UpperLimit2DPlot(
+            {'a': make_crossing_limits(), 'b': make_crossing_limits()},
+            analysis_label_options=None)
+        ax = plot.draw('m', datasets=['a', 'b'], xlabel='m', draw_interval=True)
+        annotations = [t for t in ax.texts
+                       if t.get_text().startswith(('Expected', 'Observed'))]
+        heights = [tuple(t.xy) for t in annotations]
+        assert len(heights) == 4
+        assert len(set(heights)) == 4
+
+    def test_a_dataset_scoped_interval_label(self):
+        plot = UpperLimit2DPlot(
+            {'a': make_crossing_limits(), 'b': make_crossing_limits()},
+            analysis_label_options=None,
+            label_map={'b.expected_interval': r'B only: %(upper_interval).2f'})
+        ax = plot.draw('m', datasets=['a', 'b'], xlabel='m', draw_interval=True,
+                       draw_observed=False)
+        texts = [t.get_text() for t in ax.texts]
+        assert any(t.startswith('B only:') for t in texts)
+        assert any(t.startswith('Expected:') for t in texts)

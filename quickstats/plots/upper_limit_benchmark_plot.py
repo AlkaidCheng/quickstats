@@ -95,6 +95,9 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
     RESERVED_NAMES = frozenset(LEGEND_ORDER) | {'theory'}
 
     DATA_FORMAT = DataFormat.ANY
+    # the predominant use is one dataset; extra datasets are opt-in
+    # comparisons, so a draw of dict-form data must name what it wants
+    DATASETS_REQUIRED = True
 
     COLUMN_MAP = DEFAULT_LIMIT_COLUMN_MAP
 
@@ -266,20 +269,6 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         later edits to the caller's frame."""
         return as_dataframe(data).copy()
 
-    def register_data_names(self, data) -> None:
-        """
-        Declare the dataset names of dict-form data as naming atoms.
-
-        Each key scopes its dataset's domains (the outermost component of
-        ``'<dataset>.<benchmark>.<key>'``), so it is split and matched: an
-        atom, refused when it carries a grammar character or is already
-        taken by another role. Single-frame data names nothing.
-        """
-        self._unregister_names('dataset')
-        if isinstance(data, dict):
-            for name in data:
-                self._register_name(name, 'dataset')
-
     @staticmethod
     def _element_domain(key:str, dataset:Optional[str]=None,
                         benchmark:Optional[str]=None) -> str:
@@ -330,70 +319,8 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         return list(dict.fromkeys(
             str(benchmark) for frame in frames for benchmark in frame.index))
 
-    @staticmethod
-    def _per_dataset(option, dataset:str, default=None):
-        """
-        Resolve a per-draw option for one dataset.
 
-        A plain value applies to every dataset; a dict keyed by dataset name
-        applies per dataset, a dataset it does not name taking `default`. The
-        dict form is unambiguous because these options' plain values (a
-        data-key sequence, a bool) are never themselves dicts.
-        """
-        if isinstance(option, dict):
-            return option.get(dataset, default)
-        return option
 
-    @staticmethod
-    def _check_dataset_options(drawn:list[Optional[str]], **options) -> None:
-        """
-        Refuse a per-dataset option that names a dataset not drawn.
-
-        A ``{dataset: value}`` option only reaches a dataset that is drawn, so a
-        name outside `drawn` is a mistake (a typo, or a dataset excluded by
-        ``datasets=``) and is raised on rather than silently ignored. With
-        single-frame data there is no dataset name to key on, so the dict
-        form itself is refused.
-        """
-        for name, option in options.items():
-            if not isinstance(option, dict):
-                continue
-            if drawn == [None]:
-                raise ValueError(
-                    f'{name} is keyed by dataset name, which applies to '
-                    'dict-form data only; pass a plain value for '
-                    'single-frame data'
-                )
-            unknown = [dataset for dataset in option if dataset not in drawn]
-            if unknown:
-                raise ValueError(
-                    f'{name} names dataset(s) not drawn: {sorted(unknown)}; '
-                    f'drawn datasets are {drawn}'
-                )
-
-    def _resolve_datasets(self, datasets:Optional[list[str]]) -> list[Optional[str]]:
-        """
-        Resolve a ``datasets=`` selection against the data.
-
-        Single-frame data holds one unnamed dataset, so `datasets` must be
-        left as ``None`` and the frame draws under the null domain (bare
-        keys). Dict-form data requires the selection: `datasets` names the
-        dict keys to draw, in order, and each drawn dataset takes its key
-        as its styling domain.
-        """
-        if not isinstance(self.data, dict):
-            if datasets is not None:
-                raise ValueError(
-                    'datasets= applies to dict-form data only; single-frame '
-                    'data holds one unnamed dataset'
-                )
-            return [None]
-        if datasets is None:
-            raise ValueError(
-                'dict-form data requires datasets=: the datasets to draw, '
-                f'in order, chosen from {list(self.data)}'
-            )
-        return self._resolve_selection(datasets, list(self.data), 'dataset')
 
     def _paint_order(self, keys:Iterable[str]) -> list[str]:
         """
@@ -700,7 +627,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
     def get_theory_scale(self, df:Optional[pd.DataFrame]=None,
                          dataset:Optional[str]=None):
         if df is None:
-            df = self.get_target_df(dataset)
+            df = self.get_dataset(dataset)
         missing = [column for column in self._theory_columns if column not in df.columns]
         if missing:
             raise ValueError(f'theory parameter column(s) not found: {missing}')
@@ -713,22 +640,6 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         df_theory['theory_errhi'] = theory_errhi
         return df_theory
 
-    def get_target_df(self, dataset:Optional[str]=None):
-        """A copy of a dataset's frame: ``None`` names single-frame data's
-        one dataset, a dict key one of dict-form data's."""
-        if dataset is None:
-            if isinstance(self.data, dict):
-                raise ValueError(
-                    'dict-form data holds named datasets; pass one of '
-                    f'{list(self.data)}'
-                )
-            return self.data.copy()
-        if not isinstance(self.data, dict):
-            raise ValueError(
-                'single-frame data holds one unnamed dataset; pass '
-                'dataset=None'
-            )
-        return self.data[dataset].copy()
 
     def draw_theory_points(self, ax, df:Optional[pd.DataFrame]=None,
                            target:Optional[str]=None,
@@ -900,12 +811,12 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         # the null styling domain). Each per-dataset option may be a plain
         # value (every dataset) or, for dict-form data, a dict keyed by
         # dataset name, its keys checked against the drawn ones.
-        datasets = self._resolve_datasets(datasets)
+        datasets = self.resolve_datasets(datasets)
         self._check_dataset_options(datasets, data_keys=data_keys, scale_theory=scale_theory)
         dataset_kwargs = {}
         for name in datasets:
             dataset_kwargs[name] = {}
-            df = self.get_target_df(name)
+            df = self.get_dataset(name)
             dataset_keys = self._per_dataset(data_keys, name)
             dataset_scale = self._per_dataset(scale_theory, name, default=False)
             # resolved per dataset, so an unknown key is refused naming the

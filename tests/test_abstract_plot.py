@@ -1697,6 +1697,120 @@ class TestDataIntake:
         assert list(plot.data.columns) == ['a']
 
 
+class NamedDatasetPlot(AbstractPlot):
+    """A frame-or-dict plot; dict keys are registered dataset atoms."""
+    parse_dataset = staticmethod(as_dataframe)
+
+
+class PredominantDatasetPlot(NamedDatasetPlot):
+    """A plot built around one predominant dataset: a draw of dict-form
+    data must name the datasets it wants."""
+    DATASETS_REQUIRED = True
+
+
+class TestNamedDatasets:
+    """Dict-form data's keys are validated dataset atoms; get_dataset reads
+    one dataset, and resolve_datasets resolves a draw's datasets=
+    selection."""
+
+    @staticmethod
+    def _frame(value=1.0):
+        return pd.DataFrame({'x': [value, 2.0]})
+
+    def test_dict_keys_are_registered_as_datasets(self):
+        plot = NamedDatasetPlot({'a': self._frame(), 'b': self._frame()})
+        assert plot._name_roles['a'].role == 'dataset'
+        assert plot._name_roles['b'].role == 'dataset'
+
+    def test_single_frame_data_names_nothing(self):
+        assert NamedDatasetPlot(self._frame())._name_roles == {}
+
+    def test_a_dotted_key_is_refused(self):
+        with pytest.raises(ValueError, match='scope separator'):
+            NamedDatasetPlot({'a.b': self._frame()})
+
+    def test_a_none_key_is_refused_at_parse(self):
+        with pytest.raises(ValueError, match='not under a None key'):
+            NamedDatasetPlot({None: self._frame()})
+
+    def test_a_non_string_key_is_refused_at_parse(self):
+        with pytest.raises(ValueError, match='non-empty string'):
+            NamedDatasetPlot({1: self._frame()})
+
+    def test_a_reload_releases_the_previous_names(self):
+        plot = NamedDatasetPlot({'a': self._frame()})
+        plot.load_data({'b': self._frame()})
+        assert list(plot._name_roles) == ['b']
+
+    def test_get_dataset_reads_one_dataset(self):
+        plot = NamedDatasetPlot({'a': self._frame(1.0), 'b': self._frame(9.0)})
+        assert plot.get_dataset('b').iloc[0, 0] == 9.0
+
+    def test_get_dataset_defaults_to_a_copy(self):
+        plot = NamedDatasetPlot({'a': self._frame()})
+        plot.get_dataset('a').iloc[0, 0] = -1.0
+        assert plot.data['a'].iloc[0, 0] == 1.0
+
+    def test_get_dataset_without_copy_returns_the_stored_object(self):
+        plot = NamedDatasetPlot({'a': self._frame()})
+        assert plot.get_dataset('a', copy=False) is plot.data['a']
+
+    def test_get_dataset_error_paths(self):
+        named = NamedDatasetPlot({'a': self._frame()})
+        with pytest.raises(ValueError, match='named datasets'):
+            named.get_dataset()
+        with pytest.raises(ValueError, match='unknown dataset'):
+            named.get_dataset('zzz')
+        single = NamedDatasetPlot(self._frame())
+        with pytest.raises(ValueError, match='name=None'):
+            single.get_dataset('a')
+
+    def test_single_data_and_dataset_names(self):
+        single = NamedDatasetPlot(self._frame())
+        assert single.is_single_data() and single.dataset_names == []
+        named = NamedDatasetPlot({'a': self._frame(), 'b': self._frame()})
+        assert not named.is_single_data()
+        assert named.dataset_names == ['a', 'b']
+
+    def test_resolve_datasets_single_frame(self):
+        plot = NamedDatasetPlot(self._frame())
+        assert plot.resolve_datasets(None) == [None]
+        with pytest.raises(ValueError, match='single-frame'):
+            plot.resolve_datasets(['a'])
+
+    def test_resolve_datasets_dict_form(self):
+        plot = NamedDatasetPlot({'a': self._frame(), 'b': self._frame()})
+        # co-equal datasets: no selection draws them all, in data order
+        assert plot.resolve_datasets(None) == ['a', 'b']
+        assert plot.resolve_datasets(['b', 'a']) == ['b', 'a']
+        with pytest.raises(ValueError, match='at least one dataset'):
+            plot.resolve_datasets([])
+        with pytest.raises(TypeError, match='wrap the name'):
+            plot.resolve_datasets('a')
+        with pytest.raises(ValueError, match='unknown dataset'):
+            plot.resolve_datasets(['zzz'])
+
+    def test_resolve_datasets_predominant_dataset(self):
+        # a class built around one predominant dataset requires the
+        # selection for dict-form data
+        plot = PredominantDatasetPlot({'a': self._frame()})
+        with pytest.raises(ValueError, match='requires datasets='):
+            plot.resolve_datasets(None)
+        assert plot.resolve_datasets(['a']) == ['a']
+
+    def test_per_dataset_value_or_dict(self):
+        assert AbstractPlot._per_dataset(True, 'a') is True
+        assert AbstractPlot._per_dataset({'a': False}, 'a') is False
+        assert AbstractPlot._per_dataset({'a': False}, 'b', default=True) is True
+
+    def test_check_dataset_options(self):
+        AbstractPlot._check_dataset_options(['a', 'b'], flag={'a': False})
+        with pytest.raises(ValueError, match='plain value'):
+            AbstractPlot._check_dataset_options([None], flag={'a': False})
+        with pytest.raises(ValueError, match='not drawn'):
+            AbstractPlot._check_dataset_options(['a'], flag={'b': False})
+
+
 class SinglePlot(AbstractPlot):
     """Takes one dataset."""
     DATA_FORMAT = DataFormat.SINGLE

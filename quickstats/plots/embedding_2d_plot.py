@@ -231,31 +231,6 @@ class Embedding2DPlot(AbstractPlot):
             raise ValueError(f'must have shape (N, 2), got {coords.shape}')
         return coords
 
-    def register_data_names(self, data: dict[str, np.ndarray]) -> None:
-        """
-        Register the class names.
-
-        Class names are naming atoms: the styles/color/label resolvers take a
-        dotted name apart and match it as a pattern, so a name carrying a
-        grammar character would silently address another class's entries (e.g.
-        ``'alt.signal'`` stealing ``color_map['signal']``). Registration
-        refuses such a name up front, and replacing the data releases the
-        previous class names.
-
-        Parameters
-        ----------
-        data : Dict[str, numpy.ndarray]
-            The coordinates per class, keyed by class name.
-
-        Raises
-        ------
-        ValueError
-            If a class name is empty, reserved, or carries a domain grammar
-            character.
-        """
-        self._unregister_names("class")
-        for name in data:
-            self._register_name(name, "class")
 
     # -- Drawing helpers -----------------------------------------------------
 
@@ -455,9 +430,7 @@ class Embedding2DPlot(AbstractPlot):
 
         ax = self.draw_frame(logx=logx, logy=logy)
 
-        classes = self._resolve_selection(
-            classes, list(self.data), "class"
-        )
+        classes = self.resolve_datasets(classes)
 
         handles: dict[str, Any] = {}
         for class_index, class_name in enumerate(classes):

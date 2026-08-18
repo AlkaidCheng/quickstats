@@ -202,35 +202,6 @@ class BidirectionalBarChart(AbstractPlot):
                          figure_index=figure_index,
                          verbosity=verbosity)
 
-    def parse_data(
-        self,
-        data: Union[dict, pd.DataFrame]
-    ) -> Union[dict, pd.DataFrame]:
-        """
-        Validate and copy the input data.
-
-        Parameters
-        ----------
-        data : pandas.DataFrame or dict of pandas.DataFrame
-            One dataframe, or a dictionary of dataframes keyed by dataset
-            name.
-
-        Returns
-        -------
-        pandas.DataFrame or dict of pandas.DataFrame
-            A copy of the input, in the form it was given.
-
-        Raises
-        ------
-        TypeError
-            If the input (or a dictionary value) is not a DataFrame.
-        ValueError
-            If a dictionary input is empty.
-        """
-        data = super().parse_data(data)
-        if isinstance(data, dict) and not data:
-            raise ValueError('data must contain at least one dataset')
-        return data
 
     def draw_single_data(self, ax, width: float,
                          x: np.ndarray,

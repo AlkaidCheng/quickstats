@@ -16,6 +16,7 @@ class MultiDataPlot(AbstractPlot):
     allowing separate styling and labeling for each dataset.
     """
 
+
     parse_dataset = staticmethod(as_dataframe)
 
     def __init__(
@@ -120,26 +121,6 @@ class MultiDataPlot(AbstractPlot):
         # the lone dataset is un-scoped, so its key names nothing
         return data if isinstance(data, dict) else {None: data}
 
-    def register_data_names(self, data: dict[Optional[str], T]) -> None:
-        """
-        Register the target names, each of which becomes a domain component.
-
-        Parameters
-        ----------
-        data : Dict[Optional[str], T]
-            The datasets, keyed by target name
-
-        Raises
-        ------
-        ValueError
-            If a target name is not a valid naming atom
-        """
-        # the targets of the data being replaced go with it: an atom outliving
-        # its dataset would refuse that name to another role for good
-        self._unregister_names('target')
-        for key in data:
-            if key is not None:
-                self._register_name(key, 'target')
 
     def is_single_data(self) -> bool:
         """

@@ -110,8 +110,6 @@ class General2DPlot(MultiDataPlot):
           larger values hugging it more closely (2 by default).
 
         The inherited options apply as well, ``draw_legend`` among them.
-    config_map : dict, optional
-        Per-target configuration overrides.
     analysis_label_options : dict or str, optional
         Options for the analysis label block; not drawn when omitted.
     template : dict or str, optional
@@ -204,7 +202,6 @@ class General2DPlot(MultiDataPlot):
         styles: Optional[dict[str, Any]] = None,
         styles_map: Optional[dict[str, Union[dict[str, Any], str]]] = None,
         config: Optional[dict[str, Any]] = None,
-        config_map: Optional[dict[str, dict[str, Any]]] = None,
         analysis_label_options: Optional[Union[str, dict[str, Any]]] = None,
         template: Optional[Union[dict[str, Any], str]] = None,
         figure_index: Optional[int] = None,
@@ -236,8 +233,6 @@ class General2DPlot(MultiDataPlot):
             Configuration overrides: ``interpolation``, ``num_grid_points``,
             ``contour_shape`` and ``alphashape_alpha`` (see the class
             docstring).
-        config_map : dict, optional
-            Per-target configuration overrides.
         analysis_label_options : dict or str, optional
             Options for the analysis label block; not drawn when omitted.
         template : dict or str, optional
@@ -263,7 +258,6 @@ class General2DPlot(MultiDataPlot):
             styles=styles,
             styles_map=styles_map,
             config=config,
-            config_map=config_map,
             analysis_label_options=analysis_label_options,
             template=template,
             figure_index=figure_index,

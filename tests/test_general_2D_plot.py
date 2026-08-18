@@ -42,7 +42,7 @@ class TestConstructorSurface:
     def test_standard_options_accepted(self, data):
         plot = General2DPlot(
             data, color_map={'A': 'red'}, label_map={'A': 'A'},
-            color_cycle_map={}, config_map={'A': {}},
+            color_cycle_map={},
             figure_index=None, verbosity='WARNING')
         assert plot.draw('x', 'y', 'z') is not None
 

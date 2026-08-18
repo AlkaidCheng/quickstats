@@ -1237,7 +1237,8 @@ def ratio_frame(
         prop_cycle_map = None
     if styles is None:
         styles = {}
-    styles = mp.concat((styles, {"gridspec": dict(styles.get("ratio_frame", {}))}))
+    styles = mp.concat((styles, {"gridspec": dict(styles.get("ratio_frame", {}))}),
+                       copy=True)
     return multirow_frame(
         nrows=2,
         sharex=True,

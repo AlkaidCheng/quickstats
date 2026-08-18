@@ -25,11 +25,11 @@ class General2DPlot(MultiDataPlot):
     r"""
     Plot a 2D scalar field as a colormesh, as contours, or as a scatter.
 
-    Each dataset of `data` is a named target, read from three of its
-    columns: the x and y coordinates of the sampled points and the z value
-    they carry (`xattrib`, `yattrib` and `zattrib` of :meth:`draw`). The
-    points need not lie on a grid — they are interpolated onto one before
-    drawing, with the method and resolution of the ``interpolation`` and
+    Each dataset of `data` is read from three of its columns: the x and y
+    coordinates of the sampled points and the z value they carry
+    (`xattrib`, `yattrib` and `zattrib` of :meth:`draw`). The points need
+    not lie on a grid — they are interpolated onto one before drawing,
+    with the method and resolution of the ``interpolation`` and
     ``num_grid_points`` config options; ``interpolation=None`` pivots the
     raw points into a grid instead, for data already sampled on one.
 
@@ -37,25 +37,25 @@ class General2DPlot(MultiDataPlot):
     (``draw_colormesh``, on by default), contour lines with their inline
     labels (``draw_contour``, ``draw_clabel``), filled contour bands
     (``draw_contourf``) and a scatter of the input points
-    (``draw_scatter``). All targets share one z range, so their colors are
-    comparable across datasets; each gets its own colorbar, and successive
-    colorbars stack to the right of the axes. Pass `colorbar_targets` to
-    draw only some of them, or `zmin` / `zmax` (or a `norm`) to set the
-    range by hand.
+    (``draw_scatter``). All datasets share one z range, so their colors
+    are comparable; each gets its own colorbar, and successive colorbars
+    stack to the right of the axes. Pass `colorbar_targets` to draw only
+    some of them, or `zmin` / `zmax` (or a `norm`) to set the range by
+    hand.
 
     A colormesh and a contour take a colormap rather than a color. Each
     artist carries its own (``plasma`` for the colormesh, ``GnBu`` for the
     contours), and a `color_cycle_map` entry replaces it: keyed by artist
-    (``'contour'``) for every target, by target (``'A'``, or ``'A.*'``) for
-    all of one target's fields, or by both (``'A.contour'``) for one field
-    of one target, the more specific entry winning. The `cmap` draw
-    argument overrides them all for a single draw, and a ``cmap`` styles
-    entry sets an artist's own. Giving
+    (``'contour'``) for every dataset, by dataset name (``'A'``, or
+    ``'A.*'``) for all of one dataset's fields, or by both
+    (``'A.contour'``) for one field of one dataset, the more specific
+    entry winning. The `cmap` draw argument overrides them all for a
+    single draw, and a ``cmap`` styles entry sets an artist's own. Giving
     contours a ``colors`` entry draws them in flat colors and replaces the
     colormap. The scatter overlay does take a color: `color_map` sets it,
-    keyed by target name, and a target without an entry takes the color of
-    the ``scatter`` styles. `label_map` gives the legend labels, keyed by
-    target name as well.
+    keyed by dataset name, and a dataset without an entry takes the color
+    of the ``scatter`` styles. `label_map` gives the legend labels, keyed
+    by dataset name as well.
 
     Contour labels are drawn inline on the lines when ``draw_clabel`` is on,
     formatted by the ``fmt`` of the ``clabel`` styles entry (``'%1.3f'``, any
@@ -66,30 +66,30 @@ class General2DPlot(MultiDataPlot):
 
     Styles are keyed by artist — ``pcolormesh``, ``contour``, ``contourf``,
     ``clabel``, ``scatter``, ``colorbar``, ``colorbar_label``,
-    ``colorbar_axis``, ``axis_divider`` and ``legend`` — and by target with
-    the qualified key ``<target>.<artist>``, so
+    ``colorbar_axis``, ``axis_divider`` and ``legend`` — and by dataset
+    with the qualified key ``<dataset>.<artist>``, so
     ``styles={'A.contour': {'linewidths': 1}}`` thins the contours of
-    target ``A`` alone.
+    dataset ``A`` alone.
 
     Parameters
     ----------
     data : pandas.DataFrame or dict of (str, pandas.DataFrame)
         Input data. Either a single DataFrame or a dictionary mapping
-        target names to DataFrames.
+        dataset names to DataFrames.
     color_map : dict, optional
-        Color overrides by target name, applied to the scatter overlay.
+        Color overrides by dataset name, applied to the scatter overlay.
         The colormesh and the contours take a colormap instead, set
         through `cmap` or a ``cmap`` styles entry.
     color_cycle : ColormapType, optional
         The plot's colormap, from which the axes take their color cycle and
         anything without a mapped colormap of its own falls back.
     color_cycle_map : dict, optional
-        Colormaps by artist, by target, or by both, replacing the colormap
-        of the fields they address (see above).
+        Colormaps by artist, by dataset, or by both, replacing the
+        colormap of the fields they address (see above).
     label_map : dict, optional
-        Legend label overrides by target name.
+        Legend label overrides by dataset name.
     styles : dict or str, optional
-        Style overrides, including the artist- and target-qualified keys
+        Style overrides, including the artist- and dataset-qualified keys
         listed above.
     styles_map : dict, optional
         Per-domain style overrides, merged over `styles`.
@@ -103,9 +103,9 @@ class General2DPlot(MultiDataPlot):
           data already sampled on one.
         - ``num_grid_points``: the number of grid points per axis the
           interpolation produces (500 by default).
-        - ``contour_shape``: collect each target's drawn contours as shapes
-          into ``contour_shapes``, keyed by target (off by default; needs the
-          optional alphashape package).
+        - ``contour_shape``: collect each dataset's drawn contours as shapes
+          into ``contour_shapes``, keyed by dataset (off by default; needs
+          the optional alphashape package).
         - ``alphashape_alpha``: how tightly those shapes follow their contour,
           larger values hugging it more closely (2 by default).
 
@@ -211,19 +211,19 @@ class General2DPlot(MultiDataPlot):
         ----------
         data : pandas.DataFrame or dict of (str, pandas.DataFrame)
             Input data. Either a single DataFrame or a dictionary mapping
-            target names to DataFrames.
+            dataset names to DataFrames.
         color_map : dict, optional
-            Color overrides by target name, applied to the scatter overlay.
+            Color overrides by dataset name, applied to the scatter overlay.
         color_cycle : ColormapType, optional
             The plot's colormap, which the axes cycle through and which
             anything without a mapped colormap falls back to.
         color_cycle_map : dict, optional
-            Colormaps by artist, by target, or by both.
+            Colormaps by artist, by dataset, or by both.
         label_map : dict, optional
-            Legend label overrides by target name.
+            Legend label overrides by dataset name.
         styles : dict or str, optional
-            Style overrides, keyed by artist and, for one target, by
-            ``<target>.<artist>``.
+            Style overrides, keyed by artist and, for one dataset, by
+            ``<dataset>.<artist>``.
         styles_map : dict, optional
             Per-domain style overrides, merged over `styles`.
         config : dict, optional
@@ -275,12 +275,14 @@ class General2DPlot(MultiDataPlot):
         contour_levels: Optional[list[float]] = None
     ) -> dict[Optional[str], dict[str, Any]]:
         """
-        Resolve the styles of every artist, for each target.
+        Resolve the styles of every artist, for each dataset.
 
         Parameters
         ----------
         targets : List[Optional[str]]
-            The targets to resolve styles for
+            The dataset names to resolve styles for, each the styling
+            domain of its dataset (``None`` for the unnamed dataset of
+            single-frame data)
         norm : Optional[Normalize], default None
             Normalization shared by the colormesh and the contours
         cmap : Optional[str], default None
@@ -295,13 +297,13 @@ class General2DPlot(MultiDataPlot):
         Returns
         -------
         Dict[Optional[str], Dict[str, Any]]
-            The resolved styles of each artist, keyed by target then by
+            The resolved styles of each artist, keyed by dataset then by
             artist
         """
         target_styles = {}
         for target in targets:
             styles: dict[str, Any] = defaultdict(dict)
-            # the scatter overlay is the one artist carrying the target's
+            # the scatter overlay is the one artist carrying the dataset's
             # identity: color_map fills its color and label_map its label. The
             # colormap fields take neither, which their resolution knows.
             styles['scatter'] = self.get_target_styles('scatter', target=target)
@@ -329,8 +331,8 @@ class General2DPlot(MultiDataPlot):
                 styles[artist] = field
 
             # the contour labels, the colorbar and the axis it sits on
-            # decorate the field rather than naming a target of their own, so
-            # none of them takes the mapped color, and ax.clabel takes no
+            # decorate the field rather than naming a dataset of their own,
+            # so none of them takes the mapped color, and ax.clabel takes no
             # label keyword either
             for artist in ('clabel', 'colorbar', 'colorbar_label',
                            'colorbar_axis', 'axis_divider'):
@@ -351,19 +353,20 @@ class General2DPlot(MultiDataPlot):
     def get_global_norm(
         self,
         zattrib: str,
-        targets: list[str],
+        datasets: Optional[list[str]] = None,
         transform: Optional[Callable[[np.ndarray], np.ndarray]] = None
     ) -> Normalize:
         """
-        The normalization spanning `zattrib` over every target, so that the
-        colors of several targets are comparable.
+        The normalization spanning `zattrib` over the selected datasets, so
+        that the colors of several datasets are comparable.
 
         Parameters
         ----------
         zattrib : str
             Column name for the z values
-        targets : List[str]
-            The targets to span
+        datasets : List[str], optional
+            The datasets to span, by name, resolved as in :meth:`draw`
+            (None spans them all)
         transform : Optional[Callable[[numpy.ndarray], numpy.ndarray]], default None
             Applied to the z values before the range is taken
 
@@ -375,19 +378,13 @@ class General2DPlot(MultiDataPlot):
         Raises
         ------
         ValueError
-            If no target is given, a target is not loaded, or a target's
-            data has no `zattrib` column
+            If the selection is invalid or a dataset's data has no
+            `zattrib` column
         """
-        if not targets:
-            raise ValueError('No targets specified')
+        names = self.resolve_datasets(datasets)
 
-        unknown = [target for target in targets if target not in self.data]
-        if unknown:
-            raise ValueError(
-                f'Invalid targets specified: {sorted(map(str, unknown))}'
-            )
-        without_column = [target for target in targets
-                          if zattrib not in self.data[target]]
+        without_column = [name for name in names
+                          if zattrib not in self.get_dataset(name, copy=False)]
         if without_column:
             raise ValueError(
                 f'No column "{zattrib}" in the data of '
@@ -395,8 +392,8 @@ class General2DPlot(MultiDataPlot):
             )
 
         vmin, vmax = np.inf, -np.inf
-        for target in targets:
-            z = self.data[target][zattrib].values
+        for name in names:
+            z = self.get_dataset(name, copy=False)[zattrib].values
             if transform is not None:
                 z = transform(z)
             vmin = min(vmin, np.min(z))
@@ -419,7 +416,7 @@ class General2DPlot(MultiDataPlot):
         x, y, z : numpy.ndarray
             The sampled coordinates and the value at each point
         domain : str, optional
-            The target the data belongs to; unused by the base
+            The dataset the data belongs to; unused by the base
             implementation
 
         Returns
@@ -558,7 +555,7 @@ class General2DPlot(MultiDataPlot):
         xattrib: str,
         yattrib: str,
         zattrib: str,
-        targets: Optional[list[str]] = None,
+        datasets: Optional[list[str]] = None,
         colorbar_targets: Optional[list[str]] = None,
         legend_order: Optional[list[str]] = None,
         xlabel: Optional[str] = None,
@@ -597,10 +594,13 @@ class General2DPlot(MultiDataPlot):
             Column name for y values
         zattrib : str
             Column name for z values
-        targets : Optional[List[str]], default None
-            List of targets to plot. If None, plots all available targets
+        datasets : Optional[List[str]], default None
+            The datasets to draw, by name, in order. If None, draws every
+            dataset; single-frame data holds one unnamed dataset and takes
+            no selection
         colorbar_targets : Optional[List[str]], default None
-            Targets to draw colorbars for. If None, uses all targets
+            The datasets to draw colorbars for, by name. If None, every
+            drawn dataset gets one
         legend_order : Optional[List[str]], default None
             Custom order for legend entries
         xlabel, ylabel, zlabel : Optional[str], default None
@@ -650,9 +650,10 @@ class General2DPlot(MultiDataPlot):
         Raises
         ------
         RuntimeError
-            If no targets to plot
+            If there are no datasets to draw
         ValueError
-            If incompatible options specified (e.g., both norm and zmin/zmax)
+            If the dataset selection is invalid or incompatible options
+            are specified (e.g., both norm and zmin/zmax)
 
         Notes
         -----
@@ -664,17 +665,17 @@ class General2DPlot(MultiDataPlot):
 
         ax = self.draw_frame(logx=logx, logy=logy)
 
-        targets = self.resolve_targets(targets)
-        if not targets:
-            raise RuntimeError('No targets to draw')
+        names = self.resolve_datasets(datasets)
+        if not names:
+            raise RuntimeError('No datasets to draw')
 
         if colorbar_targets is None:
-            colorbar_targets = list(targets)
+            colorbar_targets = list(names)
         else:
-            # validate against the drawn targets so a typo raises instead of
+            # validate against the drawn datasets so a typo raises instead of
             # silently dropping every colorbar
             colorbar_targets = self._resolve_selection(
-                colorbar_targets, targets, 'colorbar target')
+                colorbar_targets, names, 'colorbar target')
 
         norm_cls = LogNorm if logz else Normalize
         if (zmin is not None) or (zmax is not None):
@@ -686,19 +687,19 @@ class General2DPlot(MultiDataPlot):
                 )
             norm = norm_cls(vmin=zmin, vmax=zmax)
         elif norm is None:
-            global_norm = self.get_global_norm(zattrib, targets, transform)
+            global_norm = self.get_global_norm(zattrib, datasets, transform)
             norm = norm_cls(vmin=global_norm.vmin, vmax=global_norm.vmax)
 
         target_styles = self.resolve_target_styles(
-            targets=targets,
+            targets=names,
             norm=norm,
             cmap=cmap,
             clabel_loc=clabel_loc,
             contour_levels=contour_levels
         )
 
-        for target in targets:
-            data = self.data[target]
+        for name in names:
+            data = self.get_dataset(name, copy=False)
             x = data[xattrib].values
             y = data[yattrib].values
             z = data[zattrib].values
@@ -714,9 +715,9 @@ class General2DPlot(MultiDataPlot):
                 draw_contourf=draw_contourf,
                 draw_scatter=draw_scatter,
                 draw_clabel=draw_clabel,
-                draw_colorbar=draw_colorbar and target in colorbar_targets,
-                styles=target_styles.get(target),
-                domain=target,
+                draw_colorbar=draw_colorbar and name in colorbar_targets,
+                styles=target_styles.get(name),
+                domain=name,
             )
 
         # Finalize plot

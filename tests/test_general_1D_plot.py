@@ -19,41 +19,75 @@ def _mean_line():
     return AverageLineH(linestyle='--')
 
 
+def _mean_lines(ax):
+    return [line for line in ax.lines
+            if len(line.get_ydata()) == 2
+            and line.get_ydata()[0] == line.get_ydata()[1]]
+
+
 class TestConfigureStats:
-    """Statistical annotations are configured per target."""
+    """Statistical annotations are configured per dataset."""
 
     @pytest.fixture(autouse=True)
     def _close_figures(self):
         yield
         plt.close('all')
 
-    def test_each_target_holds_an_independent_copy(self):
-        """One configure_stats call over several targets stores an
-        independent list per target, not the caller's list shared by
+    def test_each_dataset_holds_an_independent_copy(self):
+        """One configure_stats call over several datasets stores an
+        independent list per dataset, not the caller's list shared by
         reference."""
         plot = General1DPlot({'a': _data(), 'b': _data(1.2)})
         configs = [_mean_line()]
-        plot.configure_stats(configs, targets=['a', 'b'], extend=False)
+        plot.configure_stats(configs, datasets=['a', 'b'], extend=False)
         assert plot.stat_configs['a'] is not plot.stat_configs['b']
         assert plot.stat_configs['a'] is not configs
 
-    def test_extending_one_target_leaves_siblings_and_caller_unchanged(self):
+    def test_extending_one_dataset_leaves_siblings_and_caller_unchanged(self):
         plot = General1DPlot({'a': _data(), 'b': _data(1.2)})
         configs = [_mean_line()]
-        plot.configure_stats(configs, targets=['a', 'b'], extend=False)
-        plot.configure_stats([_mean_line()], targets=['a'], extend=True)
+        plot.configure_stats(configs, datasets=['a', 'b'], extend=False)
+        plot.configure_stats([_mean_line()], datasets=['a'], extend=True)
         assert len(plot.stat_configs['a']) == 2
         assert len(plot.stat_configs['b']) == 1
         assert len(configs) == 1
 
     def test_configured_stats_draw(self):
         plot = General1DPlot({'a': _data(), 'b': _data(1.2)})
-        plot.configure_stats([_mean_line()], targets=['a', 'b'])
+        plot.configure_stats([_mean_line()], datasets=['a', 'b'])
         ax = plot.draw('x', 'y')
-        mean_lines = [line for line in ax.lines
-                      if len(line.get_ydata()) == 2
-                      and line.get_ydata()[0] == line.get_ydata()[1]]
-        assert len(mean_lines) == 2
+        assert len(_mean_lines(ax)) == 2
+
+    def test_the_default_selection_covers_every_dataset(self):
+        """configure_stats with no datasets= configures every dataset of
+        dict-form data, so the stats draw without an explicit selection."""
+        plot = General1DPlot({'a': _data(), 'b': _data(1.2)})
+        plot.configure_stats([_mean_line()])
+        ax = plot.draw('x', 'y')
+        assert len(_mean_lines(ax)) == 2
+
+    def test_the_default_selection_survives_deferred_loading(self):
+        """A default configuration made before the data is loaded applies
+        to every dataset the data turns out to hold."""
+        plot = General1DPlot(None)
+        plot.configure_stats([_mean_line()])
+        plot.load_data({'a': _data(), 'b': _data(1.2)})
+        ax = plot.draw('x', 'y')
+        assert len(_mean_lines(ax)) == 2
+
+    def test_a_named_configuration_replaces_the_default_set(self):
+        plot = General1DPlot(None)
+        plot.configure_stats([_mean_line()])
+        plot.load_data({'a': _data(), 'b': _data(1.2)})
+        plot.configure_stats([_mean_line(), _mean_line()], datasets=['b'])
+        ax = plot.draw('x', 'y')
+        # 'a' keeps the one default line; 'b' takes its own two
+        assert len(_mean_lines(ax)) == 3
+
+    def test_drawing_without_data_is_refused(self):
+        plot = General1DPlot(None)
+        with pytest.raises(RuntimeError, match='no data loaded'):
+            plot.draw('x', 'y')
 
 
 @pytest.fixture
@@ -123,14 +157,14 @@ class TestSingleFrameLegend:
 
 
 class TestMultiFrameLegend:
-    """Named datasets keep their target-name legend keys."""
+    """Named datasets keep their dataset-name legend keys."""
 
-    def test_targets_legend_by_name(self, frame):
+    def test_datasets_legend_by_name(self, frame):
         plot = General1DPlot({'a': frame, 'b': frame})
         ax = plot.draw('x', 'y', yerrloattrib='lo', yerrhiattrib='hi')
         assert _legend_texts(ax) == ['a', 'b']
 
-    def test_error_inherits_target_label(self, frame):
+    def test_error_inherits_dataset_label(self, frame):
         plot = General1DPlot({'a': frame})
         ax = plot.draw('x', 'y', yerrloattrib='lo', yerrhiattrib='hi')
         assert [coll.get_label() for coll in ax.collections] == ['a']

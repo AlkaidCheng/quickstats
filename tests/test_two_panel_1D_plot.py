@@ -30,18 +30,18 @@ def _legend_texts(ax):
 
 
 class TestPanelScopedDraw:
-    """Each panel registers its targets under its own domain, so a target can
-    appear in both panels and each panel legends its own entries."""
+    """Each panel registers its datasets under its own domain, so a dataset
+    can appear in both panels and each panel legends its own entries."""
 
-    def test_shared_target_in_both_panels(self, frame):
+    def test_shared_dataset_in_both_panels(self, frame):
         plot = TwoPanel1DPlot({'A': frame, 'B': frame})
         ax_upper, ax_lower = plot.draw(
             'x', 'up', 'dn',
-            targets_upper=['A', 'B'], targets_lower=['A'])
+            datasets_upper=['A', 'B'], datasets_lower=['A'])
         assert _legend_texts(ax_upper) == ['A', 'B']
         assert _legend_texts(ax_lower) == ['A']
 
-    def test_targets_default_to_all(self, frame):
+    def test_datasets_default_to_all(self, frame):
         plot = TwoPanel1DPlot({'A': frame, 'B': frame})
         ax_upper, ax_lower = plot.draw('x', 'up', 'dn')
         assert _legend_texts(ax_upper) == ['A', 'B']
@@ -57,7 +57,7 @@ class TestPanelScopedDraw:
             'x', 'up', 'dn', legend_order_upper=['B', 'A'])
         assert _legend_texts(ax_upper) == ['B', 'A']
 
-    def test_bare_target_styles_cascade_to_both_panels(self, frame):
+    def test_bare_dataset_styles_cascade_to_both_panels(self, frame):
         plot = TwoPanel1DPlot({'A': frame}, styles={'A.plot': {'linestyle': ':'}})
         ax_upper, ax_lower = plot.draw('x', 'up', 'dn')
         assert {line.get_linestyle() for line in ax_upper.lines + ax_lower.lines} == {':'}
@@ -67,12 +67,12 @@ class TestConstructorSurface:
     """The ctor exposes the standard MultiDataPlot surface and refuses the
     panel role words as dataset names."""
 
-    def test_color_map_colors_target(self, frame):
+    def test_color_map_colors_dataset(self, frame):
         plot = TwoPanel1DPlot({'A': frame, 'B': frame}, color_map={'A': '#123456'})
         ax_upper, _ = plot.draw('x', 'up', 'dn')
         assert '#123456' in [line.get_color() for line in ax_upper.lines]
 
-    def test_config_map_switches_error_format_per_target(self, frame):
+    def test_config_map_switches_error_format_per_dataset(self, frame):
         frame = frame.assign(lo=frame['up'] - 0.1, hi=frame['up'] + 0.1)
         plot = TwoPanel1DPlot({'A': frame, 'B': frame},
                               config_map={'A': {'error_format': 'errorbar'}})

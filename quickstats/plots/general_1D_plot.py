@@ -14,7 +14,12 @@ from .stat_plot_config import StatPlotConfig
 
 PlotStyles = dict[str, Any]
 StatConfigs = list[StatPlotConfig]
-TargetType = Optional[Union[str, list[Optional[str]]]]
+DatasetsType = Optional[Union[str, list[Optional[str]]]]
+
+# stat-store key for a default (datasets=None) configuration made before any
+# data is loaded: the selection cannot resolve yet, so the configurations
+# apply to whichever dataset has no configuration of its own at draw time
+_ALL_DATASETS = object()
 
 class General1DPlot(MultiDataPlot):
     """
@@ -25,7 +30,7 @@ class General1DPlot(MultiDataPlot):
     With a single (un-named) DataFrame, the data curve registers under the
     name ``'plot'``: its legend label, color and styles are addressable
     through ``label_map`` / ``color_map`` / ``styles_map`` with that key.
-    With a dictionary of DataFrames, each curve registers under its target
+    With a dictionary of DataFrames, each curve registers under its dataset
     name.
 
     Examples
@@ -37,7 +42,7 @@ class General1DPlot(MultiDataPlot):
                              color_map={'plot': 'darkred'})
         plot.draw('x', 'y')
 
-    A dictionary of DataFrames, each curve addressed by its target name::
+    A dictionary of DataFrames, each curve addressed by its dataset name::
 
         plot = General1DPlot({'obs': df_obs, 'exp': df_exp},
                              label_map={'obs': 'Observed', 'exp': 'Expected'},
@@ -88,22 +93,22 @@ class General1DPlot(MultiDataPlot):
         data : Union[pd.DataFrame, Dict[str, pd.DataFrame]]
             Data to plot, single DataFrame or dictionary of DataFrames
         color_map : Optional[Dict[str, ColorType]], default None
-            Color overrides by target name
+            Color overrides by dataset name
         color_cycle : Optional[ColormapType], default None
             Color cycle for plots
         color_cycle_map : Optional[Dict[str, ColormapType]], default None
-            Per-target color-cycle overrides, replacing the color cycle
-            for the targets they address
+            Per-dataset color-cycle overrides, replacing the color cycle
+            for the datasets they address
         label_map : Optional[Dict[str, str]], default None
-            Mapping of targets to display labels
+            Mapping of datasets to display labels
         styles : Optional[Union[PlotStyles,str]], default None
             Global plot styles
         styles_map : Optional[Dict[str, Union[PlotStyles, str]]], default None
-            Target-specific style overrides
+            Dataset-specific style overrides
         config : Optional[Dict[str, Any]], default None
             Plot configuration parameters
         config_map : Optional[Dict[str, Dict[str, Any]]], default None
-            Target-specific configuration updates
+            Dataset-specific configuration updates
         template : dict or str, optional
             Template configuration merged beneath the explicit options: the
             name of a class template (see :attr:`TEMPLATES`), the path to a
@@ -132,36 +137,45 @@ class General1DPlot(MultiDataPlot):
     def configure_stats(
         self,
         stat_configs: StatConfigs,
-        targets: TargetType = None,
+        datasets: DatasetsType = None,
         extend: bool = True,
     ) -> None:
         """
-        Configure statistical annotations for targets.
+        Configure statistical annotations for datasets.
 
         Parameters
         ----------
         stat_configs : List[StatPlotConfig]
             Statistical configurations to apply
-        targets : Optional[Union[str, List[Optional[str]]]], default None
-            Targets to configure; None applies to all
+        datasets : Optional[Union[str, List[Optional[str]]]], default None
+            Datasets to configure, by name; None applies to every dataset.
+            A dataset configured by name keeps its own configurations
+            instead of the default set.
         extend : bool, default True
             Whether to extend existing configurations
         """
-        if not isinstance(targets, list):
-            targets = [targets]
+        if datasets is None:
+            # before any data is loaded the selection cannot resolve; the
+            # default set is stored whole and applies at draw time to every
+            # dataset without a configuration of its own
+            datasets = (
+                [_ALL_DATASETS] if self.data is None else self.resolve_datasets()
+            )
+        elif not isinstance(datasets, list):
+            datasets = [datasets]
 
-        for target in targets:
-            if extend and target in self.stat_configs:
-                self.stat_configs[target].extend(stat_configs)
+        for name in datasets:
+            if extend and name in self.stat_configs:
+                self.stat_configs[name].extend(stat_configs)
             else:
-                # an independent list per target, so extending one target's
+                # an independent list per dataset, so extending one dataset's
                 # configurations later mutates neither its siblings nor the
-                # caller's list
-                self.stat_configs[target] = list(stat_configs)
+                # caller's list (the configs are stateful under set_data)
+                self.stat_configs[name] = list(stat_configs)
 
-    def get_target_data(
+    def get_dataset_data(
         self,
-        target: Optional[str],
+        name: Optional[str],
         xattrib: str,
         yattrib: str,
         yerrloattrib: Optional[str] = None,
@@ -169,9 +183,8 @@ class General1DPlot(MultiDataPlot):
         xerrloattrib: Optional[str] = None,
         xerrhiattrib: Optional[str] = None
     ):
-        if target not in self.data:
-            raise ValueError(f'Target dataset does not exist: {target}')
-        data = self.data[target].reset_index()
+        # reset_index returns a new frame, so the stored dataset is not copied twice
+        data = self.get_dataset(name, copy=False).reset_index()
         x, y = data[xattrib].values, data[yattrib].values
         indices = np.argsort(x)
         x, y = x[indices], y[indices]
@@ -193,10 +206,10 @@ class General1DPlot(MultiDataPlot):
             yerr = None
         return x, y, xerr, yerr
 
-    def draw_single_target(
+    def draw_single_dataset(
         self,
         ax: Axes,
-        target: Optional[str],
+        name: Optional[str],
         xattrib: str,
         yattrib: str,
         yerrloattrib: Optional[str] = None,
@@ -209,8 +222,8 @@ class General1DPlot(MultiDataPlot):
         axis_index: int = 0
     ):
 
-        x, y, xerr, yerr = self.get_target_data(
-            target,
+        x, y, xerr, yerr = self.get_dataset_data(
+            name,
             xattrib=xattrib,
             yattrib=yattrib,
             yerrloattrib=yerrloattrib,
@@ -220,30 +233,30 @@ class General1DPlot(MultiDataPlot):
         )
 
         handles: dict[str, Any] = {}
-        # the lone dataset of a single-DataFrame plot has no target name: it
+        # the lone dataset of a single-DataFrame plot has no name: it
         # registers and resolves under the artist name 'plot', so the entry is
         # addressable through label_map / color_map / styles_map and reaches
         # the legend when labelled (a None key would store at the legend
         # registry root, which no legend renders)
-        key = target if target is not None else 'plot'
-        # get_target_styles injects color_map[target] as 'color' and, when the
-        # target is unmapped and unlabelled, falls back to the target name
-        styles = self.get_target_styles('plot', key, default_label=target)
+        key = name if name is not None else 'plot'
+        # get_target_styles injects color_map[name] as 'color' and, when the
+        # dataset is unmapped and unlabelled, falls back to the dataset name
+        styles = self.get_target_styles('plot', key, default_label=name)
         # ax.plot returns a list of lines; unpack the single 1D handle
         handles[key], = ax.plot(x, y, **styles)
 
         if (xerr is not None) or (yerr is not None):
-            error_format = self.get_target_config('error_format', target)
+            error_format = self.get_target_config('error_format', name)
             error_format = ErrorDisplayFormat.parse(error_format)
             # the error is its own sub-domain: styles, colour and label resolve
-            # from '<target>.error', with the raw domain as the label fallback
-            error_target = self.label_map.format(target, 'error')
+            # from '<name>.error', with the raw domain as the label fallback
+            error_target = self.label_map.format(name, 'error')
             error_styles = self.get_target_styles(error_format.artist, error_target,
                                                   default_label=error_target)
-            isolate_error_legend = self.get_target_config('isolate_error_legend', target)
-            error_on_top = self.get_target_config('error_on_top', target)
+            isolate_error_legend = self.get_target_config('isolate_error_legend', name)
+            error_on_top = self.get_target_config('error_on_top', name)
 
-            inherit_color = self.get_target_config('inherit_color', target)
+            inherit_color = self.get_target_config('inherit_color', name)
             if inherit_color and ('facecolor' not in error_styles) and ('edgecolor' not in error_styles):
                 error_styles.setdefault('color', handles[key].get_color())
 
@@ -307,12 +320,18 @@ class General1DPlot(MultiDataPlot):
             else:
                 handles[error_target] = error_handle
 
-        stat_configs = self.stat_configs.get(target) if draw_stats else None
+        stat_configs = None
+        if draw_stats:
+            # a dataset with no configuration of its own takes the default
+            # set configured before the data was loaded
+            stat_configs = self.stat_configs.get(name)
+            if stat_configs is None:
+                stat_configs = self.stat_configs.get(_ALL_DATASETS)
         if stat_configs:
             for i, stat_config in enumerate(stat_configs):
                 stat_config.set_data(y)
                 stat_handle = stat_config.apply(ax, handles[key])
-                stat_target = self.legend_data.format(target, f"stat_handle_{i}")
+                stat_target = self.legend_data.format(name, f"stat_handle_{i}")
                 handles[stat_target] = stat_handle
 
         self.update_legend_handles(handles, domain=domain, ax=ax)
@@ -325,7 +344,7 @@ class General1DPlot(MultiDataPlot):
         yerrhiattrib: Optional[str] = None,
         xerrloattrib: Optional[str] = None,
         xerrhiattrib: Optional[str] = None,
-        targets: Optional[list[str]] = None,
+        datasets: Optional[list[str]] = None,
         xlabel: Optional[str] = None,
         ylabel: Optional[str] = None,
         title: Optional[str] = None,
@@ -389,11 +408,10 @@ class General1DPlot(MultiDataPlot):
         self.reset_metadata()
         ax = self.draw_frame(logx=logx, logy=logy)
 
-        targets = self.resolve_targets(targets)
-        for target in targets:
-            self.draw_single_target(
+        for name in self.resolve_datasets(datasets):
+            self.draw_single_dataset(
                 ax,
-                target=target,
+                name=name,
                 xattrib=xattrib,
                 yattrib=yattrib,
                 yerrloattrib=yerrloattrib,

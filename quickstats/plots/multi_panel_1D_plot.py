@@ -11,7 +11,7 @@ from .colors import ColormapType
 class MultiPanel1DPlot(General1DPlot):
     """
     Plot 1D data on vertically stacked panels sharing the x-axis, one panel
-    per entry of ``panel_targets``.
+    per entry of ``panel_datasets``.
     """
 
     STYLES = {
@@ -55,16 +55,16 @@ class MultiPanel1DPlot(General1DPlot):
         ----------
         data : pandas.DataFrame or dict of (str, pandas.DataFrame)
             Input data. Either a single DataFrame or a dictionary mapping
-            target names to DataFrames.
+            dataset names to DataFrames.
         color_map : dict, optional
-            Color overrides by target name.
+            Color overrides by dataset name.
         color_cycle : ColormapType, optional
             Color cycle for automatic color assignment.
         color_cycle_map : dict, optional
-            Per-target color-cycle overrides, replacing the color cycle
-            for the targets they address.
+            Per-dataset color-cycle overrides, replacing the color cycle
+            for the datasets they address.
         label_map : dict, optional
-            Mapping of targets to display labels.
+            Mapping of datasets to display labels.
         styles : dict or str, optional
             Global style overrides.
         styles_map : dict, optional
@@ -104,7 +104,7 @@ class MultiPanel1DPlot(General1DPlot):
         self,
         xattrib: str,
         yattribs: Union[str, list[str]],
-        panel_targets: list[Union[str, list[str]]],
+        panel_datasets: list[Union[str, list[str]]],
         yerrloattribs: Optional[Union[str, list[str]]] = None,
         yerrhiattribs: Optional[Union[str, list[str]]] = None,
         offset_error: bool = False,
@@ -123,13 +123,14 @@ class MultiPanel1DPlot(General1DPlot):
         hspace: Optional[float] = None
     ) -> tuple[Axes, ...]:
         """
-        Draw one panel per entry of `panel_targets` (each a target name or a
-        list of names); scalar-valued per-panel options (`yattribs`,
+        Draw one panel per entry of `panel_datasets` (each a dataset name or
+        a list of names; a bare ``None`` entry addresses single-frame data's
+        one un-named dataset); scalar-valued per-panel options (`yattribs`,
         `ylabels`, `ymins`, ..., `logys`) broadcast to every panel while
         list-valued ones must match the panel count. Returns the tuple of
         panel axes.
         """
-        nrows = len(panel_targets)
+        nrows = len(panel_datasets)
 
         kwargs = {}
         for name, args, kind in [('yattribs', yattribs, 'string'),
@@ -144,7 +145,7 @@ class MultiPanel1DPlot(General1DPlot):
                 args = [args] * nrows
             if len(args) != nrows:
                 raise ValueError(
-                    f'`{name}` must be a {kind} or a list of {kind} with size matching the number of panels from `panel_targets`'
+                    f'`{name}` must be a {kind} or a list of {kind} with size matching the number of panels from `panel_datasets`'
                 )
             kwargs[name] = args
 
@@ -167,16 +168,17 @@ class MultiPanel1DPlot(General1DPlot):
             axes = [axes]
 
         for index, ax in enumerate(axes):
-            targets = panel_targets[index]
-            # a bare entry means a one-target panel; None is the target key
-            # of a single-DataFrame data, so it normalizes like a string
-            if targets is None or isinstance(targets, str):
-                targets = [targets]
+            datasets = panel_datasets[index]
+            # a bare entry means a one-dataset panel; None is the name of
+            # single-frame data's un-named dataset, so it normalizes like a
+            # string
+            if datasets is None or isinstance(datasets, str):
+                datasets = [datasets]
             domain = AXES_DOMAIN_FMT.format(index=index)
-            for target in targets:
-                self.draw_single_target(
+            for name in datasets:
+                self.draw_single_dataset(
                     ax,
-                    target=target,
+                    name=name,
                     xattrib=xattrib,
                     yattrib=kwargs['yattribs'][index],
                     yerrloattrib=kwargs['yerrloattribs'][index],

@@ -7,17 +7,17 @@ class TwoAxis1DPlot(General1DPlot):
     """
     Plot 1D data against two independent y-axes sharing a common x-axis.
 
-    Targets listed in ``targets_first`` are drawn against the primary (left)
-    y-axis and targets in ``targets_second`` against a secondary (right)
-    y-axis created with ``ax.twinx()``. Both axes cycle the same colormap so
-    every target receives a distinct color, and a single combined legend is
-    drawn covering both axes.
+    Datasets listed in ``datasets_first`` are drawn against the primary
+    (left) y-axis and datasets in ``datasets_second`` against a secondary
+    (right) y-axis created with ``ax.twinx()``. Both axes cycle the same
+    colormap so every dataset receives a distinct color, and a single
+    combined legend is drawn covering both axes.
 
     Notes
     -----
-    Styling follows the standard target/domain surface. ``label_map`` maps a
-    target name to its legend label and ``styles_map`` / ``color_map`` map a
-    target name to per-target style / color overrides, exactly as in
+    Styling follows the standard domain surface. ``label_map`` maps a
+    dataset name to its legend label and ``styles_map`` / ``color_map`` map
+    a dataset name to per-dataset style / color overrides, exactly as in
     :class:`General1DPlot`. The tick/label sides of the two y-axes are declared
     in :attr:`STYLES_MAP` under the ``'primary_axis'`` and ``'secondary_axis'``
     domains and can be customized through the ``styles_map`` constructor
@@ -55,8 +55,8 @@ class TwoAxis1DPlot(General1DPlot):
         self,
         xattrib: str,
         yattrib: str,
-        targets_first: list[str],
-        targets_second: list[str],
+        datasets_first: list[str],
+        datasets_second: list[str],
         yerrloattrib: Optional[str] = None,
         yerrhiattrib: Optional[str] = None,
         xlabel: Optional[str] = None,
@@ -85,10 +85,12 @@ class TwoAxis1DPlot(General1DPlot):
             Column name for the shared x values.
         yattrib : str
             Column name for the y values.
-        targets_first : list of str
-            Targets drawn against the primary (left) y-axis.
-        targets_second : list of str
-            Targets drawn against the secondary (right) y-axis.
+        datasets_first : list of str
+            Datasets drawn against the primary (left) y-axis, by name;
+            single-frame data's one un-named dataset is addressed with a
+            literal ``None`` entry.
+        datasets_second : list of str
+            Datasets drawn against the secondary (right) y-axis, by name.
         yerrloattrib, yerrhiattrib : str, optional
             Column names for the lower/upper y errors.
         xlabel : str, optional
@@ -111,7 +113,7 @@ class TwoAxis1DPlot(General1DPlot):
             Draw statistical annotations configured via ``configure_stats``.
         legend_order : list of str, optional
             Explicit order of legend entries. When None, entries appear in the
-            order the targets are drawn (primary axis first, then secondary).
+            order the datasets are drawn (primary axis first, then secondary).
 
         Returns
         -------
@@ -121,26 +123,32 @@ class TwoAxis1DPlot(General1DPlot):
         Raises
         ------
         ValueError
-            If a target is listed more than once on one axis, or on both
-            axes.
+            If a dataset is listed more than once on one axis, on both
+            axes, or is not a dataset of the data.
         """
-        # each target may appear once, on one axis: a repeated target would be
-        # drawn twice and collide in the legend registry mid-draw
-        for name, targets in (('targets_first', targets_first),
-                              ('targets_second', targets_second)):
-            duplicated = {t for t in targets if targets.count(t) > 1}
+        # each dataset may appear once, on one axis: a repeated dataset would
+        # be drawn twice and collide in the legend registry mid-draw
+        for argname, datasets in (('datasets_first', datasets_first),
+                                  ('datasets_second', datasets_second)):
+            duplicated = {d for d in datasets if datasets.count(d) > 1}
             if duplicated:
                 raise ValueError(
-                    f'duplicated target(s) in `{name}`: '
+                    f'duplicated dataset(s) in `{argname}`: '
                     f'{sorted(duplicated, key=repr)}'
                 )
-        overlap = set(targets_first) & set(targets_second)
+        overlap = set(datasets_first) & set(datasets_second)
         if overlap:
             raise ValueError(
-                'target(s) assigned to both axes: '
-                f'{sorted(overlap, key=repr)}; a target may be drawn on '
+                'dataset(s) assigned to both axes: '
+                f'{sorted(overlap, key=repr)}; a dataset may be drawn on '
                 'either the primary or the secondary axis, not both'
             )
+        # for dict-form data, reject unknown names up front rather than
+        # surfacing them from data access mid-draw
+        if not self.is_single_data():
+            requested = [*datasets_first, *datasets_second]
+            if requested:
+                self.resolve_datasets(requested)
 
         self.reset_metadata()
 
@@ -149,19 +157,19 @@ class TwoAxis1DPlot(General1DPlot):
         if logy_second:
             ax2.set_yscale('log')
 
-        # Continue the color cycle on the secondary axis so unmapped targets on
-        # both axes receive distinct colors. ax.twinx() does not inherit the
-        # primary axis' property cycle, so it is set explicitly here.
+        # Continue the color cycle on the secondary axis so unmapped datasets
+        # on both axes receive distinct colors. ax.twinx() does not inherit
+        # the primary axis' property cycle, so it is set explicitly here.
         colors = self.get_colors()
         if colors:
-            offset = len(targets_first) % len(colors)
+            offset = len(datasets_first) % len(colors)
             ax2.set_prop_cycle(color=list(colors[offset:]) + list(colors[:offset]))
 
-        for ax, targets in [(ax1, targets_first), (ax2, targets_second)]:
-            for target in targets:
-                self.draw_single_target(
+        for ax, datasets in [(ax1, datasets_first), (ax2, datasets_second)]:
+            for name in datasets:
+                self.draw_single_dataset(
                     ax,
-                    target=target,
+                    name=name,
                     xattrib=xattrib,
                     yattrib=yattrib,
                     yerrloattrib=yerrloattrib,

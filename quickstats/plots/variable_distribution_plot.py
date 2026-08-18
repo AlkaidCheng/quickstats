@@ -259,53 +259,57 @@ class VariableDistributionPlot(HistogramPlot):
             verbosity=verbosity
         )
 
-    def resolve_targets(
+    def resolve_datasets(
         self,
-        targets: Optional[list[str]] = None,
+        datasets: Optional[list[str]] = None,
         plot_options: Optional[dict[str, dict[str, Any]]] = None
     ) -> list[Optional[str]]:
         """
-        Resolve the targets to be plotted.
+        Resolve the datasets to be plotted.
+
+        A drawn dataset may be a sample-group key defined in `plot_options`
+        rather than a name of the input data, so an explicit selection is
+        taken verbatim. With no selection, dict-form data draws every
+        sample-group key plus every ungrouped sample; single-frame data
+        draws its one unnamed dataset.
 
         Parameters
         ----------
-        targets : Optional[List[str]], optional
-            List of target names
+        datasets : Optional[List[str]], optional
+            List of dataset (or sample-group) names
         plot_options : Optional[Dict[str, Dict[str, Any]]], optional
             Plot options dictionary
 
         Returns
         -------
         List[Optional[str]]
-            List of resolved target names
+            List of resolved dataset names
 
         Raises
         ------
         ValueError
-            If targets are specified when only a single data set is present
+            If a selection is given when the data is a single unnamed
+            dataset
         """
         if self.is_single_data():
-            if targets is not None:
-                raise ValueError(
-                    'No targets should be specified if only one set of input data is given'
-                )
-            return [None]
+            # the base rejects a selection over single-frame data
+            return super().resolve_datasets(datasets)
 
-        if targets is None:
-            all_samples = list(self.data.keys())
+        if datasets is None:
+            all_samples = self.dataset_names
             if plot_options is None:
                 return all_samples
 
-            targets = []
+            datasets = []
             grouped_samples = set()
             for key, options in plot_options.items():
-                targets.append(key)
+                datasets.append(key)
                 samples = options.get("samples", [key])
                 grouped_samples |= set(samples)
 
-            targets.extend([sample for sample in all_samples if sample not in grouped_samples])
+            datasets.extend([sample for sample in all_samples if sample not in grouped_samples])
 
-        return targets
+        return datasets
 
     def resolve_plot_options(
         self,
@@ -341,7 +345,7 @@ class VariableDistributionPlot(HistogramPlot):
         ValueError
             If no samples specified for a target or duplicate samples found
         """
-        targets = self.resolve_targets(targets, plot_options)
+        targets = self.resolve_datasets(targets, plot_options)
         if not targets:
             raise RuntimeError('No targets to draw')
 
@@ -653,7 +657,10 @@ class VariableDistributionPlot(HistogramPlot):
         Tuple[np.ndarray, np.ndarray]
             Tuple containing the variable data and corresponding weights
         """
-        df = pd.concat([self.data[sample] for sample in samples], ignore_index=True)
+        df = pd.concat(
+            [self.get_dataset(sample, copy=False) for sample in samples],
+            ignore_index=True
+        )
 
         if selection is not None:
             df = df.query(selection)
@@ -694,7 +701,7 @@ class VariableDistributionPlot(HistogramPlot):
         xmin, xmax = np.inf, -np.inf
 
         for sample in samples:
-            df = self.data[sample]
+            df = self.get_dataset(sample, copy=False)
             x = df[column_name].values
             if variable_scale is not None:
                 x = x * variable_scale
@@ -811,7 +818,7 @@ class VariableDistributionPlot(HistogramPlot):
         self,
         column_name: str,
         weight_name: Optional[str] = None,
-        targets: Optional[list[str]] = None,
+        datasets: Optional[list[str]] = None,
         selection: Optional[str] = None,
         xlabel: Optional[str] = None,
         ylabel: Optional[str] = None,
@@ -845,9 +852,10 @@ class VariableDistributionPlot(HistogramPlot):
             Name of the variable in the dataframe(s).
         weight_name : str, optional
             Name of the weight column, by default None.
-        targets : List[str], optional
-            List of target inputs to be included in the plot, by default None
-            (i.e. all inputs are included).
+        datasets : List[str], optional
+            List of datasets (or sample-group keys from `plot_options`) to
+            be included in the plot, by default None (i.e. all are
+            included).
         selection : str, optional
             Filter the data with the given selection (a boolean expression), by default None.
             The selection is applied before any variable scaling.
@@ -911,7 +919,7 @@ class VariableDistributionPlot(HistogramPlot):
         """
         plot_options = self.resolve_plot_options(
             self.plot_options,
-            targets=targets,
+            targets=datasets,
             stacked=stacked,
             show_error=show_error,
         )

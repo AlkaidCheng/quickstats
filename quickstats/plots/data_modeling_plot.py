@@ -36,10 +36,12 @@ class DataModelingPlot(HistogramPlot):
     a target may not take any of them as its name.
 
     Styling resolves per role then per target: the ``DATA`` / ``MODEL``
-    domains of ``STYLES_MAP`` carry the role defaults (data markers, model
-    lines, the dashed ``masked_errorbar`` for the masked section of a
-    model), and a target's own ``'<target>.<artist>'`` styles or
-    ``styles_map['<target>']`` entries override them. Colors resolve through
+    ``'DATA.*'`` / ``'MODEL.*'`` scopes of ``STYLES_MAP`` carry the role
+    defaults (data markers, model lines, the dashed ``masked_errorbar`` for
+    the masked section of a model); a target's own ``'<target>.<artist>'``
+    styles or ``styles_map['<target>']`` entries override them, and a
+    role-wide user override takes the same wildcard spelling
+    (``styles_map={'MODEL.*': ...}``). Colors resolve through
     `color_map` (keyed by target name) with the color cycle as the fallback
     for unmapped targets; labels resolve through `label_map` with the keys
     ``'<target>'``, ``'<target>.masked'`` (the masked section) and
@@ -63,13 +65,13 @@ class DataModelingPlot(HistogramPlot):
     )
 
     STYLES_MAP = {
-        'DATA': {
+        'DATA.*': {
             'errorbar': {
                 'marker': 'o',
                 'linestyle': 'none'
             }
         },
-        'MODEL': {
+        'MODEL.*': {
             # do not draw marker for models
             'errorbar': {
                 'marker': 'none',
@@ -283,17 +285,21 @@ class DataModelingPlot(HistogramPlot):
                     self._target_format_option('plot_format', target)
                     or default_plot_format
                 )
-                styles = self.get_target_styles(plot_format.artist, role, merge=False)
-                styles.update(self.get_target_styles(plot_format.artist, target, merge=False))
-                styles.setdefault('label', self.get_target_label(target) or target)
+                # one resolution per artist: the composed '<role>.<target>'
+                # domain reaches the 'DATA.*'/'MODEL.*' role defaults, the
+                # target's own entries and the color/label maps through the
+                # ordinary cascade
+                domain = f'{role}.{target}'
+                styles = self.get_target_styles(plot_format.artist, domain,
+                                                merge=False, default_label=target)
                 styles.setdefault('color', styles.get('color') or self.get_next_color())
 
                 error_format = ErrorDisplayFormat.parse(
                     self._target_format_option('error_format', target)
                     or default_error_format
                 )
-                error_styles = self.get_target_styles(error_format.artist, role, merge=False)
-                error_styles.update(self.get_target_styles(error_format.artist, target, merge=False))
+                error_styles = self.get_target_styles(error_format.artist, domain,
+                                                      merge=False)
                 isolate_error_legend = self.get_target_config('isolate_error_legend', target)
                 if isolate_error_legend:
                     error_target = self.label_map.format(target, 'error')
@@ -306,11 +312,8 @@ class DataModelingPlot(HistogramPlot):
                 if inherit_color:
                     error_styles.setdefault('color', styles['color'])
                 masked_styles = self.get_target_styles(
-                    f'masked_{plot_format.artist}', role, merge=False
+                    f'masked_{plot_format.artist}', domain, merge=False
                 )
-                masked_styles.update(self.get_target_styles(
-                    f'masked_{plot_format.artist}', target, merge=False
-                ))
                 plot_options[target] = {
                     'plot_format': plot_format,
                     'error_format': error_format,

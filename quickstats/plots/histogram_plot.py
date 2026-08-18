@@ -292,7 +292,10 @@ class HistogramPlot(MultiDataPlot):
             isolate_error_legend = self.get_target_config('isolate_error_legend', target)
             if isolate_error_legend:
                 error_target = self.label_map.format(target, 'error')
-                error_styles.setdefault('label', self.label_map.get(error_target) or error_target)
+                # assigned, not defaulted: the styles resolution injected the
+                # target's own label, which the isolated entry replaces
+                error_styles['label'] = (
+                    self.get_target_label('error', target) or error_target)
             else:
                 error_styles.setdefault('label', styles.get('label'))
             inherit_color = self.get_target_config('inherit_color', target)
@@ -302,8 +305,7 @@ class HistogramPlot(MultiDataPlot):
                 f'masked_{plot_format.artist}', target, merge=False
             ) or None
             if masked_styles:
-                masked_target = self.label_map.format(target, 'masked')
-                masked_styles.setdefault('label', self.label_map.get(masked_target))
+                masked_styles['label'] = self.get_target_label('masked', target)
             plot_options[target] = {
                 'plot_format': plot_format,
                 'error_format': error_format,
@@ -714,7 +716,8 @@ class HistogramPlot(MultiDataPlot):
         styles = styles or {}
         error_styles = error_styles or {}
         if masked_styles is not None:
-            masked_styles.setdefault('label', self.label_map.get(f'{domain}.masked'))
+            masked_styles.setdefault('label',
+                                     self.get_target_label('masked', domain))
         plot_format = PlotFormat.parse(plot_format)
         error_format = ErrorDisplayFormat.parse(error_format)
 
@@ -806,13 +809,13 @@ class HistogramPlot(MultiDataPlot):
                 error_color = None
             error_label = error_styles.get('label')
             if isinstance(error_label, list):
-                error_label = self.label_map.get(f'{domain}.error', domain)
+                error_label = self.get_target_label('error', domain) or domain
             error_styles = mp.concat(
                 (error_styles, {'color': error_color, 'label': error_label}),
                 copy=True
             )
             if masked_styles is not None:
-                masked_label = self.label_map.get(f'{domain}.masked', domain)
+                masked_label = self.get_target_label('masked', domain) or domain
                 masked_styles = mp.concat(
                     (masked_styles, {'label': masked_label}),
                     copy=True

@@ -49,3 +49,41 @@ class TestInputForms:
                              styles={'hist': {'stacked': False}})
         ax = plot.draw()
         assert len(ax.patches) > 0
+
+
+class TestErrorLabelResolution:
+    """The error and masked legend labels resolve through get_target_label,
+    so templates fill, wildcards match, and an isolated entry replaces the
+    target's own label."""
+
+    @staticmethod
+    def _errhist():
+        return Histogram1D(bin_content=np.full(10, 20.0), bin_edges=EDGES,
+                           bin_errors=np.full(10, 2.0))
+
+    @staticmethod
+    def _legend_texts(plot):
+        ax = plot.draw(show_error=True)
+        legend = ax.get_legend()
+        return [t.get_text() for t in legend.get_texts()] if legend else []
+
+    def test_an_error_label_template_fills(self):
+        plot = HistogramPlot(
+            {'a': self._errhist()},
+            label_map={'a.error': 'Stat %(x_label)s', 'x_label': 'unc'},
+            config={'isolate_error_legend': True})
+        assert 'Stat unc' in self._legend_texts(plot)
+
+    def test_a_wildcard_error_entry_matches(self):
+        plot = HistogramPlot(
+            {'a': self._errhist()}, label_map={'*.error': 'MC stat'},
+            config={'isolate_error_legend': True})
+        assert 'MC stat' in self._legend_texts(plot)
+
+    def test_an_isolated_entry_replaces_the_target_label(self):
+        plot = HistogramPlot(
+            {'a': self._errhist()},
+            label_map={'a': 'Data', 'a.error': 'Stat only'},
+            config={'isolate_error_legend': True})
+        texts = self._legend_texts(plot)
+        assert 'Data' in texts and 'Stat only' in texts

@@ -272,3 +272,17 @@ class TestModernizationFixes:
         plot.legend_order = []
         with pytest.raises(ValueError, match='no bins to compare'):
             plot.draw(comparison_options={'reference': 'A', 'target': 'B'})
+
+
+class TestBlindLabelResolution:
+    """The blind segment's label is the target-scoped 'blind' entry."""
+
+    def test_a_scoped_blind_entry_labels_the_segment(self):
+        x = np.linspace(0, 10, 21)
+        y = np.exp(-x / 5)
+        plot = PdfDistributionPlot(_data(x, y),
+                                   label_map={'A.blind': 'A (masked)'})
+        plot.legend_order = []
+        ax = plot.draw(blind_range=[4.0, 6.0])
+        labels = [line.get_label() for line in ax.lines]
+        assert 'A (masked)' in labels

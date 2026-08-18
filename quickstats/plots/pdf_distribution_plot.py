@@ -483,8 +483,9 @@ class PdfDistributionPlot(AbstractPlot):
             if target not in self.data:
                 raise RuntimeError(f'no input found for the target: {target}')
             data = self.data[target]
-            label = self.label_map.get(target, target)
-            label_blind = self.label_map.get(f"{target}_blind", None)
+            label = self.get_target_label(target) or target
+            # the blind segment's label is the target-scoped 'blind' entry
+            label_blind = self.get_target_label('blind', target)
             plot_options = self.plot_options.get(target, {})
             if (target not in self.error_options) or \
                (self.error_options[target]["display_format"] is None):

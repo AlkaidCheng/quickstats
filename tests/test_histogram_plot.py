@@ -5,6 +5,8 @@ matplotlib.use('Agg')
 import numpy as np
 import pytest
 
+from matplotlib.colors import to_hex
+
 from quickstats.concepts import Histogram1D, StackedHistogram
 from quickstats.plots import HistogramPlot
 
@@ -87,3 +89,59 @@ class TestErrorLabelResolution:
             config={'isolate_error_legend': True})
         texts = self._legend_texts(plot)
         assert 'Data' in texts and 'Stat only' in texts
+
+class TestInheritColor:
+    """An error component takes an explicit color of its own (styles entry or
+    map, per component) over the inherited one; inheritance reads the realized
+    color of the drawn artist and is gated by the per-target inherit_color
+    config."""
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        yield
+        import matplotlib.pyplot as plt
+        plt.close('all')
+
+    @staticmethod
+    def _hist():
+        edges = np.linspace(0, 10, 21)
+        return Histogram1D(bin_content=np.full(20, 50.0), bin_edges=edges,
+                           error_mode='poisson')
+
+    @staticmethod
+    def _visible_patch_colors(ax):
+        return {to_hex(patch.get_facecolor()) for patch in ax.patches
+                if patch.get_facecolor()[3] > 0}
+
+    def test_inheritance_reads_the_realized_color(self):
+        # the marker edge is the visible identity of an errorbar plot; the
+        # error inherits it rather than the resolved 'color'
+        plot = HistogramPlot(
+            {'A': self._hist()},
+            config={'plot_format': 'errorbar', 'error_format': 'shade'},
+            styles={'A.errorbar': {'markeredgecolor': 'red', 'color': 'blue'}})
+        ax = plot.draw()
+        assert to_hex('red') in self._visible_patch_colors(ax)
+
+    def test_an_explicit_error_color_beats_inheritance(self):
+        plot = HistogramPlot({'A': self._hist()},
+                             styles={'A.fill_between': {'facecolor': 'purple'}},
+                             config={'error_format': 'fill'})
+        ax = plot.draw()
+        fills = {to_hex(coll.get_facecolor()[0]) for coll in ax.collections}
+        assert to_hex('purple') in fills
+
+    def test_inherit_color_off_leaves_the_base_default(self):
+        plot = HistogramPlot({'A': self._hist()},
+                             config={'inherit_color': False})
+        ax = plot.draw()
+        assert self._visible_patch_colors(ax) == {to_hex('gray')}
+
+    def test_inherit_color_scopes_per_target(self):
+        plot = HistogramPlot({'A': self._hist(), 'B': self._hist()},
+                             config_map={'B': {'inherit_color': False}})
+        ax = plot.draw()
+        colors = self._visible_patch_colors(ax)
+        # B's shade stays gray while A's inherits its plot color
+        assert to_hex('gray') in colors and len(colors) == 2
+

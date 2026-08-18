@@ -308,9 +308,6 @@ class DataModelingPlot(HistogramPlot):
                         self.get_target_label('error', target) or error_target)
                 else:
                     error_styles.setdefault('label', styles['label'])
-                inherit_color = self.get_target_config('inherit_color', target)
-                if inherit_color:
-                    error_styles.setdefault('color', styles['color'])
                 masked_styles = self.get_target_styles(
                     f'masked_{plot_format.artist}', domain, merge=False
                 )

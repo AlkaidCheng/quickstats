@@ -158,3 +158,25 @@ class TestColorCycleConsumption:
         styled.draw(column_name='x')
         plain.draw(column_name='x')
         assert _handle_colors(styled)[1] == _handle_colors(plain)[0]
+
+class TestCombinedStackedErrorColor:
+    """A combined stacked error band without an explicit color inherits the
+    realized color of the drawn stack."""
+
+    def test_the_combined_band_inherits_the_stack_color(self):
+        rng = np.random.default_rng(3)
+        data = {'s1': pd.DataFrame({'v': rng.normal(5, 2, 300)}),
+                's2': pd.DataFrame({'v': rng.normal(4, 2, 300)})}
+        plot = VariableDistributionPlot(
+            data,
+            plot_options={'s1': {'stack_index': 0}, 's2': {'stack_index': 0}},
+            config={'combine_stacked_error': True})
+        ax = plot.draw('v', stacked=True)
+        import matplotlib.pyplot as plt
+        from matplotlib.colors import to_hex
+        shade = {to_hex(patch.get_facecolor()) for patch in ax.patches
+                 if patch.get_facecolor()[3] > 0}
+        # the band takes a stack color, not the base gray default
+        assert to_hex('gray') not in shade
+        plt.close('all')
+

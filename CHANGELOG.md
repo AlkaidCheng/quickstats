@@ -58,6 +58,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Error components in the histogram family inherit the realized color of their drawn artist (gated by the per-target inherit_color config), with an explicit component color taking priority. (!564)
 - DataModelingPlot resolves each artist's styles in one domain cascade; role-wide style overrides take the wildcard spelling (styles_map={'MODEL.*': ...}). (!563)
 - UpperLimitBenchmarkPlot's comparison panel selects its curves through compare_keys, replacing the compare_expected/compare_observed/compare_errorband flags and allowing per-band selection. (!562)
 - PdfDistributionPlot's artists resolve per-dataset styles through the framework, so '<dataset>.<artist>' styles entries, styles_map scopes and color_map now apply to them. (!561)
@@ -203,6 +204,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A combined stacked error band without an explicit color inherits the stack's color instead of falling to the base gray. (!564)
 - ScoreDistributionPlot normalizes unweighted histograms to unit area as documented. (!558)
 - An unknown name in VariableDistributionPlot's explicit dataset selection or in PdfDistributionPlot's comparison options is rejected up front with the standard diagnostic instead of failing mid-draw. (!556)
 - Statistical annotations configured with the default selection now draw for dict-form data; each dataset gets its own configuration copy. (!555)

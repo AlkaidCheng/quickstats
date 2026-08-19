@@ -1,7 +1,6 @@
 from typing import Optional, Union
 
 import numpy as np
-import ctypes
 from cppyy.gbl.std import vector
 
 from quickstats import DescriptiveEnum, cached_import
@@ -172,58 +171,12 @@ def get_array_quantiles(array):
     return quantiles_dict
 
 
-def get_hypotest_data(htr):
-    ROOT = cached_import("ROOT")
-    data = {}
-    data['null'] = {
-        'dist': htr.GetNullDistribution()
-    }
-    data['alt'] = {
-        'dist': htr.GetAltDistribution()
-    }
-    for dtype in data:
-        dist = data[dtype]['dist']
-        data[dtype]['data'] = np.array(dist.GetSamplingDistribution().data())
-        data[dtype]['weight'] = np.array(dist.GetSampleWeights().data())
-        data[dtype]['size'] = len(data[dtype]['data'])
-        data[dtype]['xmin'] = np.min(data[dtype]['data'])
-        data[dtype]['xmax'] = np.max(data[dtype]['data'])
-    data['observed'] = {
-        'teststat': htr.GetTestStatisticData(),
-        'CLsplusb': htr.CLsplusb(),
-        'CLsplusbError': htr.CLsplusbError(),
-        'CLb': htr.CLb(),
-        'CLbError': htr.CLbError(),
-        'CLs': htr.CLs(),
-        'CLsError': htr.CLsError(),
-    }
-    data['expected'] = {}
-    # calculate expected intervals for teststat
-    alt_data = data['alt']['dist'].GetSamplingDistribution().data()
-    data['expected']['teststat'] = get_array_quantiles(alt_data)
-    qmu_exp = data['expected']['teststat'][0]
-    perror = ctypes.c_double()
-
-    data['expected']['CLsplusb'] = data['null']['dist'].IntegralAndError(perror, qmu_exp,
-                                                                         ROOT.RooNumber.infinity(),
-                                                                         True, True, True)
-    data['expected']['CLsplusbError'] = perror.value
-
-    data['expected']['CLb'] = data['alt']['dist'].IntegralAndError(perror, qmu_exp,
-                                                                   ROOT.RooNumber.infinity(),
-                                                                   True, True, True)
-    data['expected']['CLbError'] = perror.value
-
-    if data['expected']['CLb'] == 0.:
-        data['expected']['CLs'] = -1.
-        data['expected']['CLsError'] = -1.
-    else:
-        data['expected']['CLs'] = data['expected']['CLsplusb'] / data['expected']['CLb']
-        cl_b_err2 = pow(data['expected']['CLbError'], 2)
-        cl_sb_err2 = pow(data['expected']['CLsplusbError'], 2)
-        data['expected']['CLsError'] = np.sqrt(cl_sb_err2 + cl_b_err2 * pow(data['expected']['CLs'], 2)) / data['expected']['CLb']
-
-    return data
+def get_hypotest_data(htr) -> "HypoTestData":
+    """Read a ``ROOT.RooStats.HypoTestResult`` into a
+    :class:`~quickstats.concepts.HypoTestData` container (see
+    :meth:`HypoTestData.from_result`)."""
+    from quickstats.concepts import HypoTestData
+    return HypoTestData.from_result(htr)
 
 def set_prior_pdf(ws: "ROOT.RooWorkspace",
                   mc: "ROOT.RooStats.ModelConfig",

@@ -145,3 +145,19 @@ class TestInheritColor:
         # B's shade stays gray while A's inherits its plot color
         assert to_hex('gray') in colors and len(colors) == 2
 
+
+class TestComparisonPanelStyles:
+
+    def test_comparison_scoped_styles_reach_the_panel_ylabel(self):
+        import matplotlib.pyplot as plt
+        edges = np.linspace(0, 10, 21)
+        h = Histogram1D(bin_content=np.full(20, 50.0), bin_edges=edges,
+                        error_mode='poisson')
+        plot = HistogramPlot({'A': h, 'B': h},
+                             styles={'comparison.ylabel': {'fontsize': 23}})
+        _, ax_ratio = plot.draw(
+            comparison_options={'components': [
+                {'reference': 'A', 'target': 'B'}]})
+        assert ax_ratio.yaxis.label.get_size() == 23
+        plt.close('all')
+

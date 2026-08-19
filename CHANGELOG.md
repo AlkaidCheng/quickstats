@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- The comparison panel's styles and config scope under the 'comparison' domain, e.g. styles={'comparison.ylabel': {'fontsize': 12}} or config_map={'comparison': {'draw_reference_line': False}}. (!574)
+- A comparison-options guide in the documentation, covering the shared syntax of every comparison panel. (!574)
 - A color_cycle constructor option on TestStatisticDistributionPlot for the colors of overlaid records. (!571)
 - The stacked legend and annotation blocks of overlaid test-statistic records place through the record_offsets config and per-block legend styles entries. (!571)
 - A HypoTestData container for hypothesis-test results in quickstats.concepts, returned by get_hypotest_data. (!569)
@@ -62,6 +64,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- PdfDistributionPlot's comparison panel takes component-level plot and error options defaulting from the target's, no longer reading the reference's error options. (!574)
+- The comparison panel's reference line is toggled by the draw_reference_line config option, replacing the per-component draw_ratio_line key. (!574)
+- PdfDistributionPlot's comparison_options takes the shared 'components' envelope with top-level defaults and an ylabel key, replacing the flat dict-or-list form with its label and labelsize keys. (!574)
 - UpperLimit3DPlot takes a frame or a mapping of named frames, with the user's dataset names replacing data_sec and the fixed secondary styling domains. (!572)
 - UpperLimit1DPlot and BumpHunt1DPlot read their data through the standard dataset surface. (!572)
 - TestStatisticDistributionPlot takes a HypoTestData record or a mapping of named records, a second record styling under its own dataset name. (!571)

@@ -475,8 +475,13 @@ class DataModelingPlot(HistogramPlot):
             ``masked_errorbar`` styles; with a histogram format the masked
             bins are simply not drawn (equivalent to zero bin content).
         comparison_options : Optional[Dict[str, Any]], default None
-            Options for the comparison panel; its ``components`` list the
-            ``reference`` / ``target`` pairs to compare.
+            The comparison panel: a ``'components'`` list of
+            ``reference`` / ``target`` pairs. By default a component is
+            drawn like the plot itself: as a histogram with shaded
+            errors for a binned model, as error bars for an analytic
+            one (the ``'BINNED.COMPARISON'`` / ``'ANALYTIC.COMPARISON'``
+            ``config_map`` entries). The full syntax, with examples, is
+            documented in :doc:`/plotting/comparison-options`.
         legend_order : Optional[List[str]], default None
             The legend entries to draw, in order; defaults to every
             labeled entry.

@@ -964,12 +964,13 @@ class VariableDistributionPlot(HistogramPlot):
         logy : bool, optional
             Use log scale for y-axis, by default False.
         comparison_options : Dict, optional
-            Instructions for making comparison plots, by default None: a
-            dictionary whose "components" key carries the comparison
-            pair(s), each a dict with "target" and "reference" keys (a
-            single dict or a list of them); other keys ("mode",
-            "plot_format", "error_format") set defaults for every
-            component.
+            The comparison panel::
+
+                {'components': [{'reference': 'mc', 'target': 'data'}]}
+
+            The names are samples or sample groups, and a component
+            always draws as errorbar. The full syntax, with examples, is
+            documented in :doc:`/plotting/comparison-options`.
         legend_order : List[str], optional
             Order of legend labels, by default None.
 

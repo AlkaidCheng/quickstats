@@ -26,6 +26,7 @@ plotting/domains-and-maps
 plotting/styles-resolution
 plotting/color-resolution
 plotting/label-templates
+plotting/comparison-options
 plotting/forest-series-grammar
 ```
 

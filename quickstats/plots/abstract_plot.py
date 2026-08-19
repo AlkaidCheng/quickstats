@@ -2795,7 +2795,7 @@ class AbstractPlot(AbstractObject):
         do_centralize = ylim is None
         if not callable(mode):
             mode = HistComparisonMode.parse(mode)
-            draw_reference_line = self.config.get('draw_reference_line')
+            draw_reference_line = self.get_target_config('draw_reference_line', 'comparison')
             reference_line_styles = self.get_target_styles('reference_line')
             if mode == HistComparisonMode.RATIO:
                 if do_centralize:
@@ -2811,7 +2811,10 @@ class AbstractPlot(AbstractObject):
                     ax_ratio.axhline(0, **reference_line_styles)
                 if ylabel is None:
                     ylabel = "Difference"
-        self.draw_axis_components(ax_ratio, xlabel=xlabel, ylabel=ylabel)
+        self.draw_axis_components(
+            ax_ratio, xlabel=xlabel, ylabel=ylabel,
+            combined_styles=self.get_target_styles(target='comparison'),
+        )
         ax.set(xlabel=None)
         ax.tick_params(axis="x", labelbottom=False)
 

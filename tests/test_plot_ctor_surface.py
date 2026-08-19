@@ -194,20 +194,19 @@ class TestModuleWideSurface:
         assert line.get_linestyle() == ':'
 
     @pytest.mark.parametrize('case', [
-        'pdf', 'score', 'ul3d', 'bumphunt', 'tomography', 'stacked',
+        'score', 'ul3d', 'bumphunt', 'tomography', 'stacked',
         'bidirectional', 'hypotest', 'teststat', 'ul2d', 'correlation', 'l2d',
         'g2d',
     ])
     def test_config_map_is_rejected_where_nothing_reads_it(self, case):
         from quickstats.plots import (
-            PdfDistributionPlot, ScoreDistributionPlot, UpperLimit3DPlot,
+            ScoreDistributionPlot, UpperLimit3DPlot,
             BumpHunt1DPlot, TomographyPlot, StackedBarChart,
             BidirectionalBarChart, UpperLimit2DPlot, Likelihood2DPlot,
             General2DPlot)
         frame = pd.DataFrame({'x': [1.0], 'y': [1.0]})
         score = pd.DataFrame({'score': [0.5], 'weight': [1.0]})
         builders = {
-            'pdf': lambda: PdfDistributionPlot({'a': {'x': [1.0], 'y': [1.0]}}, config_map={}),
             'score': lambda: ScoreDistributionPlot({'a': score}, config_map={}),
             'ul3d': lambda: UpperLimit3DPlot(
                 _limit_frame().set_index(pd.Index([1.0, 2.0, 3.0])), config_map={}),

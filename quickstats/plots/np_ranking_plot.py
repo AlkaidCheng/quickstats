@@ -32,15 +32,24 @@ class NPRankingPlot(AbstractPlot):
 
     Each nuisance parameter occupies one row: its pull (and one-standard-
     deviation error) is drawn on the bottom axis, and its impact on the POI
-    as horizontal bars on a twin top axis. The standard styling targets are
-    ``pull``, ``one_sigma``, ``prefit_1``, ``prefit_2``, ``postfit_1`` and
-    ``postfit_2``, where ``_1``/``_2`` mean correlated/anticorrelated impact
-    when ``correlation`` is on and the +1/-1 sigma variations otherwise.
-    Their styles resolve from the ``'<target>.<artist>'`` styles keys and
-    their legend labels from ``label_map`` (with ``'sigma.<target>'``
-    entries used when ``correlation`` is off); colors resolve from
-    ``color_map`` except for the outline-only prefit bars, whose visible
-    color is their styles ``edgecolor``.
+    as horizontal bars on a twin top axis. :meth:`draw` renders one page,
+    selected as a rank range over the loaded rows; :meth:`plot` paginates
+    the full ranking and saves every page.
+
+    The standard styling targets are ``pull``, ``one_sigma``, ``prefit_1``,
+    ``prefit_2``, ``postfit_1`` and ``postfit_2``, where ``_1``/``_2`` mean
+    correlated/anticorrelated impact when ``correlation`` is on and the
+    +1/-1 sigma variations otherwise; they are registered in the naming
+    ledger under the ``'target'`` role. Their styles resolve from the
+    ``'<target>.<artist>'`` styles keys and their legend labels from
+    ``label_map`` (with ``'sigma.<target>'`` entries used when
+    ``correlation`` is off); colors resolve from ``color_map`` except for
+    the outline-only prefit bars, whose visible color is their styles
+    ``edgecolor``. The two x-axes are distinct styling domains: axis-side
+    styles (``xtick_params``, ``ytick_params``, ``xlabel``, ``axis``)
+    resolve under ``'pull_axis'`` for the bottom (pull) axis and
+    ``'impact_axis'`` for the top (impact) axis, falling back to the base
+    entries.
 
     An analysis label added through
     :meth:`~AbstractPlot.add_analysis_label` is adapted to each page: the
@@ -51,9 +60,10 @@ class NPRankingPlot(AbstractPlot):
     Parameters
     ----------
     data : pandas.DataFrame or str, optional
-        The pull results: either a DataFrame carrying the columns produced
-        by :meth:`extract_pull_results`, or the path to a directory holding
-        the per-NP pull result JSON files, read by :meth:`load_data`.
+        The pull results: either a DataFrame in the standard form (the
+        columns :meth:`extract_data` documents), or the path to a directory
+        holding the per-NP pull result JSON files, read by
+        :meth:`extract_data`.
     poi : str, optional
         Parameter of interest whose impacts are extracted from the pull
         results (directory sources only).
@@ -72,9 +82,12 @@ class NPRankingPlot(AbstractPlot):
     label_map : dict, optional
         Label overrides, e.g. ``{'pull': 'Pull'}``. Legend labels of the
         impact bars use the bare keys in correlation mode and the
-        ``'sigma.'``-prefixed keys otherwise; the axis labels are the
-        ``xlabel`` and ``impact_xlabel`` keys (``%(poi)s`` is filled with
-        the display POI), and the rank label template is ``ranking``.
+        ``'sigma.'``-prefixed keys otherwise; the rank label template is
+        the ``ranking`` key. The axis labels default from the
+        ``pull_xlabel``, ``absolute_impact_xlabel`` and
+        ``relative_impact_xlabel`` entries (``%(poi)s`` filled with the
+        drawn POI), overridable per draw through the `pull_xlabel` and
+        `impact_xlabel` options.
     styles : dict, optional
         Global style overrides (e.g. ``{'figure': {'figsize': (8, 14)}}``).
     styles_map : dict, optional
@@ -98,12 +111,16 @@ class NPRankingPlot(AbstractPlot):
         rows by total postfit impact, largest first; ``combine_pdf``
         (True) combines all pages into a single PDF instead of one per
         page; ``fix_axis_scale`` (True) keeps the impact axis range of
-        the first page on all pages.
+        the first page on all pages; ``output_basename`` is the
+        ``str.format`` template of each saved page's file basename
+        (fields ``outname``, ``rank_start``, ``rank_end``), the
+        combined PDF filling it with the full rank range.
+    figure_index : int, optional
+        Index of the matplotlib figure to draw on.
     verbosity : int or str, optional
         Logging verbosity level.
     """
 
-    parse_dataset = staticmethod(as_dataframe)
     DATA_FORMAT = DataFormat.SINGLE
 
     STYLES = {
@@ -227,7 +244,7 @@ class NPRankingPlot(AbstractPlot):
                 'fill': True,
             },
         },
-        'impact': {
+        'impact_axis': {
             'xlabel': {
                 'labelpad': 10,
             },
@@ -254,10 +271,10 @@ class NPRankingPlot(AbstractPlot):
         'sigma.prefit_2': r'Prefit impact ($\theta = \hat{\theta}-\Delta\theta$)',
         'sigma.postfit_1': r'Postfit impact ($\theta = \hat{\theta}+\Delta\hat{\theta}$)',
         'sigma.postfit_2': r'Postfit impact ($\theta = \hat{\theta}-\Delta\hat{\theta}$)',
-        'xlabel': r'$(\hat{\theta}-\theta_0)/\Delta\theta$',
-        'impact_xlabel': r'$\Delta$ %(poi)s',
-        'relative.impact_xlabel': r'$\Delta$ %(poi)s/%(poi)s',
         'ranking': 'Rank %(rank_start)d to %(rank_end)d',
+        'pull_xlabel': r'$(\hat{\theta}-\theta_0)/\Delta\theta$',
+        'absolute_impact_xlabel': r'$\Delta$ %(poi)s',
+        'relative_impact_xlabel': r'$\Delta$ %(poi)s/%(poi)s',
     }
 
     CONFIG = {
@@ -274,6 +291,7 @@ class NPRankingPlot(AbstractPlot):
         'ranking': True,
         'combine_pdf': True,
         'fix_axis_scale': True,
+        'output_basename': '{outname}_rank_{rank_start:04d}_to_{rank_end:04d}',
     }
 
     LEGEND_ORDER = (
@@ -301,10 +319,16 @@ class NPRankingPlot(AbstractPlot):
         },
     }
 
+    # the class's own grammar words: the 'sigma.' label/style domain, the
+    # 'ranking' label key, and the two axis styling domains
     RESERVED_NAMES = frozenset({
-        'correlation', 'sigma', 'relative', 'impact', 'ranking', 'xlabel',
-        'impact_xlabel',
+        'sigma', 'ranking', 'pull_axis', 'impact_axis',
     })
+
+    # the columns every pull-result frame carries (see extract_data)
+    REQUIRED_COLUMNS = (
+        'nuis_label', 'nuis_val', 'nuis_up', 'nuis_down', 'nuis_prefit',
+    )
 
     def __init__(
         self,
@@ -316,6 +340,7 @@ class NPRankingPlot(AbstractPlot):
         styles: Optional[dict[str, Any]] = None,
         styles_map: Optional[dict[str, dict[str, Any]]] = None,
         config: Optional[dict[str, Any]] = None,
+        figure_index: Optional[int] = None,
         verbosity: Optional[Union[int, str]] = None,
     ):
         super().__init__(
@@ -325,13 +350,14 @@ class NPRankingPlot(AbstractPlot):
             styles=styles,
             styles_map=styles_map,
             config=config,
+            figure_index=figure_index,
             verbosity=verbosity if verbosity is not None else 'INFO',
         )
+        # the standard targets are registered before the data loads; the poi
+        # keyword rides along to parse_data for a directory source
         for name in ('pull', 'one_sigma', 'prefit_1', 'prefit_2',
                      'postfit_1', 'postfit_2', '1sigma', '2sigma'):
             self._register_name(name, 'target')
-        # loaded after the standard names, since a directory source is read
-        # here rather than by the constructor's data argument
         self.load_data(data, poi=poi)
 
     @semistaticmethod
@@ -376,18 +402,65 @@ class NPRankingPlot(AbstractPlot):
         return result
 
     @semistaticmethod
-    def extract_pull_results(self, input_dir: str, poi: str = None):
-        """Collect the per-NP pull result JSON files of a directory into a
-        DataFrame, deriving the impact columns for `poi` when given."""
+    def extract_data(
+        self,
+        input_dir: str,
+        poi: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """
+        Read a directory of per-NP pull result JSON files (the output of
+        ``run_pulls``) into the standard frame.
+
+        Parameters
+        ----------
+        input_dir : str
+            The directory holding one pull result JSON file per nuisance
+            parameter.
+        poi : str, optional
+            Parameter of interest whose impacts are extracted; without it
+            the frame carries the pull columns only.
+
+        Returns
+        -------
+        pandas.DataFrame
+            One row per nuisance parameter, files in name order. The pull
+            columns: ``nuis_label`` (the parameter name), ``nuis_val`` (the
+            pull), ``nuis_up`` / ``nuis_down`` (its postfit uncertainties)
+            and ``nuis_prefit`` (the prefit uncertainty, identically 1),
+            all in prefit-uncertainty units. With `poi`, the impact
+            columns: ``poi_hat`` (the fitted POI value),
+            ``impact_prefit_up`` / ``impact_prefit_down`` /
+            ``impact_postfit_up`` / ``impact_postfit_down`` (the POI shifts
+            under the parameter variations) and ``impact_prefit_total`` /
+            ``impact_postfit_total`` (the summed absolute shifts, ranking
+            the rows).
+
+        Raises
+        ------
+        FileNotFoundError
+            If `input_dir` does not exist.
+        ValueError
+            If `input_dir` is not a directory, holds no JSON files, or
+            holds one that is not a pull result; also if a file carries no
+            impact for `poi`.
+        """
         if not os.path.exists(input_dir):
             raise FileNotFoundError(f'input directory {input_dir} does not exist')
         if not os.path.isdir(input_dir):
             raise ValueError(f'{input_dir} is not a directory')
-        input_files = glob.glob(os.path.join(input_dir, "*.json"))
+        input_files = sorted(glob.glob(os.path.join(input_dir, "*.json")))
+        if not input_files:
+            raise ValueError(
+                f'no pull result files (*.json) found in {input_dir}'
+            )
         pull_results = []
         for input_file in input_files:
-            result = self._extract_pull_result(input_file, poi)
-            pull_results.append(result)
+            try:
+                pull_results.append(self._extract_pull_result(input_file, poi))
+            except (KeyError, json.JSONDecodeError) as exc:
+                raise ValueError(
+                    f'{input_file} is not a pull result file ({exc})'
+                ) from exc
         df = pd.DataFrame(pull_results)
         if poi:
             df['impact_postfit_up']   -= df['poi_hat']
@@ -398,55 +471,76 @@ class NPRankingPlot(AbstractPlot):
             df['impact_prefit_total']  = abs(df['impact_prefit_up']) + abs(df['impact_prefit_down'])
         return df
 
-    def load_data(
+    def parse_data(
         self,
-        data: Optional[Union[pd.DataFrame, str]] = None,
-        poi: Optional[str] = None
-    ) -> None:
-        """
-        Load the pull results, from a DataFrame or from a directory.
-
-        Parameters
-        ----------
-        data : pandas.DataFrame or str, optional
-            The pull results, or the path to a directory of per-NP pull
-            result files, which is read with :meth:`extract_pull_results`.
-            None loads nothing.
-        poi : str, optional
-            Parameter of interest whose impacts are extracted while reading a
-            directory; ignored for results already collected into a frame.
-        """
+        data: Union[pd.DataFrame, str, os.PathLike],
+        poi: Optional[str] = None,
+    ) -> pd.DataFrame:
+        """Read a pulls directory into the standard frame with
+        :meth:`extract_data`, and take that frame (or anything a frame is
+        built from) as given; `poi` applies to directory sources only."""
         if isinstance(data, (str, os.PathLike)):
-            data = self.extract_pull_results(data, poi=poi)
-        super().load_data(data)
+            data = self.extract_data(data, poi=poi)
+        return super().parse_data(data)
 
-    @staticmethod
-    def get_processed_data(df, num=None, threshold=None, ranking=True):
-        """Prepare the rows to draw: when `ranking` is on, sort them by
-        total postfit impact, largest first; drop rows whose total postfit
-        impact is below `threshold`; keep the top `num` rows; return them
-        bottom row first."""
-        processed_df = df.copy()
-        if 'impact_postfit_total' in processed_df:
-            if ranking:
-                processed_df.sort_values('impact_postfit_total', ascending=False, inplace=True)
+    @classmethod
+    def parse_dataset(cls, data: Any) -> pd.DataFrame:
+        """Read the pull results as a DataFrame carrying the standard
+        columns (see :meth:`extract_data`), deriving a missing
+        ``impact_<type>_total`` from the up/down impact columns."""
+        df = as_dataframe(data)
+        missing = [
+            column for column in cls.REQUIRED_COLUMNS
+            if column not in df.columns
+        ]
+        if missing:
+            raise ValueError(
+                f"pull results are missing the column(s) "
+                f"{', '.join(missing)}; the standard frame carries "
+                f"{', '.join(cls.REQUIRED_COLUMNS)} (see extract_data)"
+            )
+        derived = {}
+        for impact_type in ('prefit', 'postfit'):
+            up, down, total = (
+                f'impact_{impact_type}_{part}'
+                for part in ('up', 'down', 'total')
+            )
+            if (up in df.columns) and (down in df.columns) and (
+                total not in df.columns
+            ):
+                derived[total] = abs(df[up]) + abs(df[down])
+        if derived:
+            df = df.copy()
+            for column, values in derived.items():
+                df[column] = values
+        return df
+
+    def _ranked_rows(self, threshold: Optional[float] = None) -> pd.DataFrame:
+        """The loaded rows in rank order (rank 1 first): sorted by total
+        postfit impact, largest first, while the ``ranking`` config option
+        is on, with rows whose total postfit impact is below `threshold`
+        dropped. Without impact columns the rows keep their data order."""
+        if self.data is None:
+            raise ValueError('no data to draw')
+        rows = self.data
+        if 'impact_postfit_total' in rows.columns:
+            if self.config['ranking']:
+                rows = rows.sort_values('impact_postfit_total', ascending=False)
             if threshold is not None:
-                processed_df = processed_df[processed_df['impact_postfit_total'] >= threshold]
-        if num is not None:
-            processed_df = processed_df.head(num)
-        processed_df = processed_df.iloc[::-1]
-        return processed_df
+                rows = rows[rows['impact_postfit_total'] >= threshold]
+        return rows.copy()
 
     def _setup_axes(self, ax_pull: Axes, ax_impact: Axes) -> None:
         """Layer the pull axis over the impact axis and apply the tick
-        parameter styles."""
+        parameter styles, each axis resolving its own styling domain."""
         ax_impact.set_zorder(ax_pull.get_zorder() - 1)
         ax_pull.patch.set_visible(False)
-        ytick_params = self.get_target_styles('ytick_params')
+        ytick_params = self.get_target_styles('ytick_params', target='pull_axis')
         ax_pull.tick_params(axis='y', **ytick_params)
-        xtick_params = self.get_target_styles('xtick_params')
-        ax_pull.tick_params(axis='x', **xtick_params)
-        ax_impact.tick_params(axis='x', **xtick_params)
+        pull_xtick_params = self.get_target_styles('xtick_params', target='pull_axis')
+        ax_pull.tick_params(axis='x', **pull_xtick_params)
+        impact_xtick_params = self.get_target_styles('xtick_params', target='impact_axis')
+        ax_impact.tick_params(axis='x', **impact_xtick_params)
 
     def _draw_pulls(
         self,
@@ -641,30 +735,40 @@ class NPRankingPlot(AbstractPlot):
 
     def draw(
         self,
-        data: Optional[pd.DataFrame] = None,
+        rank_start: int = 1,
+        rank_end: Optional[int] = None,
+        threshold: Optional[float] = None,
         theta_max: float = 2,
         padding: int = 7,
         height: float = 1.0,
         spacing: float = 0.0,
         display_poi: str = r'$\mu$',
-        rank_start: int = 1,
+        pull_xlabel: Optional[str] = None,
+        impact_xlabel: Optional[str] = None,
         legend_order: Optional[list[str]] = None,
     ) -> tuple[Axes, Axes]:
         r"""
-        Draw one page of the ranking plot.
+        Draw one page of the ranking plot: the rows ranked `rank_start`
+        through `rank_end`.
 
-        :meth:`plot` drives this per page and writes the output files; call
-        this directly to draw onto a figure. The display toggles (impacts,
-        bands, shading, correlation mode, the rank label) are set through
-        the constructor's `config` options.
+        Ranks are 1-based over the loaded rows, sorted by total postfit
+        impact (largest first) while the ``ranking`` config option is on;
+        the default range draws every row on one page. :meth:`plot` drives
+        this per page and writes the output files; call this directly to
+        draw onto a figure. The display toggles (impacts, bands, shading,
+        correlation mode, the rank label) are set through the
+        constructor's `config` options.
 
         Parameters
         ----------
-        data : pandas.DataFrame, optional
-            The rows to draw, bottom row first (as returned by
-            :meth:`get_processed_data`). Defaults to the loaded data, every
-            row without a threshold cut, sorted per the ``ranking`` config
-            option.
+        rank_start : int, default 1
+            Rank of the topmost row.
+        rank_end : int, optional
+            Rank of the bottommost row (inclusive); clamped to the last
+            rank, which is also the default.
+        threshold : float, optional
+            Drop rows whose total postfit impact is below this value,
+            before ranks are assigned.
         theta_max : float, default 2
             Half-range of the pull axis.
         padding : int, default 7
@@ -678,8 +782,14 @@ class NPRankingPlot(AbstractPlot):
             smaller than `height`.
         display_poi : str, default ``r'$\mu$'``
             POI text filled into the ``%(poi)s`` label placeholders.
-        rank_start : int, default 1
-            Rank of the topmost row, used in the rank label.
+        pull_xlabel : str, optional
+            Label of the pull axis; defaults to the ``pull_xlabel``
+            label-map entry.
+        impact_xlabel : str, optional
+            Label of the impact axis; a ``%(poi)s`` placeholder is filled
+            with `display_poi`. Defaults to the ``absolute_impact_xlabel``
+            label-map entry, or ``relative_impact_xlabel`` in
+            relative-impact mode.
         legend_order : list of str, optional
             Legend entry names, taken verbatim; defaults to the class
             ``LEGEND_ORDER`` with registered artists trailing.
@@ -696,12 +806,30 @@ class NPRankingPlot(AbstractPlot):
                 f'spacing must be non-negative and smaller than the row '
                 f'height ({height}), got {spacing}'
             )
-        if data is None:
-            if self.data is None:
-                raise ValueError('no data to draw')
-            data = self.get_processed_data(
-                self.data, ranking=self.config['ranking']
+        if rank_start < 1:
+            raise ValueError(f'rank_start must be at least 1, got {rank_start}')
+        if (rank_end is not None) and (rank_end < rank_start):
+            raise ValueError(
+                f'rank_end ({rank_end}) must not precede rank_start '
+                f'({rank_start})'
             )
+        ranked = self._ranked_rows(threshold=threshold)
+        last_rank = len(ranked)
+        if not last_rank:
+            raise ValueError(
+                'no rows to draw' if threshold is None
+                else 'no rows to draw above the threshold'
+            )
+        if rank_start > last_rank:
+            raise ValueError(
+                f'rank_start ({rank_start}) is beyond the last rank '
+                f'({last_rank})'
+            )
+        if rank_end is None:
+            rank_end = last_rank
+        rank_end = min(rank_end, last_rank)
+        # the page's rows, bottom row (last rank) first
+        data = ranked.iloc[rank_start - 1:rank_end].iloc[::-1]
         show_sigma = self.config['show_sigma']
         sigma_bands = self.config['sigma_bands']
         sigma_lines = self.config['sigma_lines']
@@ -728,7 +856,7 @@ class NPRankingPlot(AbstractPlot):
                 height=height,
                 padding=padding,
                 rank_start=rank_start,
-                rank_end=rank_start + len(data) - 1,
+                rank_end=rank_end,
                 ranking_label=ranking_label,
             )
             self.add_artist(
@@ -768,26 +896,37 @@ class NPRankingPlot(AbstractPlot):
             self._artists['analysis_label'] = pristine_label
 
         label_values = {'poi': display_poi}
+        if pull_xlabel is None:
+            pull_xlabel = self.get_target_label('pull_xlabel', values=label_values)
+        else:
+            pull_xlabel = self._fill_label_templates(pull_xlabel, values=label_values)
+        impact_label_key = (
+            'relative_impact_xlabel' if relative else 'absolute_impact_xlabel'
+        )
+        if impact_xlabel is None:
+            impact_xlabel = self.get_target_label(impact_label_key, values=label_values)
+        else:
+            impact_xlabel = self._fill_label_templates(impact_xlabel, values=label_values)
         self.draw_axis_labels(
             ax_pull,
-            xlabel=self.get_target_label('xlabel', values=label_values),
+            xlabel=pull_xlabel,
+            combined_styles=self.get_target_styles(target='pull_axis'),
         )
         ax_pull.set_xlim((-theta_max, theta_max))
-        impact_xlabel_target = 'relative' if relative else None
         self.draw_axis_labels(
             ax_impact,
-            xlabel=self.get_target_label(
-                'impact_xlabel', impact_xlabel_target, values=label_values
-            ),
-            combined_styles=self.get_target_styles(target='impact'),
+            xlabel=impact_xlabel,
+            combined_styles=self.get_target_styles(target='impact_axis'),
         )
         # only the x ticks are formatted: the y axis carries no tick marks,
         # just the row labels ('y_axis' cannot sit in the styles entry, which
         # the frame splats alongside its own explicit y_axis argument)
-        axis_styles = self.get_target_styles('axis')
-        axis_styles.setdefault('y_axis', False)
-        format_axis_ticks(ax_pull, **axis_styles)
-        format_axis_ticks(ax_impact, **axis_styles)
+        pull_axis_styles = self.get_target_styles('axis', target='pull_axis')
+        pull_axis_styles.setdefault('y_axis', False)
+        format_axis_ticks(ax_pull, **pull_axis_styles)
+        impact_axis_styles = self.get_target_styles('axis', target='impact_axis')
+        impact_axis_styles.setdefault('y_axis', False)
+        format_axis_ticks(ax_impact, **impact_axis_styles)
         ax_impact.xaxis.set_ticks_position('top')
 
         if legend_order is not None:
@@ -808,6 +947,8 @@ class NPRankingPlot(AbstractPlot):
         height: float = 1.0,
         spacing: float = 0.0,
         display_poi: str = r'$\mu$',
+        pull_xlabel: Optional[str] = None,
+        impact_xlabel: Optional[str] = None,
         formats: Union[str, Iterable[str]] = ('pdf',),
         n_rank: Optional[int] = None,
         rank_per_plot: int = 20,
@@ -815,18 +956,39 @@ class NPRankingPlot(AbstractPlot):
         outdir: str = "ranking_plots",
         outname: str = 'ranking',
     ) -> list[tuple[Axes, Axes]]:
-        """
+        r"""
         Draw the full ranking, paged into one figure per `rank_per_plot`
         rows, and save each page in the requested output formats.
 
-        The display toggles and the output policy (``ranking``,
-        ``combine_pdf``, ``fix_axis_scale``) are set through the
-        constructor's `config` options; the analysis label block is added
-        through :meth:`~AbstractPlot.add_analysis_label` and adapted per
-        page (the rank range, the row-height loc scaling).
+        Each page is one :meth:`draw` call over its rank range. The display
+        toggles and the output policy (``ranking``, ``combine_pdf``,
+        ``fix_axis_scale``) are set through the constructor's `config`
+        options; the analysis label block is added through
+        :meth:`~AbstractPlot.add_analysis_label` and adapted per page (the
+        rank range, the row-height loc scaling).
 
         Parameters
         ----------
+        theta_max : float, default 2
+            Half-range of the pull axis.
+        padding : int, default 7
+            Number of empty rows kept below the plot for the analysis label
+            and legend.
+        height : float, default 1.0
+            Row height in y data units.
+        spacing : float, default 0.0
+            Vertical gap between impact bars; must be non-negative and
+            smaller than `height`.
+        display_poi : str, default ``r'$\mu$'``
+            POI text filled into the ``%(poi)s`` label placeholders.
+        pull_xlabel : str, optional
+            Label of the pull axis; defaults to the ``pull_xlabel``
+            label-map entry.
+        impact_xlabel : str, optional
+            Label of the impact axis; a ``%(poi)s`` placeholder is filled
+            with `display_poi`. Defaults to the ``absolute_impact_xlabel``
+            label-map entry, or ``relative_impact_xlabel`` in
+            relative-impact mode.
         formats : str or a collection of str, default ('pdf',)
             Output formats to save each page in (any format
             ``Figure.savefig`` supports); PDF pages are combined into a
@@ -842,8 +1004,6 @@ class NPRankingPlot(AbstractPlot):
         outname : str, default 'ranking'
             Output file name prefix.
 
-        Other parameters are documented in :meth:`draw`.
-
         Returns
         -------
         list of (Axes, Axes)
@@ -853,16 +1013,12 @@ class NPRankingPlot(AbstractPlot):
             through the returned axes, but do not accumulate as open
             figures.
         """
-        if self.data is None:
-            raise ValueError("no data to process")
         if isinstance(formats, str):
             formats = (formats,)
         formats = {fmt.lower().lstrip('.') for fmt in formats}
-        processed_data = self.get_processed_data(
-            self.data, num=n_rank, threshold=threshold,
-            ranking=self.config['ranking'],
-        )
-        num_data = len(processed_data)
+        num_data = len(self._ranked_rows(threshold=threshold))
+        if n_rank is not None:
+            num_data = min(num_data, n_rank)
         if not num_data:
             self.stdout.info("No data passing threshold. Skipped.")
             return []
@@ -871,21 +1027,26 @@ class NPRankingPlot(AbstractPlot):
             os.makedirs(outdir)
         write_combined_pdf = self.config['combine_pdf'] and ('pdf' in formats)
         page_formats = sorted(formats - {'pdf'} if write_combined_pdf else formats)
+        basename_format = self.config['output_basename']
         if write_combined_pdf:
-            pdf_name = os.path.join(outdir, f'{outname}_rank_{1:04d}_to_{num_data:04d}.pdf')
+            pdf_name = os.path.join(
+                outdir,
+                basename_format.format(outname=outname, rank_start=1,
+                                       rank_end=num_data) + '.pdf'
+            )
             pdf_pages = PdfPages(pdf_name)
         fix_axis_scale = self.config['fix_axis_scale']
         dpi = self.get_target_styles('figure').get('dpi')
         nominal_xlim = None
         pages: list[tuple[Axes, Axes]] = []
         for i in range(n_plot):
-            start, end = rank_per_plot * i, rank_per_plot * (i + 1)
-            data_slice = processed_data[::-1][start:end][::-1]
+            start = rank_per_plot * i + 1
+            end = min(rank_per_plot * (i + 1), num_data)
             ax_pull, ax_impact = self.draw(
-                data_slice,
+                start, end, threshold=threshold,
                 theta_max=theta_max, padding=padding, height=height,
                 spacing=spacing, display_poi=display_poi,
-                rank_start=start + 1,
+                pull_xlabel=pull_xlabel, impact_xlabel=impact_xlabel,
             )
             pages.append((ax_pull, ax_impact))
             fig = self.figure
@@ -895,7 +1056,9 @@ class NPRankingPlot(AbstractPlot):
                 else:
                     ax_impact.set_xlim(nominal_xlim)
             base_name = os.path.join(
-                outdir, f'{outname}_rank_{start + 1:04d}_to_{start + len(data_slice):04d}'
+                outdir,
+                basename_format.format(outname=outname, rank_start=start,
+                                       rank_end=end)
             )
             for fmt in page_formats:
                 fig.savefig(f'{base_name}.{fmt}', dpi=dpi, bbox_inches='tight')

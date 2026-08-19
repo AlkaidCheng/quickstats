@@ -59,6 +59,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- NPRankingPlot loads a pulls directory or a standard frame, draws one page at a time, and keeps its paginating and PDF-combining plot surface. (!566)
+- NPRankingPlot's x-axis labels are the pull_xlabel and impact_xlabel draw options, defaulting from the label map. (!566)
 - Error components in the histogram family inherit the realized color of their drawn artist (gated by the per-target inherit_color config), with an explicit component color taking priority. (!564)
 - DataModelingPlot resolves each artist's styles in one domain cascade; role-wide style overrides take the wildcard spelling (styles_map={'MODEL.*': ...}). (!563)
 - UpperLimitBenchmarkPlot's comparison panel selects its curves through compare_keys, replacing the compare_expected/compare_observed/compare_errorband flags and allowing per-band selection. (!562)
@@ -167,6 +169,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- NPRankingPlot's extract_pull_results and get_processed_data methods and draw's data and rank_start parameters. (!566)
 - The analysis_label_options constructor option of the plot classes and the analysis-label parameter of the frame builders; the label is added through add_analysis_label. (!553)
 - General2DPlot's config_map constructor option, which nothing in its chain consumed. (!551)
 - UpperLimit2DPlot's add_data method, the additional_data constructor option, and the built-in primary/secondary dataset vocabulary with its hatch and colour defaults. (!546)

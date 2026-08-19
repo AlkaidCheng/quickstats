@@ -173,8 +173,6 @@ def run_pulls(**kwargs):
                                                        'Use "//" as newline delimiter.')
 @click.option('--elumi_label/--no_elumi_label', default=True, show_default=True,
               help='Show energy and luminosity labels.')
-@click.option('--ranking_label/--no_ranking_label', default=True, show_default=True,
-              help='Show ranking label.')
 @click.option('--energy', default="13 TeV", show_default=True,
               help='Beam energy.')
 @click.option('--lumi', default="140 fb$^{-1}$", show_default=True,

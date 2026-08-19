@@ -225,6 +225,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Plot artist numeric options accept any real number where a float was required, so numpy integer and float32 scalar values no longer fail validation. (!578)
 - The axis-label line-break config wraps at word boundaries and preserves authored line breaks instead of splitting mid-word. (!577)
 - Long row labels and value texts on ForestPlot no longer run off the figure. (!576)
 - A combined stacked error band without an explicit color inherits the stack's color instead of falling to the base gray. (!564)

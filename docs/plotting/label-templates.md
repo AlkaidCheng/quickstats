@@ -48,8 +48,8 @@ Each placeholder is looked up in two places, in order:
    plot.get_target_label('quantile.observed')   # -> '$\~{q}_{\mu}^{obs}$'
    ```
 
-   Because the lookup honors the domain fallback, a secondary dataset's
-   `'secondary.teststat'` entry feeds the same templates automatically.
+   Because the lookup honors the domain fallback, a named record's
+   `'<dataset>.teststat'` entry feeds the same templates automatically.
 
 An unresolved placeholder becomes an empty string, with a warning. A label map
 entry set to `None` suppresses the label (the resolver returns `None`); use a

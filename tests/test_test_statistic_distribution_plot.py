@@ -1,24 +1,34 @@
-"""Tests for TestStatisticDistributionPlot's quantile-line styling."""
+"""Tests for TestStatisticDistributionPlot's record intake and styling."""
+from copy import deepcopy
+
 import matplotlib
 matplotlib.use('Agg')
 
 import numpy as np
 import pytest
 import matplotlib.pyplot as plt
+from matplotlib.colors import to_rgba
+from matplotlib.legend import Legend
 
+from quickstats.concepts import HypoTestData, HypoTestPValues
 from quickstats.plots import TestStatisticDistributionPlot as DistributionPlot
+
+PVALUES = {'CLsplusb': 0.05, 'CLsplusbError': 0.01, 'CLb': 0.5,
+           'CLbError': 0.01, 'CLs': 0.1, 'CLsError': 0.02}
 
 
 def make_data():
     rng = np.random.default_rng(1)
     null = np.abs(rng.normal(size=200))
     alt = np.abs(rng.normal(size=200))
-    return {
-        'null': {'teststat': null, 'weight': np.ones(200), 'size': 200},
-        'alt': {'teststat': alt, 'weight': np.ones(200), 'size': 200},
-        'observed': {'teststat': 1.0},
-        'expected': {'teststat': [1.0, 1.5, 2.0, 0.25, 0.5]},
-    }
+    return HypoTestData(
+        null_teststats=null, null_weights=np.ones(200),
+        alt_teststats=alt, alt_weights=np.ones(200),
+        observed_teststat=1.0,
+        observed_pvalues=HypoTestPValues(**PVALUES),
+        expected_teststats={0: 1.0, 1: 1.5, 2: 2.0, -1: 0.5, -2: 0.25},
+        expected_pvalues=HypoTestPValues(**PVALUES),
+    )
 
 
 @pytest.fixture
@@ -62,18 +72,24 @@ def toy_data(seed=3, offset=0.0):
     rng = np.random.RandomState(seed)
     null = rng.chisquare(1, 200)
     alt = rng.chisquare(1, 200) * 1.5
-    return {
-        'null': {'data': null, 'weight': np.ones_like(null), 'size': len(null)},
-        'alt': {'data': alt, 'weight': np.ones_like(alt), 'size': len(alt)},
-        'observed': {'teststat': 2.3 + offset, 'CLsplusb': 0.05,
-                     'CLsplusbError': 0.011, 'CLb': 0.5, 'CLbError': 0.012,
-                     'CLs': 0.1, 'CLsError': 0.021},
-        'expected': {'teststat': {0: 2.0 + offset, 1: 3.0 + offset,
-                                  2: 4.0 + offset, -1: 1.5 + offset,
-                                  -2: 1.0 + offset},
-                     'CLsplusb': 0.06, 'CLsplusbError': 0.013, 'CLb': 0.5,
-                     'CLbError': 0.014, 'CLs': 0.12, 'CLsError': 0.022},
-    }
+    return HypoTestData(
+        null_teststats=null, null_weights=np.ones_like(null),
+        alt_teststats=alt, alt_weights=np.ones_like(alt),
+        observed_teststat=2.3 + offset,
+        observed_pvalues=HypoTestPValues(
+            CLsplusb=0.05, CLsplusbError=0.011, CLb=0.5, CLbError=0.012,
+            CLs=0.1, CLsError=0.021),
+        expected_teststats={0: 2.0 + offset, 1: 3.0 + offset,
+                            2: 4.0 + offset, -1: 1.5 + offset,
+                            -2: 1.0 + offset},
+        expected_pvalues=HypoTestPValues(
+            CLsplusb=0.06, CLsplusbError=0.013, CLb=0.5, CLbError=0.014,
+            CLs=0.12, CLsError=0.022),
+    )
+
+
+def two_records(offset=0.25):
+    return {'nominal': toy_data(), 'freq': toy_data(7, offset=offset)}
 
 
 @pytest.fixture(autouse=True)
@@ -88,6 +104,211 @@ def vline_at(ax, x):
         if xdata.size == 2 and xdata[0] == xdata[1] and xdata[0] == x:
             return line
     raise AssertionError(f'no vertical line at x={x}')
+
+
+def legends_of(ax):
+    return [artist for artist in ax.get_children() if isinstance(artist, Legend)]
+
+
+def errorbar_colors(ax):
+    return [to_rgba(container.lines[0].get_color()) for container in ax.containers]
+
+
+class TestRecordIntake:
+
+    def test_a_single_record_is_one_unnamed_dataset(self):
+        plot = make_plot(toy_data())
+        assert plot.is_single_data()
+        assert plot.dataset_names == []
+        assert plot.resolve_datasets() == [None]
+
+    def test_a_mapping_names_its_records(self):
+        plot = make_plot(two_records())
+        assert not plot.is_single_data()
+        assert plot.dataset_names == ['nominal', 'freq']
+        assert plot.resolve_datasets() == ['nominal', 'freq']
+        assert plot.resolve_datasets(['freq']) == ['freq']
+
+    def test_an_empty_mapping_is_refused(self):
+        with pytest.raises(ValueError, match='at least one dataset'):
+            make_plot({})
+
+    def test_a_non_record_mapping_value_is_refused(self):
+        with pytest.raises(TypeError,
+                           match=r"data\['a'\].*hypothesis-test record"):
+            make_plot({'a': 5})
+
+    def test_a_dict_mapping_value_is_refused(self):
+        with pytest.raises(TypeError,
+                           match=r"data\['a'\].*HypoTestData"):
+            make_plot({'a': {'some': 'dict'}})
+
+    def test_field_like_mapping_keys_hit_the_reserved_names(self):
+        # a dict is always a mapping, so quasi-record keys are caught by
+        # the reserved-name refusal
+        with pytest.raises(ValueError, match='reserved'):
+            make_plot({'null': toy_data(), 'alt': toy_data(7)})
+
+    def test_a_reserved_record_name_is_refused(self):
+        with pytest.raises(ValueError, match='reserved'):
+            make_plot({'quantile': toy_data()})
+
+    def test_sec_data_is_removed(self):
+        with pytest.raises(TypeError):
+            make_plot(toy_data(), sec_data=toy_data(7))
+
+    def test_datasets_selection_applies_to_mappings_only(self):
+        with pytest.raises(ValueError, match='dict-form data only'):
+            make_plot(toy_data()).draw(datasets=['nominal'])
+
+    def test_an_unknown_dataset_selection_is_refused(self):
+        with pytest.raises(ValueError, match='unknown dataset'):
+            make_plot(two_records()).draw(datasets=['run2'])
+
+
+class TestSingleRecordParity:
+    """A single record keeps the classic rendering: the standard distribution
+    colors, solid quantile lines, and one two-column legend at the top-right
+    anchor."""
+
+    def test_the_standard_colors_and_quantile_style(self):
+        ax = make_plot(toy_data()).draw(xmax=18)
+        assert errorbar_colors(ax) == [to_rgba('#3B6FB6'), to_rgba('#C0392B')]
+        line = vline_at(ax, 2.3)  # observed quantile
+        assert line.get_linestyle() == '-'
+        assert to_rgba(line.get_color()) == to_rgba('#1A1A1A')
+
+    def test_one_legend_at_the_standard_anchor(self):
+        ax = make_plot(toy_data()).draw(xmax=18)
+        legends = legends_of(ax)
+        assert len(legends) == 1
+        legend = legends[0]
+        assert legend._bbox_to_anchor._bbox.bounds[:2] == (0.58, 0.99)
+        texts = [t.get_text() for t in legend.get_texts()]
+        assert texts == [
+            r'$\~{q}_{\mu}^{obs}$', r'$\~{q}_{\mu}^{exp}(-1\sigma)$',
+            r'$\~{q}_{\mu}^{exp}(-2\sigma)$', r'$f(\~{q}_{\mu}|\mu)$ toys',
+            r'$\~{q}_{\mu}^{exp}$', r'$\~{q}_{\mu}^{exp}(+1\sigma)$',
+            r'$\~{q}_{\mu}^{exp}(+2\sigma)$', r'$f(\~{q}_{\mu}|0)$ toys',
+        ]
+
+    def test_repeated_draws_do_not_mutate_class_state(self):
+        color_map = deepcopy(DistributionPlot.COLOR_MAP)
+        styles = deepcopy(DistributionPlot.STYLES)
+        plot = make_plot(toy_data())
+        plot.draw(xmax=18)
+        plot.draw(xmax=18)
+        assert DistributionPlot.COLOR_MAP == color_map
+        assert DistributionPlot.STYLES == styles
+
+
+class TestMappingRecords:
+
+    def test_records_after_the_first_take_the_cycle_tints(self):
+        ax = make_plot(two_records()).draw(xmax=18)
+        assert errorbar_colors(ax) == [
+            to_rgba('#3B6FB6'), to_rgba('#C0392B'),
+            to_rgba('#9DC3E6'), to_rgba('#F1A9A0'),
+        ]
+
+    def test_color_cycle_option_colors_the_later_records(self):
+        ax = make_plot(two_records(),
+                       color_cycle=['#112233', '#445566']).draw(xmax=18)
+        assert errorbar_colors(ax) == [
+            to_rgba('#3B6FB6'), to_rgba('#C0392B'),
+            to_rgba('#112233'), to_rgba('#445566'),
+        ]
+
+    def test_merged_legend_blocks_place_through_their_styles_entries(self):
+        plot = make_plot(two_records(), styles={
+            'quantiles.legend': {'bbox_to_anchor': (1.02, 0.85)},
+            'distributions.legend': {'bbox_to_anchor': (1.02, 0.45)}})
+        ax = plot.draw()
+        legends = [ax.get_legend()] + [a for a in ax.artists
+                                       if isinstance(a, Legend)]
+        anchors = sorted(
+            round(legend.get_bbox_to_anchor().transformed(
+                ax.transAxes.inverted()).y1, 2)
+            for legend in legends if legend is not None)
+        assert anchors == [0.45, 0.85]
+
+    def test_a_record_named_after_a_legend_block_is_refused(self):
+        with pytest.raises(ValueError, match='reserved'):
+            make_plot({'quantiles': toy_data(), 'freq': toy_data(7)})
+
+    def test_the_second_record_quantiles_are_dashed_and_unclipped(self):
+        ax = make_plot(two_records()).draw()
+        line = vline_at(ax, 1.25)  # second record's -2 sigma quantile
+        assert line.get_linestyle() == '--'
+        assert line.get_clip_on() is False
+
+    def test_the_legends_merge_and_stack(self):
+        ax = make_plot(two_records()).draw(xmax=18)
+        legends = legends_of(ax)
+        assert len(legends) == 2
+        quantile_legend, distribution_legend = legends
+        assert quantile_legend._bbox_to_anchor._bbox.bounds[:2] == (0.58, 0.99)
+        assert distribution_legend._bbox_to_anchor._bbox.bounds[:2] == \
+            pytest.approx((0.58, 0.73))
+        # the shared quantiles with one linestyle key per record, then the
+        # four distributions
+        assert len(quantile_legend.get_texts()) == 8
+        assert [t.get_text() for t in distribution_legend.get_texts()] == [
+            r'$f(\~{q}_{\mu}|\mu)$ toys', r'$f(\~{q}_{\mu}|\mu)$ toys',
+            r'$f(\~{q}_{\mu}|0)$ toys', r'$f(\~{q}_{\mu}|0)$ toys',
+        ]
+
+    def test_distinct_quantile_colors_fall_back_to_per_record_legends(self):
+        plot = make_plot(two_records(),
+                         color_map={'freq.observed': 'red'})
+        ax = plot.draw(xmax=18)
+        legends = legends_of(ax)
+        assert len(legends) == 2
+        for legend in legends:
+            assert len(legend.get_texts()) == 8
+
+    def test_the_annotation_blocks_stack(self):
+        ax = make_plot(two_records()).draw(xmax=18)
+        positions = [tuple(np.round(t.xy, 6)) for t in ax.texts]
+        assert positions == [
+            (1.02, 0.94), (1.02, 1.0),   # first record: box, header
+            (1.02, 0.5), (1.02, 0.56),   # second record: box, header
+        ]
+
+    def test_a_single_named_record_draws_under_its_domain(self):
+        plot = make_plot({'nominal': toy_data()})
+        ax = plot.draw(xmax=18)
+        assert errorbar_colors(ax) == [to_rgba('#3B6FB6'), to_rgba('#C0392B')]
+        # a named record's block carries its header
+        assert len(ax.texts) == 2
+        assert 'nominal.null' in plot.legend_data.domains
+
+
+class TestMappingOverrides:
+
+    def test_a_record_scoped_color_reaches_the_artists(self):
+        plot = make_plot(two_records(),
+                         color_map={'freq.null': '#123456'})
+        ax = plot.draw(xmax=18)
+        # the scoped color wins over the cycle default; the unscoped alt
+        # distribution takes the first cycle color
+        assert errorbar_colors(ax) == [
+            to_rgba('#3B6FB6'), to_rgba('#C0392B'),
+            to_rgba('#123456'), to_rgba('#9DC3E6'),
+        ]
+
+    def test_a_record_scoped_source_reaches_its_stats_box(self):
+        plot = make_plot(two_records(offset=1.0),
+                         label_map={'freq.source': 'asimov'})
+        ax = plot.draw()
+        assert '(toys)' in ax.texts[0].get_text()
+        assert '(asimov)' in ax.texts[2].get_text()
+
+    def test_a_record_scoped_quantile_style_wins_over_the_default(self):
+        plot = make_plot(two_records(),
+                         styles={'freq.quantile': {'linestyle': ':'}})
+        ax = plot.draw()
+        assert vline_at(ax, 1.25).get_linestyle() == ':'
 
 
 class TestAxisLabels:
@@ -135,14 +356,6 @@ class TestStatsBox:
         ax = plot.draw()
         assert ax.texts[0].get_text() == 'CLs = 0.10'
 
-    def test_secondary_box_resolves_its_own_source(self):
-        plot = make_plot(
-            toy_data(), sec_data=toy_data(7, offset=1.0),
-            label_map={'secondary.source': 'asimov'})
-        ax = plot.draw()
-        assert '(toys)' in ax.texts[0].get_text()
-        assert '(asimov)' in ax.texts[2].get_text()
-
 
 class TestQuantileClipOn:
 
@@ -155,11 +368,3 @@ class TestQuantileClipOn:
         plot = make_plot(
             toy_data(), styles={'m2sigma.quantile': {'clip_on': True}})
         assert vline_at(plot.draw(), 1.0).get_clip_on() is True
-
-    def test_secondary_m2sigma_keeps_the_dashed_style_and_clip(self):
-        plot = make_plot(
-            toy_data(), sec_data=toy_data(7, offset=0.25))
-        ax = plot.draw()
-        line = vline_at(ax, 1.25)  # secondary -2 sigma quantile
-        assert line.get_linestyle() == '--'
-        assert line.get_clip_on() is False

@@ -6,7 +6,7 @@ from matplotlib.patches import Ellipse as Ellipse_mpl
 from quickstats.core import mappings as mp
 from quickstats.core.decorators import enhanced_dataclass
 from quickstats.core.registries import get_registry, create_registry_metaclass
-from quickstats.core.typing import ArrayLike
+from quickstats.core.typing import ArrayLike, Real
 from .template import (
     PlottingError,
     ResultStatus,
@@ -223,8 +223,8 @@ class Point(SingleArtist):
 
     __registry_key__ = 'point'
 
-    x: float
-    y: float
+    x: Real
+    y: Real
 
     label: Optional[str] = None
     styles: Optional[StylesType] = None
@@ -250,9 +250,9 @@ class VLine(SingleArtist):
 
     __registry_key__ = 'vline'
 
-    x: float
-    ymin: float
-    ymax: float
+    x: Real
+    ymin: Real
+    ymax: Real
 
     def draw(
         self,
@@ -276,9 +276,9 @@ class HLine(SingleArtist):
 
     __registry_key__ = 'hline'
 
-    y: float
-    xmin: float
-    xmax: float
+    y: Real
+    xmin: Real
+    xmax: Real
 
     def draw(
         self,
@@ -331,10 +331,10 @@ class Ellipse(SingleArtist):
 
     __registry_key__ = 'ellipse'
 
-    xy: tuple[float, float]
-    width: float
-    height: float
-    angle: float
+    xy: tuple[Real, Real]
+    width: Real
+    height: Real
+    angle: Real
 
     def draw(
         self,
@@ -435,7 +435,7 @@ class Annotation(SingleArtist):
     __registry_key__ = 'annotate'
 
     text: str
-    xy: tuple[float, float]
+    xy: tuple[Real, Real]
 
     def draw(
         self,
@@ -462,9 +462,9 @@ class Text(SingleArtist):
     __registry_key__ = 'text'
 
     text: str
-    x: float
-    y: float
-    dy: float = 0.01
+    x: Real
+    y: Real
+    dy: Real = 0.01
     transform_x: Union[str, TransformType] = "axis"
     transform_y: Union[str, TransformType]= "axis"
 
@@ -509,16 +509,16 @@ class AnalysisLabel(SingleArtist):
 
     __registry_key__ = 'analysis_label'
 
-    loc: tuple[float, float] = (0.05, 0.95)
-    fontsize: float = 25
+    loc: tuple[Real, Real] = (0.05, 0.95)
+    fontsize: Real = 25
     status: Optional[Union[str, ResultStatus]] = None
     energy: Optional[str] = None
     lumi: Optional[str] = None
     collab: Optional[str] = None
     main_text: Optional[str] = None
     extra_text: Optional[str] = None
-    dy: float = 0.02
-    dy_main: float = 0.01
+    dy: Real = 0.02
+    dy_main: Real = 0.01
     transform_x: Union[str, TransformType] = "axis"
     transform_y: Union[str, TransformType] = "axis"
     vertical_align: str = "top"

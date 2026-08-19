@@ -604,6 +604,60 @@ class TestErrorBandArtist:
             plt.close(fig)
 
 
+class TestArtistNumericFields:
+    """Artist numeric fields accept any real number — int and numpy integer /
+    floating scalars — not only Python float."""
+
+    @pytest.fixture
+    def plot(self):
+        return TestPlot()
+
+    def test_vline_with_int_values_constructs_and_draws(self, plot):
+        from quickstats.plots.artists import VLine
+        plot.add_artist(VLine(x=1, ymin=0, ymax=1), name='vline')
+        ax = plot.draw_frame()
+        plot.finalize()
+        assert len(ax.lines) == 1
+
+    def test_numpy_scalars_are_accepted(self):
+        # regression: the fields validated as exact float, so a numpy integer
+        # or float32 scalar (any value pulled from a numpy array) was rejected
+        import numpy as np
+        from quickstats.plots.artists import AnalysisLabel, Ellipse, VLine
+        VLine(x=np.int64(1), ymin=np.int64(0), ymax=np.float32(1))
+        Ellipse(xy=(np.int64(0), np.float32(1)), width=np.int64(2), height=2, angle=0)
+        AnalysisLabel(collab='ATLAS', fontsize=np.int64(25),
+                      loc=(np.float64(0.05), np.int64(1)))
+
+    def test_int_values_on_other_artists(self):
+        from quickstats.plots.artists import HLine, Point, Text
+        HLine(y=0, xmin=0, xmax=1)
+        Point(x=0, y=1)
+        Text(text='t', x=0, y=1, dy=0)
+
+    def test_a_numpy_scalar_assigns_after_construction(self):
+        # the fields are validated on set as well as on init
+        import numpy as np
+        from quickstats.plots.artists import VLine
+        line = VLine(x=1.0, ymin=0.0, ymax=1.0)
+        line.ymin = np.int64(0)
+        assert line.ymin == 0
+
+    def test_bool_values_remain_accepted(self):
+        # bool subclasses int, so it has always passed the numeric validation;
+        # widening to real numbers keeps that unchanged
+        from quickstats.plots.artists import VLine
+        VLine(x=1.0, ymin=True, ymax=1.0)
+
+    def test_non_numeric_values_still_raise(self):
+        from quickstats.core.type_validation import ValidationError
+        from quickstats.plots.artists import VLine
+        with pytest.raises(ValidationError):
+            VLine(x='1', ymin=0.0, ymax=1.0)
+        with pytest.raises(ValidationError):
+            VLine(x=1.0, ymin=None, ymax=1.0)
+
+
 class TestAnnotationsResolve:
     """The annotations are strings under `from __future__ import annotations`,
     so only get_type_hints evaluates them, which is what a dataclass, a

@@ -222,6 +222,12 @@ class VariableDistributionPlot(HistogramPlot):
 
             Note: If "samples" is not given, it defaults to [<sample_group>]
 
+            Note: A key that matches a sample name configures that sample
+            alone, and its "samples" entry, if given, may only name that
+            same sample. Any other key defines a new group; a group name
+            may not contain '.' or '*', so a display string with such
+            characters belongs in `label_map` rather than in the key.
+
             Note: If both `plot_format` and `error_format` are errorbar, "styles"
             is used instead of "error_styles" for the error styles
         color_map : Optional[Dict[str, ColorType]], optional
@@ -259,6 +265,47 @@ class VariableDistributionPlot(HistogramPlot):
             figure_index=figure_index,
             verbosity=verbosity
         )
+
+    def register_data_names(self, data: Any) -> None:
+        """
+        Register the names introduced by `data`: the sample names, then
+        the sample-group keys of ``plot_options``.
+
+        A key that matches a sample name configures that sample alone and
+        introduces no name of its own; if it carries a "samples" entry,
+        the entry may only name that same sample, since a group of other
+        samples hiding behind a sample's name would be ambiguous. Any
+        other key is registered as a sample group and may not contain
+        '.' or '*': those characters carry meaning in styling keys, so a
+        group named with them would silently take another entry's styles
+        or labels. The display string for a group belongs in a
+        ``label_map`` value, not in the key.
+
+        Parameters
+        ----------
+        data : Any
+            The parsed data, as :meth:`parse_data` returned it.
+        """
+        self._unregister_names('group')
+        super().register_data_names(data)
+        samples = set(data) if isinstance(data, dict) else set()
+        for name, options in (self.plot_options or {}).items():
+            if name in samples:
+                declared = (
+                    options.get('samples') if isinstance(options, dict)
+                    else None
+                )
+                if declared is not None and list(declared) != [name]:
+                    raise ValueError(
+                        f"plot_options key {name!r} names a loaded sample, "
+                        f"so its entry is per-sample options and its "
+                        f"'samples' may only be [{name!r}], got "
+                        f"{list(declared)!r}; give a group of different "
+                        f"samples its own clean key and put the display "
+                        f"string in a label_map value."
+                    )
+            else:
+                self._register_name(name, 'group')
 
     def resolve_datasets(
         self,

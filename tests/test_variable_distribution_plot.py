@@ -98,6 +98,90 @@ class TestDatasetSelection:
         assert [t.get_text() for t in ax.get_legend().get_texts()] == ['sig']
 
 
+class TestSampleGroupAtoms:
+    """The sample-group keys of plot_options classify against the loaded
+    samples: a key naming a sample holds per-sample options; any other key
+    names a group, registered as a naming atom under the 'group' role."""
+
+    def test_a_dotted_group_name_is_refused_with_the_fix(self, data):
+        # the message teaches the fix: a separator-free key, with the
+        # display string in a label_map value
+        with pytest.raises(
+                ValueError,
+                match=r"group name 'sig\.high' contains '\.'.*label_map"):
+            VariableDistributionPlot(
+                data, plot_options={'sig.high': {'samples': ['A']}})
+
+    def test_a_wildcard_group_name_is_refused(self, data):
+        with pytest.raises(
+                ValueError,
+                match=r"group name 'sig\*' contains '\*'.*wildcard"):
+            VariableDistributionPlot(
+                data, plot_options={'sig*': {'samples': ['A']}})
+
+    def test_a_group_reusing_a_sample_name_is_refused(self, data):
+        with pytest.raises(
+                ValueError,
+                match=r"'A' names a loaded sample.*may only be \['A'\], "
+                      r"got \['A', 'B'\].*label_map"):
+            VariableDistributionPlot(
+                data, plot_options={'A': {'samples': ['A', 'B']}})
+
+    def test_the_per_sample_options_idiom_draws(self, data):
+        # a key naming a loaded sample holds that sample's own options:
+        # no 'samples' entry needed, and the entries reach its artists
+        plot = VariableDistributionPlot(
+            data, plot_options={'A': {'styles': {'linestyle': '--'}}})
+        ax = plot.draw('x')
+        dashed = matplotlib.lines._get_dash_pattern('--')
+        linestyles = {patch.get_linestyle() for patch in ax.patches}
+        assert any(ls in ('--', 'dashed', dashed) for ls in linestyles)
+        assert [t.get_text() for t in ax.get_legend().get_texts()] == ['A', 'B']
+
+    def test_a_valid_grouped_draw_renders(self, data):
+        plot = VariableDistributionPlot(
+            data, plot_options={'sig': {'samples': ['A']},
+                                'bkg': {'samples': ['B']}})
+        ax = plot.draw('x')
+        assert ax.patches
+        assert [t.get_text() for t in ax.get_legend().get_texts()] == [
+            'sig', 'bkg']
+
+    def test_group_keys_are_styling_domains(self, data):
+        plot = VariableDistributionPlot(
+            data, plot_options={'sig': {'samples': ['A', 'B']}},
+            color_map={'sig': 'red'})
+        ax = plot.draw('x', datasets=['sig'])
+        facecolors = {tuple(np.round(p.get_facecolor()[:3], 4))
+                      for p in ax.patches}
+        assert tuple(np.round(matplotlib.colors.to_rgb('red'), 4)) in facecolors
+
+    def test_a_group_of_other_samples_stays_refused_on_reload(self, data):
+        # replacing the data reclassifies every key: a group whose explicit
+        # samples are not [key] may not take a new sample's name, and a
+        # rejected load leaves the plot unchanged
+        plot = VariableDistributionPlot(
+            data, plot_options={'sig': {'samples': ['A']}})
+        with pytest.raises(
+                ValueError,
+                match=r"'sig' names a loaded sample.*got \['A'\]"):
+            plot.load_data({'sig': _frame(seed=2)})
+        assert plot.dataset_names == ['A', 'B']
+
+    def test_a_latent_group_flips_to_per_sample_options_on_reload(self, data):
+        # a group with no 'samples' entry is latent until a sample of its
+        # name arrives, at which point it holds that sample's options
+        plot = VariableDistributionPlot(
+            data, plot_options={'sig': {'styles': {'linestyle': '--'}}})
+        plot.load_data({'sig': _frame(seed=2)})
+        assert plot.dataset_names == ['sig']
+        ax = plot.draw('x')
+        dashed = matplotlib.lines._get_dash_pattern('--')
+        linestyles = {patch.get_linestyle() for patch in ax.patches}
+        assert any(ls in ('--', 'dashed', dashed) for ls in linestyles)
+        assert [t.get_text() for t in ax.get_legend().get_texts()] == ['sig']
+
+
 class TestStacked:
 
     def test_stacked_draws(self, data):

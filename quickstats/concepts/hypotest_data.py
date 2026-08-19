@@ -18,10 +18,6 @@ from quickstats import cached_import
 
 __all__ = ['HypoTestPValues', 'HypoTestData']
 
-_PVALUE_FIELDS = ('CLsplusb', 'CLsplusbError', 'CLb', 'CLbError',
-                  'CLs', 'CLsError')
-
-
 @dataclass(slots=True)
 class HypoTestPValues:
     """The p-values of a hypothesis test at one reference point: the
@@ -54,23 +50,6 @@ class HypoTestPValues:
         """Uncertainty of :attr:`pb`."""
         return self.CLbError
 
-    @classmethod
-    def from_dict(cls, data: dict) -> HypoTestPValues:
-        """Read the p-values from a dict holding the ``CLsplusb``, ``CLb``
-        and ``CLs`` values and their ``...Error`` entries; other keys are
-        ignored."""
-        missing = [key for key in _PVALUE_FIELDS if key not in data]
-        if missing:
-            raise ValueError(
-                f'missing p-value entr{"y" if len(missing) == 1 else "ies"}: '
-                f'{", ".join(map(repr, missing))}'
-            )
-        return cls(**{key: float(data[key]) for key in _PVALUE_FIELDS})
-
-    def to_dict(self) -> dict:
-        """The p-values as a plain dict."""
-        return {key: getattr(self, key) for key in _PVALUE_FIELDS}
-
 
 @dataclass(eq=False, slots=True)
 class HypoTestData:
@@ -80,8 +59,8 @@ class HypoTestData:
     Holds the null and alternative test-statistic distributions with their
     weights, the observed test statistic and p-values, and the expected
     (median and sigma-band) ones. Build one from a
-    ``ROOT.RooStats.HypoTestResult`` with :meth:`from_result`, from the
-    dictionary form with :meth:`from_dict`, or directly from arrays.
+    ``ROOT.RooStats.HypoTestResult`` with :meth:`from_result`, or directly
+    from arrays.
     """
 
     null_teststats: NDArray
@@ -117,11 +96,9 @@ class HypoTestData:
             )
         for name in ('observed_pvalues', 'expected_pvalues'):
             value = getattr(self, name)
-            if isinstance(value, dict):
-                setattr(self, name, HypoTestPValues.from_dict(value))
-            elif not isinstance(value, HypoTestPValues):
+            if not isinstance(value, HypoTestPValues):
                 raise TypeError(
-                    f'{name} must be a HypoTestPValues or a dict, '
+                    f'{name} must be a HypoTestPValues, '
                     f'got {type(value).__name__}'
                 )
 
@@ -221,45 +198,3 @@ class HypoTestData:
             expected_teststats=expected_teststats,
             expected_pvalues=expected_pvalues,
         )
-
-    @classmethod
-    def from_dict(cls, data: dict) -> HypoTestData:
-        """
-        Read the dictionary form: ``'null'`` and ``'alt'`` entries holding
-        ``'data'`` and ``'weight'`` arrays, and ``'observed'`` and
-        ``'expected'`` entries holding a ``'teststat'`` (a value, or a
-        mapping of sigma to value for the expected one) with the p-values.
-        """
-        missing = [key for key in ('null', 'alt', 'observed', 'expected')
-                   if key not in data]
-        if missing:
-            raise ValueError(
-                'hypothesis-test data is missing the '
-                f'{", ".join(map(repr, missing))} '
-                f'entr{"y" if len(missing) == 1 else "ies"}'
-            )
-        return cls(
-            null_teststats=data['null']['data'],
-            null_weights=data['null']['weight'],
-            alt_teststats=data['alt']['data'],
-            alt_weights=data['alt']['weight'],
-            observed_teststat=data['observed']['teststat'],
-            observed_pvalues=HypoTestPValues.from_dict(data['observed']),
-            expected_teststats=data['expected']['teststat'],
-            expected_pvalues=HypoTestPValues.from_dict(data['expected']),
-        )
-
-    def to_dict(self) -> dict:
-        """The dictionary form (see :meth:`from_dict`)."""
-        return {
-            'null': {'data': self.null_teststats,
-                     'weight': self.null_weights,
-                     'size': self.null_size},
-            'alt': {'data': self.alt_teststats,
-                    'weight': self.alt_weights,
-                    'size': self.alt_size},
-            'observed': {'teststat': self.observed_teststat,
-                         **self.observed_pvalues.to_dict()},
-            'expected': {'teststat': dict(self.expected_teststats),
-                         **self.expected_pvalues.to_dict()},
-        }

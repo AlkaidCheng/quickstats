@@ -40,8 +40,10 @@ class BidirectionalBarChart(AbstractPlot):
     sit side by side); with it off, the variation and dataset legends draw
     separately with the ``updown.legend`` and ``dataset.legend`` styles
     entries. The bar handles also register in the registry under
-    ``<dataset name>.<direction>`` (the dictionary key, or ``data`` for a
-    single-dataframe input), unlabeled so they stay out of the legends.
+    ``<dataset name>.<direction>`` (the dictionary key), unlabeled so they
+    stay out of the legends; a single-dataframe input draws under the null
+    domain, so its bars take the bare ``up`` / ``down`` keys, which the
+    labeled variation proxies then replace.
 
     Parameters
     ----------
@@ -242,7 +244,8 @@ class BidirectionalBarChart(AbstractPlot):
         yupattrib, ydownattrib : str
             The up/down value columns.
         yuperrattrib, ydownerrattrib : str, optional
-            The up/down error columns; both or neither.
+            The up/down error columns; both or neither (a one-sided
+            specification raises a ``ValueError`` naming the missing one).
         datasets : list of str, optional
             One or two dataset names to draw (dict-form data only);
             defaults to all datasets, of which there must be at most two.
@@ -253,12 +256,22 @@ class BidirectionalBarChart(AbstractPlot):
         Returns
         -------
         list of (name, pandas.DataFrame)
-            The selected datasets, indexed by category.
+            The selected datasets, indexed by category; a single-dataframe
+            input's one dataset carries the name ``None``.
         """
         if merge_option not in ("intersection", "union"):
             raise ValueError(f"unknown merge option: {merge_option}")
+        if (yuperrattrib is None) != (ydownerrattrib is None):
+            given, missing = (
+                ('yuperrattrib', 'ydownerrattrib') if ydownerrattrib is None
+                else ('ydownerrattrib', 'yuperrattrib'))
+            raise ValueError(
+                f'{given} was given without {missing}: the error columns '
+                'come as a pair; supply both to draw the error boxes, or '
+                'neither'
+            )
         yattributes = [yupattrib, ydownattrib]
-        if (yuperrattrib is not None) and (ydownerrattrib is not None):
+        if yuperrattrib is not None:
             yattributes.extend([yuperrattrib, ydownerrattrib])
 
         def get_slim_df(name, df):
@@ -281,9 +294,8 @@ class BidirectionalBarChart(AbstractPlot):
             raise ValueError('only one or two dataset names should be given')
         selected_data = []
         for name in names:
-            key = 'data' if name is None else name
             selected_data.append(
-                [key, get_slim_df(name, self.get_dataset(name, copy=False))])
+                [name, get_slim_df(name, self.get_dataset(name, copy=False))])
         if len(selected_data) == 2:
             if merge_option == "intersection":
                 common_index = selected_data[0][1].index.intersection(selected_data[1][1].index)
@@ -327,8 +339,9 @@ class BidirectionalBarChart(AbstractPlot):
         yupattrib, ydownattrib : str
             The up/down value columns.
         yuperrattrib, ydownerrattrib : str, optional
-            The up/down error columns; both or neither. When given, a
-            filled error box is drawn around each bar tip.
+            The up/down error columns; both or neither (a one-sided
+            specification raises a ``ValueError`` naming the missing one).
+            When given, a filled error box is drawn around each bar tip.
         width : float, default 1
             Bar width (the category spacing follows it).
         xlabel, ylabel : str, optional
@@ -360,10 +373,10 @@ class BidirectionalBarChart(AbstractPlot):
 
         ax = self.draw_frame()
 
-        target_labels = []
-        for i, (label, data) in enumerate(selected_data):
+        dataset_names = []
+        for i, (name, data) in enumerate(selected_data):
             yup, ydown = data[yupattrib].values, data[ydownattrib].values
-            if (yuperrattrib is not None) and (ydownerrattrib is not None):
+            if yuperrattrib is not None:
                 yuperr, ydownerr = data[yuperrattrib].values, data[ydownerrattrib].values
             else:
                 yuperr, ydownerr = None, None
@@ -376,11 +389,13 @@ class BidirectionalBarChart(AbstractPlot):
                 ydownerr=ydownerr,
                 dataset=dataset)
             # registered for registry consumers, unlabeled so they stay
-            # out of the legends (the canonical proxies carry the labels)
+            # out of the legends (the canonical proxies carry the labels);
+            # an unnamed frame draws under the null domain, so its bars
+            # take the bare up/down keys until the proxies replace them
             self.update_legend_handles(
                 {'up': handle_up, 'down': handle_down},
-                domain=label, ax=ax)
-            target_labels.append(label)
+                domain=name, ax=ax)
+            dataset_names.append(name)
 
         xticklabel_styles = self.get_target_styles('xticklabel')
         if xticklabel_rotation is not None:
@@ -398,13 +413,15 @@ class BidirectionalBarChart(AbstractPlot):
         self.finalize()
 
         # the canonical legend entries: the variation proxies and, for a
-        # two-dataset draw, the dataset proxies
+        # two-dataset draw, the dataset proxies; for an unnamed frame the
+        # labeled proxies overwrite the bar entries at the bare up/down keys
         updown_handles, updown_labels = self._make_direction_handles()
         self.update_legend_handles(
             dict(zip(('up', 'down'), updown_handles)), ax=ax,
-            labels=dict(zip(('up', 'down'), updown_labels)))
-        if len(target_labels) == 2:
-            dataset_handles, dataset_labels = self._make_dataset_handles(target_labels)
+            labels=dict(zip(('up', 'down'), updown_labels)),
+            overwrite=True)
+        if len(dataset_names) == 2:
+            dataset_handles, dataset_labels = self._make_dataset_handles(dataset_names)
             self.update_legend_handles(
                 dict(zip(('primary', 'secondary'), dataset_handles)), ax=ax,
                 labels=dict(zip(('primary', 'secondary'), dataset_labels)))
@@ -415,7 +432,7 @@ class BidirectionalBarChart(AbstractPlot):
             updown_styles = self.get_target_styles('legend', 'updown')
             legend_updown = self.draw_legend(ax, targets=['up', 'down'],
                                              **updown_styles)
-            if len(target_labels) == 2:
+            if len(dataset_names) == 2:
                 dataset_styles = self.get_target_styles('legend', 'dataset')
                 self.draw_legend(ax, targets=['primary', 'secondary'],
                                  **dataset_styles)

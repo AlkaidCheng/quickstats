@@ -5,6 +5,7 @@ matplotlib.use('Agg')
 import numpy as np
 import pandas as pd
 import pytest
+from matplotlib.lines import Line2D
 
 from quickstats.plots import BidirectionalBarChart
 
@@ -178,6 +179,20 @@ class TestValidation:
         with pytest.raises(ValueError, match='dataset "A".*nope'):
             BidirectionalBarChart(data).draw('name', 'nope', 'down')
 
+    def test_an_up_error_column_alone_raises_naming_the_missing_one(self, data):
+        with pytest.raises(ValueError,
+                           match='yuperrattrib was given without '
+                                 'ydownerrattrib'):
+            BidirectionalBarChart(data).draw('name', 'up', 'down',
+                                             yuperrattrib='uperr')
+
+    def test_a_down_error_column_alone_raises_naming_the_missing_one(self, data):
+        with pytest.raises(ValueError,
+                           match='ydownerrattrib was given without '
+                                 'yuperrattrib'):
+            BidirectionalBarChart(data).draw('name', 'up', 'down',
+                                             ydownerrattrib='downerr')
+
     def test_disjoint_intersection_raises_clearly(self):
         data = {'A': _frame(['a', 'b']), 'B': _frame(['x', 'y'])}
         with pytest.raises(ValueError, match='no common'):
@@ -196,12 +211,17 @@ class TestValidation:
         assert {'A.up', 'A.down', 'B.up', 'B.down',
                 'up', 'down', 'primary', 'secondary'} <= domains
 
-    def test_single_dataframe_registers_under_the_predefined_name(self):
+    def test_single_dataframe_registers_under_the_bare_keys(self):
         plot = BidirectionalBarChart(_frame(['a', 'b']))
         plot.draw('name', 'up', 'down')
         domains = set(plot.legend_data.domains)
-        assert {'data.up', 'data.down', 'up', 'down'} <= domains
+        assert {'up', 'down'} <= domains
+        assert not any(domain.startswith('data.') for domain in domains)
         assert 'primary' not in domains
+        # the labeled variation proxies own the bare keys, replacing the
+        # unlabeled bar entries registered first
+        assert isinstance(plot.legend_data['up'].handle, Line2D)
+        assert plot.legend_data['up'].label == r'+1$\sigma$'
 
     def test_xlim_covers_the_categories_with_margin(self, data):
         ax = _draw(BidirectionalBarChart(data))
@@ -262,6 +282,14 @@ class TestDatasetSelection:
         with pytest.raises(ValueError, match='unknown merge option: bogus'):
             _draw(BidirectionalBarChart(data), datasets=['A'],
                   merge_option='bogus')
+
+    def test_a_lone_named_dataset_keeps_its_dataset_key(self, data):
+        # the dataset component drops only for the unnamed single frame; a
+        # named dataset keeps it even when drawn alone
+        plot = BidirectionalBarChart(data)
+        _draw(plot, datasets=['A'])
+        domains = set(plot.legend_data.domains)
+        assert {'A.up', 'A.down', 'up', 'down'} <= domains
 
 
 class TestWidthCollision:

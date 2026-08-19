@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- A PartialPercentFormatter string utility formatting printf-style %(name)s templates with partial values. (!565)
 - A normalize option on ScoreDistributionPlot.draw, with the default y-axis label following the normalization state. (!558)
 - Panel-scoped styling in the panel plot classes: a '<panel>.<dataset>' entry in color_map, label_map, styles or config_map overrides the bare entry for that panel alone. (!557)
 - An add_analysis_label method on AbstractPlot drawing the analysis label as a registered artist, with options presets and per-domain text styling. (!553)

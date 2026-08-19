@@ -32,7 +32,7 @@ from quickstats.core import mappings as mp
 from quickstats.core.typing import ArrayLike
 from quickstats.utils.common_utils import insert_periodic_substr
 from quickstats.utils.serialization_utils import load_data_file
-from quickstats.utils.string_utils import unique_string
+from quickstats.utils.string_utils import unique_string, PartialPercentFormatter
 from quickstats.maths.histograms import HistComparisonMode
 
 from . import template_styles, template_analysis_label_options
@@ -94,11 +94,6 @@ DomainType = Union[list[str], str]
 # literal-percent escape. Everything else is left untouched, including LaTeX
 # braces (``x^{obs}``, ``\frac{a}{b}``), ``str.format`` fields (``{level:.0%}``)
 # and a lone ``%``, so the resolver never parses or collides with a brace.
-_LABEL_PLACEHOLDER_RE = re.compile(
-    r'%%|%\((\w+)\)([#0\- +]*\d*(?:\.\d+)?[diouxXeEfFgGcrs])'
-)
-
-
 @dataclass
 class LegendEntry:
     """Data structure for legend entries."""
@@ -1593,38 +1588,26 @@ class AbstractPlot(AbstractObject):
         values = values or {}
         _resolving = _resolving or frozenset()
 
-        def _substitute(match: re.Match) -> str:
-            if match.group(0) == '%%':
-                return '%'
-            name, conversion = match.group(1), match.group(2)
-            spec = '%' + conversion
-            if name in values:
-                try:
-                    return spec % values[name]
-                except (TypeError, ValueError):
-                    return str(values[name])
+        def resolve_from_map(name: str) -> str:
             if name in _resolving:
                 self.stdout.warning(
-                    f'Cyclic label placeholder "{match.group(0)}"; '
+                    f'Cyclic label placeholder "%({name})"; '
                     'substituting an empty string.'
                 )
                 return ''
             raw = self._lookup_label(name, target)
             if raw is None:
                 self.stdout.warning(
-                    f'Unresolved label placeholder "{match.group(0)}"; '
+                    f'Unresolved label placeholder "%({name})"; '
                     'substituting an empty string.'
                 )
                 return ''
-            filled = self._fill_label_templates(
+            return self._fill_label_templates(
                 raw, target, values, _resolving | {name}
             )
-            try:
-                return spec % filled
-            except (TypeError, ValueError):
-                return filled
 
-        return _LABEL_PLACEHOLDER_RE.sub(_substitute, label)
+        formatter = PartialPercentFormatter(missing_key_handler=resolve_from_map)
+        return formatter.format_map(label, values)
 
     def get_target_label(
         self,

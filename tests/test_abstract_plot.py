@@ -194,6 +194,70 @@ class TestAbstractPlot:
         assert ylim[1] > 1  # Check padding
 
 
+class TestAxisLabelLineBreak:
+    """The axis-label line-break config wraps at word boundaries, keeping
+    authored line breaks, LaTeX math labels and short labels unchanged."""
+
+    LONG_LABEL = (
+        'Expected upper limit on the signal strength '
+        'per 1-SD increment of the nuisance parameter'
+    )
+
+    @pytest.fixture
+    def plot(self):
+        return AbstractPlot()
+
+    @pytest.fixture
+    def ax(self):
+        fig, ax = plt.subplots()
+        yield ax
+        plt.close(fig)
+
+    def test_short_label_unchanged(self, plot, ax):
+        plot.draw_axis_components(ax, xlabel='Mass [GeV]', ylabel='Mass [GeV]')
+        assert ax.get_xlabel() == 'Mass [GeV]'
+        assert ax.get_ylabel() == 'Mass [GeV]'
+
+    def test_long_label_wraps_at_word_boundaries(self, plot, ax):
+        plot.draw_axis_components(
+            ax, xlabel=self.LONG_LABEL, ylabel=self.LONG_LABEL
+        )
+        for label, limit in (
+            (ax.get_xlabel(), plot.config['xlabellinebreak']),
+            (ax.get_ylabel(), plot.config['ylabellinebreak']),
+        ):
+            lines = label.split('\n')
+            assert len(lines) > 1
+            assert all(len(line) <= limit for line in lines)
+            # rejoining across the breaks restores the original words intact
+            assert label.replace('\n', ' ').split(' ') == self.LONG_LABEL.split(' ')
+
+    def test_authored_newline_preserved(self, plot, ax):
+        label = 'per 1-SD increment\n' + self.LONG_LABEL
+        plot.draw_axis_components(ax, xlabel=label)
+        lines = ax.get_xlabel().split('\n')
+        limit = plot.config['xlabellinebreak']
+        # the authored first line stays its own line; the long second
+        # authored line wraps independently at word boundaries
+        assert lines[0] == 'per 1-SD increment'
+        assert all(len(line) <= limit for line in lines[1:])
+        assert ' '.join(lines[1:]).split(' ') == self.LONG_LABEL.split(' ')
+
+    def test_short_authored_lines_unchanged(self, plot, ax):
+        label = 'Expected upper limit\nper 1-SD increment'
+        plot.draw_axis_components(ax, xlabel=label)
+        assert ax.get_xlabel() == label
+
+    def test_latex_label_untouched(self, plot, ax):
+        label = (
+            r'$m_{\gamma\gamma}$ invariant mass distribution '
+            'of the diphoton system in the signal region'
+        )
+        plot.draw_axis_components(ax, xlabel=label, ylabel=label)
+        assert ax.get_xlabel() == label
+        assert ax.get_ylabel() == label
+
+
 class ResolverPlot(AbstractPlot):
     """AbstractPlot with a template-rich LABEL_MAP for resolver tests."""
     LABEL_MAP = {

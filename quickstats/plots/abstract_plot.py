@@ -30,9 +30,8 @@ from matplotlib.legend import Legend
 from quickstats import AbstractObject, NamedTreeNode
 from quickstats.core import mappings as mp
 from quickstats.core.typing import ArrayLike
-from quickstats.utils.common_utils import insert_periodic_substr
 from quickstats.utils.serialization_utils import load_data_file
-from quickstats.utils.string_utils import unique_string, PartialPercentFormatter
+from quickstats.utils.string_utils import unique_string, PartialPercentFormatter, wrap_text
 from quickstats.maths.histograms import HistComparisonMode
 
 from . import template_styles, template_analysis_label_options
@@ -90,10 +89,38 @@ class _NameEntry(NamedTuple):
 StylesType = Union[dict[str, Any], str]
 DomainType = Union[list[str], str]
 
-# Matches a ``%(name)conv`` label placeholder (printf mapping syntax) or a ``%%``
-# literal-percent escape. Everything else is left untouched, including LaTeX
-# braces (``x^{obs}``, ``\frac{a}{b}``), ``str.format`` fields (``{level:.0%}``)
-# and a lone ``%``, so the resolver never parses or collides with a brace.
+def _wrap_axis_label(label: str, limit: Optional[int]) -> str:
+    """
+    Wrap an axis label at word boundaries.
+
+    Each authored line is wrapped independently to at most `limit`
+    characters, without splitting words or hyphenated tokens. LaTeX math
+    labels (two or more ``$``) and labels whose lines all fit within the
+    limit are returned unchanged.
+
+    Parameters
+    ----------
+    label : str
+        The axis label text.
+    limit : Optional[int]
+        Maximum line width in characters, or None to disable wrapping.
+
+    Returns
+    -------
+    str
+        The wrapped label.
+    """
+    if limit is None or label.count('$') >= 2:
+        return label
+    lines = label.split('\n')
+    if all(len(line) <= limit for line in lines):
+        return label
+    return '\n'.join(
+        wrap_text(line, limit, break_word=False, retokenize=False)
+        for line in lines
+    )
+
+
 @dataclass
 class LegendEntry:
     """Data structure for legend entries."""
@@ -2587,9 +2614,11 @@ class AbstractPlot(AbstractObject):
         ylabel : Optional[str], default None
             Y-axis label
         xlabellinebreak : Optional[int], default None
-            Character limit for x-label line breaks
+            Maximum x-label line width in characters; longer labels wrap
+            at word boundaries
         ylabellinebreak : Optional[int], default None
-            Character limit for y-label line breaks
+            Maximum y-label line width in characters; longer labels wrap
+            at word boundaries
         combined_styles : Optional[Dict[str, Any]], default None
             Combined styles for labels
         title : Optional[str], default None
@@ -2598,15 +2627,11 @@ class AbstractPlot(AbstractObject):
         combined_styles = combined_styles or self.styles
 
         if xlabel is not None:
-            if (xlabellinebreak is not None and
-                xlabel.count("$") < 2):  # Don't break LaTeX
-                xlabel = insert_periodic_substr(xlabel, xlabellinebreak)
+            xlabel = _wrap_axis_label(xlabel, xlabellinebreak)
             ax.set_xlabel(xlabel, **combined_styles["xlabel"])
 
         if ylabel is not None:
-            if (ylabellinebreak is not None and
-                ylabel.count("$") < 2):  # Don't break LaTeX
-                ylabel = insert_periodic_substr(ylabel, ylabellinebreak)
+            ylabel = _wrap_axis_label(ylabel, ylabellinebreak)
             ax.set_ylabel(ylabel, **combined_styles["ylabel"])
 
         if title is not None:

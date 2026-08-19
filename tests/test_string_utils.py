@@ -2,6 +2,7 @@ import unittest
 
 from quickstats.utils.string_utils import (
     PartialFormatter,
+    PartialPercentFormatter,
     PlainStr,
     extract_variable_names,
     format_aligned_dict,
@@ -554,6 +555,54 @@ class TestPartialFormatter(unittest.TestCase):
 
     def test_is_fully_formatted_ignores_double_braces(self):
         self.assertTrue(self.pf.is_fully_formatted('literal {{brace}}'))
+
+
+class TestPartialPercentFormatter(unittest.TestCase):
+
+    def setUp(self):
+        self.pf = PartialPercentFormatter()
+
+    def test_full_format(self):
+        self.assertEqual(
+            self.pf.format('Delta %(poi)s', poi='mu'),
+            'Delta mu',
+        )
+
+    def test_missing_key_placeholder_preserved_with_spec(self):
+        self.assertEqual(
+            self.pf.format('%(poi)s at rank %(rank)02d', poi='mu'),
+            'mu at rank %(rank)02d',
+        )
+
+    def test_two_stage_formatting(self):
+        partial = self.pf.format('%(a)s and %(b)02d', a='x')
+        self.assertEqual(self.pf.format(partial, b=3), 'x and 03')
+
+    def test_conversion_applied(self):
+        self.assertEqual(self.pf.format('%(v).2f', v=1.234), '1.23')
+
+    def test_conversion_mismatch_falls_back_to_str(self):
+        self.assertEqual(self.pf.format('%(v)d', v='text'), 'text')
+
+    def test_literal_percent(self):
+        self.assertEqual(self.pf.format('50%% done'), '50% done')
+
+    def test_braces_untouched(self):
+        template = r'$q_{\mu}^{obs}$ {level:.0%} %(poi)s'
+        self.assertEqual(
+            self.pf.format(template, poi='mu'),
+            r'$q_{\mu}^{obs}$ {level:.0%} mu',
+        )
+
+    def test_missing_key_handler(self):
+        pf = PartialPercentFormatter(missing_key_handler=lambda name: name.upper())
+        self.assertEqual(pf.format('%(poi)s and %(other)s', poi='mu'), 'mu and OTHER')
+
+    def test_format_map(self):
+        self.assertEqual(self.pf.format_map('%(a)s', {'a': 1}), '1')
+
+    def test_non_template_passthrough(self):
+        self.assertEqual(self.pf.format('plain text'), 'plain text')
 
 
 class TestPlainStr(unittest.TestCase):

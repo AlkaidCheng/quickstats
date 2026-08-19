@@ -625,16 +625,16 @@ class PartialFormatter:
     Example usage:
         pf = PartialFormatter()
 
-        # Partially format only 'name', leaving rank with its spec
-        s = "Hello {name:s}, your rank is {rank:2d}!"
-        partially_done = pf.format(s, name="Alice")
+        # Partially format only 'mass', leaving the significance with its spec
+        s = "Excess at mX = {mass} with significance {significance:.1f} sigma"
+        partially_done = pf.format(s, mass="3.2 TeV")
         print(partially_done)
-        # "Hello Alice, your rank is {rank:2d}!" (still has :2d)
+        # "Excess at mX = 3.2 TeV with significance {significance:.1f} sigma"
 
         # Then finalize it, supplying the missing field
-        final = pf.format(partially_done, rank=3)
+        final = pf.format(partially_done, significance=3.04)
         print(final)
-        # "Hello Alice, your rank is  3!"   (padded to width 2)
+        # "Excess at mX = 3.2 TeV with significance 3.0 sigma"
 
         # Check double braces remain intact
         test_braces = "Here is a double brace: {{should_not_change}}"
@@ -756,6 +756,98 @@ class PartialFormatter:
 
 partial_formatter = PartialFormatter()
 partial_format = partial_formatter.format
+
+
+_PERCENT_PLACEHOLDER_RE = re.compile(
+    r'%%|%\((\w+)\)([#0\- +]*\d*(?:\.\d+)?[diouxXeEfFgGcrs])'
+)
+
+
+class PartialPercentFormatter:
+    r"""
+    A formatter for printf-style ``%(name)conv`` templates that allows
+    partial formatting with a subset of keys.
+    Missing keys are left with their placeholder intact, and ``%%`` is a
+    literal percent. Anything else passes through untouched: the formatter
+    never inspects a brace, so LaTeX groupings and ``str.format`` fields
+    survive verbatim.
+
+    Example usage:
+        pf = PartialPercentFormatter()
+
+        # Partially format only 'mass', leaving the significance with its spec
+        s = r'Excess at $m_{X}$ = %(mass)s with significance %(significance).1f$\sigma$'
+        partially_done = pf.format(s, mass='3.2 TeV')
+        print(partially_done)
+        # "Excess at $m_{X}$ = 3.2 TeV with significance %(significance).1f$\sigma$"
+        # (the LaTeX braces survive; %(significance).1f keeps its spec)
+
+        # Then finalize it, supplying the missing field
+        final = pf.format(partially_done, significance=3.04)
+        print(final)
+        # "Excess at $m_{X}$ = 3.2 TeV with significance 3.0$\sigma$"
+    """
+
+    def __init__(self, missing_key_handler: Optional[Callable] = None):
+        """
+        Initialize the formatter.
+
+        Args:
+            missing_key_handler (callable, optional): Function to handle missing
+                keys. If provided, it will be called with the missing key name
+                and its return value is formatted with the placeholder's
+                conversion like a supplied value.
+        """
+        self.missing_key_handler = missing_key_handler
+
+    def format(self, format_string: str, **kwargs) -> str:
+        """
+        Format a string with the given keyword arguments.
+        Missing keys will have their placeholders preserved.
+
+        Args:
+            format_string (str): The string to format
+            **kwargs: Keyword arguments for formatting
+
+        Returns:
+            str: The partially or fully formatted string
+        """
+        return self.format_map(format_string, kwargs)
+
+    def format_map(self, format_string: str, values: dict) -> str:
+        """
+        Format a string with the values given as a mapping.
+
+        Args:
+            format_string (str): The string to format
+            values (dict): Values for formatting
+
+        Returns:
+            str: The partially or fully formatted string
+        """
+        if not isinstance(format_string, str) or '%' not in format_string:
+            return format_string
+
+        def substitute(match: re.Match) -> str:
+            if match.group(0) == '%%':
+                return '%'
+            name, conversion = match.group(1), match.group(2)
+            if name in values:
+                value = values[name]
+            elif self.missing_key_handler is not None:
+                value = self.missing_key_handler(name)
+            else:
+                return match.group(0)
+            try:
+                return ('%' + conversion) % value
+            except (TypeError, ValueError):
+                return str(value)
+
+        return _PERCENT_PLACEHOLDER_RE.sub(substitute, format_string)
+
+
+partial_percent_formatter = PartialPercentFormatter()
+partial_percent_format = partial_percent_formatter.format
 
 class PlainStr(str):
     """

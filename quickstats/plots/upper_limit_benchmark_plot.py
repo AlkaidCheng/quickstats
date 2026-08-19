@@ -154,6 +154,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                  styles:Optional[Union[dict, str]]=None,
                  config:Optional[dict]=None,
                  styles_map:Optional[dict]=None,
+                 config_map:Optional[dict]=None,
                  template:Optional[Union[dict, str]]=None,
                  figure_index:Optional[int]=None,
                  verbosity:Union[int, str]='INFO'):
@@ -213,6 +214,9 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             otherwise defaults to the benchmark name itself.
         styles : dict or str, optional
             Global styles for plot elements.
+        config_map : dict, optional
+            Per-domain config overrides, e.g.
+            ``{'comparison': {'draw_reference_line': False}}``.
         config : dict, optional
             Plot configuration overrides. The class-specific options,
             each documented at its default in
@@ -253,7 +257,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                          color_map=color_map,
                          label_map=label_map,
                          styles=styles, config=config,
-                         styles_map=styles_map,
+                         styles_map=styles_map, config_map=config_map,
                          template=template,
                          figure_index=figure_index,
                          verbosity=verbosity)
@@ -778,7 +782,12 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             ('run2.SM2.1sigma'). A wildcard is refused: a name selects one
             handle, not a set.
         comparison_options : dict, optional
-            Options for the comparison panel.
+            The comparison panel: a ``'components'`` list of
+            ``reference`` / ``target`` pairs, with the extra per-component
+            keys ``benchmarks``, ``compare_keys`` and ``ignore_index``
+            (see :meth:`draw_comparison_data`). The full syntax, with
+            examples, is documented in
+            :doc:`/plotting/comparison-options`.
 
         Returns
         -------

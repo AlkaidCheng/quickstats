@@ -67,6 +67,7 @@ class PdfDistributionPlot(AbstractPlot):
                  styles:Optional[Union[dict, str]]=None,
                  styles_map:Optional[dict]=None,
                  config:Optional[dict]=None,
+                 config_map:Optional[dict]=None,
                  template:Optional[Union[dict, str]]=None,
                  figure_index:Optional[int]=None,
                  verbosity:Union[int, str]='INFO'):
@@ -79,6 +80,7 @@ class PdfDistributionPlot(AbstractPlot):
                          styles=styles,
                          styles_map=styles_map,
                          config=config,
+                         config_map=config_map,
                          template=template,
                          figure_index=figure_index,
                          verbosity=verbosity)
@@ -341,7 +343,6 @@ class PdfDistributionPlot(AbstractPlot):
                         blind_range:Optional[list[float]]=None,
                         error_format:Union[ErrorDisplayFormat, str]="errorbar",
                         error_styles:Optional[dict]=None,
-                        draw_ratio_line:bool=True,
                         name:Optional[str]=None):
         """Draw a target/reference comparison onto `ax` — `mode` 'ratio'
         or 'diff'/'difference' — and return the drawn handle; `name` scopes
@@ -425,18 +426,21 @@ class PdfDistributionPlot(AbstractPlot):
 
         if vmode == 0:
             centralize_axis(ax, which="y", ref_value=1)
-            if draw_ratio_line:
+            if self.get_target_config('draw_reference_line', 'comparison'):
                 ax.axhline(1, **self.get_target_styles('reference_line'))
         elif vmode == 1:
             centralize_axis(ax, which="y", ref_value=0)
-            if draw_ratio_line:
+            if self.get_target_config('draw_reference_line', 'comparison'):
                 ax.axhline(0, **self.get_target_styles('reference_line'))
         if ylabel is None:
             if vmode == 0:
                 ylabel = "Fit / Data"
             elif vmode == 1:
                 ylabel = "Fit - Data"
-        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
+        self.draw_axis_components(
+            ax, xlabel=xlabel, ylabel=ylabel,
+            combined_styles=self.get_target_styles(target='comparison'),
+        )
         return handle
 
     def set_annotation(self, params:Optional[dict]=None,
@@ -484,8 +488,73 @@ class PdfDistributionPlot(AbstractPlot):
              ypad:Optional[float]=None,
              legend_order:Optional[list[str]]=None):
         """Draw the selected datasets (all by default), with optional
-        blinding and comparison panels; returns the main axes, or
-        (main, ratio) axes when `comparison_options` is given."""
+        blinding and comparison panels.
+
+        Parameters
+        ----------
+        xlabel, ylabel : Optional[str], default None
+            Axis labels of the main panel.
+        datasets : Optional[list[str]], default None
+            Datasets to draw, by name (default: all loaded datasets).
+        logx, logy : bool, default False
+            Use a logarithmic x/y-axis.
+        blind_range : Optional[list[float]], default None
+            A ``[min, max]`` range of x blinded on every dataset drawn.
+        show_error : bool, default True
+            Draw the error decoration of each dataset.
+        plot_type : PdfPlotType or str, default 'errorbar'
+            Draw the distributions as points with error bars
+            ('errorbar') or as histogram bars ('hist').
+        comparison_options : Optional[Dict[str, Any]], default None
+            The comparison panel::
+
+                {'components': {'reference': 'data', 'target': 'fit',
+                                'error_styles': {'alpha': 0.3}},
+                 'ylabel': 'Fit / Data'}
+
+            A component's options default from the target dataset's; its
+            error options come from :meth:`set_error_options` on the
+            target, and an explicit ``'error_format': None`` draws it
+            without error decoration. The full syntax, with examples, is
+            documented in :doc:`/plotting/comparison-options`.
+        xmin, xmax, ymin, ymax : Optional[float], default None
+            Axis range of the main panel.
+        ypad : Optional[float], default None
+            Upper y-padding fraction of the main panel.
+        legend_order : Optional[list[str]], default None
+            Legend entry names, taken verbatim; defaults to the drawn
+            datasets with each blind entry appended as it is drawn.
+
+        Returns
+        -------
+        matplotlib.axes.Axes or (Axes, Axes)
+            The main axes, or (main, ratio) axes when
+            `comparison_options` is given.
+
+        Examples
+        --------
+        A fit drawn against data and compared on a ratio panel. The
+        comparison inherits the fit's shaded error band and recolors it:
+
+        >>> x = np.linspace(0, 10, 21)
+        >>> plot = PdfDistributionPlot(
+        ...     {'data': {'x': x, 'y': np.exp(-x / 3) * 100,
+        ...               'yerr': np.sqrt(np.exp(-x / 3) * 100)},
+        ...      'fit': {'x': x, 'y': np.exp(-x / 3.1) * 98}})
+        >>> plot.set_error_options('fit', display_format='fill',
+        ...                        styles={'alpha': 0.3})
+        >>> ax, ax_ratio = plot.draw(
+        ...     comparison_options={'reference': 'data', 'target': 'fit',
+        ...                         'error_styles': {'color': 'gray'}})
+
+        The same comparison with its own error display, overriding the
+        target's:
+
+        >>> ax, ax_ratio = plot.draw(
+        ...     comparison_options={'reference': 'data', 'target': 'fit',
+        ...                         'error_format': 'errorbar',
+        ...                         'error_styles': {'elinewidth': 2}})
+        """
         plot_type = PdfPlotType.parse(plot_type)
         datasets = self.resolve_datasets(datasets)
         if comparison_options is not None:
@@ -555,27 +624,42 @@ class PdfDistributionPlot(AbstractPlot):
         self.draw_legend(ax)
 
         if comparison_options is not None:
-            if not isinstance(comparison_options, list):
-                comparison_options = [comparison_options]
-            for options in comparison_options:
+            comparison_options = dict(comparison_options)
+            if 'components' not in comparison_options:
+                raise ValueError(
+                    "comparison_options is missing the 'components' key: a "
+                    "component is {'reference': <dataset>, "
+                    "'target': <dataset>, ...} (see "
+                    "docs/plotting/comparison-options)"
+                )
+            components = comparison_options.pop('components')
+            if not isinstance(components, list):
+                components = [components]
+            default_mode = comparison_options.pop('mode', 'ratio')
+            ylabel = comparison_options.pop('ylabel', None)
+            for options in components:
                 reference = options['reference']
                 target    = options['target']
-                mode      = options.get('mode', "ratio")
-                ylabel    = options.get('label')
-                labelsize = options.get('labelsize', None)
+                mode      = options.get('mode', default_mode)
                 styles    = options.get('styles', {})
-                draw_ratio_line = options.get('draw_ratio_line', True)
                 plot_options = self.plot_options.get(target, {})
                 plot_options = combine_dict(plot_options, styles)
                 if ('color' not in plot_options) and (target in self.colors):
                     plot_options['color'] = self.colors[target]
-                if (reference not in self.error_options) or \
-                   (self.error_options[reference]["display_format"] is None):
-                    error_format = None
+                # the component's own error options; anything not given on
+                # the component defaults from the target's error options
+                target_error_options = self.error_options.get(target, {})
+                if 'error_format' in options:
+                    error_format = options['error_format']
+                    if error_format is not None:
+                        error_format = ErrorDisplayFormat.parse(error_format)
+                else:
+                    error_format = target_error_options.get("display_format")
+                if error_format is None:
                     error_styles = None
                 else:
-                    error_format = self.error_options[reference]["display_format"]
-                    error_styles = self.error_options[reference]["styles"]
+                    error_styles = combine_dict(target_error_options.get("styles"),
+                                                options.get('error_styles'))
                 comparison_show_error = options.get('show_error', None)
                 if comparison_show_error is None:
                     comparison_show_error = show_error
@@ -589,10 +673,7 @@ class PdfDistributionPlot(AbstractPlot):
                                      show_error=comparison_show_error,
                                      error_format=error_format,
                                      error_styles=error_styles,
-                                     blind_range=blind_range,
-                                     draw_ratio_line=draw_ratio_line)
-                if labelsize is not None:
-                    ax_ratio.yaxis.label.set_size(labelsize)
+                                     blind_range=blind_range)
             ax.set(xlabel=None)
             ax.tick_params(axis="x", labelbottom=False)
 

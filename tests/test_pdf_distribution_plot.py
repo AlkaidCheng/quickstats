@@ -14,7 +14,8 @@ import pytest
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
-from matplotlib.colors import is_color_like, to_hex
+from matplotlib.collections import PolyCollection
+from matplotlib.colors import is_color_like, to_hex, to_rgb
 from matplotlib.lines import Line2D
 from matplotlib.container import BarContainer, ErrorbarContainer
 
@@ -267,7 +268,7 @@ class TestModernizationFixes:
         plot = PdfDistributionPlot({'A': {'x': x, 'y': y},
                                     'B': {'x': x, 'y': np.zeros_like(x)}})
         with pytest.raises(ValueError, match='no bins to compare'):
-            plot.draw(comparison_options={'reference': 'A', 'target': 'B'})
+            plot.draw(comparison_options={'components': [{'reference': 'A', 'target': 'B'}]})
 
 
 class TestBlindLabelResolution:
@@ -345,7 +346,8 @@ class TestDatasetSurface:
     @pytest.mark.parametrize('role', ['reference', 'target'])
     def test_an_unknown_comparison_name_raises_the_standard_diagnostic(self, role):
         plot = self._two_dataset_plot()
-        options = {'reference': 'A', 'target': 'B', role: 'nope'}
+        options = {'components': [
+            {'reference': 'A', 'target': 'B', role: 'nope'}]}
         with pytest.raises(
                 ValueError,
                 match=r"unknown dataset 'nope'; known: \['A', 'B'\]"):
@@ -420,8 +422,165 @@ class TestDomainScopedStyles:
         plot = PdfDistributionPlot(
             self._data(),
             styles={'B.errorbar': {'marker': 'v'}})
-        ax = plot.draw(comparison_options={'reference': 'A', 'target': 'B'})
+        ax = plot.draw(comparison_options={'components': [{'reference': 'A', 'target': 'B'}]})
         ax_ratio = ax[1] if isinstance(ax, (tuple, list)) else None
         assert ax_ratio is not None
         assert 'v' in {line.get_marker() for line in ax_ratio.lines}
+
+
+class TestComparisonEnvelope:
+
+    def teardown_method(self):
+        plt.close('all')
+
+    def test_a_missing_components_key_is_refused(self):
+        x = np.linspace(0, 10, 21)
+        plot = PdfDistributionPlot(
+            {'A': {'x': x, 'y': np.exp(-x / 3) * 100},
+             'B': {'x': x, 'y': np.exp(-x / 5) * 80}})
+        with pytest.raises(ValueError, match="'components'"):
+            plot.draw(comparison_options={'reference': 'A', 'target': 'B'})
+
+    def test_comparison_scoped_styles_reach_the_panel_ylabel(self):
+        x = np.linspace(0, 10, 21)
+        plot = PdfDistributionPlot(
+            {'A': {'x': x, 'y': np.exp(-x / 3) * 100},
+             'B': {'x': x, 'y': np.exp(-x / 5) * 80}},
+            styles={'comparison.ylabel': {'fontsize': 23}})
+        _, ax_ratio = plot.draw(comparison_options={
+            'components': {'reference': 'A', 'target': 'B'}})
+        assert ax_ratio.yaxis.label.get_size() == 23
+
+    def test_panel_label_is_a_top_level_key(self):
+        x = np.linspace(0, 10, 21)
+        plot = PdfDistributionPlot(
+            {'A': {'x': x, 'y': np.exp(-x / 3) * 100},
+             'B': {'x': x, 'y': np.exp(-x / 5) * 80}})
+        _, ax_ratio = plot.draw(comparison_options={
+            'components': {'reference': 'A', 'target': 'B'},
+            'ylabel': 'Data / MC'})
+        assert ax_ratio.get_ylabel() == 'Data / MC'
+
+
+class TestReferenceLineConfig:
+
+    def teardown_method(self):
+        plt.close('all')
+
+    @staticmethod
+    def _ratio_axis(**ctor_kw):
+        x = np.linspace(0, 10, 21)
+        plot = PdfDistributionPlot(
+            {'A': {'x': x, 'y': np.exp(-x / 3) * 100},
+             'B': {'x': x, 'y': np.exp(-x / 5) * 80}}, **ctor_kw)
+        _, ax_ratio = plot.draw(
+            comparison_options={'components': [{'reference': 'A', 'target': 'B'}]})
+        return ax_ratio
+
+    @staticmethod
+    def _horizontal_lines(ax):
+        return [line for line in ax.lines
+                if len(set(np.asarray(line.get_ydata()))) == 1]
+
+    def test_the_reference_line_draws_by_default(self):
+        assert self._horizontal_lines(self._ratio_axis())
+
+    def test_the_config_option_turns_it_off(self):
+        ax_ratio = self._ratio_axis(config={'draw_reference_line': False})
+        assert not self._horizontal_lines(ax_ratio)
+
+    def test_the_comparison_scoped_config_turns_it_off(self):
+        ax_ratio = self._ratio_axis(
+            config_map={'comparison': {'draw_reference_line': False}})
+        assert not self._horizontal_lines(ax_ratio)
+
+
+class TestComparisonComponentOptions:
+    """A comparison component carries its own plot/error options,
+    defaulting from the target's; the reference contributes data only."""
+
+    def teardown_method(self):
+        plt.close('all')
+
+    @staticmethod
+    def _plot():
+        x = np.linspace(0, 10, 21)
+        return PdfDistributionPlot(
+            {'A': {'x': x, 'y': np.exp(-x / 3) * 100,
+                   'yerr': np.sqrt(np.exp(-x / 3) * 100)},
+             'B': {'x': x, 'y': np.exp(-x / 5) * 80,
+                   'yerr': np.sqrt(np.exp(-x / 5) * 80)}})
+
+    @staticmethod
+    def _fills(ax):
+        return [c for c in ax.collections if isinstance(c, PolyCollection)]
+
+    @staticmethod
+    def _errorbar_lines(ax):
+        container = next(c for c in ax.containers
+                         if isinstance(c, ErrorbarContainer))
+        return container.lines
+
+    def test_the_target_error_options_drive_the_comparison(self):
+        plot = self._plot()
+        plot.set_error_options('B', display_format='fill',
+                               styles={'alpha': 0.35})
+        _, ax_ratio = plot.draw(
+            comparison_options={'components': [{'reference': 'A', 'target': 'B'}]})
+        assert len(self._fills(ax_ratio)) == 1
+
+    def test_the_reference_error_options_do_not_affect_the_comparison(self):
+        plot = self._plot()
+        plot.set_error_options('A', display_format='fill',
+                               styles={'alpha': 0.35})
+        _, ax_ratio = plot.draw(
+            comparison_options={'components': [{'reference': 'A', 'target': 'B'}]})
+        assert not self._fills(ax_ratio)
+        # the target's default errorbar decoration applies instead
+        _, caplines, barlinecols = self._errorbar_lines(ax_ratio)
+        assert len(caplines) == 2
+        assert np.atleast_1d(barlinecols[0].get_linewidth())[0] == 1
+
+    def test_a_component_error_format_override_wins(self):
+        plot = self._plot()
+        plot.set_error_options('B', display_format='fill',
+                               styles={'alpha': 0.35})
+        _, ax_ratio = plot.draw(
+            comparison_options={'components': [{'reference': 'A', 'target': 'B',
+                                'error_format': 'errorbar',
+                                'error_styles': {'elinewidth': 4}}]})
+        assert not self._fills(ax_ratio)
+        _, _, barlinecols = self._errorbar_lines(ax_ratio)
+        assert np.atleast_1d(barlinecols[0].get_linewidth())[0] == 4
+
+    def test_component_error_styles_merge_over_the_targets(self):
+        plot = self._plot()
+        plot.set_error_options('B', display_format='fill',
+                               styles={'alpha': 0.35})
+        _, ax_ratio = plot.draw(
+            comparison_options={'components': [{'reference': 'A', 'target': 'B',
+                                'error_styles': {'color': 'gray'}}]})
+        facecolor = self._fills(ax_ratio)[0].get_facecolor()[0]
+        # the component's color applies, the target's alpha is kept
+        assert np.allclose(facecolor[:3], to_rgb('gray'))
+        assert facecolor[3] == pytest.approx(0.35)
+
+    def test_a_component_error_format_none_disables_the_decoration(self):
+        plot = self._plot()
+        _, ax_ratio = plot.draw(
+            comparison_options={'components': [{'reference': 'A', 'target': 'B',
+                                'error_format': None}]})
+        assert not self._fills(ax_ratio)
+        _, caplines, barlinecols = self._errorbar_lines(ax_ratio)
+        assert len(caplines) == 0
+        assert np.atleast_1d(barlinecols[0].get_linewidth())[0] == 0
+
+    def test_a_target_error_format_none_disables_the_decoration(self):
+        plot = self._plot()
+        plot.set_error_options('B', display_format=None)
+        _, ax_ratio = plot.draw(
+            comparison_options={'components': [{'reference': 'A', 'target': 'B'}]})
+        _, caplines, barlinecols = self._errorbar_lines(ax_ratio)
+        assert len(caplines) == 0
+        assert np.atleast_1d(barlinecols[0].get_linewidth())[0] == 0
 

@@ -1,5 +1,6 @@
-"""Tests for DataModelingPlot: reserved role names, the per-target format
-cascade, the standard ctor surface and the comparison panel."""
+"""Tests for DataModelingPlot: the mapping-only intake, reserved role
+names, the per-target format cascade, the standard ctor surface and the
+comparison panel."""
 import typing
 
 import matplotlib
@@ -26,10 +27,54 @@ def hist2():
 
 
 @pytest.fixture
-def plot(hist):
-    return DataModelingPlot({'obs': hist})
+def plot(hist, hist2):
+    return DataModelingPlot({'obs': hist, 'fit': hist2})
 
 
+class TestMappingOnlyIntake:
+    """Data is a mapping of at least two named datasets, and a draw names
+    targets for both roles."""
+
+    def test_a_single_histogram_is_rejected(self, hist):
+        with pytest.raises(TypeError, match='HistogramPlot'):
+            DataModelingPlot(hist)
+
+    def test_a_one_element_mapping_is_rejected(self, hist):
+        with pytest.raises(ValueError, match='at least two named datasets'):
+            DataModelingPlot({'obs': hist})
+
+    def test_an_empty_mapping_is_rejected(self):
+        with pytest.raises(ValueError, match='at least two named datasets'):
+            DataModelingPlot({})
+
+    def test_a_rejected_input_leaves_the_plot_unchanged(self, plot, hist):
+        with pytest.raises(ValueError):
+            plot.load_data({'other': hist})
+        assert list(plot.data) == ['obs', 'fit']
+
+    def test_missing_data_targets_is_refused(self, plot):
+        with pytest.raises(
+                ValueError,
+                match='data_targets must name at least one dataset'):
+            plot.draw(None, 'fit')
+
+    def test_missing_model_targets_is_refused(self, plot):
+        with pytest.raises(
+                ValueError,
+                match='model_targets must name at least one dataset'):
+            plot.draw('obs', None)
+
+    def test_an_empty_role_list_is_refused(self, plot):
+        with pytest.raises(ValueError, match='model_targets'):
+            plot.draw('obs', [])
+
+    def test_a_none_target_is_an_unknown_name(self, plot):
+        with pytest.raises(ValueError, match='unknown dataset'):
+            plot.draw([None], 'fit')
+
+    def test_an_unknown_target_is_rejected_up_front(self, plot):
+        with pytest.raises(ValueError, match='unknown dataset'):
+            plot.resolve_plot_options({'DATA': ['obs'], 'MODEL': ['nope']})
 
 
 class TestReservedRoleNames:
@@ -39,15 +84,15 @@ class TestReservedRoleNames:
 
     @pytest.mark.parametrize(
         'name', ['DATA', 'MODEL', 'COMPARISON', 'BINNED', 'ANALYTIC'])
-    def test_a_target_named_after_a_role_is_rejected(self, hist, name):
+    def test_a_target_named_after_a_role_is_rejected(self, hist, hist2, name):
         with pytest.raises(ValueError, match='is reserved'):
-            DataModelingPlot({name: hist})
+            DataModelingPlot({name: hist, 'other': hist2})
 
     @pytest.mark.parametrize('name', ['obs', 'pdf', 'data', 'model'])
-    def test_an_ordinary_target_is_accepted(self, hist, name):
+    def test_an_ordinary_target_is_accepted(self, hist, hist2, name):
         # the class's own vocabulary is refused, not its spelling
-        plot = DataModelingPlot({name: hist})
-        assert list(plot.data) == [name]
+        plot = DataModelingPlot({name: hist, 'other': hist2})
+        assert list(plot.data) == [name, 'other']
 
     def test_the_whole_vocabulary_is_reserved(self):
         # the scope words are reserved too, though no target can reach them
@@ -94,20 +139,18 @@ class TestTheDefectsTheRejectionCloses:
         assert clean == plot.config['plot_format']
         assert spelt == plot.config_map.get('BINNED.DATA')['plot_format']
 
-    def test_a_comparison_config_entry_reaches_the_comparison_panel(self, hist):
+    def test_a_comparison_config_entry_reaches_the_comparison_panel(self, plot):
         # the panel resolves get_target_config(option, f'{scope}.COMPARISON'),
         # whose cascade visits the bare 'COMPARISON'
-        plot = DataModelingPlot({'obs': hist})
         plot.config_map['COMPARISON'] = {'comparison_mode': 'HIJACKED'}
         assert plot.get_target_config(
             'comparison_mode', 'BINNED.COMPARISON') == 'HIJACKED'
 
-    def test_a_scope_word_is_unreachable_from_the_key_it_leads(self, hist):
+    def test_a_scope_word_is_unreachable_from_the_key_it_leads(self, plot):
         # why the scope words are reserved against the future rather than
         # against a defect: the cascade is right-anchored, so a leading word
         # is a left prefix and is never visited. This pins the property the
         # reservation deliberately does not rely on.
-        plot = DataModelingPlot({'obs': hist})
         plot.config_map['BINNED'] = {'comparison_mode': 'HIJACKED'}
         assert plot.get_target_config(
             'comparison_mode', 'BINNED.COMPARISON') == 'ratio'
@@ -151,8 +194,8 @@ class TestCtorSurface:
         assert (with_map_options['fit']['styles']['color']
                 == without_map_options['obs']['styles']['color'])
 
-    def test_color_cycle_map_is_accepted(self, hist):
-        plot = DataModelingPlot({'obs': hist},
+    def test_color_cycle_map_is_accepted(self, hist, hist2):
+        plot = DataModelingPlot({'obs': hist, 'fit': hist2},
                                 color_cycle_map={'obs': 'viridis'})
         assert plot.color_cycle_map.get('obs') is not None
 
@@ -191,40 +234,18 @@ class TestFormatResolution:
         # the untouched target keeps the role default
         assert options['fit']['plot_format'] == PlotFormat.HIST
 
-    def test_wildcard_scope_reaches_the_formats(self, hist):
+    def test_wildcard_scope_reaches_the_formats(self, hist, hist2):
         # the same entry must drive the formats and the other options alike
         plot = DataModelingPlot(
-            {'obs': hist},
+            {'obs': hist, 'fit': hist2},
             config_map={'ob*': {'plot_format': 'errorbar',
                                 'isolate_error_legend': True}})
-        options = plot.resolve_plot_options({'DATA': ['obs'], 'MODEL': None})
+        options = plot.resolve_plot_options({'DATA': ['obs'],
+                                             'MODEL': ['fit']})
         assert options['obs']['plot_format'] == PlotFormat.ERRORBAR
         assert options['obs']['error_styles']['label'] == 'obs.error'
 
-    def test_single_histogram_takes_the_role_default(self, hist):
-        # the un-named target must not pick up the global config as if the
-        # root node were its config_map entry
-        binned = DataModelingPlot(hist)
-        options = binned.resolve_plot_options({'DATA': [None], 'MODEL': None})
-        assert options[None]['plot_format'] == PlotFormat.HIST
-        analytic = DataModelingPlot(hist, analytic_model=True)
-        options = analytic.resolve_plot_options({'DATA': [None], 'MODEL': None})
-        assert options[None]['plot_format'] == PlotFormat.ERRORBAR
-        assert options[None]['error_format'] == ErrorDisplayFormat.ERRORBAR
-
-    def test_single_histogram_analytic_draws_errorbar(self, hist):
-        plot = DataModelingPlot(hist, analytic_model=True)
-        ax = plot.draw([None], None)
-        assert len(ax.patches) == 0
-        assert len(ax.lines) > 0
-
-    def test_no_targets_is_refused(self, hist):
-        plot = DataModelingPlot({'obs': hist})
-        with pytest.raises(RuntimeError, match='No targets'):
-            plot.resolve_plot_options({'DATA': None, 'MODEL': None})
-
-    def test_a_target_in_both_roles_is_refused(self, hist):
-        plot = DataModelingPlot({'obs': hist})
+    def test_a_target_in_both_roles_is_refused(self, plot):
         with pytest.raises(RuntimeError, match='overlap'):
             plot.resolve_plot_options({'DATA': ['obs'], 'MODEL': ['obs']})
 

@@ -59,6 +59,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- DataModelingPlot requires a mapping of at least two named datasets and both draw target roles. (!568)
 - VariableDistributionPlot's sample-group names register as naming atoms, so an invalid or sample-conflicting group key is refused at construction. (!567)
 - NPRankingPlot loads a pulls directory or a standard frame, draws one page at a time, and keeps its paginating and PDF-combining plot surface. (!566)
 - NPRankingPlot's x-axis labels are the pull_xlabel and impact_xlabel draw options, defaulting from the label map. (!566)
@@ -170,6 +171,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- DataModelingPlot's un-named single-histogram input and the [None] target spelling. (!568)
 - NPRankingPlot's extract_pull_results and get_processed_data methods and draw's data and rank_start parameters. (!566)
 - The analysis_label_options constructor option of the plot classes and the analysis-label parameter of the frame builders; the label is added through add_analysis_label. (!553)
 - General2DPlot's config_map constructor option, which nothing in its chain consumed. (!551)

@@ -8,7 +8,7 @@ from collections.abc import Callable, Sequence
 from matplotlib.axes import Axes
 
 from quickstats.core import mappings as mp
-from .core import PlotFormat, ErrorDisplayFormat
+from .core import DataFormat, PlotFormat, ErrorDisplayFormat
 from .histogram_plot import HistogramPlot
 from .colors import ColormapType, ColorType
 
@@ -64,6 +64,10 @@ class DataModelingPlot(HistogramPlot):
         {'DATA', 'MODEL', 'COMPARISON', 'BINNED', 'ANALYTIC'}
     )
 
+    # a data/model pair is the class's point: the input is a mapping of at
+    # least two named datasets (the minimum is enforced in parse_data)
+    DATA_FORMAT = DataFormat.MAPPING
+
     STYLES_MAP = {
         'DATA.*': {
             'errorbar': {
@@ -117,7 +121,7 @@ class DataModelingPlot(HistogramPlot):
 
     def __init__(
         self,
-        data: Union[Histogram1D, dict[str, Histogram1D]],
+        data: dict[str, Histogram1D],
         analytic_model: bool = False,
         color_map: Optional[dict[str, ColorType]] = None,
         color_cycle: Optional[ColormapType] = None,
@@ -136,11 +140,13 @@ class DataModelingPlot(HistogramPlot):
 
         Parameters
         ----------
-        data : Union[Histogram1D, Dict[str, Histogram1D]]
-            Input histograms. Either a single histogram (drawn un-named:
-            pass ``data_targets=[None]`` to :meth:`draw`) or a dictionary
-            mapping target names to histograms. A target name must be a
-            naming atom outside ``RESERVED_NAMES``.
+        data : Dict[str, Histogram1D]
+            Input histograms: a dictionary mapping target names to
+            histograms, holding at least two datasets (the data and the
+            models drawn against them). A target name may not contain
+            ``.`` or ``*`` or reuse one of the class's reserved words
+            (``RESERVED_NAMES``). A single histogram on its own belongs
+            to :class:`~quickstats.plots.HistogramPlot`.
         analytic_model : bool, default False
             Whether the models are analytic (continuous) rather than binned.
             Selects the ``'ANALYTIC.<role>'`` (errorbar / fill) over the
@@ -185,10 +191,11 @@ class DataModelingPlot(HistogramPlot):
         Raises
         ------
         TypeError
-            If `data`, or a value of the dictionary, is not a histogram.
+            If `data` is not a dictionary, or a value of the dictionary
+            is not a histogram.
         ValueError
-            If a target name is not a valid naming atom outside the
-            reserved vocabulary.
+            If the dictionary holds fewer than two datasets, or a target
+            name contains ``.`` or ``*`` or is a reserved word.
         """
         super().__init__(
             data=data,
@@ -206,10 +213,47 @@ class DataModelingPlot(HistogramPlot):
         self.update_color_cycle_map(color_cycle_map)
         self.analytic_model = analytic_model
 
+    def parse_data(self, data: Any) -> dict[str, Histogram1D]:
+        """
+        Read `data` as a mapping of at least two named histograms.
+
+        Parameters
+        ----------
+        data : Any
+            The input data, as the caller supplied it.
+
+        Returns
+        -------
+        Dict[str, Histogram1D]
+            The value ``self.data`` takes.
+
+        Raises
+        ------
+        TypeError
+            If `data` is not a dictionary, or a value of the dictionary
+            cannot be read as a histogram.
+        ValueError
+            If the dictionary holds fewer than two datasets, or names one
+            by an invalid key.
+        """
+        if not isinstance(data, dict):
+            raise TypeError(
+                f'data must be {self._data_form_text()}, got '
+                f'{type(data).__name__}; to plot a single histogram, use '
+                'HistogramPlot'
+            )
+        if len(data) < 2:
+            raise ValueError(
+                'data must hold at least two named datasets (the data and '
+                'the models drawn against them); to plot a single '
+                'histogram, use HistogramPlot'
+            )
+        return super().parse_data(data)
+
     def _target_format_option(
         self,
         name: str,
-        target: Optional[str]
+        target: str
     ) -> Optional[Any]:
         """
         Resolve a per-target ``plot_format`` / ``error_format`` override.
@@ -222,16 +266,14 @@ class DataModelingPlot(HistogramPlot):
         ----------
         name : str
             The config option ('plot_format' or 'error_format').
-        target : Optional[str]
-            The target name; None resolves no override.
+        target : str
+            The target name.
 
         Returns
         -------
         Optional[Any]
             The value carried by the most specific matching scope, or None.
         """
-        if target is None:
-            return None
         for scope in self._matching_scopes(self.config_map.domains, target):
             entry = self.config_map.get(scope)
             if entry is not None and entry.get(name) is not None:
@@ -240,16 +282,16 @@ class DataModelingPlot(HistogramPlot):
 
     def resolve_plot_options(
         self,
-        targets: dict[str, Optional[list[Optional[str]]]]
+        targets: dict[str, Union[str, list[str]]]
     ) -> dict[str, Any]:
         """
         Resolve the drawing options for each target.
 
         Parameters
         ----------
-        targets : Dict[str, Optional[List[Optional[str]]]]
+        targets : Dict[str, Union[str, List[str]]]
             The targets to draw, keyed by role: ``'DATA'`` and ``'MODEL'``,
-            each a list of target names (or None for a role not drawn).
+            each a dataset name or a non-empty list of dataset names.
 
         Returns
         -------
@@ -260,13 +302,32 @@ class DataModelingPlot(HistogramPlot):
 
         Raises
         ------
+        ValueError
+            If a role names no target, or a named target is unknown or
+            duplicated.
         RuntimeError
-            If no targets are given, or a target appears in both roles.
+            If no data is loaded, or a target appears in both roles.
         """
-        data_targets = list(targets['DATA']) if targets['DATA'] else []
-        model_targets = list(targets['MODEL']) if targets['MODEL'] else []
-        if not data_targets and not model_targets:
-            raise RuntimeError('No targets to draw')
+        if self.data is None:
+            raise RuntimeError('no data loaded')
+        resolved: dict[str, list[str]] = {}
+        for role, param in (('DATA', 'data_targets'),
+                            ('MODEL', 'model_targets')):
+            requested = targets.get(role)
+            if isinstance(requested, str):
+                requested = [requested]
+            if not requested:
+                raise ValueError(
+                    f'{param} must name at least one dataset to draw in '
+                    f'the {role} role; a draw requires both data_targets '
+                    'and model_targets (to draw one role alone, use '
+                    'HistogramPlot)'
+                )
+            resolved[role] = self._resolve_selection(
+                requested, list(self.data), 'dataset'
+            )
+        data_targets = resolved['DATA']
+        model_targets = resolved['MODEL']
         overlap_targets = set(data_targets).intersection(set(model_targets))
         if overlap_targets:
             raise RuntimeError(
@@ -354,8 +415,8 @@ class DataModelingPlot(HistogramPlot):
 
     def draw(
         self,
-        data_targets: Optional[Union[str, list[Optional[str]]]],
-        model_targets: Optional[Union[str, list[str]]],
+        data_targets: Union[str, list[str]],
+        model_targets: Union[str, list[str]],
         xlabel: Optional[str] = None,
         ylabel: Optional[str] = None,
         unit: Optional[str] = None,
@@ -377,14 +438,17 @@ class DataModelingPlot(HistogramPlot):
         """
         Draw the data and model histograms.
 
+        Every draw names targets for both roles: the ``DATA`` targets are
+        drawn against the ``MODEL`` targets.
+
         Parameters
         ----------
-        data_targets : Optional[Union[str, List[Optional[str]]]]
-            The target(s) drawn in the ``DATA`` role; pass ``[None]`` for
-            the un-named single-histogram input.
-        model_targets : Optional[Union[str, List[str]]]
-            The target(s) drawn in the ``MODEL`` role, or None when no
-            model is drawn.
+        data_targets : Union[str, List[str]]
+            The target(s) drawn in the ``DATA`` role: a dataset name or a
+            non-empty list of dataset names.
+        model_targets : Union[str, List[str]]
+            The target(s) drawn in the ``MODEL`` role: a dataset name or a
+            non-empty list of dataset names.
         xlabel : Optional[str], default None
             The x-axis label.
         ylabel : Optional[str], default None
@@ -425,11 +489,13 @@ class DataModelingPlot(HistogramPlot):
         Union[Axes, Tuple[Axes, Axes]]
             The main axis, or the (main, comparison) axes when a
             comparison panel is drawn.
+
+        Raises
+        ------
+        ValueError
+            If a role names no target, or a named target is unknown or
+            duplicated.
         """
-        if isinstance(data_targets, str):
-            data_targets = [data_targets]
-        if isinstance(model_targets, str):
-            model_targets = [model_targets]
         targets = {
             'DATA': data_targets,
             'MODEL': model_targets

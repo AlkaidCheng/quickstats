@@ -6,6 +6,7 @@ import pandas as pd
 from quickstats import mappings as mp
 from quickstats.core.typing import Real
 from .abstract_plot import AbstractPlot
+from .core import DataFormat, as_dataframe
 from .limit_schema import DEFAULT_LIMIT_COLUMN_MAP
 from .template import (
     create_transform,
@@ -18,6 +19,9 @@ from .colors import (
 )
 
 class UpperLimit1DPlot(AbstractPlot):
+
+    parse_dataset = staticmethod(as_dataframe)
+    DATA_FORMAT = DataFormat.SINGLE
 
     STYLES = {
         'figure': {
@@ -117,7 +121,7 @@ class UpperLimit1DPlot(AbstractPlot):
 
     def __init__(
         self,
-        df: pd.DataFrame,
+        data: pd.DataFrame,
         color_map: Optional[dict[str, ColorType]] = None,
         label_map: Optional[dict[str, str]] = None,
         column_map: Optional[dict[str, str]] = None,
@@ -131,7 +135,7 @@ class UpperLimit1DPlot(AbstractPlot):
         """
         Parameters
         ----------
-        df : pandas.DataFrame
+        data : pandas.DataFrame
             One row per drawn target, indexed by target name, with the
             limit values read through :attr:`UpperLimit1DPlot.COLUMN_MAP`
             ('observed'/'expected' as single columns, '1sigma'/'2sigma'
@@ -140,13 +144,13 @@ class UpperLimit1DPlot(AbstractPlot):
         The remaining options match the sibling limit plots' documented
         options.
         """
-        self.df = df
         # merged up the MRO, as COLOR_MAP and LABEL_MAP are, so a subclass
         # renaming one column keeps the rest rather than replacing the map
         self.column_map = mp.merge_classattr(type(self), 'COLUMN_MAP', copy=True)
         self.column_map &= column_map
         self._reference_limit_artists = []
         super().__init__(
+            data=data,
             color_map=color_map,
             label_map=label_map,
             styles=styles,
@@ -244,7 +248,8 @@ class UpperLimit1DPlot(AbstractPlot):
         self,
         targets: Optional[list[str]]=None
     ) -> list[str]:
-        targets = self._resolve_selection(targets, list(self.df.index), 'row')
+        rows = list(self.get_dataset(copy=False).index)
+        targets = self._resolve_selection(targets, rows, 'row')
         # the rows come from the index and are re-derived every draw, so they
         # are bound rather than declared; a row of '125.09' is a mass point
         for target in targets:
@@ -314,9 +319,10 @@ class UpperLimit1DPlot(AbstractPlot):
         ax = self.draw_frame(logx=logx)
         transform = create_transform(transform_x='axis', transform_y='data')
 
+        df = self.get_dataset(copy=False)
         handles = {}
         for i, target in enumerate(targets):
-            data = self.df.loc[target].to_dict()
+            data = df.loc[target].to_dict()
             for column in columns:
                 resolved_column = self.column_map.get(column, column)
                 # point limit

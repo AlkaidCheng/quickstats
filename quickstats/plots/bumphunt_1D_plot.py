@@ -1,6 +1,7 @@
 from typing import Any, Optional, Union
 
 from quickstats.plots import AbstractPlot
+from quickstats.plots.core import DataFormat, as_instance_of
 from quickstats.concepts import Histogram1D
 from quickstats.plots.template import centralize_axis
 
@@ -36,6 +37,11 @@ class BumpHunt1DPlot(AbstractPlot):
     the significance-panel handles (``significance.data``,
     ``significance.bump``) are registered against that panel's axis, so they
     appear only in a legend drawn on it (``draw_legend(ax_significance)``).
+
+    The histograms load through the standard dataset surface as the named
+    datasets ``'data'``, ``'ref'`` and ``'significance'``:
+    ``load_data({'data': ..., 'ref': ...})`` replaces them all at once,
+    on the same one-shared-binning terms as the constructor.
 
     Parameters
     ----------
@@ -131,6 +137,12 @@ class BumpHunt1DPlot(AbstractPlot):
         'polygon_legend_handle': 'line'
     }
 
+    # the three roles the mapping may name, each one dataset
+    DATASET_NAMES = ('data', 'ref', 'significance')
+
+    parse_dataset = staticmethod(as_instance_of(Histogram1D))
+    DATA_FORMAT = DataFormat.MAPPING
+
     def __init__(self,
                  data_hist: Histogram1D,
                  ref_hist: Histogram1D,
@@ -143,8 +155,11 @@ class BumpHunt1DPlot(AbstractPlot):
                  template: Optional[Union[str, dict]] = None,
                  figure_index: Optional[int] = None,
                  verbosity: Optional[Union[int, str]] = 'INFO'):
-        self.set_input(data_hist, ref_hist, sig_hist=sig_hist)
-        super().__init__(color_map=color_map,
+        data = {'data': data_hist, 'ref': ref_hist}
+        if sig_hist is not None:
+            data['significance'] = sig_hist
+        super().__init__(data=data,
+                         color_map=color_map,
                          label_map=label_map,
                          styles=styles,
                          styles_map=styles_map,
@@ -153,41 +168,49 @@ class BumpHunt1DPlot(AbstractPlot):
                          figure_index=figure_index,
                          verbosity=verbosity)
 
-    def set_input(self, data_hist: Histogram1D,
-                  ref_hist: Histogram1D,
-                  sig_hist: Optional[Histogram1D] = None) -> None:
+    def parse_data(self, data: Any) -> dict[str, Histogram1D]:
         """
-        Set the input histograms.
+        Read the histogram mapping, holding the required ``'data'`` and
+        ``'ref'`` datasets and the optional ``'significance'``, all on one
+        shared binning.
 
         Parameters
         ----------
-        data_hist : Histogram1D
-            The observed data histogram.
-        ref_hist : Histogram1D
-            The reference histogram; must share the data histogram's binning.
-        sig_hist : Histogram1D, optional
-            The per-bin significance histogram; must share the data
-            histogram's binning.
+        data : dict of (str, Histogram1D)
+            The input histograms, keyed by role.
+
+        Returns
+        -------
+        dict of (str, Histogram1D)
+            The value ``self.data`` takes.
 
         Raises
         ------
         TypeError
-            If an input is not a Histogram1D.
+            If the input is not a mapping, or a dataset is not a Histogram1D.
         ValueError
-            If the binnings do not match.
+            If a required dataset is missing, a key names no role, or the
+            binnings do not match.
         """
-        for name, hist in [('data_hist', data_hist), ('ref_hist', ref_hist)]:
-            if not isinstance(hist, Histogram1D):
-                raise TypeError(f'`{name}` must be a Histogram1D, got {type(hist).__name__}')
-        if (sig_hist is not None) and not isinstance(sig_hist, Histogram1D):
-            raise TypeError(f'`sig_hist` must be a Histogram1D, got {type(sig_hist).__name__}')
-        if data_hist.binning != ref_hist.binning:
-            raise ValueError('`data_hist` and `ref_hist` must have the same binning')
-        if (sig_hist is not None) and (sig_hist.binning != data_hist.binning):
-            raise ValueError('`data_hist` and `sig_hist` must have the same binning')
-        self.data_hist = data_hist
-        self.ref_hist = ref_hist
-        self.sig_hist = sig_hist
+        data = super().parse_data(data)
+        unknown = sorted(set(data) - set(self.DATASET_NAMES))
+        if unknown:
+            raise ValueError(
+                f'unknown dataset name(s): {", ".join(map(repr, unknown))}; '
+                f'the datasets are {list(self.DATASET_NAMES)}'
+            )
+        missing = [name for name in ('data', 'ref') if name not in data]
+        if missing:
+            raise ValueError(
+                f'missing required dataset(s): {", ".join(map(repr, missing))}'
+            )
+        for name in ('ref', 'significance'):
+            if (name in data) and (data[name].binning != data['data'].binning):
+                raise ValueError(
+                    f"the '{name}' histogram must share the 'data' "
+                    "histogram's binning"
+                )
+        return data
 
     def _resolve_bump_edge(self, bump_edge) -> tuple[float, float]:
         """Validate the bump window as an ordered (low, high) pair."""
@@ -275,9 +298,10 @@ class BumpHunt1DPlot(AbstractPlot):
             The main axis, or (main axis, significance axis) when the
             significance panel is drawn.
         """
-        data_hist = self.data_hist
-        ref_hist = self.ref_hist
-        sig_hist = self.sig_hist
+        data_hist = self.get_dataset('data', copy=False)
+        ref_hist = self.get_dataset('ref', copy=False)
+        sig_hist = (self.get_dataset('significance', copy=False)
+                    if 'significance' in self.dataset_names else None)
         if normalize:
             data_hist = data_hist.normalize()
             ref_hist = ref_hist.normalize()

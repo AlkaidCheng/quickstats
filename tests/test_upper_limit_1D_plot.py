@@ -259,6 +259,43 @@ class TestColumnMapComposition:
         assert UpperLimit1DPlot.COLUMN_MAP == before
 
 
+class TestStandardIntake:
+    """The frame reads through the standard dataset surface (SINGLE format):
+    the ctor's `data` loads via load_data and the draw reads via get_dataset,
+    with the single-frame render unchanged."""
+
+    def test_the_frame_is_the_single_dataset(self, limits):
+        plot = UpperLimit1DPlot(limits)
+        assert plot.get_dataset(copy=False) is limits
+
+    def test_load_data_replaces_the_rows(self, limits):
+        plot = UpperLimit1DPlot(limits)
+        plot.draw()
+        plot.load_data(limits.iloc[:2])
+        ax = plot.draw()
+        ticks = [t.get_text() for t in ax.get_yticklabels()]
+        assert ticks == ['bbyy', 'bbtautau']
+
+    def test_the_default_render_parity_pin(self, limits):
+        """The single-frame render: one marker line and one band per row and
+        drawn column, the canonical legend, and row names as tick labels."""
+        import matplotlib.colors as mcolors
+        ax = UpperLimit1DPlot(limits).draw()
+        marker_lines = [line for line in ax.lines if line.get_markevery() == [1]]
+        bands = [coll for coll in ax.collections
+                 if 'Poly' in type(coll).__name__]
+        assert len(marker_lines) == 6      # observed + expected, three rows
+        assert len(bands) == 6             # 1sigma + 2sigma, three rows
+        assert [t.get_text() for t in ax.get_legend().get_texts()] == [
+            'Observed limit (95% CL)', 'Expected limit (95% CL)',
+            r'Expected limit $\pm 1\sigma$', r'Expected limit $\pm 2\sigma$']
+        assert [t.get_text() for t in ax.get_yticklabels()] == [
+            'bbyy', 'bbtautau', 'bbbb']
+        faces = {mcolors.to_hex(color)
+                 for coll in bands for color in coll.get_facecolor()}
+        assert len(faces) == 2             # the 1sigma / 2sigma band colors
+
+
 class TestLegendOrder:
     """The default legend follows the canonical LEGEND_ORDER (reference-limit
     artists trail); the `columns` argument selects which objects to draw, not

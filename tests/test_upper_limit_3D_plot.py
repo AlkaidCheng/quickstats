@@ -154,9 +154,10 @@ class TestColumnMap:
 
 
 class TestLegendOrder:
-    """The legend order is the canonical per-dataset key order (LEGEND_ORDER); a
-    secondary dataset interleaves each key through the domains= expansion, and a
-    legend_order option overrides the default verbatim."""
+    """The legend order is the canonical per-dataset key order (LEGEND_ORDER);
+    dict-form data interleaves each key across the drawn datasets through the
+    domains= expansion, and a legend_order option overrides the default
+    verbatim."""
 
     @pytest.fixture(autouse=True)
     def _close_figures(self):
@@ -174,24 +175,28 @@ class TestLegendOrder:
         assert labels == [TWO_SIGMA, OBSERVED]
 
     def test_the_two_dataset_legend_interleaves_by_key(self):
-        ax = draw(UpperLimit3DPlot(make_grid(), data_sec=make_grid(), num_grid_points=N))
+        ax = draw(UpperLimit3DPlot({'nominal': make_grid(), 'alt': make_grid()},
+                                   num_grid_points=N),
+                  datasets=['nominal', 'alt'])
         labels = [text.get_text() for text in ax.get_legend().get_texts()]
         assert labels == [OBSERVED, OBSERVED, EXPECTED, EXPECTED,
                           ONE_SIGMA, ONE_SIGMA, TWO_SIGMA, TWO_SIGMA]
 
-    def test_a_secondary_only_band_still_gets_a_legend_entry(self):
-        """The primary is scaled up so the theory ramp clears its 1sigma/2sigma bands
-        and the secondary scaled down so the ramp crosses them: a band only the
-        secondary dataset draws must still be legended. It resolves through the
-        domains= expansion of the key order, not the primary's drawn keys (the
-        bug of taking the targets from one dataset's handles)."""
-        ax = draw(UpperLimit3DPlot(make_grid(scale=2.0),
-                                   data_sec=make_grid(scale=0.6),
-                                   num_grid_points=N))
+    def test_a_second_dataset_only_band_still_gets_a_legend_entry(self):
+        """The first dataset is scaled up so the theory ramp clears its
+        1sigma/2sigma bands and the second scaled down so the ramp crosses
+        them: a band only the second dataset draws must still be legended. It
+        resolves through the domains= expansion of the key order, not one
+        dataset's drawn keys (the bug of taking the targets from one dataset's
+        handles)."""
+        ax = draw(UpperLimit3DPlot({'nominal': make_grid(scale=2.0),
+                                    'alt': make_grid(scale=0.6)},
+                                   num_grid_points=N),
+                  datasets=['nominal', 'alt'])
         labels = [text.get_text() for text in ax.get_legend().get_texts()]
         assert ONE_SIGMA in labels
         assert TWO_SIGMA in labels
-        assert labels.count(ONE_SIGMA) == 1     # only the secondary drew them
+        assert labels.count(ONE_SIGMA) == 1     # only the second dataset drew them
         assert labels.count(TWO_SIGMA) == 1
 
 
@@ -218,7 +223,7 @@ class TestRequiredInputs:
 
 class TestFillStyleChannels:
     """The documented fill override channels resolve from the styles_map
-    store: 'fill' < '<band>.fill' < '<domain>.fill' < '<domain>.<band>.fill'."""
+    store: 'fill' < '<band>.fill' < '<dataset>.fill' < '<dataset>.<band>.fill'."""
 
     def test_band_fill_override_lands(self):
         plot = UpperLimit3DPlot(make_grid(), num_grid_points=N,
@@ -228,24 +233,118 @@ class TestFillStyleChannels:
 
     def test_channel_precedence_is_documented_order(self):
         plot = UpperLimit3DPlot(
-            make_grid(), data_sec=make_grid(scale=1.3), num_grid_points=N,
+            {'nominal': make_grid(), 'alt': make_grid(scale=1.3)},
+            num_grid_points=N,
             styles={'fill': {'alpha': 0.1},
                     '2sigma.fill': {'alpha': 0.2},
-                    'overlaid.fill': {'alpha': 0.3},
-                    'overlaid.2sigma.fill': {'alpha': 0.4}})
-        resolved = plot.resolve_fill_styles('2sigma', 'overlaid')
+                    'nominal.fill': {'alpha': 0.3},
+                    'nominal.2sigma.fill': {'alpha': 0.4}})
+        resolved = plot.resolve_fill_styles('2sigma', 'nominal')
         assert resolved['alpha'] == 0.4
-        resolved = plot.resolve_fill_styles('1sigma', 'overlaid')
+        resolved = plot.resolve_fill_styles('1sigma', 'nominal')
         assert resolved['alpha'] == 0.3
         resolved = plot.resolve_fill_styles('2sigma')
         assert resolved['alpha'] == 0.2
 
-    def test_two_dataset_draw_distinguishes_hatches(self):
-        plot = UpperLimit3DPlot(make_grid(), data_sec=make_grid(scale=1.3),
-                                num_grid_points=N)
-        ax = draw(plot)
+    def test_user_hatches_tell_the_datasets_apart(self):
+        """Per-dataset distinctions are user-supplied under the dataset-scoped
+        fill keys; the class declares none, since the dataset names are the
+        caller's."""
+        plot = UpperLimit3DPlot(
+            {'nominal': make_grid(), 'alt': make_grid(scale=1.3)},
+            num_grid_points=N,
+            styles={'nominal.fill': {'hatch': '\\\\\\'},
+                    'alt.fill': {'hatch': '///'}})
+        ax = draw(plot, datasets=['nominal', 'alt'])
         hatches = {patch.get_hatch() for patch in ax.patches}
         assert '\\\\\\' in hatches and '///' in hatches
+
+    def test_default_two_dataset_bands_are_unhatched(self):
+        plot = UpperLimit3DPlot(
+            {'nominal': make_grid(), 'alt': make_grid(scale=1.3)},
+            num_grid_points=N)
+        ax = draw(plot, datasets=['nominal', 'alt'])
+        assert {patch.get_hatch() for patch in ax.patches} == {None}
+
+
+class TestDatasetMapping:
+    """data is one frame or a mapping of named frames on the standard intake:
+    dict keys become dataset styling domains, draw(datasets=...) selects, and
+    the '<dataset>.<key>' map entries reach the artists."""
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        yield
+        import matplotlib.pyplot as plt
+        plt.close('all')
+
+    @staticmethod
+    def _two_datasets(**kwargs):
+        return UpperLimit3DPlot({'nominal': make_grid(),
+                                 'alt': make_grid(scale=1.3)},
+                                num_grid_points=N, **kwargs)
+
+    def test_a_mapping_draw_renders_every_selected_dataset(self):
+        ax = draw(self._two_datasets(), datasets=['nominal', 'alt'])
+        assert len(ax.patches) == 8      # four band polygons per dataset
+
+    def test_a_subset_draws_only_named_datasets(self):
+        ax = draw(self._two_datasets(), datasets=['alt'])
+        assert len(ax.patches) == 4
+
+    def test_a_scoped_color_reaches_the_lines(self):
+        import matplotlib.colors as mcolors
+        ax = draw(self._two_datasets(color_map={'alt.expected': 'magenta'}),
+                  datasets=['nominal', 'alt'])
+        dashed = [mcolors.to_hex(line.get_color()) for line in ax.lines
+                  if line.get_linestyle() == '--']
+        assert mcolors.to_hex('magenta') in dashed
+        assert mcolors.to_hex('k') in dashed      # the first dataset keeps black
+
+    def test_later_datasets_take_cycle_line_colors(self):
+        """Datasets after the first draw their expected/observed lines in the
+        cycle's next color unless a dataset-scoped color_map entry addresses
+        them, so overlaid limit lines stay distinguishable by default."""
+        import matplotlib.colors as mcolors
+        plot = self._two_datasets()
+        ax = draw(plot, datasets=['nominal', 'alt'])
+        cycle_color = mcolors.to_hex(plot.get_colors()[0])
+        line_colors = [mcolors.to_hex(line.get_color()) for line in ax.lines]
+        assert line_colors == ['#000000', '#000000', cycle_color, cycle_color]
+
+    def test_a_scoped_label_names_one_dataset(self):
+        ax = draw(self._two_datasets(
+                      label_map={'alt.expected': 'Alt expected'}),
+                  datasets=['nominal', 'alt'])
+        labels = [text.get_text() for text in ax.get_legend().get_texts()]
+        assert 'Alt expected' in labels
+        assert EXPECTED in labels                 # the other dataset falls back
+
+    def test_a_mapping_requires_the_selection(self):
+        with pytest.raises(ValueError, match='requires datasets='):
+            draw(self._two_datasets())
+
+    def test_single_frame_refuses_datasets(self):
+        plot = UpperLimit3DPlot(make_grid(), num_grid_points=N)
+        with pytest.raises(ValueError, match='single-frame'):
+            draw(plot, datasets=['nominal'])
+
+    def test_an_unknown_dataset_raises(self):
+        with pytest.raises(ValueError, match='unknown dataset'):
+            draw(self._two_datasets(), datasets=['nominal', 'zzz'])
+
+    def test_data_sec_is_not_a_parameter(self):
+        with pytest.raises(TypeError, match='data_sec'):
+            UpperLimit3DPlot(make_grid(), data_sec=make_grid(),
+                             num_grid_points=N)
+
+    def test_a_reserved_key_is_rejected(self):
+        with pytest.raises(ValueError, match='reserved'):
+            UpperLimit3DPlot({'expected': make_grid()}, num_grid_points=N)
+
+    def test_a_dotted_key_is_rejected(self):
+        with pytest.raises(ValueError, match='separator'):
+            UpperLimit3DPlot({'a.b': make_grid()}, num_grid_points=N)
 
 
 class TestModernizationFixes:

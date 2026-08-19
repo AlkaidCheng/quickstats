@@ -84,8 +84,9 @@ class TestMainPanel:
             BumpHunt1DPlot(data, ref).draw(bump_edge=3.0)
 
     def test_non_histogram_input_raises(self, hists):
+        # the standard dataset reader refuses the input, naming its key
         data, ref, _ = hists
-        with pytest.raises(TypeError, match='ref_hist'):
+        with pytest.raises(TypeError, match=r"data\['ref'\]"):
             BumpHunt1DPlot(data, [1, 2, 3])
 
 
@@ -222,6 +223,62 @@ class TestLegend:
         plot.draw_legend(ax_significance)
         texts = _legend_texts(ax_significance)
         assert texts == ['Significance', 'Bump']
+
+
+class TestStandardIntake:
+    """The histograms load through the standard dataset surface as the named
+    datasets 'data', 'ref' and 'significance'."""
+
+    def test_the_datasets_carry_the_role_names(self, hists):
+        data, ref, sig = hists
+        plot = BumpHunt1DPlot(data, ref, sig_hist=sig)
+        assert plot.dataset_names == ['data', 'ref', 'significance']
+
+    def test_the_significance_dataset_is_optional(self, hists):
+        data, ref, _ = hists
+        assert BumpHunt1DPlot(data, ref).dataset_names == ['data', 'ref']
+
+    def test_mismatched_ref_binning_raises(self, hists):
+        data, _, _ = hists
+        other = Histogram1D(bin_content=np.full(5, 10.0),
+                            bin_edges=np.linspace(0.0, 10.0, 6))
+        with pytest.raises(ValueError, match='binning'):
+            BumpHunt1DPlot(data, other)
+
+    def test_mismatched_significance_binning_raises(self, hists):
+        data, ref, _ = hists
+        other = Histogram1D(bin_content=np.full(5, 1.0),
+                            bin_edges=np.linspace(0.0, 10.0, 6))
+        with pytest.raises(ValueError, match='binning'):
+            BumpHunt1DPlot(data, ref, sig_hist=other)
+
+    def test_load_data_replaces_the_histograms(self, hists):
+        data, ref, _ = hists
+        plot = BumpHunt1DPlot(data, ref)
+        plot.load_data({'data': _hist(np.full(10, 5.0)), 'ref': ref})
+        ax = plot.draw()
+        y = ax.containers[0].lines[0].get_ydata()
+        assert list(y) == [5.0] * 10
+
+    def test_a_key_naming_no_role_is_rejected(self, hists):
+        data, ref, _ = hists
+        plot = BumpHunt1DPlot(data, ref)
+        with pytest.raises(ValueError, match='unknown dataset'):
+            plot.load_data({'data': data, 'ref': ref, 'signal': data})
+
+    def test_a_missing_required_dataset_is_rejected(self, hists):
+        data, ref, _ = hists
+        plot = BumpHunt1DPlot(data, ref)
+        with pytest.raises(ValueError, match='missing required'):
+            plot.load_data({'data': data})
+
+    def test_a_rejected_reload_keeps_the_loaded_data(self, hists):
+        data, ref, _ = hists
+        plot = BumpHunt1DPlot(data, ref)
+        with pytest.raises(ValueError):
+            plot.load_data({'data': data})
+        assert plot.dataset_names == ['data', 'ref']
+        plot.draw()
 
 
 class TestSignificanceLimits:

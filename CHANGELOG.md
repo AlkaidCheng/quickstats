@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- A color_cycle constructor option on TestStatisticDistributionPlot for the colors of overlaid records. (!571)
+- The stacked legend and annotation blocks of overlaid test-statistic records place through the record_offsets config and per-block legend styles entries. (!571)
 - A HypoTestData container for hypothesis-test results in quickstats.concepts, returned by get_hypotest_data. (!569)
 - A PartialPercentFormatter string utility formatting printf-style %(name)s templates with partial values. (!565)
 - A normalize option on ScoreDistributionPlot.draw, with the default y-axis label following the normalization state. (!558)
@@ -60,6 +62,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- TestStatisticDistributionPlot takes a HypoTestData record or a mapping of named records, a second record styling under its own dataset name. (!571)
 - DataModelingPlot requires a mapping of at least two named datasets and both draw target roles. (!568)
 - VariableDistributionPlot's sample-group names register as naming atoms, so an invalid or sample-conflicting group key is refused at construction. (!567)
 - NPRankingPlot loads a pulls directory or a standard frame, draws one page at a time, and keeps its paginating and PDF-combining plot surface. (!566)
@@ -172,6 +175,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- The sec_data option of TestStatisticDistributionPlot. (!571)
 - DataModelingPlot's un-named single-histogram input and the [None] target spelling. (!568)
 - NPRankingPlot's extract_pull_results and get_processed_data methods and draw's data and rank_start parameters. (!566)
 - The analysis_label_options constructor option of the plot classes and the analysis-label parameter of the frame builders; the label is added through add_analysis_label. (!553)

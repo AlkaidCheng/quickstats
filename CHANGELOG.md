@@ -59,6 +59,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- VariableDistributionPlot's sample-group names register as naming atoms, so an invalid or sample-conflicting group key is refused at construction. (!567)
 - NPRankingPlot loads a pulls directory or a standard frame, draws one page at a time, and keeps its paginating and PDF-combining plot surface. (!566)
 - NPRankingPlot's x-axis labels are the pull_xlabel and impact_xlabel draw options, defaulting from the label map. (!566)
 - Error components in the histogram family inherit the realized color of their drawn artist (gated by the per-target inherit_color config), with an explicit component color taking priority. (!564)

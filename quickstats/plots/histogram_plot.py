@@ -324,7 +324,10 @@ class HistogramPlot(MultiDataPlot):
         Parameters
         ----------
         comparison_options : Dict[str, Any], optional
-            Comparison options dictionary
+            The draw's comparison options (see :meth:`draw`): a
+            ``'components'`` entry with the reference / target pairs, and
+            optional top-level defaults for ``mode``, ``plot_format`` and
+            ``error_format``.
         plot_options : Dict[str, Dict[str, Any]], optional
             Plot options dictionary
 
@@ -1105,9 +1108,56 @@ class HistogramPlot(MultiDataPlot):
     ) -> Union[Axes, tuple[Axes, Axes]]:
         """
         Draw the selected datasets as histograms, with an optional comparison
-        (ratio/difference) panel driven by `comparison_options`; returns the
-        main axes, or the (main, comparison) axes when a comparison panel is
-        drawn.
+        (ratio/difference) panel.
+
+        Parameters
+        ----------
+        datasets : Optional[List[str]], default None
+            The datasets to draw, by name; ``None`` draws every loaded
+            dataset in data order.
+        xlabel, ylabel : Optional[str], default None
+            Axis labels; the y-label defaults to the configured
+            ``default_ylabel`` template.
+        unit : Optional[str], default None
+            The unit of the observable, appended to the axis labels.
+        divide_bin_width : bool, default False
+            Divide the bin contents by the bin width.
+        normalize : bool, default False
+            Normalize each histogram to unit area.
+        show_error : bool, default True
+            Draw the error decoration of each dataset.
+        xmin, xmax, ymin, ymax : Optional[float], default None
+            Axis range of the main panel.
+        ypad : float, default 0.3
+            Upper y-padding fraction of the main panel.
+        logx, logy : bool, default False
+            Use a logarithmic x/y-axis.
+        mask_condition : sequence of float or callable, optional
+            A ``[min, max]`` range or a ``f(x, y)`` predicate masking the
+            matching bins.
+        comparison_options : Optional[Dict[str, Any]], default None
+            The comparison panel::
+
+                {'components': [{'reference': 'mc', 'target': 'data'}],
+                 'ylabel': 'Data / MC'}
+
+            Each component names the datasets compared, with optional
+            ``mode``, formats and styles; top-level keys set component
+            defaults and decorate the panel. The full syntax, with
+            examples, is documented in
+            :doc:`/plotting/comparison-options`.
+        legend_order : Optional[List[str]], default None
+            Legend entry names, taken verbatim; defaults to every labeled
+            entry.
+        primary_target : Optional[str], default None
+            The dataset whose binning resolves the ``default_ylabel``
+            bin-width field; defaults to the first drawn.
+
+        Returns
+        -------
+        Union[Axes, Tuple[Axes, Axes]]
+            The main axes, or the (main, comparison) axes when a
+            comparison panel is drawn.
         """
         self.reset_metadata()
 

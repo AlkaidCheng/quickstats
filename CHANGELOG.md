@@ -62,6 +62,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- UpperLimit3DPlot takes a frame or a mapping of named frames, with the user's dataset names replacing data_sec and the fixed secondary styling domains. (!572)
+- UpperLimit1DPlot and BumpHunt1DPlot read their data through the standard dataset surface. (!572)
 - TestStatisticDistributionPlot takes a HypoTestData record or a mapping of named records, a second record styling under its own dataset name. (!571)
 - DataModelingPlot requires a mapping of at least two named datasets and both draw target roles. (!568)
 - VariableDistributionPlot's sample-group names register as naming atoms, so an invalid or sample-conflicting group key is refused at construction. (!567)

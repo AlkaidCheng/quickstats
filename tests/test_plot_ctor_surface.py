@@ -149,7 +149,7 @@ class TestModuleWideSurface:
         for plot in (
             HistogramPlot({'a': hist}, template=TEMPLATE),
             VariableDistributionPlot({'a': frame}, template=TEMPLATE),
-            DataModelingPlot({'a': hist}, template=TEMPLATE),
+            DataModelingPlot({'a': hist, 'b': hist}, template=TEMPLATE),
             ForestPlot(pd.DataFrame({'mu': [1.0], 'err': [0.1]}, index=['r']),
                        template=TEMPLATE, figure_index=None),
             TwoPanel1DPlot(frame, template=TEMPLATE, figure_index=None),

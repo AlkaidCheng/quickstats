@@ -16,7 +16,19 @@ from quickstats.plots import (
     TwoAxis1DPlot,
 )
 # aliased so pytest does not try to collect the plot class itself
+from quickstats.concepts import HypoTestData, HypoTestPValues
 from quickstats.plots import TestStatisticDistributionPlot as TSDistributionPlot
+
+
+def _hypotest_record():
+    ones = np.ones(4)
+    pvalues = {'CLsplusb': 0.05, 'CLsplusbError': 0.01, 'CLb': 0.5,
+               'CLbError': 0.01, 'CLs': 0.1, 'CLsError': 0.02}
+    return HypoTestData(
+        null_teststats=ones, null_weights=ones,
+        alt_teststats=ones, alt_weights=ones,
+        observed_teststat=1.0, observed_pvalues=HypoTestPValues(**pvalues),
+        expected_teststats={0: 1.0}, expected_pvalues=HypoTestPValues(**pvalues))
 
 TEMPLATE = {'label_map': {'from_template': 'Templated'}}
 
@@ -105,8 +117,8 @@ class TestTestStatisticDistributionPlot:
 
     def test_standard_options_accepted(self):
         plot = TSDistributionPlot(
-            {'null': {}, 'alt': {}}, config={}, styles_map={},
-            template=TEMPLATE)
+            _hypotest_record(),
+            config={}, styles_map={}, template=TEMPLATE)
         assert plot.label_map['from_template'] == 'Templated'
 
 
@@ -130,7 +142,7 @@ class TestModuleWideSurface:
 
     def test_hypotest_and_teststat_gain_figure_index_and_verbosity(self):
         HypoTestInverterPlot(None, figure_index=None, verbosity='WARNING')
-        TSDistributionPlot({'null': {}, 'alt': {}},
+        TSDistributionPlot(_hypotest_record(),
                            figure_index=None, verbosity='WARNING')
 
     def test_upper_limit_2D_gains_figure_index_and_verbosity(self):
@@ -204,7 +216,9 @@ class TestModuleWideSurface:
             'stacked': lambda: StackedBarChart({'a': {'x': [1], 'y': [1]}}, config_map={}),
             'bidirectional': lambda: BidirectionalBarChart(frame, frame, config_map={}),
             'hypotest': lambda: HypoTestInverterPlot(None, config_map={}),
-            'teststat': lambda: TSDistributionPlot({'null': {}, 'alt': {}}, config_map={}),
+            'teststat': lambda: TSDistributionPlot(
+                _hypotest_record(),
+                config_map={}),
             'ul2d': lambda: UpperLimit2DPlot(_limit_frame(), config_map={}),
             'correlation': lambda: CorrelationPlot(pd.DataFrame(np.eye(2)), config_map={}),
             'l2d': lambda: Likelihood2DPlot(frame.assign(z=[1.0]), config_map={}),

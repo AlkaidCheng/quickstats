@@ -7,6 +7,7 @@ from .core import *
 from .color_schemes import *
 from .registry import Registry
 from .abstract_plot import AbstractPlot, LegendEntry, PlottingError
+from .layout import AxesLayout
 from .stat_plot_config import *
 from .hypotest_inverter_plot import HypoTestInverterPlot
 from .variable_distribution_plot import VariableDistributionPlot

@@ -2697,6 +2697,19 @@ class AbstractPlot(AbstractObject):
         if yticklabels is not None:
             ax.set_yticklabels(yticklabels, **combined_styles.get('yticklabel', {}))
 
+    def _margin_pad_inches(self) -> float:
+        """Margin padding in inches, tracking the rendered y-tick length.
+
+        ``format_axis_ticks`` reads ``'y_axis_styles'`` first and falls
+        back to the flat ``'axis'`` value.
+        """
+        axis_styles = self.get_target_styles("axis")
+        y_axis_styles = axis_styles.get("y_axis_styles") or {}
+        return float(
+            y_axis_styles.get("major_length",
+                              axis_styles.get("major_length", 6))
+        ) / 72.0
+
     def set_axis_range(
         self,
         ax: Axes,

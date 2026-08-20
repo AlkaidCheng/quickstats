@@ -294,6 +294,95 @@ class TestSetAxesSize:
             layout.set_axes_size(height=float('nan'))
 
 
+class TestFitTicklabels:
+
+    def _long_labels(self, ax, n=3):
+        ax.set_yticks(range(n))
+        ax.set_yticklabels(['x' * 50] * n)
+
+    def test_the_margin_claims_area_first(self, ax, layout):
+        self._long_labels(ax)
+        fig_before = ax.figure.get_size_inches().copy()
+        grown = layout.fit_ticklabels('left', pad=0.1)
+        needed = layout.sizes(ax.get_yticklabels())[:, 0].max() + 0.2
+        assert grown == 0.0
+        assert np.allclose(ax.figure.get_size_inches(), fig_before)
+        assert layout.margins()['left'] >= needed - 1e-6
+
+    def test_the_figure_grows_past_the_cap(self, ax, layout):
+        self._long_labels(ax)
+        fig_before = ax.figure.get_size_inches()[0]
+        grown = layout.fit_ticklabels('left', pad=0.1, max_margin=1.0)
+        assert grown > 0
+        assert ax.figure.get_size_inches()[0] == pytest.approx(
+            fig_before + grown)
+        needed = layout.sizes(ax.get_yticklabels())[:, 0].max() + 0.2
+        assert layout.margins()['left'] >= needed - 1e-6
+
+    def test_min_axes_bounds_the_claim(self, ax, layout):
+        self._long_labels(ax)
+        layout.fit_ticklabels('left', max_margin=100.0, min_axes=6.0)
+        assert _axes_size(ax)[0] >= 6.0 - 1e-6
+
+    def test_fitting_labels_change_nothing(self, ax, layout):
+        ax.set_yticks([0])
+        ax.set_yticklabels(['ok'])
+        margins_before = layout.margins()
+        assert layout.fit_ticklabels('left', pad=0.05) == 0.0
+        assert layout.margins() == pytest.approx(margins_before)
+
+    def test_is_idempotent(self, ax, layout):
+        self._long_labels(ax)
+        layout.fit_ticklabels('left', pad=0.1, max_margin=1.0)
+        fig_before = ax.figure.get_size_inches().copy()
+        assert layout.fit_ticklabels('left', pad=0.1, max_margin=1.0) == 0.0
+        assert np.allclose(ax.figure.get_size_inches(), fig_before)
+
+    def test_no_labels_is_a_noop(self, ax, layout):
+        ax.set_yticks([])
+        before = ax.figure.get_size_inches().copy()
+        assert layout.fit_ticklabels('left') == 0.0
+        assert np.allclose(ax.figure.get_size_inches(), before)
+
+    def test_a_vertical_side_is_refused(self, layout):
+        with pytest.raises(ValueError, match="'left' or 'right'"):
+            layout.fit_ticklabels('top')
+
+
+class TestSetRowHeight:
+
+    def test_floors_the_axes_at_rows_times_height(self, ax, layout):
+        layout.set_row_height(10, height=1.5)
+        assert _axes_size(ax)[1] == pytest.approx(15.0, abs=1e-6)
+
+    def test_grow_only_ignores_a_smaller_target(self, ax, layout):
+        before = _axes_size(ax)[1]
+        layout.set_row_height(2, height=0.1)
+        assert _axes_size(ax)[1] == pytest.approx(before, abs=1e-6)
+
+    def test_shrinks_when_grow_only_is_off(self, ax, layout):
+        layout.set_row_height(2, height=0.5, grow_only=False)
+        assert _axes_size(ax)[1] == pytest.approx(1.0, abs=1e-6)
+
+    def test_auto_height_tracks_the_labels(self, ax, layout):
+        ax.set_yticks(range(3))
+        ax.set_yticklabels(['row'] * 3, fontsize=30)
+        label_height = layout.sizes(ax.get_yticklabels())[:, 1].max()
+        layout.set_row_height(30, leading=1.2)
+        assert _axes_size(ax)[1] == pytest.approx(
+            30 * label_height * 1.2, abs=1e-6)
+
+    def test_auto_without_labels_is_a_noop(self, ax, layout):
+        ax.set_yticks([])
+        before = ax.figure.get_size_inches().copy()
+        layout.set_row_height(5)
+        assert np.allclose(ax.figure.get_size_inches(), before)
+
+    def test_zero_rows_are_refused(self, layout):
+        with pytest.raises(ValueError, match='at least one'):
+            layout.set_row_height(0, height=1.0)
+
+
 class TestSupportedFigures:
 
     def test_a_layout_engine_figure_is_rejected(self):

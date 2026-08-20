@@ -65,6 +65,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- A single unnamed frame in BidirectionalBarChart draws under the bare up/down domains instead of a literal 'data' dataset name. (!579)
 - ForestPlot's color-cycle tail (slots 4-8) is replaced with colors meeting WCAG non-text contrast on white. (!576)
 - PdfDistributionPlot's comparison panel takes component-level plot and error options defaulting from the target's, no longer reading the reference's error options. (!574)
 - The comparison panel's reference line is toggled by the draw_reference_line config option, replacing the per-component draw_ratio_line key. (!574)
@@ -225,6 +226,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A one-sided error-column specification in BidirectionalBarChart raises an error naming the missing column instead of silently drawing no errors. (!579)
+- Rotated x-axis labels on BidirectionalBarChart no longer run off the bottom of the figure. (!579)
 - Plot artist numeric options accept any real number where a float was required, so numpy integer and float32 scalar values no longer fail validation. (!578)
 - The axis-label line-break config wraps at word boundaries and preserves authored line breaks instead of splitting mid-word. (!577)
 - Long row labels and value texts on ForestPlot no longer run off the figure. (!576)

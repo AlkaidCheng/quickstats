@@ -5,6 +5,7 @@ matplotlib.use('Agg')
 import numpy as np
 import pandas as pd
 import pytest
+from matplotlib.lines import Line2D
 
 from quickstats.plots import BidirectionalBarChart
 
@@ -42,7 +43,7 @@ class TestDefaults:
 
     def test_single_dataframe_draws(self):
         ax = BidirectionalBarChart(_frame(['a', 'b'])).draw('name', 'up', 'down')
-        assert len(ax.patches) == 4  # up + down per category
+        assert len(ax.patches) == 4  # up + down per entry
 
     def test_two_datasets_draw_with_line_style_distinction(self, data):
         ax = _draw(BidirectionalBarChart(data))
@@ -178,6 +179,20 @@ class TestValidation:
         with pytest.raises(ValueError, match='dataset "A".*nope'):
             BidirectionalBarChart(data).draw('name', 'nope', 'down')
 
+    def test_an_up_error_column_alone_raises_naming_the_missing_one(self, data):
+        with pytest.raises(ValueError,
+                           match='yuperrattrib was given without '
+                                 'ydownerrattrib'):
+            BidirectionalBarChart(data).draw('name', 'up', 'down',
+                                             yuperrattrib='uperr')
+
+    def test_a_down_error_column_alone_raises_naming_the_missing_one(self, data):
+        with pytest.raises(ValueError,
+                           match='ydownerrattrib was given without '
+                                 'yuperrattrib'):
+            BidirectionalBarChart(data).draw('name', 'up', 'down',
+                                             ydownerrattrib='downerr')
+
     def test_disjoint_intersection_raises_clearly(self):
         data = {'A': _frame(['a', 'b']), 'B': _frame(['x', 'y'])}
         with pytest.raises(ValueError, match='no common'):
@@ -196,16 +211,21 @@ class TestValidation:
         assert {'A.up', 'A.down', 'B.up', 'B.down',
                 'up', 'down', 'primary', 'secondary'} <= domains
 
-    def test_single_dataframe_registers_under_the_predefined_name(self):
+    def test_single_dataframe_registers_under_the_bare_keys(self):
         plot = BidirectionalBarChart(_frame(['a', 'b']))
         plot.draw('name', 'up', 'down')
         domains = set(plot.legend_data.domains)
-        assert {'data.up', 'data.down', 'up', 'down'} <= domains
+        assert {'up', 'down'} <= domains
+        assert not any(domain.startswith('data.') for domain in domains)
         assert 'primary' not in domains
+        # the labeled variation proxies own the bare keys, replacing the
+        # unlabeled bar entries registered first
+        assert isinstance(plot.legend_data['up'].handle, Line2D)
+        assert plot.legend_data['up'].label == r'+1$\sigma$'
 
-    def test_xlim_covers_the_categories_with_margin(self, data):
+    def test_xlim_covers_the_entries_with_margin(self, data):
         ax = _draw(BidirectionalBarChart(data))
-        assert ax.get_xlim() == (0.0, 4.0)  # 3 categories, width 1
+        assert ax.get_xlim() == (0.0, 4.0)  # 3 entries, width 1
 
     def test_xticklabel_rotation_override(self, data):
         ax = _draw(BidirectionalBarChart(data), xticklabel_rotation=45)
@@ -263,6 +283,14 @@ class TestDatasetSelection:
             _draw(BidirectionalBarChart(data), datasets=['A'],
                   merge_option='bogus')
 
+    def test_a_lone_named_dataset_keeps_its_dataset_key(self, data):
+        # the dataset component drops only for the unnamed single frame; a
+        # named dataset keeps it even when drawn alone
+        plot = BidirectionalBarChart(data)
+        _draw(plot, datasets=['A'])
+        domains = set(plot.legend_data.domains)
+        assert {'A.up', 'A.down', 'up', 'down'} <= domains
+
 
 class TestWidthCollision:
     """The derived bar width assigns on the styles copy, so a user width
@@ -271,3 +299,38 @@ class TestWidthCollision:
     def test_a_user_bar_width_does_not_collide(self, data):
         plot = BidirectionalBarChart(data, styles={'bar': {'width': 0.4}})
         _draw(plot)
+
+
+class TestXTickLabelAutosize:
+    """Long rotated x tick labels grow the figure instead of running
+    off the bottom."""
+
+    def _long_frame(self):
+        return _frame([f'signal_region_with_a_long_name_{i}'
+                       for i in range(8)])
+
+    def _label_overflow(self, ax):
+        fig = ax.figure
+        fig.canvas.draw()
+        renderer = fig.canvas.get_renderer()
+        bottoms = [label.get_window_extent(renderer).y0 / fig.dpi
+                   for label in ax.get_xticklabels()]
+        return -min(bottoms)
+
+    def test_long_labels_fit_with_clearance(self):
+        plot = BidirectionalBarChart(self._long_frame())
+        ax = _draw(plot)
+        clearance = -self._label_overflow(ax)
+        assert clearance >= plot._margin_pad_inches() - 1e-6
+
+    def test_the_config_switch_restores_the_overflow(self):
+        plot = BidirectionalBarChart(self._long_frame(),
+                                     config={'autosize_xticklabels': False})
+        ax = _draw(plot)
+        assert self._label_overflow(ax) > 1.0
+
+    def test_fitting_labels_keep_the_figure_size(self):
+        plot = BidirectionalBarChart(_frame(['a', 'b']))
+        ax = _draw(plot)
+        assert np.allclose(ax.figure.get_size_inches(),
+                           plot.get_target_styles('figure')['figsize'])

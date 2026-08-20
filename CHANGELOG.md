@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- AxesLayout gains fit_ticklabels and set_row_height, fitting tick labels into a bounded margin and sizing the axes by rows. (!576)
 - An AxesLayout helper that measures rendered artists and adjusts a figure's margins and axes size in inches. (!575)
 - The comparison panel's styles and config scope under the 'comparison' domain, e.g. styles={'comparison.ylabel': {'fontsize': 12}} or config_map={'comparison': {'draw_reference_line': False}}. (!574)
 - A comparison-options guide in the documentation, covering the shared syntax of every comparison panel. (!574)
@@ -40,7 +41,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A column_map option for UpperLimitBenchmarkPlot naming the data column behind each standard key. (!463)
 - Transient naming atoms: names a draw binds from the data are dropped on the next draw, so redraws do not clash. (!456)
 - Wildcard scopes in the plot domain cascade: '*' in a styles, colour, label or config key matches any run of characters. (!447)
-- Figure-sizing helpers in quickstats.plots.template: measure rendered text, resize an axes, set its left margin. (!436)
 - This changelog, backfilled across the project's release history.
 - An 'all' optional-dependency extra: pip install quickstats[all]. (!368)
 - Range views ranges(), intervals() and astuples() on MultiRange, items() on NamedRanges, and Range.astuple(). (!380)
@@ -65,6 +65,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- ForestPlot's color-cycle tail (slots 4-8) is replaced with colors meeting WCAG non-text contrast on white. (!576)
 - PdfDistributionPlot's comparison panel takes component-level plot and error options defaulting from the target's, no longer reading the reference's error options. (!574)
 - The comparison panel's reference line is toggled by the draw_reference_line config option, replacing the per-component draw_ratio_line key. (!574)
 - PdfDistributionPlot's comparison_options takes the shared 'components' envelope with top-level defaults and an ylabel key, replacing the flat dict-or-list form with its label and labelsize keys. (!574)
@@ -224,6 +225,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Long row labels and value texts on ForestPlot no longer run off the figure. (!576)
 - A combined stacked error band without an explicit color inherits the stack's color instead of falling to the base gray. (!564)
 - ScoreDistributionPlot normalizes unweighted histograms to unit area as documented. (!558)
 - An unknown name in VariableDistributionPlot's explicit dataset selection or in PdfDistributionPlot's comparison options is rejected up front with the standard diagnostic instead of failing mid-draw. (!556)

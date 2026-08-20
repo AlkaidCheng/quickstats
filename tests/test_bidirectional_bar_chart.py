@@ -299,3 +299,38 @@ class TestWidthCollision:
     def test_a_user_bar_width_does_not_collide(self, data):
         plot = BidirectionalBarChart(data, styles={'bar': {'width': 0.4}})
         _draw(plot)
+
+
+class TestXTickLabelAutosize:
+    """Long rotated category labels grow the figure instead of running
+    off the bottom."""
+
+    def _long_frame(self):
+        return _frame([f'signal_region_with_a_long_name_{i}'
+                       for i in range(8)])
+
+    def _label_overflow(self, ax):
+        fig = ax.figure
+        fig.canvas.draw()
+        renderer = fig.canvas.get_renderer()
+        bottoms = [label.get_window_extent(renderer).y0 / fig.dpi
+                   for label in ax.get_xticklabels()]
+        return -min(bottoms)
+
+    def test_long_labels_fit_with_clearance(self):
+        plot = BidirectionalBarChart(self._long_frame())
+        ax = _draw(plot)
+        clearance = -self._label_overflow(ax)
+        assert clearance >= plot._margin_pad_inches() - 1e-6
+
+    def test_the_config_switch_restores_the_overflow(self):
+        plot = BidirectionalBarChart(self._long_frame(),
+                                     config={'autosize_xticklabels': False})
+        ax = _draw(plot)
+        assert self._label_overflow(ax) > 1.0
+
+    def test_fitting_labels_keep_the_figure_size(self):
+        plot = BidirectionalBarChart(_frame(['a', 'b']))
+        ax = _draw(plot)
+        assert np.allclose(ax.figure.get_size_inches(),
+                           plot.get_target_styles('figure')['figsize'])

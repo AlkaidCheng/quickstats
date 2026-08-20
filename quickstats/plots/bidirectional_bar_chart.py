@@ -5,7 +5,7 @@ import pandas as pd
 from matplotlib import lines
 
 from quickstats.core import mappings as mp
-from quickstats.plots import AbstractPlot
+from quickstats.plots import AbstractPlot, AxesLayout
 from quickstats.plots.core import as_dataframe
 
 
@@ -44,6 +44,12 @@ class BidirectionalBarChart(AbstractPlot):
     stay out of the legends; a single-dataframe input draws under the null
     domain, so its bars take the bare ``up`` / ``down`` keys, which the
     labeled variation proxies then replace.
+
+    Category labels that would run past the bottom of the figure — the
+    default rotation is vertical — grow the figure until they fit with
+    the standard tick-length clearance; labels that already fit leave
+    the layout untouched. The ``autosize_xticklabels`` config option
+    (default on) switches this off.
 
     Parameters
     ----------
@@ -177,7 +183,8 @@ class BidirectionalBarChart(AbstractPlot):
     LEGEND_ORDER = ('up', 'down', 'primary', 'secondary')
 
     CONFIG = {
-        'merge_legend': True
+        'merge_legend': True,
+        'autosize_xticklabels': True,
     }
 
     def __init__(self,
@@ -440,6 +447,16 @@ class BidirectionalBarChart(AbstractPlot):
                     # the second draw_legend call replaces the official
                     # legend; re-attach the variation legend as an artist
                     ax.add_artist(legend_updown)
+
+        if self.config['autosize_xticklabels']:
+            layout = AxesLayout(ax)
+            labels = ax.get_xticklabels()
+            boxes = layout.extents(labels)
+            # labels that already fit leave the figure untouched; ones
+            # that overflow get the standard tick-length clearance
+            if len(boxes) and boxes[:, 1].min() < 0:
+                layout.fit(labels, side='bottom',
+                           pad=self._margin_pad_inches())
         return ax
 
     def _make_direction_handles(self) -> tuple[list, list]:

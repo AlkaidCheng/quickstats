@@ -43,7 +43,7 @@ class TestDefaults:
 
     def test_single_dataframe_draws(self):
         ax = BidirectionalBarChart(_frame(['a', 'b'])).draw('name', 'up', 'down')
-        assert len(ax.patches) == 4  # up + down per category
+        assert len(ax.patches) == 4  # up + down per entry
 
     def test_two_datasets_draw_with_line_style_distinction(self, data):
         ax = _draw(BidirectionalBarChart(data))
@@ -223,9 +223,9 @@ class TestValidation:
         assert isinstance(plot.legend_data['up'].handle, Line2D)
         assert plot.legend_data['up'].label == r'+1$\sigma$'
 
-    def test_xlim_covers_the_categories_with_margin(self, data):
+    def test_xlim_covers_the_entries_with_margin(self, data):
         ax = _draw(BidirectionalBarChart(data))
-        assert ax.get_xlim() == (0.0, 4.0)  # 3 categories, width 1
+        assert ax.get_xlim() == (0.0, 4.0)  # 3 entries, width 1
 
     def test_xticklabel_rotation_override(self, data):
         ax = _draw(BidirectionalBarChart(data), xticklabel_rotation=45)
@@ -302,7 +302,7 @@ class TestWidthCollision:
 
 
 class TestXTickLabelAutosize:
-    """Long rotated category labels grow the figure instead of running
+    """Long rotated x tick labels grow the figure instead of running
     off the bottom."""
 
     def _long_frame(self):

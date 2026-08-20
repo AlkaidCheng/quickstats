@@ -10,46 +10,47 @@ from quickstats.plots.core import as_dataframe
 
 
 class BidirectionalBarChart(AbstractPlot):
-    """
-    Plot paired up/down bars per category, for one or two datasets.
+    r"""
+    Plot paired up/down bars, one pair per entry on the x axis, for
+    one or two datasets.
 
-    Each category (a value of the x attribute) gets an upward and a downward
-    bar (e.g. the +1 and -1 sigma variations), drawn as outlined bars,
-    optionally with a filled error box around each bar tip. A second dataset
-    overlays the first with a different line style. Two legends are drawn:
-    the up/down variation legend, and, when two datasets are drawn, a
-    dataset legend keyed by their line styles.
+    Each entry gets an upward and a downward bar — in the typical use
+    case, the +1 and -1 sigma variations of a systematic uncertainty
+    source — optionally with a filled error box around each bar tip. A
+    second dataset overlays the first with a different line style. The
+    legend shows the up/down entries and, with two datasets, one entry
+    per dataset.
 
-    The named targets follow ``<dataset>.<direction>``: datasets are
-    ``primary`` and ``secondary``, directions ``up`` and ``down``, and the
-    error boxes append ``error`` (``primary.up.error``). Colors resolve
-    through `color_map` by direction (``up``, ``down``, ``up.error``,
-    ``down.error``); labels through `label_map` (``up`` / ``down`` for the
-    variation legend, the dataset names for the dataset legend); styles
-    through `styles` / `styles_map` with the artist-qualified keys ``bar``,
-    ``<dataset>.<direction>.bar``, ``error.bar`` and
-    ``<dataset>.<direction>.error.bar``. The legend entries carry the
-    canonical names ``up`` / ``down`` (the variation proxies, colored by
-    direction with styles keys ``up.line`` / ``down.line``) and ``primary``
-    / ``secondary`` (the dataset proxies — black lines carrying each
-    dataset's bar line style, styles keys ``primary.line`` /
-    ``secondary.line`` — labeled by the dataset names), ordered by
-    ``LEGEND_ORDER``. With the ``merge_legend`` config option on (the
-    default) one legend renders from the registry with the base ``legend``
-    styles (top right, two columns, so the variation and dataset entries
-    sit side by side); with it off, the variation and dataset legends draw
-    separately with the ``updown.legend`` and ``dataset.legend`` styles
-    entries. The bar handles also register in the registry under
-    ``<dataset name>.<direction>`` (the dictionary key), unlabeled so they
-    stay out of the legends; a single-dataframe input draws under the null
-    domain, so its bars take the bare ``up`` / ``down`` keys, which the
-    labeled variation proxies then replace.
+    Examples
+    --------
+    The up/down variations of three systematic sources, with an error
+    box around each bar tip::
 
-    Category labels that would run past the bottom of the figure — the
-    default rotation is vertical — grow the figure until they fit with
-    the standard tick-length clearance; labels that already fit leave
-    the layout untouched. The ``autosize_xticklabels`` config option
-    (default on) switches this off.
+        df = pd.DataFrame({
+            'source': ['JES', 'JER', 'b-tagging'],
+            'up': [1.2, 0.8, 1.5], 'down': [-1.1, -0.9, -1.3],
+            'uperr': [0.1, 0.1, 0.2], 'downerr': [0.1, 0.1, 0.2],
+        })
+        BidirectionalBarChart(df).draw(
+            'source', 'up', 'down',
+            yuperrattrib='uperr', ydownerrattrib='downerr',
+            ylabel='relative variation [%]')
+
+    Two datasets overlaid, the second distinguished by its line style and
+    both named in the legend::
+
+        BidirectionalBarChart({'Nominal': df, 'Smoothed': df2}).draw(
+            'source', 'up', 'down')
+
+    Custom direction colors and legend labels, with the first dataset's
+    upward bars restyled on their own::
+
+        BidirectionalBarChart(
+            df,
+            color_map={'up': 'crimson', 'down': 'navy'},
+            label_map={'up': r'$+1\sigma$', 'down': r'$-1\sigma$'},
+            styles={'primary.up.bar': {'linewidth': 3}},
+        ).draw('source', 'up', 'down')
 
     Parameters
     ----------
@@ -58,19 +59,29 @@ class BidirectionalBarChart(AbstractPlot):
         by dataset name (at most two datasets are drawn; use the `datasets`
         draw option to select).
     color_map : dict, optional
-        Color overrides by target (``up``, ``down``, ``up.error``,
-        ``down.error``).
+        Color overrides by direction: ``up``, ``down``, and ``up.error``
+        / ``down.error`` for the error boxes.
     label_map : dict, optional
-        Label overrides: ``up`` / ``down`` for the variation legend and
-        per-dataset entries (keyed by dataset name) for the dataset legend.
+        Legend-label overrides: ``up`` / ``down`` for the variation
+        entries, and the dataset names for the dataset entries.
     styles : dict or str, optional
-        Style overrides, including the artist-qualified keys listed above.
+        Style overrides. The bars take the ``bar`` entry and the error
+        boxes ``error.bar``; either can be scoped to one dataset and
+        direction (``primary.up.bar``, ``secondary.down.error.bar``).
+        The short sample lines drawn next to the legend labels take
+        ``up.line`` / ``down.line`` for the direction entries and
+        ``primary.line`` / ``secondary.line`` for the dataset entries.
     styles_map : dict, optional
-        Per-domain style overrides, merged over `styles`.
+        Per-target style overrides, merged over `styles`.
     config : dict, optional
-        Configuration overrides: ``merge_legend`` (default True) renders
-        one combined legend from the registry; when False, the variation
-        and dataset legends draw separately.
+        Configuration overrides. ``merge_legend`` (default True) draws
+        one combined legend; with it off, the variation and dataset
+        legends draw separately, placed by the ``updown.legend`` and
+        ``dataset.legend`` styles entries. ``autosize_xticklabels``
+        (default True) grows the figure when the x tick labels —
+        vertical by default — would run past its bottom edge, keeping a
+        tick-length clearance; labels that already fit leave the layout
+        untouched.
     template : str or dict, optional
         A template configuration applied under the other options.
     figure_index : int, optional
@@ -247,7 +258,7 @@ class BidirectionalBarChart(AbstractPlot):
         Parameters
         ----------
         xattrib : str
-            The category column; becomes the common index.
+            The column naming the entries; becomes the common index.
         yupattrib, ydownattrib : str
             The up/down value columns.
         yuperrattrib, ydownerrattrib : str, optional
@@ -257,13 +268,13 @@ class BidirectionalBarChart(AbstractPlot):
             One or two dataset names to draw (dict-form data only);
             defaults to all datasets, of which there must be at most two.
         merge_option : {'intersection', 'union'}, default 'intersection'
-            How two datasets' categories are aligned: the common categories
-            only, or all categories with missing values as zero.
+            How two datasets' entries are aligned: the common entries
+            only, or all entries with missing values as zero.
 
         Returns
         -------
         list of (name, pandas.DataFrame)
-            The selected datasets, indexed by category; a single-dataframe
+            The selected datasets, indexed by entry; a single-dataframe
             input's one dataset carries the name ``None``.
         """
         if merge_option not in ("intersection", "union"):
@@ -342,7 +353,7 @@ class BidirectionalBarChart(AbstractPlot):
         Parameters
         ----------
         xattrib : str
-            The category column, drawn as the x tick labels.
+            The column naming the entries, drawn as the x tick labels.
         yupattrib, ydownattrib : str
             The up/down value columns.
         yuperrattrib, ydownerrattrib : str, optional
@@ -350,18 +361,18 @@ class BidirectionalBarChart(AbstractPlot):
             specification raises a ``ValueError`` naming the missing one).
             When given, a filled error box is drawn around each bar tip.
         width : float, default 1
-            Bar width (the category spacing follows it).
+            Bar width (the entry spacing follows it).
         xlabel, ylabel : str, optional
             Axis labels.
         ymin, ymax : float, optional
             Y-axis range.
         xticklabel_rotation : float, optional
-            Rotation of the category tick labels; overrides the
+            Rotation of the x tick labels; overrides the
             ``xticklabel`` styles entry.
         datasets : list of str, optional
             One or two dataset names to draw (dict-form data only).
         merge_option : {'intersection', 'union'}, default 'intersection'
-            How two datasets' categories are aligned.
+            How two datasets' entries are aligned.
 
         Returns
         -------
@@ -375,7 +386,7 @@ class BidirectionalBarChart(AbstractPlot):
                                                merge_option=merge_option)
         labels = selected_data[0][1].index.values
         n_label = len(labels)
-        # one slot per category, half a slot of margin on each side
+        # one slot per entry, half a slot of margin on each side
         x = width * np.arange(1, n_label + 1)
 
         ax = self.draw_frame()

@@ -513,3 +513,112 @@ class AxesLayout:
         new_fig = origin + wanted + far_margin
         figure.set_size_inches(*new_fig)
         self.ax.set_position([*(origin / new_fig), *(wanted / new_fig)])
+
+    def fit_ticklabels(
+        self,
+        side: HorizontalSide,
+        pad: float = 0.0,
+        max_margin: float | None = None,
+        min_axes: float = 1.0,
+    ) -> float:
+        """
+        Make the y tick labels fit by widening one margin, growing the
+        figure only when the margin alone cannot hold them.
+
+        The margin first claims plotting area up to `max_margin`, keeping
+        at least `min_axes` inches of axes; if the widest label still
+        does not fit, the figure grows by the shortfall. Labels that
+        already fit leave the layout untouched, so the margin never
+        shrinks and repeated calls change nothing.
+
+        Parameters
+        ----------
+        side : {'left', 'right'}
+            The margin holding the labels.
+        pad : float, default 0.0
+            Clearance in inches kept on each side of the labels.
+        max_margin : float, optional
+            The widest the margin may claim from the plotting area, in
+            inches; beyond it the figure grows instead. ``None`` puts no
+            bound on the claim (the `min_axes` floor still applies).
+        min_axes : float, default 1.0
+            The narrowest the axes may become, in inches.
+
+        Raises
+        ------
+        ValueError
+            If `side` is vertical, an amount is not finite, `min_axes`
+            is not positive, or the axes is no longer manually
+            positioned (see the class description).
+
+        Returns
+        -------
+        float
+            The inches the figure grew; 0.0 when the margin sufficed.
+        """
+        self._require_compatible(self.ax)
+        if side not in ('left', 'right'):
+            raise ValueError(
+                f"side must be 'left' or 'right'; got {side!r}"
+            )
+        pad = _finite(pad, 'pad')
+        if max_margin is not None:
+            max_margin = _finite(max_margin, 'max_margin')
+        sizes = self.sizes(self.ax.get_yticklabels())
+        if not len(sizes):
+            return 0.0
+        needed = sizes[:, 0].max() + 2 * pad
+        if needed <= self.margins()[side]:
+            return 0.0
+        wanted = needed if max_margin is None else min(
+            needed, max(max_margin, 0.0))
+        if wanted > self.margins()[side]:
+            self.set_margin(side, wanted, min_axes=min_axes)
+        shortfall = needed - self.margins()[side]
+        if shortfall > 0:
+            self.grow(**{side: shortfall})
+            return shortfall
+        return 0.0
+
+    def set_row_height(
+        self,
+        n_rows: int,
+        height: float | None = None,
+        leading: float = 1.0,
+        grow_only: bool = True,
+    ) -> None:
+        """
+        Size the axes so each of `n_rows` rows measures `height` inches.
+
+        Parameters
+        ----------
+        n_rows : int
+            How many rows the axes holds; must be at least one.
+        height : float, optional
+            Inches per row. ``None`` measures the tallest y tick label
+            and multiplies it by `leading`, so rows clear their labels.
+        leading : float, default 1.0
+            The line-spacing factor applied to the measured label height
+            when `height` is ``None``.
+        grow_only : bool, default True
+            Ignore a target smaller than the current row height.
+
+        Raises
+        ------
+        ValueError
+            If `n_rows` is less than one, an amount is not finite, or
+            the axes is no longer manually positioned (see the class
+            description).
+        """
+        self._require_compatible(self.ax)
+        n_rows = int(n_rows)
+        if n_rows < 1:
+            raise ValueError(f'n_rows must be at least one; got {n_rows!r}')
+        if height is None:
+            leading = _finite(leading, 'leading')
+            sizes = self.sizes(self.ax.get_yticklabels())
+            if not len(sizes):
+                return
+            height = sizes[:, 1].max() * leading
+        self.set_axes_size(height=_finite(height, 'height') * n_rows,
+                           grow_only=grow_only)

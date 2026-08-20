@@ -1306,9 +1306,9 @@ class TestRowLabelMargin:
         return ax.get_position().x0 * ax.figure.get_size_inches()[0]
 
     def test_pad_matches_the_rendered_tick_length(self):
-        from quickstats.plots.template import get_text_extents_inches
+        from quickstats.plots.layout import AxesLayout
         ax = ForestPlot(self._rows()).draw('mu', errors='err')
-        extents = get_text_extents_inches(ax.get_yticklabels(), ax.figure)
+        extents = AxesLayout(ax).sizes(ax.get_yticklabels())
         # the y axis renders 6pt major ticks (STYLES 'y_axis_styles'), not
         # the template's flat 16pt
         wanted = extents[:, 0].max() + 2 * 6 / 72.0
@@ -1322,3 +1322,93 @@ class TestRowLabelMargin:
         ).draw('mu', errors='err')
         assert self._margin_inches(wide) - self._margin_inches(base) == \
             pytest.approx(2 * 14 / 72.0)
+
+
+class TestMarginGrowth:
+    """The figure grows so row labels and value texts never run off it."""
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        yield
+        plt.close('all')
+
+    # wider than the row_label_max_width cap allows at the default figsize
+    LONG_LABEL = 'Combined measurement of the Higgs signal'
+
+    @staticmethod
+    def _frame(index=None):
+        return pd.DataFrame(
+            {'mu': [1.09, 0.98, 1.15, 1.02, 0.95],
+             'err': [0.12, 0.21, 0.18, 0.10, 0.14]},
+            index=list(index) if index is not None
+            else ['chA', 'chB', 'chC', 'chD', 'chE'],
+        )
+
+    def test_long_row_labels_fit_the_figure(self):
+        from quickstats.plots.layout import AxesLayout
+        index = ['chA', self.LONG_LABEL, 'chC', 'chD', 'chE']
+        ax = ForestPlot(self._frame(index)).draw('mu', errors='err')
+        fig = ax.figure
+        fig.canvas.draw()
+        renderer = fig.canvas.get_renderer()
+        labels = [
+            label for label in ax.get_yticklabels() if label.get_text()
+        ]
+        assert labels
+        for label in labels:
+            assert label.get_window_extent(renderer).x0 >= 0
+        # the figure absorbed the growth, and the margin fits the widest
+        # label plus the tick-length pad exactly
+        fig_w = fig.get_size_inches()[0]
+        assert fig_w > 10.0
+        sizes = AxesLayout(ax).sizes(labels)
+        assert ax.get_position().x0 * fig_w == pytest.approx(
+            sizes[:, 0].max() + 2 * 6 / 72.0)
+
+    def test_value_texts_fit_the_figure(self):
+        plot = ForestPlot(self._frame(), config={'show_values': True})
+        ax = plot.draw('mu', errors='err')
+        fig = ax.figure
+        fig.canvas.draw()
+        renderer = fig.canvas.get_renderer()
+        fig_w_px = fig.get_size_inches()[0] * fig.dpi
+        assert ax.texts
+        for text in ax.texts:
+            assert text.get_window_extent(renderer).x1 <= fig_w_px
+        # the default value texts overflow the default width: the figure
+        # grew rightward to fit them
+        assert fig.get_size_inches()[0] > 10.0
+
+    def test_value_text_growth_can_be_disabled(self):
+        plot = ForestPlot(
+            self._frame(),
+            config={'show_values': True, 'autosize_value_texts': False},
+        )
+        ax = plot.draw('mu', errors='err')
+        assert ax.figure.get_size_inches()[0] == pytest.approx(10.0)
+
+    def test_short_default_layout_is_unchanged(self):
+        ax = ForestPlot(self._frame()).draw('mu', errors='err')
+        assert tuple(ax.figure.get_size_inches()) == \
+            pytest.approx((10.0, 7.5))
+        assert ax.get_position().bounds == \
+            pytest.approx((0.125, 0.11, 0.775, 0.77))
+
+
+class TestColorCycleContrast:
+    """Every palette slot meets the WCAG 3:1 non-text contrast on white."""
+
+    @staticmethod
+    def _contrast_on_white(color):
+        """WCAG 2.x contrast ratio of a color against white."""
+        linear = [
+            channel / 12.92 if channel <= 0.04045
+            else ((channel + 0.055) / 1.055) ** 2.4
+            for channel in matplotlib.colors.to_rgb(color)
+        ]
+        luminance = np.dot([0.2126, 0.7152, 0.0722], linear)
+        return (1.0 + 0.05) / (luminance + 0.05)
+
+    def test_every_cycle_slot_meets_non_text_contrast(self):
+        for color in ForestPlot.COLOR_CYCLE:
+            assert self._contrast_on_white(color) >= 3.0, color

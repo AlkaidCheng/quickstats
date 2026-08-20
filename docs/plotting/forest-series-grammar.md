@@ -139,8 +139,9 @@ untouched. A number forces inches per row. The y-limits leave
 which is the wrong unit for an axis whose unit is a row; an explicit `ypad`
 opts back into fractional padding. `config['autosize_row_labels']` widens the
 left margin toward the row names, bounded by `config['row_label_max_width']`
-of the figure width and by the room the right margin leaves, so names past
-roughly 25 characters are narrowed rather than fully fitted.
+of the figure width and by the room the right margin leaves; a name wider
+than that bound grows the figure so every label fits. Value texts get the
+same treatment on the right through `config['autosize_value_texts']`.
 
 **Layout**: rows top-to-bottom; within a row, the drawn series dodge
 vertically, first series on top; a single series sits exactly on the row.

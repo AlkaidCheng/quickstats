@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- An AxesLayout helper that measures rendered artists and adjusts a figure's margins and axes size in inches. (!575)
 - The comparison panel's styles and config scope under the 'comparison' domain, e.g. styles={'comparison.ylabel': {'fontsize': 12}} or config_map={'comparison': {'draw_reference_line': False}}. (!574)
 - A comparison-options guide in the documentation, covering the shared syntax of every comparison panel. (!574)
 - A color_cycle constructor option on TestStatisticDistributionPlot for the colors of overlaid records. (!571)

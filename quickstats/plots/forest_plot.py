@@ -18,16 +18,15 @@ from collections.abc import Sequence
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
+from matplotlib.text import Text
 
 from quickstats.core.typing import Real, ARRAY_TYPES
 from .abstract_plot import AbstractPlot
 from .artists import get_artist_color_keys
 from .colors import ColorType, ColormapType
+from .layout import AxesLayout
 from .template import (
     create_transform,
-    get_text_extents_inches,
-    set_axes_left_margin_inches,
-    set_axes_size_inches,
     snap_axis_ticks,
 )
 
@@ -430,6 +429,8 @@ class ForestPlot(AbstractPlot):
         "row_label_max_width": 0.4,
         # inches of plotting area the row-name margin must leave
         "min_axes_width": 1.0,
+        # grow the right margin to fit the value texts
+        "autosize_value_texts": True,
     }
 
     # the config options a caller may scope in config_map, each mapped to the
@@ -464,16 +465,17 @@ class ForestPlot(AbstractPlot):
     }
 
     # the default palette with the forest identity color promoted to the
-    # front, so a single unmapped series keeps the class's traditional blue
+    # front, so a single unmapped series keeps the class's traditional blue;
+    # every slot meets the WCAG 3:1 non-text contrast ratio on white
     COLOR_CYCLE = [
         "hdbs:starcommandblue",
         "hdbs:spacecadet",
         "hdbs:pictorialcarmine",
-        "#3CAEA3",
-        "hdbs:outrageousorange",
-        "#BF51A0",
-        "#F6D55C",
-        "#E88EED",
+        "#00796B",
+        "#C55A11",
+        "#A23B8F",
+        "#B8860B",
+        "#6A4C93",
     ]
 
     RESERVED_NAMES = frozenset(
@@ -736,6 +738,11 @@ class ForestPlot(AbstractPlot):
             self._register_name(unc, "uncertainty", transient=transient)
         for row in spec["frame"].index:
             self._register_name(row, "row", transient=transient)
+
+    def reset_metadata(self) -> None:
+        """Reset the draw metadata, dropping the collected value texts."""
+        super().reset_metadata()
+        self._value_texts: list[Text] = []
 
     @property
     def rows(self) -> list[str]:
@@ -1144,6 +1151,8 @@ class ForestPlot(AbstractPlot):
             self._apply_row_height_floor(ax, n_targets)
             if not use_inside_target_labels and self.config["autosize_row_labels"]:
                 self._apply_row_label_margin(ax)
+            if self.config["autosize_value_texts"]:
+                self._apply_value_text_margin(ax)
 
             return ax
         finally:
@@ -1491,7 +1500,9 @@ class ForestPlot(AbstractPlot):
         styles["transform"] = create_transform(
             transform_x="axis", transform_y="data"
         )
-        ax.text(float(self.config["value_xpos"]), y, text, **styles)
+        self._value_texts.append(
+            ax.text(float(self.config["value_xpos"]), y, text, **styles)
+        )
 
     def _style_target_labels(self, ax: Axes, targets: Sequence[str]) -> None:
         """Apply per-row colors and styles to the y-tick labels.
@@ -1934,56 +1945,58 @@ class ForestPlot(AbstractPlot):
         return gaps
 
     def _apply_row_label_margin(self, ax: Axes) -> None:
-        """Widen the left margin toward the row names."""
-        extents = get_text_extents_inches(ax.get_yticklabels(), ax.figure)
-        if not len(extents):
-            return
+        """Widen the left margin toward the row names.
+
+        The margin first claims plotting area, bounded by the
+        ``row_label_max_width`` cap and the ``min_axes_width`` floor;
+        when the widest label still does not fit, the figure grows
+        leftward by the shortfall so no label runs off its edge. Labels
+        that already fit leave the layout untouched.
+        """
         cap = float(self.config["row_label_max_width"])
         if not np.isfinite(cap):
             raise ValueError(
                 f"config option 'row_label_max_width' must be a finite "
                 f"fraction of the figure width; got {cap!r}."
             )
-        fig_w = ax.figure.get_size_inches()[0]
-        # the pad tracks the rendered y-tick length: format_axis_ticks reads
-        # 'y_axis_styles' first and falls back to the flat 'axis' value
-        axis_styles = self.get_target_styles("axis")
-        y_axis_styles = axis_styles.get("y_axis_styles") or {}
-        pad_in = float(
-            y_axis_styles.get("major_length",
-                              axis_styles.get("major_length", 6))
-        ) / 72.0
-        wanted_in = min(
-            extents[:, 0].max() + 2 * pad_in, max(cap, 0.0) * fig_w
-        )
-        if wanted_in <= ax.get_position().x0 * fig_w:      # never shrinks
-            return
-        set_axes_left_margin_inches(
-            ax, wanted_in, min_width=float(self.config["min_axes_width"])
+        AxesLayout(ax).fit_ticklabels(
+            'left',
+            pad=self._margin_pad_inches(),
+            max_margin=max(cap, 0.0) * ax.figure.get_size_inches()[0],
+            min_axes=float(self.config["min_axes_width"]),
         )
 
-    def _resolve_row_height(self, ax: Axes) -> float:
-        """Minimum inches per row, measured when set to ``'auto'``."""
-        setting = self.config["row_height"]
-        if not isinstance(setting, str):
-            return float(setting)
-        if setting != "auto":
-            raise ValueError(
-                f"config option 'row_height' must be a number or 'auto'; "
-                f"got {setting!r}."
-            )
-        # rows are cramped once their pitch drops below the label
-        # height, so the floor tracks the label fontsize
-        extents = get_text_extents_inches(ax.get_yticklabels(), ax.figure)
-        if not len(extents):
-            return 0.0
-        return extents[:, 1].max() * float(self.config["row_height_leading"])
+    def _apply_value_text_margin(self, ax: Axes) -> None:
+        """Grow the right margin to fit the value texts.
+
+        The texts hang past the axes at ``config['value_xpos']``; any
+        part extending beyond the figure edge widens the figure by the
+        overhang plus the margin pad. The figure only ever grows, so a
+        draw whose texts already fit is untouched.
+        """
+        if not self._value_texts:
+            return
+        AxesLayout(ax).fit(
+            self._value_texts, side='right', pad=self._margin_pad_inches()
+        )
 
     def _apply_row_height_floor(self, ax: Axes, n_targets: int) -> None:
-        """Grow the figure until every row clears the row-label height."""
-        floor = self._resolve_row_height(ax)
-        if floor > 0:
-            set_axes_size_inches(ax, height=floor * n_targets, grow_only=True)
+        """Grow the figure until every row clears the ``row_height``
+        floor — a number in inches, or ``'auto'`` to track the row-label
+        height times ``row_height_leading``."""
+        setting = self.config["row_height"]
+        if isinstance(setting, str):
+            if setting != "auto":
+                raise ValueError(
+                    f"config option 'row_height' must be a number or "
+                    f"'auto'; got {setting!r}."
+                )
+            AxesLayout(ax).set_row_height(
+                n_targets,
+                leading=float(self.config["row_height_leading"]),
+            )
+        elif float(setting) > 0:
+            AxesLayout(ax).set_row_height(n_targets, height=float(setting))
 
     @staticmethod
     def _apply_row_spacing_height(
@@ -1998,8 +2011,8 @@ class ForestPlot(AbstractPlot):
         if abs(scale - 1.0) < 1e-12:
             return
         fig_h = ax.figure.get_size_inches()[1]
-        set_axes_size_inches(
-            ax, height=ax.get_position().height * fig_h * scale
+        AxesLayout(ax).set_axes_size(
+            height=ax.get_position().height * fig_h * scale
         )
 
     @staticmethod

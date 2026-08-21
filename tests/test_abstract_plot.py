@@ -840,6 +840,27 @@ class TestAtomicIsAProperty:
         with pytest.raises(ValueError, match='is reserved'):
             reserving._register_name('value', 'row', atomic=False)
 
+    def test_a_reserved_shape_refuses_every_name_it_matches(self):
+        # an entry may reserve a name shape, for a class whose own keys are
+        # generated from a template
+        reserving = ReservingPlot()
+        for name in ('slot_1', 'slot_27'):
+            with pytest.raises(ValueError, match='is reserved'):
+                reserving._register_name(name, 'target')
+
+    def test_a_reserved_shape_names_itself_in_the_error(self):
+        reserving = ReservingPlot()
+        with pytest.raises(ValueError, match=r'shape .slot_'):
+            reserving._register_name('slot_3', 'target')
+
+    def test_a_reserved_word_matches_the_whole_name_only(self):
+        # 'value' reserves itself, not every name containing it
+        reserving = ReservingPlot()
+        reserving._register_name('values', 'target')
+        reserving._register_name('my_value', 'series')
+        assert 'slot_x' not in reserving.RESERVED_NAMES
+        reserving._register_name('slot_x', 'row')
+
 
 class TestAtomLifecycle:
     """An atom is persistent by default and lives until the thing it names is
@@ -1045,7 +1066,7 @@ class TestWildcardScopes:
         # ReservingPlot replaces RESERVED_NAMES, so the grammar's characters
         # cannot live there
         reserving = ReservingPlot()
-        assert reserving.RESERVED_NAMES == frozenset({'value'})
+        assert reserving.RESERVED_NAMES == frozenset({'value', r'slot_\d+'})
         for atom in ('run*', 'a.b'):
             with pytest.raises(ValueError, match='dotted key grammar'):
                 reserving._register_name(atom, 'dataset')
@@ -1220,7 +1241,7 @@ class TestLegendOrderAttribute:
 
 class ReservingPlot(AbstractPlot):
     """AbstractPlot with reserved role words, for atom-registry tests."""
-    RESERVED_NAMES = frozenset({'value'})
+    RESERVED_NAMES = frozenset({'value', r'slot_\d+'})
 
     def get_default_legend_order(self) -> list[str]:
         return []

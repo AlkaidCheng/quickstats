@@ -66,10 +66,12 @@ class TestPanelModel:
         with pytest.raises(ValueError):
             plot.draw('mu', 'qmu', datasets=['a'])
 
-    def test_a_duplicated_column_raises(self, scan):
-        plot = MultiPanel1DPlot(scan)
-        with pytest.raises(ValueError, match='duplicated column.*yattribs'):
-            plot.draw('mu', ['qmu', 'qmu'])
+    def test_a_repeated_column_draws_its_own_panel(self, frame):
+        # the same quantity may fill several panels (e.g. with different
+        # dataset subsets per panel); columns do not key the legends
+        plot = MultiPanel1DPlot({'a': frame, 'b': frame})
+        axes = plot.draw('x', ['y', 'y'], datasets=[['a', 'b'], ['b']])
+        assert len(axes[0].lines) == 2 and len(axes[1].lines) == 1
 
 
 def _legend_texts(ax):
@@ -147,3 +149,46 @@ class TestPerPanelValidation:
                          ylabels=['top', 'bottom'], ymins=[0.0, 0.0],
                          ymaxs=[10.0, 10.0])
         assert [ax.get_ylabel() for ax in axes] == ['top', 'bottom']
+
+
+class TestTwoPanelParity:
+    """The polish aligning MultiPanel with the retired two-panel class:
+    bottom-only xlabel, the 0.3 default y padding, and the per-panel
+    datasets form."""
+
+    def test_xlabel_lands_on_the_last_panel_only(self, frame):
+        plot = MultiPanel1DPlot({'a': frame, 'b': frame})
+        axes = plot.draw('x', ['y', 'z'], xlabel='mass')
+        assert [ax.get_xlabel() for ax in axes] == ['', 'mass']
+
+    def test_y_padding_defaults_to_a_fraction(self, frame):
+        plot = MultiPanel1DPlot({'a': frame})
+        padded = plot.draw('x', 'y')[0].get_ylim()
+        plot = MultiPanel1DPlot({'a': frame})
+        tight = plot.draw('x', 'y', ypads=0.0)[0].get_ylim()
+        assert padded[1] > tight[1]
+
+    def test_a_per_panel_selection_draws_its_own_subsets(self, frame):
+        plot = MultiPanel1DPlot({'a': frame, 'b': frame})
+        axes = plot.draw('x', ['y', 'z'], datasets=[['a', 'b'], ['b']])
+        assert len(axes[0].lines) == 2 and len(axes[1].lines) == 1
+
+    def test_a_bare_name_entry_means_a_one_dataset_panel(self, frame):
+        plot = MultiPanel1DPlot({'a': frame, 'b': frame})
+        axes = plot.draw('x', ['y', 'z'], datasets=['a', ['a', 'b']])
+        assert len(axes[0].lines) == 1 and len(axes[1].lines) == 2
+
+    def test_a_flat_selection_still_overlays_every_panel(self, frame):
+        plot = MultiPanel1DPlot({'a': frame, 'b': frame})
+        axes = plot.draw('x', ['y', 'z'], datasets=['b'])
+        assert len(axes[0].lines) == 1 and len(axes[1].lines) == 1
+
+    def test_a_wrong_length_per_panel_selection_raises(self, frame):
+        plot = MultiPanel1DPlot({'a': frame, 'b': frame})
+        with pytest.raises(ValueError, match='one entry per `yattribs`'):
+            plot.draw('x', ['y', 'z'], datasets=[['a'], ['b'], ['a']])
+
+    def test_an_unknown_name_in_a_per_panel_entry_raises(self, frame):
+        plot = MultiPanel1DPlot({'a': frame, 'b': frame})
+        with pytest.raises(ValueError, match="'nope'"):
+            plot.draw('x', ['y', 'z'], datasets=[['a'], ['nope']])

@@ -154,11 +154,15 @@ class MultiPanel1DPlot(General1DPlot):
             verbosity=verbosity
         )
 
+    def panel_domain(self, index: int) -> str:
+        """The name panel `index` styles and registers under."""
+        return AXES_DOMAIN_FMT.format(index=index)
+
     def draw(
         self,
         xattrib: str,
         yattribs: Union[str, list[str]],
-        datasets: Optional[list[str]] = None,
+        datasets: Optional[list[Union[str, list[str]]]] = None,
         yerrloattribs: Optional[Union[str, list[str]]] = None,
         yerrhiattribs: Optional[Union[str, list[str]]] = None,
         offset_error: bool = False,
@@ -168,7 +172,7 @@ class MultiPanel1DPlot(General1DPlot):
         ylabels: Optional[Union[str, list[str]]] = None,
         ymins: Optional[Union[float, list[float]]] = None,
         ymaxs: Optional[Union[float, list[float]]] = None,
-        ypads: Optional[Union[float, list[float]]] = None,
+        ypads: Union[float, list[float]] = 0.3,
         title: Optional[str] = None,
         logx: bool = False,
         logys: Union[bool, list[bool]] = False,
@@ -186,10 +190,13 @@ class MultiPanel1DPlot(General1DPlot):
         yattribs : str or list of str
             Column name(s) for the y values: one panel per column, top
             to bottom.
-        datasets : list of str, optional
+        datasets : list, optional
             Dataset names overlaid in every panel, in order; defaults
             to every loaded dataset. Must be left as None for a single
-            unnamed DataFrame.
+            unnamed DataFrame. Each panel may also take its own
+            selection — a list with one entry per panel, each a name or
+            a list of names — though overlaying the same datasets in
+            every panel is the recommended use.
         yerrloattribs, yerrhiattribs : str or list of str, optional
             Column names for the lower/upper y errors, per panel; a
             single name applies to every panel.
@@ -197,7 +204,7 @@ class MultiPanel1DPlot(General1DPlot):
             Interpret the error columns as offsets from the nominal
             values; by default they are absolute (lo, hi) positions.
         xlabel : str, optional
-            X-axis label.
+            X-axis label, drawn under the last panel.
         xmin, xmax : float, optional
             X-axis limits, shared by all panels.
         ylabels : str or list of str, optional
@@ -206,7 +213,7 @@ class MultiPanel1DPlot(General1DPlot):
         ymins, ymaxs : float or list of float, optional
             Y-axis limits, per panel; a single value applies to every
             panel.
-        ypads : float or list of float, optional
+        ypads : float or list of float, default 0.3
             Y-axis padding fraction, per panel; a single value applies
             to every panel.
         title : str, optional
@@ -237,19 +244,29 @@ class MultiPanel1DPlot(General1DPlot):
         Raises
         ------
         ValueError
-            If a `yattribs` column is repeated, a dataset name is
-            unknown, or a list-valued per-panel option does not have
-            one entry per panel.
+            If a dataset name is unknown, or a list-valued per-panel
+            option does not have one entry per panel.
         """
         columns = (list(yattribs) if is_indexable_sequence(yattribs)
                    else [yattribs])
-        duplicated = {c for c in columns if columns.count(c) > 1}
-        if duplicated:
-            raise ValueError(
-                f'duplicated column(s) in `yattribs`: {sorted(duplicated)}'
-            )
-        names = self.resolve_datasets(datasets)
         nrows = len(columns)
+        # a selection holding a list entry is the per-panel form: one
+        # entry per panel, a bare name meaning a one-dataset panel; a flat
+        # list of names is the same overlay in every panel
+        if datasets is not None and any(
+                not isinstance(entry, str) for entry in datasets):
+            if len(datasets) != nrows:
+                raise ValueError(
+                    'a per-panel `datasets` selection needs one entry '
+                    'per `yattribs` column'
+                )
+            panel_names = [
+                self.resolve_datasets(
+                    [entry] if isinstance(entry, str) else list(entry))
+                for entry in datasets
+            ]
+        else:
+            panel_names = [self.resolve_datasets(datasets)] * nrows
 
         kwargs = {}
         for name, args, kind in [('yerrloattribs', yerrloattribs, 'string'),
@@ -275,9 +292,11 @@ class MultiPanel1DPlot(General1DPlot):
         custom_styles = {
             'gridspec': gridspec
         }
+        domains = [self.panel_domain(index) for index in range(nrows)]
         axes = self.draw_frame(
             nrows=nrows,
             frametype='multirow',
+            domains=domains,
             logxs=logx,
             logys=kwargs['logys'],
             styles=custom_styles
@@ -286,8 +305,8 @@ class MultiPanel1DPlot(General1DPlot):
             axes = [axes]
 
         for index, ax in enumerate(axes):
-            domain = AXES_DOMAIN_FMT.format(index=index)
-            for name in names:
+            domain = domains[index]
+            for name in panel_names[index]:
                 self.draw_single_dataset(
                     ax,
                     name=name,
@@ -303,7 +322,10 @@ class MultiPanel1DPlot(General1DPlot):
 
         for index, ax in enumerate(axes):
             ax_title = title if index == 0 else None
-            self.draw_axis_components(ax, xlabel=xlabel, ylabel=kwargs['ylabels'][index], title=ax_title)
+            ax_xlabel = xlabel if index == nrows - 1 else None
+            self.draw_axis_components(ax, xlabel=ax_xlabel,
+                                      ylabel=kwargs['ylabels'][index],
+                                      title=ax_title)
             self.set_axis_range(
                 ax, xmin=xmin, xmax=xmax,
                 ymin=kwargs['ymins'][index],
@@ -322,7 +344,7 @@ class MultiPanel1DPlot(General1DPlot):
                 if legend_order is None else None
             )
             for index, ax in enumerate(axes):
-                domain = AXES_DOMAIN_FMT.format(index=index)
+                domain = domains[index]
                 if labeled is not None:
                     prefix = domain + self.legend_data.separator
                     targets = [

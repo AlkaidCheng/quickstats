@@ -1,5 +1,5 @@
-"""Tests for MultiPanel1DPlot's panel handling: panel-entry normalization,
-legends, and per-panel argument validation."""
+"""Tests for MultiPanel1DPlot's column model: panels from yattribs,
+datasets overlaid per panel, legends, and per-panel argument validation."""
 import matplotlib
 matplotlib.use('Agg')
 
@@ -19,7 +19,8 @@ def scan():
 @pytest.fixture
 def frame():
     return pd.DataFrame({'x': [1.0, 2.0, 3.0],
-                         'y': [1.0, 4.0, 9.0]})
+                         'y': [1.0, 4.0, 9.0],
+                         'z': [2.0, 3.0, 4.0]})
 
 
 @pytest.fixture(autouse=True)
@@ -29,11 +30,11 @@ def _close():
     plt.close('all')
 
 
-class TestPanelDatasetNormalization:
-    """With a single dataset the panels follow yattribs and
-    panel_datasets stays None; with several datasets it is required."""
+class TestPanelModel:
+    """The panels follow the yattribs columns — one per column — and the
+    drawn datasets overlay in every panel."""
 
-    def test_a_single_frame_draws_one_panel_per_yattrib(self, scan):
+    def test_a_single_frame_draws_one_panel_per_column(self, scan):
         plot = MultiPanel1DPlot(scan)
         axes = plot.draw('mu', ['qmu', 'alt'])
         assert len(axes) == 2
@@ -44,32 +45,31 @@ class TestPanelDatasetNormalization:
         axes = plot.draw('mu', 'qmu')
         assert len(axes) == 1 and axes[0].lines
 
-    def test_a_lone_named_dataset_follows_yattribs_too(self, scan):
-        plot = MultiPanel1DPlot({'a': scan})
+    def test_every_dataset_overlays_in_every_panel(self, scan):
+        plot = MultiPanel1DPlot({'a': scan, 'b': scan})
         axes = plot.draw('mu', ['qmu', 'alt'])
         assert len(axes) == 2
+        assert len(axes[0].lines) == 2 and len(axes[1].lines) == 2
 
-    def test_panel_datasets_is_refused_for_an_unnamed_dataset(self, scan):
+    def test_a_datasets_selection_restricts_the_overlay(self, scan):
+        plot = MultiPanel1DPlot({'a': scan, 'b': scan})
+        axes = plot.draw('mu', ['qmu', 'alt'], datasets=['b'])
+        assert len(axes[0].lines) == 1 and len(axes[1].lines) == 1
+
+    def test_an_unknown_dataset_raises(self, scan):
+        plot = MultiPanel1DPlot({'a': scan, 'b': scan})
+        with pytest.raises(ValueError, match="'nope'"):
+            plot.draw('mu', 'qmu', datasets=['nope'])
+
+    def test_a_selection_on_an_unnamed_dataset_raises(self, scan):
         plot = MultiPanel1DPlot(scan)
-        with pytest.raises(ValueError, match='must be left as None'):
-            plot.draw('mu', 'qmu', panel_datasets=[None])
+        with pytest.raises(ValueError):
+            plot.draw('mu', 'qmu', datasets=['a'])
 
-    def test_a_lone_named_dataset_may_be_named_explicitly(self, scan):
-        plot = MultiPanel1DPlot({'a': scan})
-        axes = plot.draw('mu', 'qmu', panel_datasets=['a', 'a'])
-        assert len(axes) == 2
-
-    def test_panel_datasets_is_required_with_several_datasets(self, scan):
-        plot = MultiPanel1DPlot({'a': scan, 'b': scan})
-        with pytest.raises(ValueError, match='`panel_datasets` is required'):
-            plot.draw('mu', 'qmu')
-
-    def test_bare_string_entries_still_draw(self, scan):
-        plot = MultiPanel1DPlot({'a': scan, 'b': scan})
-        axes = plot.draw('mu', 'qmu', panel_datasets=['a', ['a', 'b']])
-        assert len(axes) == 2
-        assert len(axes[0].lines) == 1
-        assert len(axes[1].lines) == 2
+    def test_a_duplicated_column_raises(self, scan):
+        plot = MultiPanel1DPlot(scan)
+        with pytest.raises(ValueError, match='duplicated column.*yattribs'):
+            plot.draw('mu', ['qmu', 'qmu'])
 
 
 def _legend_texts(ax):
@@ -85,36 +85,29 @@ class TestPanelLegends:
 
     def test_default_draw_legends_every_panel(self, frame):
         plot = MultiPanel1DPlot({'a': frame, 'b': frame})
-        axes = plot.draw('x', 'y', panel_datasets=[['a'], ['b']])
-        assert _legend_texts(axes[0]) == ['a']
-        assert _legend_texts(axes[1]) == ['b']
-
-    def test_default_draw_multi_dataset_panel(self, frame):
-        plot = MultiPanel1DPlot({'a': frame, 'b': frame})
-        axes = plot.draw('x', 'y', panel_datasets=[['a', 'b'], ['b']])
+        axes = plot.draw('x', ['y', 'z'])
         assert _legend_texts(axes[0]) == ['a', 'b']
-        assert _legend_texts(axes[1]) == ['b']
+        assert _legend_texts(axes[1]) == ['a', 'b']
 
     def test_label_map_labels_panel_entries(self, frame):
         plot = MultiPanel1DPlot({'a': frame, 'b': frame},
                                 label_map={'a': 'Dataset A', 'b': 'Dataset B'})
-        axes = plot.draw('x', 'y', panel_datasets=[['a'], ['b']])
+        axes = plot.draw('x', ['y', 'z'], datasets=['a'])
         assert _legend_texts(axes[0]) == ['Dataset A']
-        assert _legend_texts(axes[1]) == ['Dataset B']
+        assert _legend_texts(axes[1]) == ['Dataset A']
 
     def test_a_panel_scoped_color_reaches_one_panel_only(self, frame):
         plot = MultiPanel1DPlot({'a': frame},
                                 color_map={'axis_0.a': 'purple'})
-        axes = plot.draw('x', ['y', 'y'])
+        axes = plot.draw('x', ['y', 'z'])
         assert axes[0].lines[0].get_color() == 'purple'
         assert axes[1].lines[0].get_color() != 'purple'
 
     def test_explicit_legend_order(self, frame):
         plot = MultiPanel1DPlot({'a': frame, 'b': frame})
-        axes = plot.draw('x', 'y', panel_datasets=[['a', 'b'], ['b']],
-                         legend_order=['b', 'a'])
+        axes = plot.draw('x', ['y', 'z'], legend_order=['b', 'a'])
         assert _legend_texts(axes[0]) == ['b', 'a']
-        assert _legend_texts(axes[1]) == ['b']
+        assert _legend_texts(axes[1]) == ['b', 'a']
 
 
 class TestPerPanelValidation:
@@ -123,37 +116,34 @@ class TestPerPanelValidation:
 
     def test_scalar_arguments_broadcast(self, frame):
         plot = MultiPanel1DPlot({'A': frame, 'B': frame})
-        axes = plot.draw('x', 'y', panel_datasets=['A', 'B'], logys=True)
+        axes = plot.draw('x', ['y', 'z'], logys=True)
         assert [ax.get_yscale() for ax in axes] == ['log', 'log']
 
     def test_per_panel_logys_apply(self, frame):
         plot = MultiPanel1DPlot({'A': frame, 'B': frame})
-        axes = plot.draw('x', 'y', panel_datasets=['A', 'B'],
-                         logys=[True, False])
+        axes = plot.draw('x', ['y', 'z'], logys=[True, False])
         assert [ax.get_yscale() for ax in axes] == ['log', 'linear']
 
     @pytest.mark.parametrize('length', [1, 3])
     def test_wrong_length_logys_raise(self, frame, length):
         plot = MultiPanel1DPlot({'A': frame, 'B': frame})
         with pytest.raises(ValueError,
-                           match='`logys` must be a boolean.*`panel_datasets`'):
-            plot.draw('x', 'y', panel_datasets=['A', 'B'],
-                      logys=[True] * length)
+                           match='`logys` must be a boolean.*`yattribs`'):
+            plot.draw('x', ['y', 'z'], logys=[True] * length)
 
     def test_numeric_arguments_report_their_type(self, frame):
         plot = MultiPanel1DPlot({'A': frame, 'B': frame})
         with pytest.raises(ValueError, match='`ymins` must be a number'):
-            plot.draw('x', 'y', panel_datasets=['A', 'B'], ymins=[0.0])
+            plot.draw('x', ['y', 'z'], ymins=[0.0])
 
     def test_string_arguments_report_their_type(self, frame):
         plot = MultiPanel1DPlot({'A': frame, 'B': frame})
         with pytest.raises(ValueError, match='`ylabels` must be a string'):
-            plot.draw('x', 'y', panel_datasets=['A', 'B'],
-                      ylabels=['only one'])
+            plot.draw('x', ['y', 'z'], ylabels=['only one'])
 
     def test_matched_lengths_draw(self, frame):
         plot = MultiPanel1DPlot({'A': frame, 'B': frame})
-        axes = plot.draw('x', 'y', panel_datasets=['A', 'B'],
+        axes = plot.draw('x', ['y', 'z'],
                          ylabels=['top', 'bottom'], ymins=[0.0, 0.0],
                          ymaxs=[10.0, 10.0])
         assert [ax.get_ylabel() for ax in axes] == ['top', 'bottom']

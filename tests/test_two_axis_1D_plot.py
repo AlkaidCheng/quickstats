@@ -1,4 +1,4 @@
-"""Tests for TwoAxis1DPlot's combined legend and axis-assignment validation."""
+"""Tests for TwoAxis1DPlot's column model and combined legend."""
 import matplotlib
 matplotlib.use('Agg')
 
@@ -11,7 +11,10 @@ from quickstats.plots import TwoAxis1DPlot
 @pytest.fixture
 def frame():
     return pd.DataFrame({'x': [1.0, 2.0, 3.0],
-                         'y': [1.0, 4.0, 9.0]})
+                         'rate': [9.0, 4.0, 1.0],
+                         'eff': [0.9, 0.7, 0.4],
+                         'purity': [0.5, 0.8, 0.95],
+                         'rate_err': [0.3, 0.2, 0.1]})
 
 
 @pytest.fixture(autouse=True)
@@ -28,58 +31,81 @@ def _legend_texts(ax):
     return [text.get_text() for text in legend.get_texts()]
 
 
+class TestColumnModel:
+    """Each axis draws its own columns of the one table; every drawn
+    column is a legend entry under its name."""
+
+    def test_one_column_per_axis(self, frame):
+        ax1, ax2 = TwoAxis1DPlot(frame).draw('x', 'rate', 'eff')
+        assert len(ax1.lines) == 1 and len(ax2.lines) == 1
+
+    def test_lists_draw_one_line_per_column(self, frame):
+        ax1, ax2 = TwoAxis1DPlot(frame).draw('x', ['rate'],
+                                             ['eff', 'purity'])
+        assert len(ax1.lines) == 1 and len(ax2.lines) == 2
+
+    def test_columns_take_distinct_cycle_colors(self, frame):
+        ax1, ax2 = TwoAxis1DPlot(frame).draw('x', 'rate', 'eff')
+        assert ax1.lines[0].get_color() != ax2.lines[0].get_color()
+
+    def test_column_scoped_overrides_land(self, frame):
+        plot = TwoAxis1DPlot(frame,
+                             color_map={'rate': 'crimson'},
+                             label_map={'eff': 'Efficiency'},
+                             styles={'eff.plot': {'linestyle': '--'}})
+        ax1, ax2 = plot.draw('x', 'rate', 'eff')
+        assert ax1.lines[0].get_color() == 'crimson'
+        assert ax2.lines[0].get_linestyle() == '--'
+        assert _legend_texts(ax2) == ['rate', 'Efficiency']
+
+    def test_error_columns_decorate_the_data(self, frame):
+        plot = TwoAxis1DPlot(frame)
+        ax1, _ = plot.draw('x', 'rate', 'eff',
+                           yerrloattribs_first='rate_err',
+                           yerrhiattribs_first='rate_err')
+        assert ax1.collections or len(ax1.containers)
+
+    def test_a_mapping_of_frames_is_rejected(self, frame):
+        # a dict input is read as one dataset built from its columns
+        # (DataFormat.SINGLE), so a dict of DataFrames is unreadable
+        with pytest.raises(TypeError, match='cannot read dict as DataFrame'):
+            TwoAxis1DPlot({'a': frame, 'b': frame})
+
+
 class TestCombinedLegend:
     """The combined legend lives on the secondary (topmost) axes so no
     secondary-axis artist paints over it."""
 
     def test_legend_drawn_on_secondary_axes(self, frame):
-        plot = TwoAxis1DPlot({'a': frame, 'b': frame})
-        ax1, ax2 = plot.draw('x', 'y',
-                             datasets_first=['a'], datasets_second=['b'])
+        ax1, ax2 = TwoAxis1DPlot(frame).draw('x', 'rate', 'eff')
         assert ax1.get_legend() is None
-        assert _legend_texts(ax2) == ['a', 'b']
+        assert _legend_texts(ax2) == ['rate', 'eff']
 
     def test_legend_order_preserved(self, frame):
-        plot = TwoAxis1DPlot({'a': frame, 'b': frame})
-        _, ax2 = plot.draw('x', 'y',
-                           datasets_first=['a'], datasets_second=['b'],
-                           legend_order=['b', 'a'])
-        assert _legend_texts(ax2) == ['b', 'a']
+        _, ax2 = TwoAxis1DPlot(frame).draw('x', 'rate', 'eff',
+                                           legend_order=['eff', 'rate'])
+        assert _legend_texts(ax2) == ['eff', 'rate']
 
 
-class TestDatasetAssignment:
-    """A dataset belongs to exactly one axis, once, and must be a dataset of
-    the data; a bad assignment raises before anything is drawn instead of
-    failing mid-draw on the legend registry or on data access."""
+class TestColumnAssignment:
+    """A column belongs to exactly one axis, once, and must be a column
+    of the data; a bad assignment raises before anything is drawn."""
 
-    def test_disjoint_datasets_draw(self, frame):
-        plot = TwoAxis1DPlot({'A': frame, 'B': frame})
-        ax1, ax2 = plot.draw('x', 'y', ['A'], ['B'])
-        assert ax1.lines and ax2.lines
-
-    def test_a_dataset_on_both_axes_raises(self, frame):
-        plot = TwoAxis1DPlot({'A': frame, 'B': frame})
+    def test_a_column_on_both_axes_raises(self, frame):
         with pytest.raises(ValueError, match='both axes'):
-            plot.draw('x', 'y', ['A'], ['A'])
+            TwoAxis1DPlot(frame).draw('x', 'rate', 'rate')
 
-    def test_a_duplicated_dataset_raises(self, frame):
-        plot = TwoAxis1DPlot({'A': frame, 'B': frame})
-        with pytest.raises(ValueError, match="duplicated dataset.*datasets_first"):
-            plot.draw('x', 'y', ['A', 'A'], ['B'])
+    def test_a_duplicated_column_raises(self, frame):
+        with pytest.raises(ValueError,
+                           match='duplicated column.*yattribs_first'):
+            TwoAxis1DPlot(frame).draw('x', ['rate', 'rate'], 'eff')
 
-    def test_the_error_names_the_dataset(self, frame):
-        plot = TwoAxis1DPlot({'A': frame, 'B': frame})
-        with pytest.raises(ValueError, match="'A'"):
-            plot.draw('x', 'y', ['A'], ['A', 'B'])
+    def test_an_unknown_column_raises(self, frame):
+        with pytest.raises(ValueError, match="unknown column.*nope"):
+            TwoAxis1DPlot(frame).draw('x', 'rate', 'nope')
 
-    def test_an_unknown_dataset_name_raises(self, frame):
-        plot = TwoAxis1DPlot({'A': frame, 'B': frame})
-        with pytest.raises(ValueError, match="unknown dataset name.*'nope'"):
-            plot.draw('x', 'y', ['A'], ['nope'])
-
-    def test_a_single_dataframe_rejects_both_axes_too(self, frame):
-        # the lone dataset of single-frame data is addressed by a literal
-        # None entry; it may still sit on only one axis
-        plot = TwoAxis1DPlot(frame)
-        with pytest.raises(ValueError, match='both axes'):
-            plot.draw('x', 'y', [None], [None])
+    def test_a_mismatched_error_list_raises(self, frame):
+        with pytest.raises(ValueError,
+                           match='yerrloattribs_first.*one entry per'):
+            TwoAxis1DPlot(frame).draw('x', 'rate', 'eff',
+                                      yerrloattribs_first=['a', 'b'])

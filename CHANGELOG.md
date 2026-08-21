@@ -65,6 +65,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- TwoAxis1DPlot takes one DataFrame and draws per-axis column lists (yattribs_first / yattribs_second), replacing the dataset assignment of a shared column. (!582)
 - MultiPanel1DPlot derives its panels from yattribs when panel_datasets is omitted for a lone dataset, retiring the placeholder None entries. (!580)
 - A single unnamed frame in BidirectionalBarChart draws under the bare up/down domains instead of a literal 'data' dataset name. (!579)
 - ForestPlot's color-cycle tail (slots 4-8) is replaced with colors meeting WCAG non-text contrast on white. (!576)
@@ -85,7 +86,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - AbstractPlot's get_labelled_legend_domains is renamed get_labeled_legend_domains. (!560)
 - The plotting docstrings and design notes are corrected against the code (resolution-order examples, parameter defaults and exception classes, dead references, stale annotations) and use American spelling throughout. (!559)
 - PdfDistributionPlot and BidirectionalBarChart select datasets by name through draw(datasets=...), with the standard up-front validation. (!556)
-- The MultiData plot family selects datasets through datasets-named options (General1DPlot and HistogramPlot draw(datasets=...), TwoPanel datasets_upper/lower, TwoAxis datasets_first/second, MultiPanel panel_datasets, configure_stats(datasets=...)), with unknown names rejected up front. (!555)
+- The MultiData plot family selects datasets through datasets-named options (General1DPlot and HistogramPlot draw(datasets=...), TwoPanel datasets_upper/lower, MultiPanel panel_datasets, configure_stats(datasets=...)), with unknown names rejected up front. (!555)
 - The plotting docstrings cross-reference the design notes as documentation links and render cleanly in the Sphinx build. (!554)
 - UpperLimit2DPlot, UpperLimit3DPlot and TestStatisticDistributionPlot no longer draw an analysis label by default. (!553)
 - draw_analysis_label takes collab in place of colab and no longer assumes a default collaboration or status. (!553)

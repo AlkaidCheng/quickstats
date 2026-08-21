@@ -219,7 +219,8 @@ class General1DPlot(MultiDataPlot):
         draw_stats: bool = True,
         offset_error: bool = False,
         domain: Optional[str] = None,
-        axis_index: int = 0
+        axis_index: int = 0,
+        key: Optional[str] = None
     ):
 
         x, y, xerr, yerr = self.get_dataset_data(
@@ -233,21 +234,24 @@ class General1DPlot(MultiDataPlot):
         )
 
         handles: dict[str, Any] = {}
-        # the lone dataset of a single-DataFrame plot has no name: it
-        # registers and resolves under the artist name 'plot', so the entry is
-        # addressable through label_map / color_map / styles_map and reaches
-        # the legend when labeled (a None key would store at the legend
-        # registry root, which no legend renders)
-        key = name if name is not None else 'plot'
+        # `key` lets a caller draw several targets from one dataset (e.g. one
+        # per column): the drawing registers and resolves under it instead of
+        # the dataset name. Without it, the lone dataset of a single-DataFrame
+        # plot has no name and registers under the artist name 'plot', so the
+        # entry is addressable through label_map / color_map / styles_map and
+        # reaches the legend when labeled (a None key would store at the
+        # legend registry root, which no legend renders)
+        identity = key if key is not None else name
+        key = identity if identity is not None else 'plot'
         # a panel/axis `domain` scopes the whole resolution: a
         # '<domain>.<key>' map or styles entry overrides the bare '<key>'
         # entry for that panel alone, while the right-anchored cascade keeps
         # bare entries shared across panels
         target = key if domain is None else f'{domain}.{key}'
-        config_target = name if domain is None else target
+        config_target = identity if domain is None else target
         # get_target_styles injects the mapped color as 'color' and, when the
-        # dataset is unmapped and unlabeled, falls back to the dataset name
-        styles = self.get_target_styles('plot', target, default_label=name)
+        # target is unmapped and unlabeled, falls back to its identity
+        styles = self.get_target_styles('plot', target, default_label=identity)
         # ax.plot returns a list of lines; unpack the single 1D handle
         handles[key], = ax.plot(x, y, **styles)
 
@@ -256,7 +260,7 @@ class General1DPlot(MultiDataPlot):
             error_format = ErrorDisplayFormat.parse(error_format)
             # the error is its own sub-domain: styles, color and label resolve
             # from '<name>.error', with the raw domain as the label fallback
-            error_target = self.label_map.format(name, 'error')
+            error_target = self.label_map.format(identity, 'error')
             error_scope = (error_target if domain is None
                            else f'{domain}.{error_target}')
             error_styles = self.get_target_styles(error_format.artist, error_scope,
@@ -332,7 +336,7 @@ class General1DPlot(MultiDataPlot):
         if draw_stats:
             # a dataset with no configuration of its own takes the default
             # set configured before the data was loaded
-            stat_configs = self.stat_configs.get(name)
+            stat_configs = self.stat_configs.get(identity)
             if stat_configs is None:
                 stat_configs = self.stat_configs.get(_ALL_DATASETS)
         if stat_configs:

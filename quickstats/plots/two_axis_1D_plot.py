@@ -1,28 +1,96 @@
-from typing import Optional
+from typing import Optional, Union
 
+from quickstats.core.typing import is_indexable_sequence
 from quickstats.plots import General1DPlot
+from quickstats.plots.core import DataFormat
 
 
 class TwoAxis1DPlot(General1DPlot):
     """
-    Plot 1D data against two independent y-axes sharing a common x-axis.
+    Plot data as lines and/or markers against two independent y-axes
+    sharing a common x-axis.
 
-    Datasets listed in ``datasets_first`` are drawn against the primary
-    (left) y-axis and datasets in ``datasets_second`` against a secondary
-    (right) y-axis created with ``ax.twinx()``. Both axes cycle the same
-    colormap so every dataset receives a distinct color, and a single
-    combined legend is drawn covering both axes.
+    Columns listed in `yattribs_first` are drawn against the primary
+    (left) y-axis and columns in `yattribs_second` against a secondary
+    (right) y-axis, keeping two quantities with different scales — in
+    the typical use case a rate and an efficiency over the same
+    threshold scan — readable on one plot. Each drawn column takes the
+    next color of the shared cycle and appears under its column name in
+    one combined legend covering both axes.
 
-    Notes
-    -----
-    Styling follows the standard domain surface. ``label_map`` maps a
-    dataset name to its legend label and ``styles_map`` / ``color_map`` map
-    a dataset name to per-dataset style / color overrides, exactly as in
-    :class:`General1DPlot`. The tick/label sides of the two y-axes are declared
-    in :attr:`STYLES_MAP` under the ``'primary_axis'`` and ``'secondary_axis'``
-    domains and can be customized through the ``styles_map`` constructor
-    option.
+    Examples
+    --------
+    A rate and an efficiency over the same threshold scan::
+
+        import pandas as pd
+        from quickstats.plots import TwoAxis1DPlot
+
+        df = pd.DataFrame({
+            'threshold': [10., 20., 30., 40.],
+            'rate': [980., 410., 160., 60.],
+            'efficiency': [0.99, 0.93, 0.81, 0.62],
+        })
+        plot = TwoAxis1DPlot(df)
+        ax1, ax2 = plot.draw('threshold', 'rate', 'efficiency',
+                             xlabel='threshold [GeV]',
+                             ylabel_first='Rate [Hz]',
+                             ylabel_second='Efficiency',
+                             logy_first=True)
+
+    Two columns on the left axis, custom colors and legend labels, and
+    one column's line restyled::
+
+        plot = TwoAxis1DPlot(
+            df.assign(bkg_rate=[900., 350., 120., 40.]),
+            color_map={'rate': 'crimson', 'bkg_rate': 'gray'},
+            label_map={'rate': 'Signal rate', 'bkg_rate': 'Background',
+                       'efficiency': 'Signal efficiency'},
+            styles={'efficiency.plot': {'linestyle': '--'}},
+        )
+        ax1, ax2 = plot.draw('threshold', ['rate', 'bkg_rate'],
+                             'efficiency')
+
+    Parameters
+    ----------
+    data : pandas.DataFrame
+        The input data, holding the shared x values and the drawn
+        quantities as columns.
+    color_map : dict, optional
+        Color overrides by column name; an unmapped column takes the
+        next color of the cycle.
+    label_map : dict, optional
+        Legend-label overrides by column name; an unmapped column is
+        labeled by its name.
+    styles : dict or str, optional
+        Style overrides. Each drawn column takes the ``plot`` entry
+        (matplotlib's line and marker options) and the error
+        decorations ``fill_between`` (``errorbar`` or ``bar`` under the
+        other error formats); an entry can be scoped to one column
+        with the qualified key ``<column>.plot``. The tick and label
+        sides of the two y-axes are declared under the
+        ``primary_axis`` and ``secondary_axis`` keys of
+        :attr:`STYLES_MAP`.
+    styles_map : dict, optional
+        Style overrides for individual columns, keyed by column name
+        and merged over `styles`.
+    config : dict, optional
+        Configuration overrides: ``error_format`` picks how errors are
+        drawn (``'fill'``, ``'errorbar'`` or ``'shade'``);
+        ``inherit_color`` matches the error decoration to its
+        column's color; ``isolate_error_legend`` gives it its own
+        legend entry; ``error_on_top`` draws it over the data.
+    config_map : dict, optional
+        Configuration overrides for individual columns, keyed by
+        column name.
+    template : str or dict, optional
+        A template configuration applied under the other options.
+    figure_index : int, optional
+        Index of the matplotlib figure to draw on.
+    verbosity : int or str, default 'INFO'
+        Logging verbosity.
     """
+
+    DATA_FORMAT = DataFormat.SINGLE
 
     # Which sides carry ticks and tick labels for each y-axis. The primary
     # (left) axis keeps its ticks/labels on the left; the secondary (right,
@@ -51,14 +119,38 @@ class TwoAxis1DPlot(General1DPlot):
         },
     }
 
+    @staticmethod
+    def _resolve_columns(
+        argname: str,
+        yattribs: Union[str, list[str]],
+        errattribs: Optional[Union[str, list[str]]],
+        errname: str,
+    ) -> tuple[list[str], list[Optional[str]]]:
+        """Normalize one axis' column and error-column arguments: a bare
+        string means one column, and a bare error string applies to every
+        column of the axis."""
+        columns = list(yattribs) if is_indexable_sequence(yattribs) \
+            else [yattribs]
+        if errattribs is None or isinstance(errattribs, str):
+            errors = [errattribs] * len(columns)
+        else:
+            errors = list(errattribs)
+            if len(errors) != len(columns):
+                raise ValueError(
+                    f'`{errname}` must be a column name or a list with '
+                    f'one entry per `{argname}` column'
+                )
+        return columns, errors
+
     def draw(
         self,
         xattrib: str,
-        yattrib: str,
-        datasets_first: list[str],
-        datasets_second: list[str],
-        yerrloattrib: Optional[str] = None,
-        yerrhiattrib: Optional[str] = None,
+        yattribs_first: Union[str, list[str]],
+        yattribs_second: Union[str, list[str]],
+        yerrloattribs_first: Optional[Union[str, list[str]]] = None,
+        yerrhiattribs_first: Optional[Union[str, list[str]]] = None,
+        yerrloattribs_second: Optional[Union[str, list[str]]] = None,
+        yerrhiattribs_second: Optional[Union[str, list[str]]] = None,
         xlabel: Optional[str] = None,
         ylabel_first: Optional[str] = None,
         ylabel_second: Optional[str] = None,
@@ -83,16 +175,16 @@ class TwoAxis1DPlot(General1DPlot):
         ----------
         xattrib : str
             Column name for the shared x values.
-        yattrib : str
-            Column name for the y values.
-        datasets_first : list of str
-            Datasets drawn against the primary (left) y-axis, by name;
-            single-frame data's one un-named dataset is addressed with a
-            literal ``None`` entry.
-        datasets_second : list of str
-            Datasets drawn against the secondary (right) y-axis, by name.
-        yerrloattrib, yerrhiattrib : str, optional
-            Column names for the lower/upper y errors.
+        yattribs_first : str or list of str
+            Column(s) drawn against the primary (left) y-axis.
+        yattribs_second : str or list of str
+            Column(s) drawn against the secondary (right) y-axis.
+        yerrloattribs_first, yerrhiattribs_first : str or list of str, optional
+            Column names for the lower/upper y errors on the primary
+            axis; a single name applies to every column of the axis, a
+            list gives one error column per drawn column.
+        yerrloattribs_second, yerrhiattribs_second : str or list of str, optional
+            The same for the secondary axis.
         xlabel : str, optional
             Shared x-axis label.
         ylabel_first, ylabel_second : str, optional
@@ -110,10 +202,12 @@ class TwoAxis1DPlot(General1DPlot):
         logy_first, logy_second : bool, default False
             Use a logarithmic scale on the primary/secondary y-axis.
         draw_stats : bool, default True
-            Draw statistical annotations configured via ``configure_stats``.
+            Draw statistical annotations configured via
+            ``configure_stats`` (by column name).
         legend_order : list of str, optional
-            Explicit order of legend entries. When None, entries appear in the
-            order the datasets are drawn (primary axis first, then secondary).
+            Explicit order of the legend entries, by column name. When
+            None, entries appear in drawing order (primary axis first,
+            then secondary).
 
         Returns
         -------
@@ -123,32 +217,47 @@ class TwoAxis1DPlot(General1DPlot):
         Raises
         ------
         ValueError
-            If a dataset is listed more than once on one axis, on both
-            axes, or is not a dataset of the data.
+            If a column is listed more than once on one axis or on both
+            axes, is not a column of the data, or an error-column list
+            does not match its axis' columns.
         """
-        # each dataset may appear once, on one axis: a repeated dataset would
+        columns_first, errlos_first = self._resolve_columns(
+            'yattribs_first', yattribs_first,
+            yerrloattribs_first, 'yerrloattribs_first')
+        _, errhis_first = self._resolve_columns(
+            'yattribs_first', yattribs_first,
+            yerrhiattribs_first, 'yerrhiattribs_first')
+        columns_second, errlos_second = self._resolve_columns(
+            'yattribs_second', yattribs_second,
+            yerrloattribs_second, 'yerrloattribs_second')
+        _, errhis_second = self._resolve_columns(
+            'yattribs_second', yattribs_second,
+            yerrhiattribs_second, 'yerrhiattribs_second')
+
+        # each column may appear once, on one axis: a repeated column would
         # be drawn twice and collide in the legend registry mid-draw
-        for argname, datasets in (('datasets_first', datasets_first),
-                                  ('datasets_second', datasets_second)):
-            duplicated = {d for d in datasets if datasets.count(d) > 1}
+        for argname, columns in (('yattribs_first', columns_first),
+                                 ('yattribs_second', columns_second)):
+            duplicated = {c for c in columns if columns.count(c) > 1}
             if duplicated:
                 raise ValueError(
-                    f'duplicated dataset(s) in `{argname}`: '
-                    f'{sorted(duplicated, key=repr)}'
+                    f'duplicated column(s) in `{argname}`: '
+                    f'{sorted(duplicated)}'
                 )
-        overlap = set(datasets_first) & set(datasets_second)
+        overlap = set(columns_first) & set(columns_second)
         if overlap:
             raise ValueError(
-                'dataset(s) assigned to both axes: '
-                f'{sorted(overlap, key=repr)}; a dataset may be drawn on '
-                'either the primary or the secondary axis, not both'
+                f'column(s) assigned to both axes: {sorted(overlap)}; a '
+                'column may be drawn on either the primary or the '
+                'secondary axis, not both'
             )
-        # for dict-form data, reject unknown names up front rather than
-        # surfacing them from data access mid-draw
-        if not self.is_single_data():
-            requested = [*datasets_first, *datasets_second]
-            if requested:
-                self.resolve_datasets(requested)
+        unknown = [c for c in (*columns_first, *columns_second)
+                   if c not in self.data.columns]
+        if unknown:
+            raise ValueError(
+                f'unknown column(s): {sorted(set(unknown))}; the data '
+                f'columns are {list(self.data.columns)}'
+            )
 
         self.reset_metadata()
 
@@ -157,23 +266,27 @@ class TwoAxis1DPlot(General1DPlot):
         if logy_second:
             ax2.set_yscale('log')
 
-        # Continue the color cycle on the secondary axis so unmapped datasets
+        # Continue the color cycle on the secondary axis so unmapped columns
         # on both axes receive distinct colors. ax.twinx() does not inherit
         # the primary axis' property cycle, so it is set explicitly here.
         colors = self.get_colors()
         if colors:
-            offset = len(datasets_first) % len(colors)
+            offset = len(columns_first) % len(colors)
             ax2.set_prop_cycle(color=list(colors[offset:]) + list(colors[:offset]))
 
-        for ax, datasets in [(ax1, datasets_first), (ax2, datasets_second)]:
-            for name in datasets:
+        for ax, columns, errlos, errhis in [
+            (ax1, columns_first, errlos_first, errhis_first),
+            (ax2, columns_second, errlos_second, errhis_second),
+        ]:
+            for column, errlo, errhi in zip(columns, errlos, errhis):
                 self.draw_single_dataset(
                     ax,
-                    name=name,
+                    name=None,
+                    key=column,
                     xattrib=xattrib,
-                    yattrib=yattrib,
-                    yerrloattrib=yerrloattrib,
-                    yerrhiattrib=yerrhiattrib,
+                    yattrib=column,
+                    yerrloattrib=errlo,
+                    yerrhiattrib=errhi,
                     draw_stats=draw_stats,
                 )
 
@@ -208,7 +321,7 @@ class TwoAxis1DPlot(General1DPlot):
             # of ax1, added to the figure after it, and matplotlib paints
             # whole axes in that order: everything on ax1 first - its legend
             # included - then everything on ax2, so a legend on ax1 ends up
-            # under ax2's curves. zorder cannot fix this, since it only
+            # under ax2's artists. zorder cannot fix this, since it only
             # orders artists within one axes; the legend must live on the
             # axes painted last
             self.draw_legend(ax2, handles=handles, labels=labels)

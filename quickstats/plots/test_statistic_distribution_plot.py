@@ -8,32 +8,101 @@ from matplotlib.lines import Line2D
 from quickstats.plots import AbstractPlot
 from quickstats.plots.core import DataFormat
 from quickstats.plots.artists import get_artist_color_keys
-from quickstats.plots.colors import ColormapType
 from quickstats.concepts import HypoTestData
 
 _NO_VALUE = object()
 
 class TestStatisticDistributionPlot(AbstractPlot):
+    r"""
+    Plot the distributions of a hypothesis test statistic under the
+    signal-plus-background (null) and background-only (alternative)
+    hypotheses — in the typical use case, the toys of one frequentist
+    CLs hypothesis test — with the observed and expected test
+    statistics marked as vertical quantile lines.
 
-    # the words the class leads a styles, color or label key with, and does
-    # not itself use as a dataset name: the record fields ('null', 'alt',
-    # 'observed', 'expected'), the quantile leaves and their color keys, and
-    # the annotation / legend vocabulary. A record of dict-form data takes
-    # its key as the leading component of its domains ('<dataset>.<key>'),
-    # so a name spelling one of these would take that object's styles.
+    Each record (one hypothesis test, a
+    :class:`~quickstats.concepts.HypoTestData`) draws its two
+    distributions as binned points with error bars on a logarithmic y
+    axis, quantile lines at the observed test statistic and at the
+    expected one with its one- and two-sigma variations, and a
+    statistics box of toy counts and p-values in the right margin.
+    Named records overlay on the same axes, told apart by color and
+    linestyle, each with its own statistics box; the quantile lines of
+    all records share one legend block when their styles allow it.
+
+    Examples
+    --------
+    One hypothesis test built from plain arrays of toy test
+    statistics::
+
+        import numpy as np
+        from quickstats.concepts import HypoTestData, HypoTestPValues
+        from quickstats.plots import TestStatisticDistributionPlot
+
+        rng = np.random.default_rng(1)
+        null = rng.chisquare(1, 2000)
+        alt = 1.5 * rng.chisquare(1, 2000)
+        pvalues = HypoTestPValues(
+            CLsplusb=0.06, CLsplusbError=0.011, CLb=0.5,
+            CLbError=0.014, CLs=0.12, CLsError=0.022)
+        record = HypoTestData(
+            null_teststats=null, null_weights=np.ones_like(null),
+            alt_teststats=alt, alt_weights=np.ones_like(alt),
+            observed_teststat=2.3, observed_pvalues=pvalues,
+            expected_teststats={-2: 0.9, -1: 1.4, 0: 2.1,
+                                1: 3.0, 2: 4.1},
+            expected_pvalues=pvalues)
+        TestStatisticDistributionPlot(record).draw()
+
+    The test-statistic symbol and the distribution-source tag fill the
+    axis, legend and statistics-box labels; the quantile lines restyle
+    through the ``quantile`` styles entry::
+
+        TestStatisticDistributionPlot(
+            record,
+            label_map={'teststat': r'q_{\mu}', 'source': 'toys'},
+            styles={'quantile': {'linewidth': 2}},
+        ).draw(xmax=12)
+
+    Two named records overlaid, told apart by color and linestyle
+    automatically; a color, label or style entry applies to a single
+    record when prefixed with its name, e.g. ``'shifted.null'``::
+
+        shifted = HypoTestData(
+            null_teststats=null + 0.5, null_weights=np.ones_like(null),
+            alt_teststats=alt + 0.5, alt_weights=np.ones_like(alt),
+            observed_teststat=2.8, observed_pvalues=pvalues,
+            expected_teststats={-2: 1.4, -1: 1.9, 0: 2.6,
+                                1: 3.5, 2: 4.6},
+            expected_pvalues=pvalues)
+        TestStatisticDistributionPlot(
+            {'nominal': record, 'shifted': shifted},
+            color_map={'shifted.null': '#1E8449'},
+        ).draw()
+    """
+
+    # names the class already uses for the things it draws. A record takes
+    # its name as the prefix of its own keys ('<record>.null'), so a record
+    # named after one of these would collide with it and silently take that
+    # object's colors, labels and styles.
     RESERVED_NAMES = frozenset({
         'null', 'alt', 'observed', 'expected',
         '1sigma', '2sigma', 'm1sigma', 'm2sigma', 'p1sigma', 'p2sigma',
         'quantile', 'asymptotic', 'linestyle_key',
         'header', 'stats_box', 'teststat', 'source',
         'quantiles', 'distributions',
+        # the positional color domains ('dataset_2.null', ...) name records
+        # by drawing position, so a record of that shape would take the
+        # colors of whichever record draws there
+        r'dataset_\d+',
     })
 
     DATA_FORMAT = DataFormat.ANY
 
     STYLES = {
-        # the legend sits inside the axes at the top right; when several
-        # records are drawn, each record block's legend stacks below the
+        # the legend's top-left corner is anchored at 58% of the axes
+        # width, so the block sits in the upper right of the plot; when
+        # several records are drawn, each record's legend stacks below the
         # previous one by the 'record_offsets' config
         'legend': {
             'fontsize': 12,
@@ -60,27 +129,39 @@ class TestStatisticDistributionPlot(AbstractPlot):
         'errorbar': {
             "zorder": 999
         },
-        # quantile marker lines share their linestyle within a record; records
-        # after the first take the 'record_linestyles' config entries, which
-        # the legend's linestyle key explains. A record pins its own via a
-        # '<dataset>.quantile' entry
+        # the quantile marker lines are vertical lines (ax.axvline), so this
+        # entry takes line options. All lines of one record share it; each
+        # further record instead takes the next 'record_linestyles' config
+        # entry, unless a '<record>.quantile' entry sets its own
         'quantile': {
             'linestyle': '-'
         },
-        # the -2 sigma quantile line is drawn unclipped; per-leaf
-        # '<leaf>.quantile' entries layer over the record's 'quantile'
-        # entry (see draw_quantiles)
+        # a '<leaf>.quantile' entry styles one marker line: here the -2 sigma
+        # line, which is drawn unclipped so it stays visible at the axes edge
         'm2sigma.quantile': {
             'clip_on': False
         }
     }
 
+    # the domain naming a record by its drawing position, filled with the
+    # 1-based position: the second record drawn resolves 'dataset_2.<key>'
+    POSITION_DOMAIN_FMT = 'dataset_{index}'
+
     COLOR_MAP = {
-        # test-statistic distributions: blue = f(q|mu), red = f(q|0); a
-        # record is recolored through '<dataset>.null' / '<dataset>.alt'
-        # entries, and records after the first default to the color cycle
+        # test-statistic distributions: blue = f(q|mu), red = f(q|0)
         'null': '#3B6FB6',
         'alt': '#C0392B',
+        # overlaid records are told apart by position: the second record
+        # drawn takes the 'dataset_2' colors, the third 'dataset_3', and so
+        # on. An entry naming the record itself ('<dataset>.null') wins over
+        # its positional entry. A record drawn past the last position below
+        # repeats the base colors, so draw warns and asks for the entries
+        'dataset_2.null': '#9DC3E6',
+        'dataset_2.alt': '#F1A9A0',
+        'dataset_3.null': '#96D6D0',
+        'dataset_3.alt': '#F5CBA7',
+        'dataset_4.null': '#C5AEDC',
+        'dataset_4.alt': '#B3B6B7',
         # quantile marker lines
         'observed': '#1A1A1A',
         'expected': '#6C4AB6',
@@ -89,13 +170,6 @@ class TestStatisticDistributionPlot(AbstractPlot):
         # neutral swatch for the linestyle key (linestyle = record)
         'linestyle_key': '#333333'
     }
-
-    # distribution colors of records after the first (the first record keeps
-    # the COLOR_MAP defaults): each further distribution takes the next cycle
-    # color. The cycle leads with the lighter tints of the null / alt hues,
-    # so a two-record comparison overlays the classic light-blue / light-red
-    # pair, and continues with further distinguishable tints
-    COLOR_CYCLE = ['#9DC3E6', '#F1A9A0', '#96D6D0', '#F5CBA7', '#C5AEDC', '#B3B6B7']
 
     # the entries are templates; the placeholder syntax is documented in
     # docs/plotting/label-templates.md
@@ -201,7 +275,6 @@ class TestStatisticDistributionPlot(AbstractPlot):
 
     def __init__(self, data:Union[HypoTestData, dict, "ROOT.RooStats.HypoTestResult"],
                  color_map:Optional[dict]=None,
-                 color_cycle:Optional[ColormapType]=None,
                  label_map:Optional[dict]=None,
                  styles:Optional[Union[dict, str]]=None,
                  config:Optional[dict]=None,
@@ -225,10 +298,11 @@ class TestStatisticDistributionPlot(AbstractPlot):
         color_map : dict, optional
             Color overrides, keyed by 'null' and 'alt' (the
             distributions) and 'observed', 'expected', '1sigma', '2sigma'
-            (the quantile lines).
-        color_cycle : list of colors or colormap name, optional
-            The colors given to the distributions of the second record
-            onward.
+            (the quantile lines). Prefixing a key with a record name
+            colors that record alone ('freq.null'); prefixing it with a
+            drawing position ('dataset_2.null') colors whichever record
+            is drawn there, which is how overlaid records take their
+            distinguishing colors by default.
         label_map : dict, optional
             Label overrides. The most useful keys: 'teststat' (the
             test-statistic LaTeX string) and 'source' ('toys', 'asimov',
@@ -239,7 +313,9 @@ class TestStatisticDistributionPlot(AbstractPlot):
             'quantile.expected', 'quantile.m2sigma', ... (the quantile
             legend labels).
         styles : dict or str, optional
-            Style overrides: 'quantile' for the quantile lines,
+            Style overrides: 'quantile' for the quantile marker lines,
+            which are vertical lines and so take line options
+            (``linestyle``, ``linewidth``, ``alpha``, ...),
             'errorbar' for the distributions, 'annotate' for the stats
             boxes, 'legend' for the legends, e.g.
             ``{'quantile': {'linewidth': 2}}``. See :attr:`STYLES` for
@@ -265,7 +341,7 @@ class TestStatisticDistributionPlot(AbstractPlot):
             Logging verbosity.
         """
         super().__init__(data=data,
-                         color_map=color_map, color_cycle=color_cycle,
+                         color_map=color_map,
                          label_map=label_map,
                          styles=styles,
                          config=config, styles_map=styles_map,
@@ -298,7 +374,7 @@ class TestStatisticDistributionPlot(AbstractPlot):
             Upper edge of the histogram range.
         color : color, optional
             A derived color assigned over the resolved styles (the
-            color-cycle color of a record after the first).
+            positional color of a record after the first).
         """
         n, bins   = np.histogram(data, bins=nbins, range=(0, xmax),
                                  density=False, weights=weight/weight.sum())
@@ -527,8 +603,8 @@ class TestStatisticDistributionPlot(AbstractPlot):
 
         Mirrors the :meth:`get_target_color` cascade: the first value-bearing
         scope decides. A record-independent entry — one that also addresses
-        the bare key, like the class defaults — does not count, so for
-        records after the first the color-cycle default overrides it."""
+        the bare key, like the class defaults — does not count, so a record
+        after the first takes its positional color instead."""
         if dataset is None:
             return False
         target = self.color_map.format(dataset, key)
@@ -622,6 +698,9 @@ class TestStatisticDistributionPlot(AbstractPlot):
              ylabel:str='Normalized Entries / %(binwidth).3f',
              datasets:Optional[list[str]]=None):
         """
+        Draw the test-statistic distributions of the selected records,
+        with their quantile lines, legends and statistics boxes.
+
         Parameters
         ----------
         xlabel : str, default ``'$%(teststat)s$'``
@@ -674,14 +753,22 @@ class TestStatisticDistributionPlot(AbstractPlot):
         ax = self.draw_frame(logy=True)
         self.draw_axis_labels(ax, xlabel=xlabel, ylabel=ylabel)
 
+        unmapped_positions: list[str] = []
         for index, (name, record) in enumerate(records):
+            position = self.POSITION_DOMAIN_FMT.format(index=index + 1)
             # the null / alt distributions, styled under the record's
             # '<dataset>.<key>' domains (bare keys for a single record)
             for key in ('null', 'alt'):
                 color = None
                 if index and not self._record_color_scoped(key, name):
-                    # records after the first are told apart by the cycle
-                    color = self.get_next_color()
+                    # no entry names this record, so its distributions take
+                    # the colors of its drawing position
+                    if not self._record_color_scoped(key, position):
+                        # no entry for the position either: the record would
+                        # repeat the base colors, which is worth saying
+                        if position not in unmapped_positions:
+                            unmapped_positions.append(position)
+                    color = self.get_target_color(key, position)
                 teststats, weights = record.distribution(key)
                 self.draw_distribution(ax, teststats, weights,
                                        target=self.color_map.format(name, key),
@@ -692,6 +779,15 @@ class TestStatisticDistributionPlot(AbstractPlot):
                 self._draw_stat_annotation(ax, record, dataset=name,
                                            index=index,
                                            draw_header=name is not None)
+
+        if unmapped_positions:
+            wanted = ', '.join(f"'{position}.null' / '{position}.alt'"
+                               for position in unmapped_positions)
+            self.stdout.warning(
+                f'No color entries for {wanted}, so these records repeat '
+                'the colors of the first; add the entries to color_map to '
+                'tell them apart.'
+            )
 
         # every draw call above registers its handles by name in legend_data;
         # the legend blocks select and order them by target name. The

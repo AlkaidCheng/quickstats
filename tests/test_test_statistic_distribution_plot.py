@@ -204,20 +204,52 @@ class TestSingleRecordParity:
 
 class TestMappingRecords:
 
-    def test_records_after_the_first_take_the_cycle_tints(self):
+    def test_records_after_the_first_take_their_positional_colors(self):
         ax = make_plot(two_records()).draw(xmax=18)
         assert errorbar_colors(ax) == [
             to_rgba('#3B6FB6'), to_rgba('#C0392B'),
             to_rgba('#9DC3E6'), to_rgba('#F1A9A0'),
         ]
 
-    def test_color_cycle_option_colors_the_later_records(self):
+    def test_a_positional_color_entry_recolors_that_position(self):
         ax = make_plot(two_records(),
-                       color_cycle=['#112233', '#445566']).draw(xmax=18)
+                       color_map={'dataset_2.null': '#112233',
+                                  'dataset_2.alt': '#445566'}).draw(xmax=18)
         assert errorbar_colors(ax) == [
             to_rgba('#3B6FB6'), to_rgba('#C0392B'),
             to_rgba('#112233'), to_rgba('#445566'),
         ]
+
+    def test_a_record_named_like_a_position_is_refused(self):
+        # 'dataset_2' names the second drawing position, so a record of
+        # that name would take whichever record draws there
+        with pytest.raises(ValueError, match='is reserved by the name shape'):
+            make_plot({'dataset_2': toy_data(), 'other': toy_data(7)})
+
+    def test_records_past_the_last_position_warn(self):
+        import contextlib
+        import io
+        five = {f'r{i}': toy_data(seed=i, offset=0.1 * i)
+                for i in range(1, 6)}
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            make_plot(five).draw(xmax=18)
+        assert 'dataset_5' in buffer.getvalue()
+
+    def test_a_position_entry_colors_a_late_record(self):
+        five = {f'r{i}': toy_data(seed=i, offset=0.1 * i)
+                for i in range(1, 6)}
+        ax = make_plot(five, color_map={'dataset_5.null': '#00FF00',
+                                        'dataset_5.alt': '#FF00FF'}
+                       ).draw(xmax=18)
+        assert errorbar_colors(ax)[-2:] == [to_rgba('#00FF00'),
+                                            to_rgba('#FF00FF')]
+
+    def test_a_record_name_wins_over_its_positional_entry(self):
+        ax = make_plot(two_records(),
+                       color_map={'dataset_2.null': '#112233',
+                                  'freq.null': '#654321'}).draw(xmax=18)
+        assert errorbar_colors(ax)[2] == to_rgba('#654321')
 
     def test_merged_legend_blocks_place_through_their_styles_entries(self):
         plot = make_plot(two_records(), styles={
@@ -290,11 +322,11 @@ class TestMappingOverrides:
         plot = make_plot(two_records(),
                          color_map={'freq.null': '#123456'})
         ax = plot.draw(xmax=18)
-        # the scoped color wins over the cycle default; the unscoped alt
-        # distribution takes the first cycle color
+        # the record-scoped color wins for the null distribution; the
+        # unscoped alt keeps its positional color
         assert errorbar_colors(ax) == [
             to_rgba('#3B6FB6'), to_rgba('#C0392B'),
-            to_rgba('#123456'), to_rgba('#9DC3E6'),
+            to_rgba('#123456'), to_rgba('#F1A9A0'),
         ]
 
     def test_a_record_scoped_source_reaches_its_stats_box(self):

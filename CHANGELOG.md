@@ -65,6 +65,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- MultiPanel1DPlot draws one panel per yattribs entry for a single dataset, with panel_datasets reserved for several datasets. (!580)
 - A single unnamed frame in BidirectionalBarChart draws under the bare up/down domains instead of a literal 'data' dataset name. (!579)
 - ForestPlot's color-cycle tail (slots 4-8) is replaced with colors meeting WCAG non-text contrast on white. (!576)
 - PdfDistributionPlot's comparison panel takes component-level plot and error options defaulting from the target's, no longer reading the reference's error options. (!574)

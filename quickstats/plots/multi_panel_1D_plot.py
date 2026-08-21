@@ -108,7 +108,7 @@ class MultiPanel1DPlot(General1DPlot):
         self,
         xattrib: str,
         yattribs: Union[str, list[str]],
-        panel_datasets: list[Union[str, list[str]]],
+        panel_datasets: Optional[list[Union[str, list[str]]]] = None,
         yerrloattribs: Optional[Union[str, list[str]]] = None,
         yerrhiattribs: Optional[Union[str, list[str]]] = None,
         offset_error: bool = False,
@@ -127,13 +127,38 @@ class MultiPanel1DPlot(General1DPlot):
         hspace: Optional[float] = None
     ) -> Union[np.ndarray, list[Axes]]:
         """
-        Draw one panel per entry of `panel_datasets` (each a dataset name or
-        a list of names; a bare ``None`` entry addresses single-frame data's
-        one un-named dataset); scalar-valued per-panel options (`yattribs`,
-        `ylabels`, `ymins`, ..., `logys`) broadcast to every panel while
-        list-valued ones must match the panel count. Returns the array of
-        panel axes (a one-element list for a single panel).
+        Draw the stacked panels. With several datasets loaded,
+        `panel_datasets` assigns them to panels, one entry per panel
+        (each a dataset name or a list of names) and is required. When
+        it is omitted for a lone named dataset, or for a single unnamed
+        DataFrame (where it must be omitted), `yattribs` sets the
+        panels: one per listed column. Scalar-valued per-panel options
+        (`yattribs`, `ylabels`, `ymins`, ..., `logys`) broadcast to
+        every panel while list-valued ones must match the panel count.
+        Returns the array of panel axes (a one-element list for a
+        single panel).
         """
+        n_auto_panels = (len(yattribs) if is_indexable_sequence(yattribs)
+                         else 1)
+        if not isinstance(self.data, dict):
+            # a lone unnamed dataset: the only spellable entries would be
+            # placeholder Nones, so the panels follow yattribs instead
+            if panel_datasets is not None:
+                raise ValueError(
+                    'with a single unnamed dataset, `panel_datasets` must '
+                    'be left as None: the panels follow `yattribs`, one '
+                    'panel per entry.'
+                )
+            panel_datasets = [None] * n_auto_panels
+        elif panel_datasets is None:
+            if len(self.data) == 1:
+                panel_datasets = [next(iter(self.data))] * n_auto_panels
+            else:
+                raise ValueError(
+                    '`panel_datasets` is required when several datasets '
+                    'are loaded: one entry per panel, each the dataset '
+                    'name or the list of names drawn in that panel.'
+                )
         nrows = len(panel_datasets)
 
         kwargs = {}

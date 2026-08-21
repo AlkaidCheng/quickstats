@@ -283,7 +283,10 @@ class AbstractPlot(AbstractObject):
               "styles key 'primary.*.fill_between')."),
     }
     # role words a subclass reserves for itself in the dotted-domain grammar;
-    # a naming atom (see _register_name) may not use them
+    # a naming atom (see _register_name) may not use them. Each entry is
+    # matched as a regular expression against the whole name, so a plain
+    # word reserves itself and a class whose own keys are generated from a
+    # template reserves their shape (r'dataset_\d+' for a positional domain)
     RESERVED_NAMES: frozenset[str] = frozenset()
 
     def __init__(
@@ -1388,8 +1391,9 @@ class AbstractPlot(AbstractObject):
     ) -> None:
         """Record one name's role in the ledger.
 
-        The name must be a non-empty string outside the class's
-        :attr:`RESERVED_NAMES`, and no name may carry two different roles
+        The name must be a non-empty string matching none of the class's
+        :attr:`RESERVED_NAMES` (each matched as a regular expression
+        against the whole name), and no name may carry two different roles
         (re-registering under the same role updates the entry's transient
         flag). Nothing is recorded unless every check passes.
 
@@ -1414,9 +1418,15 @@ class AbstractPlot(AbstractObject):
                         f"{role} name {name!r} contains {char!r}, which the "
                         f"dotted key grammar reserves as {meaning}"
                     )
-        if name in self.RESERVED_NAMES:
+        reserved = next((entry for entry in self.RESERVED_NAMES
+                         if re.fullmatch(entry, name)), None)
+        if reserved is not None:
+            # a name the class also uses for one of its own keys would take
+            # that key's colors, labels and styles
+            shape = ('' if reserved == name
+                     else f" by the name shape {reserved!r}")
             raise ValueError(
-                f"{role} name {name!r} is reserved "
+                f"{role} name {name!r} is reserved{shape} "
                 f"({sorted(self.RESERVED_NAMES)})."
             )
         entry = self._name_roles.get(name)

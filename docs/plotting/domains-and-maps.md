@@ -82,9 +82,14 @@ Two tiers are reserved, and they are reserved differently:
   because a name merely containing one is already ambiguous: a dataset named
   `run*` yields the key `run*.fill_between`, whose scope matches `run2` and
   `runX` too. Private, so a subclass cannot drop them.
-- **`RESERVED_NAMES`** — the exact role words a class reserves for itself
+- **`RESERVED_NAMES`** — the role words a class reserves for itself
   (`ForestPlot` reserves `value_text`, `uncertainty_text`, `target_label`,
-  `group_label`, `row_band`). Per-class, and a subclass replaces it wholesale.
+  `group_label`, `row_band`). Each entry is matched as a regular expression
+  against the whole name, so a plain word reserves itself and a class whose
+  own keys are generated from a template reserves their shape — for example
+  `TestStatisticDistributionPlot` reserves `dataset_\d+`, the domains naming
+  a record by its drawing position. Per-class, and a subclass replaces it
+  wholesale.
 
 ## The map stores
 

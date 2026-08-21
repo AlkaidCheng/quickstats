@@ -66,6 +66,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- A plot class's RESERVED_NAMES entries are matched as regular expressions, so a class can reserve a name shape as well as a fixed word. (!589)
 - ScoreDistributionPlot is the score specialization of VariableDistributionPlot, drawing through the family histogram pipeline. (!586)
 - ScoreDistributionPlot.draw takes score_attrib (required) and weight_attrib in place of the defaulted column_name and weight_name, with the family's bins and bin_range arguments. (!586)
 - ScoreDistributionPlot's plot_options groups configure their samples without hiding the rest, which a datasets selection restricts instead. (!586)

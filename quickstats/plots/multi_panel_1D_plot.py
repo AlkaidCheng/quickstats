@@ -11,8 +11,58 @@ from .colors import ColormapType
 
 class MultiPanel1DPlot(General1DPlot):
     """
-    Plot 1D data on vertically stacked panels sharing the x-axis, one panel
-    per entry of ``panel_datasets``.
+    Plot data as lines and/or markers on vertically stacked panels
+    sharing the x-axis.
+
+    Each panel shows one quantity — one y column of the data — against
+    the common x column, with every drawn dataset overlaid in it, and
+    has its own y-axis label, range, scale and legend. One column name
+    draws a single panel; a list of names draws one panel per column,
+    top to bottom.
+
+    Examples
+    --------
+    Two quantities of one scan, one panel each::
+
+        import numpy as np
+        import pandas as pd
+        from quickstats.plots import MultiPanel1DPlot
+
+        x = np.linspace(0., 4., 21)
+        df = pd.DataFrame({'x': x, 'yield': 100. * np.exp(-x),
+                           'efficiency': 1. / (1. + x)})
+        plot = MultiPanel1DPlot(df)
+        axes = plot.draw('x', ['yield', 'efficiency'],
+                         ylabels=['Yield', 'Efficiency'], xlabel='x',
+                         logys=[True, False])
+
+    Two datasets overlaid in every panel::
+
+        nominal = pd.DataFrame({
+            'mass': [200., 300., 400., 500.],
+            'limit': [1.8, 1.1, 0.7, 0.5],
+            'ratio': [1.0, 1.0, 1.0, 1.0],
+        })
+        smoothed = pd.DataFrame({
+            'mass': [200., 300., 400., 500.],
+            'limit': [1.7, 1.0, 0.75, 0.48],
+            'ratio': [0.94, 0.91, 1.07, 0.96],
+        })
+        plot = MultiPanel1DPlot({'nominal': nominal,
+                                 'smoothed': smoothed})
+        axes = plot.draw('mass', ['limit', 'ratio'],
+                         ylabels=['Upper limit', 'Ratio'],
+                         xlabel='mass [GeV]')
+
+    The same plot with the top panel twice as tall and one dataset
+    recolored in the top panel only::
+
+        plot = MultiPanel1DPlot(
+            {'nominal': nominal, 'smoothed': smoothed},
+            color_map={'nominal': 'black', 'axis_0.smoothed': 'crimson'},
+            styles={'gridspec': {'height_ratios': [2., 1.]}},
+        )
+        axes = plot.draw('mass', ['limit', 'ratio'])
     """
 
     STYLES = {
@@ -108,7 +158,7 @@ class MultiPanel1DPlot(General1DPlot):
         self,
         xattrib: str,
         yattribs: Union[str, list[str]],
-        panel_datasets: Optional[list[Union[str, list[str]]]] = None,
+        datasets: Optional[list[str]] = None,
         yerrloattribs: Optional[Union[str, list[str]]] = None,
         yerrhiattribs: Optional[Union[str, list[str]]] = None,
         offset_error: bool = False,
@@ -127,43 +177,82 @@ class MultiPanel1DPlot(General1DPlot):
         hspace: Optional[float] = None
     ) -> Union[np.ndarray, list[Axes]]:
         """
-        Draw the stacked panels. With several datasets loaded,
-        `panel_datasets` assigns them to panels, one entry per panel
-        (each a dataset name or a list of names) and is required. When
-        it is omitted for a lone named dataset, or for a single unnamed
-        DataFrame (where it must be omitted), `yattribs` sets the
-        panels: one per listed column. Scalar-valued per-panel options
-        (`yattribs`, `ylabels`, `ymins`, ..., `logys`) broadcast to
-        every panel while list-valued ones must match the panel count.
-        Returns the array of panel axes (a one-element list for a
-        single panel).
+        Draw the stacked panels, one per `yattribs` column.
+
+        Parameters
+        ----------
+        xattrib : str
+            Column name for the x values, shared by all panels.
+        yattribs : str or list of str
+            Column name(s) for the y values: one panel per column, top
+            to bottom.
+        datasets : list of str, optional
+            Dataset names overlaid in every panel, in order; defaults
+            to every loaded dataset. Must be left as None for a single
+            unnamed DataFrame.
+        yerrloattribs, yerrhiattribs : str or list of str, optional
+            Column names for the lower/upper y errors, per panel; a
+            single name applies to every panel.
+        offset_error : bool, default False
+            Interpret the error columns as offsets from the nominal
+            values; by default they are absolute (lo, hi) positions.
+        xlabel : str, optional
+            X-axis label.
+        xmin, xmax : float, optional
+            X-axis limits, shared by all panels.
+        ylabels : str or list of str, optional
+            Y-axis label, per panel; a single label applies to every
+            panel.
+        ymins, ymaxs : float or list of float, optional
+            Y-axis limits, per panel; a single value applies to every
+            panel.
+        ypads : float or list of float, optional
+            Y-axis padding fraction, per panel; a single value applies
+            to every panel.
+        title : str, optional
+            Plot title, drawn above the top panel.
+        logx : bool, default False
+            Use a logarithmic x-axis.
+        logys : bool or list of bool, default False
+            Use a logarithmic y-axis, per panel; a single boolean
+            applies to every panel.
+        legend_order : list of str, optional
+            Order of the legend entries, by dataset name, applied to
+            every panel; a panel shows only the listed entries it drew.
+            When None, each panel legends its own entries in drawing
+            order.
+        height_ratios : list of float, optional
+            Relative panel heights, overriding the ``gridspec`` styles
+            entry.
+        hspace : float, optional
+            Vertical gap between the panels, overriding the
+            ``gridspec`` styles entry.
+
+        Returns
+        -------
+        list of matplotlib.axes.Axes
+            The panel axes, top to bottom (a one-element list for a
+            single panel).
+
+        Raises
+        ------
+        ValueError
+            If a `yattribs` column is repeated, a dataset name is
+            unknown, or a list-valued per-panel option does not have
+            one entry per panel.
         """
-        n_auto_panels = (len(yattribs) if is_indexable_sequence(yattribs)
-                         else 1)
-        if not isinstance(self.data, dict):
-            # a lone unnamed dataset: the only spellable entries would be
-            # placeholder Nones, so the panels follow yattribs instead
-            if panel_datasets is not None:
-                raise ValueError(
-                    'with a single unnamed dataset, `panel_datasets` must '
-                    'be left as None: the panels follow `yattribs`, one '
-                    'panel per entry.'
-                )
-            panel_datasets = [None] * n_auto_panels
-        elif panel_datasets is None:
-            if len(self.data) == 1:
-                panel_datasets = [next(iter(self.data))] * n_auto_panels
-            else:
-                raise ValueError(
-                    '`panel_datasets` is required when several datasets '
-                    'are loaded: one entry per panel, each the dataset '
-                    'name or the list of names drawn in that panel.'
-                )
-        nrows = len(panel_datasets)
+        columns = (list(yattribs) if is_indexable_sequence(yattribs)
+                   else [yattribs])
+        duplicated = {c for c in columns if columns.count(c) > 1}
+        if duplicated:
+            raise ValueError(
+                f'duplicated column(s) in `yattribs`: {sorted(duplicated)}'
+            )
+        names = self.resolve_datasets(datasets)
+        nrows = len(columns)
 
         kwargs = {}
-        for name, args, kind in [('yattribs', yattribs, 'string'),
-                                 ('yerrloattribs', yerrloattribs, 'string'),
+        for name, args, kind in [('yerrloattribs', yerrloattribs, 'string'),
                                  ('yerrhiattribs', yerrhiattribs, 'string'),
                                  ('ylabels', ylabels, 'string'),
                                  ('ymins', ymins, 'number'),
@@ -174,7 +263,7 @@ class MultiPanel1DPlot(General1DPlot):
                 args = [args] * nrows
             if len(args) != nrows:
                 raise ValueError(
-                    f'`{name}` must be a {kind} or a list of {kind} with size matching the number of panels from `panel_datasets`'
+                    f'`{name}` must be a {kind} or a list of {kind} with size matching the number of panels from `yattribs`'
                 )
             kwargs[name] = args
 
@@ -197,19 +286,13 @@ class MultiPanel1DPlot(General1DPlot):
             axes = [axes]
 
         for index, ax in enumerate(axes):
-            datasets = panel_datasets[index]
-            # a bare entry means a one-dataset panel; None is the name of
-            # single-frame data's un-named dataset, so it normalizes like a
-            # string
-            if datasets is None or isinstance(datasets, str):
-                datasets = [datasets]
             domain = AXES_DOMAIN_FMT.format(index=index)
-            for name in datasets:
+            for name in names:
                 self.draw_single_dataset(
                     ax,
                     name=name,
                     xattrib=xattrib,
-                    yattrib=kwargs['yattribs'][index],
+                    yattrib=columns[index],
                     yerrloattrib=kwargs['yerrloattribs'][index],
                     yerrhiattrib=kwargs['yerrhiattribs'][index],
                     offset_error=offset_error,

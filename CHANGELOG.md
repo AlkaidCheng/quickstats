@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- MultiPanel1DPlot's datasets selection takes a per-panel form, one entry (a name or a list of names) per panel. (!584)
 - AxesLayout gains fit_ticklabels and set_row_height, fitting tick labels into a bounded margin and sizing the axes by rows. (!576)
 - An AxesLayout helper that measures rendered artists and adjusts a figure's margins and axes size in inches. (!575)
 - The comparison panel's styles and config scope under the 'comparison' domain, e.g. styles={'comparison.ylabel': {'fontsize': 12}} or config_map={'comparison': {'draw_reference_line': False}}. (!574)
@@ -65,6 +66,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- MultiPanel1DPlot pads each panel's y-axis by a 0.3 fraction by default, matching the other 1D classes. (!584)
 - TwoAxis1DPlot takes one DataFrame and draws per-axis column lists (yattribs_first / yattribs_second), replacing the dataset assignment of a shared column. (!582)
 - MultiPanel1DPlot draws one panel per yattribs column with the datasets overlaid within each panel, replacing the per-panel dataset assignment. (!583)
 - A single unnamed frame in BidirectionalBarChart draws under the bare up/down domains instead of a literal 'data' dataset name. (!579)
@@ -228,6 +230,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- MultiPanel1DPlot writes the x-axis label under the last panel instead of every panel. (!584)
 - A one-sided error-column specification in BidirectionalBarChart raises an error naming the missing column instead of silently drawing no errors. (!579)
 - Rotated x-axis labels on BidirectionalBarChart no longer run off the bottom of the figure. (!579)
 - Plot artist numeric options accept any real number where a float was required, so numpy integer and float32 scalar values no longer fail validation. (!578)

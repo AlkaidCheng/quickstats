@@ -53,9 +53,10 @@ class TestPanelScopedDraw:
 
     def test_legend_order_accepts_bare_names(self, frame):
         plot = TwoPanel1DPlot({'A': frame, 'B': frame})
-        ax_upper, _ = plot.draw(
-            'x', 'up', 'dn', legend_order_upper=['B', 'A'])
+        ax_upper, ax_lower = plot.draw(
+            'x', 'up', 'dn', legend_order=['B', 'A'])
         assert _legend_texts(ax_upper) == ['B', 'A']
+        assert _legend_texts(ax_lower) == ['B', 'A']
 
     def test_a_panel_scoped_color_reaches_one_panel_only(self, frame):
         plot = TwoPanel1DPlot({'A': frame, 'B': frame},

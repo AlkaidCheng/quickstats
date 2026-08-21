@@ -154,6 +154,10 @@ class MultiPanel1DPlot(General1DPlot):
             verbosity=verbosity
         )
 
+    def panel_domain(self, index: int) -> str:
+        """The name panel `index` styles and registers under."""
+        return AXES_DOMAIN_FMT.format(index=index)
+
     def draw(
         self,
         xattrib: str,
@@ -240,17 +244,11 @@ class MultiPanel1DPlot(General1DPlot):
         Raises
         ------
         ValueError
-            If a `yattribs` column is repeated, a dataset name is
-            unknown, or a list-valued per-panel option does not have
-            one entry per panel.
+            If a dataset name is unknown, or a list-valued per-panel
+            option does not have one entry per panel.
         """
         columns = (list(yattribs) if is_indexable_sequence(yattribs)
                    else [yattribs])
-        duplicated = {c for c in columns if columns.count(c) > 1}
-        if duplicated:
-            raise ValueError(
-                f'duplicated column(s) in `yattribs`: {sorted(duplicated)}'
-            )
         nrows = len(columns)
         # a selection holding a list entry is the per-panel form: one
         # entry per panel, a bare name meaning a one-dataset panel; a flat
@@ -294,9 +292,11 @@ class MultiPanel1DPlot(General1DPlot):
         custom_styles = {
             'gridspec': gridspec
         }
+        domains = [self.panel_domain(index) for index in range(nrows)]
         axes = self.draw_frame(
             nrows=nrows,
             frametype='multirow',
+            domains=domains,
             logxs=logx,
             logys=kwargs['logys'],
             styles=custom_styles
@@ -305,7 +305,7 @@ class MultiPanel1DPlot(General1DPlot):
             axes = [axes]
 
         for index, ax in enumerate(axes):
-            domain = AXES_DOMAIN_FMT.format(index=index)
+            domain = domains[index]
             for name in panel_names[index]:
                 self.draw_single_dataset(
                     ax,
@@ -344,7 +344,7 @@ class MultiPanel1DPlot(General1DPlot):
                 if legend_order is None else None
             )
             for index, ax in enumerate(axes):
-                domain = AXES_DOMAIN_FMT.format(index=index)
+                domain = domains[index]
                 if labeled is not None:
                     prefix = domain + self.legend_data.separator
                     targets = [

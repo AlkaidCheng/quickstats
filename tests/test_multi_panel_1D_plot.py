@@ -66,10 +66,12 @@ class TestPanelModel:
         with pytest.raises(ValueError):
             plot.draw('mu', 'qmu', datasets=['a'])
 
-    def test_a_duplicated_column_raises(self, scan):
-        plot = MultiPanel1DPlot(scan)
-        with pytest.raises(ValueError, match='duplicated column.*yattribs'):
-            plot.draw('mu', ['qmu', 'qmu'])
+    def test_a_repeated_column_draws_its_own_panel(self, frame):
+        # the same quantity may fill several panels (e.g. with different
+        # dataset subsets per panel); columns do not key the legends
+        plot = MultiPanel1DPlot({'a': frame, 'b': frame})
+        axes = plot.draw('x', ['y', 'y'], datasets=[['a', 'b'], ['b']])
+        assert len(axes[0].lines) == 2 and len(axes[1].lines) == 1
 
 
 def _legend_texts(ax):

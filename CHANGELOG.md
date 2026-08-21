@@ -13,7 +13,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - An AxesLayout helper that measures rendered artists and adjusts a figure's margins and axes size in inches. (!575)
 - The comparison panel's styles and config scope under the 'comparison' domain, e.g. styles={'comparison.ylabel': {'fontsize': 12}} or config_map={'comparison': {'draw_reference_line': False}}. (!574)
 - A comparison-options guide in the documentation, covering the shared syntax of every comparison panel. (!574)
-- A color_cycle constructor option on TestStatisticDistributionPlot for the colors of overlaid records. (!571)
 - The stacked legend and annotation blocks of overlaid test-statistic records place through the record_offsets config and per-block legend styles entries. (!571)
 - A HypoTestData container for hypothesis-test results in quickstats.concepts, returned by get_hypotest_data. (!569)
 - A PartialPercentFormatter string utility formatting printf-style %(name)s templates with partial values. (!565)
@@ -66,6 +65,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- TestStatisticDistributionPlot colors overlaid records by their drawing position through color_map entries such as 'dataset_2.null', which an entry naming the record overrides. (!588)
 - A plot class's RESERVED_NAMES entries are matched as regular expressions, so a class can reserve a name shape as well as a fixed word. (!589)
 - ScoreDistributionPlot is the score specialization of VariableDistributionPlot, drawing through the family histogram pipeline. (!586)
 - ScoreDistributionPlot.draw takes score_attrib (required) and weight_attrib in place of the defaulted column_name and weight_name, with the family's bins and bin_range arguments. (!586)

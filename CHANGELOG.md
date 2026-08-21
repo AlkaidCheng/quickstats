@@ -66,6 +66,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- TwoPanel1DPlot is the two-panel specialization of MultiPanel1DPlot, keeping its upper/lower vocabulary and rendering. (!585)
 - MultiPanel1DPlot pads each panel's y-axis by a 0.3 fraction by default, matching the other 1D classes. (!584)
 - TwoAxis1DPlot takes one DataFrame and draws per-axis column lists (yattribs_first / yattribs_second), replacing the dataset assignment of a shared column. (!582)
 - MultiPanel1DPlot draws one panel per yattribs column with the datasets overlaid within each panel, replacing the per-panel dataset assignment. (!583)
@@ -189,6 +190,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- TwoPanel1DPlot's legend_order_upper and legend_order_lower draw options; the legend_order option orders both panels. (!585)
 - The sec_data option of TestStatisticDistributionPlot. (!571)
 - DataModelingPlot's un-named single-histogram input and the [None] target spelling. (!568)
 - NPRankingPlot's extract_pull_results and get_processed_data methods and draw's data and rank_start parameters. (!566)

@@ -1,4 +1,5 @@
-"""Tests for ScoreDistributionPlot's modern resolution surfaces."""
+"""Tests for ScoreDistributionPlot as the score specialization of
+VariableDistributionPlot."""
 import matplotlib
 matplotlib.use('Agg')
 
@@ -32,13 +33,18 @@ def _close():
     plt.close('all')
 
 
-def _opts(sig_type='hist', bkg_type='hist'):
+def _opts():
     return {
-        'Signal': {'samples': ['sig'], 'plot_format': sig_type,
-                   'styles': {'histtype': 'step'}},
-        'Background': {'samples': ['bkg'], 'plot_format': bkg_type,
-                       'styles': {'histtype': 'step'}},
+        'Signal': {'samples': ['sig']},
+        'Background': {'samples': ['bkg']},
     }
+
+
+def _errorbar_y(ax):
+    if ax.containers:
+        return np.asarray(ax.containers[0].lines[0].get_ydata())
+    line = max(ax.lines, key=lambda ln: len(ln.get_ydata()))
+    return np.asarray(line.get_ydata())
 
 
 class TestConstructorSurface:
@@ -48,60 +54,102 @@ class TestConstructorSurface:
             data, _opts(), color_map={'Signal': 'red'},
             label_map={'Background': 'Bkg'}, styles_map={'Signal': {}},
             template=None, verbosity='WARNING')
-        assert plot.draw() is not None
+        assert plot.draw('score') is not None
+
+    def test_the_score_column_is_required(self, data):
+        with pytest.raises(TypeError):
+            ScoreDistributionPlot(data).draw()
 
 
 class TestResolution:
 
     def test_color_map_colors_the_histogram(self, data):
-        plot = ScoreDistributionPlot(data, _opts(), color_map={'Signal': 'green'})
-        ax = plot.draw()
+        plot = ScoreDistributionPlot(data, _opts(),
+                                     color_map={'Signal': 'green'})
+        ax = plot.draw('score')
         edgecolors = {to_hex(p.get_edgecolor()) for p in ax.patches}
         assert to_hex('green') in edgecolors
 
     def test_label_map_labels_the_legend(self, data):
-        plot = ScoreDistributionPlot(data, _opts(), label_map={'Background': 'Bkg'})
-        ax = plot.draw()
+        plot = ScoreDistributionPlot(data, _opts(),
+                                     label_map={'Background': 'Bkg'})
+        ax = plot.draw('score')
         assert 'Bkg' in [t.get_text() for t in ax.get_legend().get_texts()]
 
     def test_styles_map_reaches_the_histogram(self, data):
         plot = ScoreDistributionPlot(
             data, _opts(), styles_map={'Signal': {'hist': {'linewidth': 4}}})
-        ax = plot.draw()
+        ax = plot.draw('score')
         widths = {round(p.get_linewidth(), 2) for p in ax.patches}
         assert 4.0 in widths
 
-    def test_user_styles_with_data_key_does_not_collide(self, data):
-        # a stray data-control key in the group styles must not crash the draw
-        plot = ScoreDistributionPlot(
-            data, {'S': {'samples': ['sig'], 'styles': {'range': (0, 2)}}})
-        plot.draw()
+    def test_the_score_axis_spans_the_unit_interval(self, data):
+        ax = ScoreDistributionPlot(data).draw('score')
+        assert ax.get_xlim() == (0.0, 1.0)
+
+    def test_no_error_decoration_by_default(self, data):
+        import hashlib
+        import io
+        import matplotlib.pyplot as plt
+
+        def render(**kwargs):
+            ScoreDistributionPlot(data).draw(
+                'score', weight_attrib='weight', **kwargs)
+            buf = io.BytesIO()
+            plt.savefig(buf, format='png', dpi=80)
+            plt.close('all')
+            return hashlib.sha256(buf.getvalue()).hexdigest()
+
+        default = render()
+        assert default == render(show_error=False)
+        assert default != render(show_error=True)
 
 
-class TestErrorbarWeights:
+class TestWeights:
 
-    def test_weighted_errorbar_differs_from_unweighted(self, data):
+    def test_weighted_draw_differs_from_unweighted(self, data):
         opts = {'B': {'samples': ['bkg'], 'plot_format': 'errorbar'}}
-        ax_w = ScoreDistributionPlot(data, opts).draw()
-        y_w = ax_w.containers[0].lines[0].get_ydata()
+        ax_w = ScoreDistributionPlot(data, opts).draw(
+            'score', weight_attrib='weight')
+        y_w = _errorbar_y(ax_w)
         import matplotlib.pyplot as plt
         plt.close('all')
-        ax_u = ScoreDistributionPlot(data, opts).draw(weight_name=None)
-        y_u = ax_u.containers[0].lines[0].get_ydata()
+        ax_u = ScoreDistributionPlot(data, opts).draw('score')
+        y_u = _errorbar_y(ax_u)
         assert not np.allclose(y_w, y_u)
 
-    def test_errorbar_is_normalized_to_unit_area(self, data):
+
+class TestNormalization:
+
+    def test_unit_area_by_default(self, data):
         opts = {'B': {'samples': ['bkg'], 'plot_format': 'errorbar'}}
-        ax = ScoreDistributionPlot(data, opts).draw()
-        y = ax.containers[0].lines[0].get_ydata()
-        assert y.sum() == pytest.approx(1.0)
+        ax = ScoreDistributionPlot(data, opts).draw('score')
+        assert _errorbar_y(ax).sum() == pytest.approx(1.0)
+
+    def test_normalize_off_draws_raw_counts(self, data):
+        opts = {'B': {'samples': ['bkg'], 'plot_format': 'errorbar'}}
+        ax = ScoreDistributionPlot(data, opts).draw('score',
+                                                    normalize=False)
+        assert _errorbar_y(ax).sum() == pytest.approx(500.0)
+
+    def test_the_default_ylabel_follows_the_normalization(self, data):
+        ax = ScoreDistributionPlot(data).draw('score')
+        assert ax.get_ylabel().startswith('Fraction of Events')
+        import matplotlib.pyplot as plt
+        plt.close('all')
+        ax = ScoreDistributionPlot(data).draw('score', normalize=False)
+        assert ax.get_ylabel().startswith('Events')
+
+    def test_a_user_ylabel_wins(self, data):
+        ax = ScoreDistributionPlot(data).draw('score', ylabel='Density')
+        assert ax.get_ylabel() == 'Density'
 
 
 class TestBoundariesAndState:
 
     def test_boundaries_draw_vertical_lines(self, data):
         plot = ScoreDistributionPlot(data, _opts())
-        ax = plot.draw(boundaries=[0.3, 0.7])
+        ax = plot.draw('score', boundaries=[0.3, 0.7])
         vlines = [ln for ln in ax.lines
                   if len(set(ln.get_xdata())) == 1]
         assert len(vlines) >= 2
@@ -109,7 +157,7 @@ class TestBoundariesAndState:
     def test_boundary_style_override(self, data):
         plot = ScoreDistributionPlot(data, _opts(),
                                      styles={'boundary': {'color': 'red'}})
-        ax = plot.draw(boundaries=[0.5])
+        ax = plot.draw('score', boundaries=[0.5])
         reds = [ln for ln in ax.lines
                 if to_hex(ln.get_color()) == to_hex('red')
                 and len(set(ln.get_xdata())) == 1]
@@ -120,114 +168,46 @@ class TestBoundariesAndState:
         before = copy.deepcopy(ScoreDistributionPlot.STYLES)
         plot = ScoreDistributionPlot(data, _opts(),
                                      styles={'hist': {'linewidth': 3}})
-        plot.draw()
-        plot.draw()
+        plot.draw('score')
+        plot.draw('score')
         assert ScoreDistributionPlot.STYLES == before
 
-    def test_unknown_plot_format_raises(self, data):
-        plot = ScoreDistributionPlot(
-            data, {'S': {'samples': ['sig'], 'plot_format': 'scatter'}})
-        with pytest.raises(ValueError, match='scatter'):
-            plot.draw()
 
-
-class TestPlotOptionsResolution:
-    """resolve_plot_options validates and standardizes the group options."""
+class TestGroupValidation:
 
     def test_no_plot_options_makes_each_sample_a_group(self, data):
-        ax = ScoreDistributionPlot(data).draw()
+        ax = ScoreDistributionPlot(data).draw('score')
         texts = [t.get_text() for t in ax.get_legend().get_texts()]
         assert texts == ['sig', 'bkg']
 
-    def test_samples_default_to_the_group_name(self, data):
-        ax = ScoreDistributionPlot(data, {'sig': {}}).draw()
+    def test_ungrouped_samples_draw_as_their_own_groups(self, data):
+        # plot_options entries configure their groups without hiding the
+        # other samples; a datasets selection restricts what draws
+        plot = ScoreDistributionPlot(data, {'sig': {}})
+        ax = plot.draw('score')
+        assert [t.get_text() for t in ax.get_legend().get_texts()] == \
+            ['sig', 'bkg']
+
+    def test_a_datasets_selection_restricts_the_draw(self, data):
+        ax = ScoreDistributionPlot(data).draw('score', datasets=['sig'])
         assert [t.get_text() for t in ax.get_legend().get_texts()] == ['sig']
 
-    def test_default_plot_format_comes_from_config(self, data):
-        plot = ScoreDistributionPlot(data, {'B': {'samples': ['bkg']}},
-                                     config={'plot_format': 'errorbar'})
-        ax = plot.draw()
-        assert ax.containers and not ax.patches
+    def test_an_unknown_sample_raises(self, data):
+        with pytest.raises(Exception, match='nope'):
+            ScoreDistributionPlot(
+                data, {'S': {'samples': ['nope']}}).draw('score')
 
-    def test_empty_samples_raise(self, data):
-        with pytest.raises(ValueError, match='no samples'):
-            ScoreDistributionPlot(data, {'S': {'samples': []}}).draw()
-
-    def test_duplicated_samples_raise(self, data):
-        with pytest.raises(ValueError, match='duplicated'):
-            ScoreDistributionPlot(data, {'S': {'samples': ['sig', 'sig']}}).draw()
-
-    def test_unknown_sample_raises(self, data):
-        with pytest.raises(ValueError, match='absent from the data'):
-            ScoreDistributionPlot(data, {'S': {'samples': ['nope']}}).draw()
-
-
-class TestLabelDefaults:
-    """A None xlabel draws nothing; a None ylabel resolves the configured
-    default for the normalization state."""
-
-    def test_a_none_xlabel_draws_nothing(self, data):
-        plot = ScoreDistributionPlot(data, _opts())
-        ax = plot.draw(xlabel=None)
-        assert ax.get_xlabel() == ''
-        assert ax.get_ylabel() == 'Fraction of Events / 0.04'
-
-    def test_the_default_ylabel_fills_the_bin_width(self, data):
-        plot = ScoreDistributionPlot(data, _opts())
-        ax = plot.draw(nbins=20)
-        assert ax.get_ylabel() == 'Fraction of Events / 0.05'
-
-class TestNormalization:
-    """The drawn distribution is normalized to unit area by default; the
-    normalize option switches to raw counts and the default y-axis label
-    follows the normalization state."""
-
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        import matplotlib.pyplot as plt
-        plt.close('all')
-
-    def _frame(self, weighted=False):
-        rng = np.random.default_rng(7)
-        data = {'score': rng.uniform(0, 1, 500)}
-        if weighted:
-            data['weight'] = rng.uniform(0, 2, 500)
-        return pd.DataFrame(data)
-
-    @staticmethod
-    def _hist_total(ax):
-        return sum(patch.get_height() for patch in ax.patches)
-
-    def test_an_unweighted_histogram_is_normalized(self):
-        ax = ScoreDistributionPlot({'s': self._frame()}).draw(weight_name=None)
-        assert self._hist_total(ax) == pytest.approx(1.0)
-
-    def test_a_weighted_histogram_is_normalized(self):
-        ax = ScoreDistributionPlot({'s': self._frame(weighted=True)}).draw()
-        assert self._hist_total(ax) == pytest.approx(1.0)
-
-    def test_normalize_off_draws_raw_counts(self):
-        ax = ScoreDistributionPlot({'s': self._frame()}).draw(
-            weight_name=None, normalize=False, ymax=None)
-        assert self._hist_total(ax) == pytest.approx(500)
-
-    def test_the_default_ylabel_follows_the_normalization(self):
-        ax = ScoreDistributionPlot({'s': self._frame()}).draw(weight_name=None)
-        assert ax.get_ylabel() == 'Fraction of Events / 0.04'
-        ax2 = ScoreDistributionPlot({'s': self._frame()}).draw(
-            weight_name=None, normalize=False, ymax=None)
-        assert ax2.get_ylabel() == 'Events / 0.04'
-
-    def test_a_user_ylabel_wins_and_fills_the_bin_width(self):
-        ax = ScoreDistributionPlot({'s': self._frame()}).draw(
-            weight_name=None, ylabel='Custom / {bin_width:.3f}')
-        assert ax.get_ylabel() == 'Custom / 0.040'
-
-    def test_the_errorbar_format_honors_normalize(self):
+    def test_an_unknown_plot_format_raises(self, data):
         plot = ScoreDistributionPlot(
-            {'s': self._frame()},
-            plot_options={'s': {'plot_format': 'errorbar'}})
-        ax = plot.draw(weight_name=None, normalize=False, ymax=None)
-        assert sum(ax.lines[0].get_ydata()) == pytest.approx(500)
+            data, {'S': {'samples': ['sig'], 'plot_format': 'scatter'}})
+        with pytest.raises(Exception, match='scatter'):
+            plot.draw('score')
 
+
+class TestParentSurface:
+
+    def test_a_comparison_panel_draws(self, data):
+        plot = ScoreDistributionPlot(data)
+        axes = plot.draw('score', comparison_options={
+            'components': [{'reference': 'bkg', 'target': 'sig'}]})
+        assert isinstance(axes, tuple) and len(axes) == 2

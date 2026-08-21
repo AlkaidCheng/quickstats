@@ -61,7 +61,9 @@ class TestTwoAxis1DPlot:
     """template flows through the MultiDataPlot chain."""
 
     def test_template_option_accepted(self, frame):
-        plot = TwoAxis1DPlot({'A': frame, 'B': frame}, template=TEMPLATE)
+        # the class draws columns of one frame, so its input is a single
+        # dataset
+        plot = TwoAxis1DPlot(frame, template=TEMPLATE)
         assert plot.label_map['from_template'] == 'Templated'
 
 
@@ -193,21 +195,21 @@ class TestModuleWideSurface:
         assert line.get_color() == 'red'
         assert line.get_linestyle() == ':'
 
+    # 'score' is absent: ScoreDistributionPlot draws through the variable
+    # distribution family, whose per-target configuration it inherits
     @pytest.mark.parametrize('case', [
-        'score', 'ul3d', 'bumphunt', 'tomography', 'stacked',
+        'ul3d', 'bumphunt', 'tomography', 'stacked',
         'bidirectional', 'hypotest', 'teststat', 'ul2d', 'correlation', 'l2d',
         'g2d',
     ])
     def test_config_map_is_rejected_where_nothing_reads_it(self, case):
         from quickstats.plots import (
-            ScoreDistributionPlot, UpperLimit3DPlot,
+            UpperLimit3DPlot,
             BumpHunt1DPlot, TomographyPlot, StackedBarChart,
             BidirectionalBarChart, UpperLimit2DPlot, Likelihood2DPlot,
             General2DPlot)
         frame = pd.DataFrame({'x': [1.0], 'y': [1.0]})
-        score = pd.DataFrame({'score': [0.5], 'weight': [1.0]})
         builders = {
-            'score': lambda: ScoreDistributionPlot({'a': score}, config_map={}),
             'ul3d': lambda: UpperLimit3DPlot(
                 _limit_frame().set_index(pd.Index([1.0, 2.0, 3.0])), config_map={}),
             'bumphunt': lambda: BumpHunt1DPlot(frame, config_map={}),

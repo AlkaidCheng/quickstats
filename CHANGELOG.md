@@ -66,6 +66,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- ScoreDistributionPlot is the score specialization of VariableDistributionPlot, drawing through the family histogram pipeline. (!586)
+- ScoreDistributionPlot.draw takes score_attrib (required) and weight_attrib in place of the defaulted column_name and weight_name, with the family's bins and bin_range arguments. (!586)
+- ScoreDistributionPlot's plot_options groups configure their samples without hiding the rest, which a datasets selection restricts instead. (!586)
 - TwoPanel1DPlot is the two-panel specialization of MultiPanel1DPlot, keeping its upper/lower vocabulary and rendering. (!585)
 - MultiPanel1DPlot pads each panel's y-axis by a 0.3 fraction by default, matching the other 1D classes. (!584)
 - TwoAxis1DPlot takes one DataFrame and draws per-axis column lists (yattribs_first / yattribs_second), replacing the dataset assignment of a shared column. (!582)
@@ -190,6 +193,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- ScoreDistributionPlot.draw's nbins argument and the resolve_plot_options method. (!586)
 - TwoPanel1DPlot's legend_order_upper and legend_order_lower draw options; the legend_order option orders both panels. (!585)
 - The sec_data option of TestStatisticDistributionPlot. (!571)
 - DataModelingPlot's un-named single-histogram input and the [None] target spelling. (!568)

@@ -30,22 +30,39 @@ def _close():
 
 
 class TestPanelDatasetNormalization:
-    """A bare panel_datasets entry means a one-dataset panel; None, the name
-    of single-frame data's un-named dataset, normalizes like a string."""
+    """With a single dataset the panels follow yattribs and
+    panel_datasets stays None; with several datasets it is required."""
 
-    def test_a_bare_none_entry_draws_the_single_frame(self, scan):
+    def test_a_single_frame_draws_one_panel_per_yattrib(self, scan):
         plot = MultiPanel1DPlot(scan)
-        axes = plot.draw('mu', 'qmu', panel_datasets=[None])
-        assert axes[0].lines
+        axes = plot.draw('mu', ['qmu', 'alt'])
+        assert len(axes) == 2
+        assert axes[0].lines and axes[1].lines
 
-    def test_a_bare_none_entry_matches_the_nested_form(self, scan):
-        flat = MultiPanel1DPlot(scan)
-        flat_axes = flat.draw('mu', ['qmu', 'alt'], panel_datasets=[None, None])
-        flat_ys = [tuple(ax.lines[0].get_ydata()) for ax in flat_axes]
-        nested = MultiPanel1DPlot(scan)
-        nested_axes = nested.draw('mu', ['qmu', 'alt'],
-                                  panel_datasets=[[None], [None]])
-        assert [tuple(ax.lines[0].get_ydata()) for ax in nested_axes] == flat_ys
+    def test_a_single_string_yattrib_draws_one_panel(self, scan):
+        plot = MultiPanel1DPlot(scan)
+        axes = plot.draw('mu', 'qmu')
+        assert len(axes) == 1 and axes[0].lines
+
+    def test_a_lone_named_dataset_follows_yattribs_too(self, scan):
+        plot = MultiPanel1DPlot({'a': scan})
+        axes = plot.draw('mu', ['qmu', 'alt'])
+        assert len(axes) == 2
+
+    def test_panel_datasets_is_refused_for_an_unnamed_dataset(self, scan):
+        plot = MultiPanel1DPlot(scan)
+        with pytest.raises(ValueError, match='must be left as None'):
+            plot.draw('mu', 'qmu', panel_datasets=[None])
+
+    def test_a_lone_named_dataset_may_be_named_explicitly(self, scan):
+        plot = MultiPanel1DPlot({'a': scan})
+        axes = plot.draw('mu', 'qmu', panel_datasets=['a', 'a'])
+        assert len(axes) == 2
+
+    def test_panel_datasets_is_required_with_several_datasets(self, scan):
+        plot = MultiPanel1DPlot({'a': scan, 'b': scan})
+        with pytest.raises(ValueError, match='`panel_datasets` is required'):
+            plot.draw('mu', 'qmu')
 
     def test_bare_string_entries_still_draw(self, scan):
         plot = MultiPanel1DPlot({'a': scan, 'b': scan})
@@ -88,7 +105,7 @@ class TestPanelLegends:
     def test_a_panel_scoped_color_reaches_one_panel_only(self, frame):
         plot = MultiPanel1DPlot({'a': frame},
                                 color_map={'axis_0.a': 'purple'})
-        axes = plot.draw('x', 'y', panel_datasets=[['a'], ['a']])
+        axes = plot.draw('x', ['y', 'y'])
         assert axes[0].lines[0].get_color() == 'purple'
         assert axes[1].lines[0].get_color() != 'purple'
 

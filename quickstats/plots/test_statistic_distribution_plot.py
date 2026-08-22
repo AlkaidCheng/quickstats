@@ -608,10 +608,10 @@ class TestStatisticDistributionPlot(AbstractPlot):
         if dataset is None:
             return False
         target = self.color_map.format(dataset, key)
-        for scope in self._matching_scopes(self.color_map.domains, target):
+        for scope in self.color_map.matching_scopes(target):
             if self.color_map.get(scope, _NO_VALUE) is _NO_VALUE:
                 continue
-            return not self._scope_matches(key, scope)
+            return not self.color_map.scope_matches(key, scope)
         return False
 
     def _can_merge_quantile_legend(self, datasets:list[Optional[str]]) -> bool:

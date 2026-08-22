@@ -31,9 +31,9 @@ from __future__ import annotations
 from typing import (
     Any, Optional, Union, TypeVar, Generic, ClassVar
 )
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
-from functools import lru_cache
+from functools import cache, lru_cache
 import copy
 import re
 
@@ -44,6 +44,76 @@ from .type_validation import check_type
 # Type variables and aliases
 T = TypeVar('T')
 DomainType = Optional[str]
+# a resolution target: one domain, or candidate domains in order of priority
+ScopeTarget = Union[Sequence[str], str]
+
+
+@cache
+def _compile_scope(scope: str, wildcard: str) -> re.Pattern:
+    """The scope compiled to a regex in which only the wildcard is special:
+    every other character is escaped, so a name is never read as a
+    metacharacter."""
+    return re.compile('.*'.join(map(re.escape, scope.split(wildcard))) + r'\Z')
+
+
+def as_domains(domain: Optional[ScopeTarget]) -> tuple[str, ...]:
+    """
+    The candidate domains of a resolution target, in order of priority.
+
+    Parameters
+    ----------
+    domain : Optional[str or sequence of str]
+        One domain, or candidate domains in order of priority. None means
+        no target was given.
+
+    Returns
+    -------
+    Tuple[str, ...]
+        The candidates in priority order; empty for None.
+
+    Raises
+    ------
+    ValidationError
+        If the candidates are not an ordered sequence of strings, or the
+        sequence is empty. Priority is positional, so a container that
+        carries no order — a set, an exhausted iterator — cannot express
+        one; and an empty sequence, unlike None, was deliberately built
+        and asks to resolve against no domain at all, which says nothing
+        a caller could have meant.
+
+    Examples
+    --------
+    >>> as_domains("a")
+    ('a',)
+    >>> as_domains(["b.name", "a.name"])
+    ('b.name', 'a.name')
+    >>> as_domains(None)
+    ()
+    """
+    if domain is None:
+        return ()
+    if isinstance(domain, str):
+        return (domain,)
+    if not isinstance(domain, Sequence):
+        raise ValidationError(
+            f'candidate domains must be given in order, got '
+            f'{type(domain).__name__}, which carries none'
+        )
+    candidates = tuple(domain)
+    if not candidates:
+        raise ValidationError(
+            'a resolution target names no domain; pass None to resolve '
+            'without one'
+        )
+    invalid = [candidate for candidate in candidates
+               if not isinstance(candidate, str)]
+    if invalid:
+        raise ValidationError(
+            f'candidate domains must be strings, got {invalid!r}'
+        )
+    return candidates
+
+
 NodeData = TypeVar('NodeData')
 
 class TraversalMode(DescriptiveEnum):
@@ -142,6 +212,11 @@ class NamedTreeNode(Generic[NodeData]):
     # without a copy; a node that needs different settings assigns its own.
     DEFAULT_CONFIG: ClassVar[NodeConfig] = NodeConfig()
 
+    # the one character a scope may use to stand for any run of characters.
+    # Part of the addressing grammar rather than a per-tree setting, unlike
+    # the separator, so a scope reads the same whatever a tree is keyed by
+    WILDCARD: ClassVar[str] = '*'
+
     def __init__(
         self,
         name: str = 'root',
@@ -182,6 +257,13 @@ class NamedTreeNode(Generic[NodeData]):
         self._parent = parent
         self._data_type = None
         self._separator = separator or self.config.separator
+        if self.WILDCARD in self._separator:
+            # the two would be indistinguishable in a scope: a stored domain
+            # 'a*b' would read as the wildcard and address 'axb'
+            raise ValidationError(
+                f"Separator {self._separator!r} contains the scope wildcard "
+                f"{self.WILDCARD!r}, which would make a domain ambiguous"
+            )
 
     @property
     def config(self) -> NodeConfig:
@@ -788,6 +870,139 @@ class NamedTreeNode(Generic[NodeData]):
         'a.b.c'
         """
         return self._separator.join(comp for comp in components if comp)
+
+    def scope_matches(self, domain: str, scope: str) -> bool:
+        """
+        Whether `scope` addresses `domain`.
+
+        A scope matches when it matches any **suffix** of the domain, where
+        the wildcard stands for any run of characters: with the default
+        separator, ``'c'``, ``'b.c'`` and ``'a.*'`` all address ``'a.b.c'``.
+
+        Parameters
+        ----------
+        domain : str
+            The domain being addressed.
+        scope : str
+            The scope to test, which may contain the wildcard.
+
+        Returns
+        -------
+        bool
+            Whether the scope addresses the domain.
+
+        Examples
+        --------
+        >>> root = NamedTreeNode[str]("root")
+        >>> root.scope_matches("a.b.c", "b.c")
+        True
+        >>> root.scope_matches("a.b.c", "a.*")
+        True
+        >>> root.scope_matches("a.b.c", "a.b")
+        False
+        """
+        pattern = _compile_scope(scope, self.WILDCARD)
+        parts = domain.split(self.separator)
+        return any(pattern.match(self.separator.join(parts[i:]))
+                   for i in range(len(parts)))
+
+    def _scope_specificity(self, scope: str) -> tuple[int, int, int, str]:
+        """
+        The sort key ordering scopes most-specific first.
+
+        Specificity is structural, compared in order:
+
+        1. more **exact** components (whole levels spelled out);
+        2. then fewer **wildcard** components, so an exact scope beats a
+           same-depth wildcard (``'b.c'`` over ``'a.*.c'``);
+        3. then more literal characters *inside* the wildcard components, so
+           a partial wildcard pins more than a bare one (``'obs_*'`` over
+           ``'*'``);
+        4. then the scope itself, so the order is total.
+
+        A wildcard-free scope set orders as a plain suffix cascade
+        (``'a.b.c'`` before ``'b.c'`` before ``'c'``), and a wildcard pinning
+        more components beats a bare leaf (``'a.*.c'`` over ``'c'``). Only
+        whole-component structure and the literals within a wildcard
+        component enter the key, so two scopes order by their shape rather
+        than by the particular names filling their exact components.
+
+        Parameters
+        ----------
+        scope : str
+            The scope to score.
+
+        Returns
+        -------
+        tuple
+            A sort key ordering scopes most-specific first.
+        """
+        components = scope.split(self.separator)
+        wildcards = [component for component in components
+                     if self.WILDCARD in component]
+        exact_depth = len(components) - len(wildcards)
+        pinned = sum(len(component.replace(self.WILDCARD, ''))
+                     for component in wildcards)
+        return (-exact_depth, len(wildcards), -pinned, scope)
+
+    def matching_scopes(
+        self,
+        domain: ScopeTarget,
+        scopes: Optional[Iterable[str]] = None,
+    ) -> list[str]:
+        """
+        Those scopes that address `domain`, most specific first.
+
+        `domain` may be several candidate domains rather than one, given in
+        order of priority. A scope ranks by its specificity first and by the
+        earliest candidate it addresses second, so candidates
+        ``('b.name', 'a.name')`` order ``'b.name'`` above ``'a.name'`` — the
+        two are equally specific, and the first candidate outranks the
+        second — while the less specific ``'name'``, which both candidates
+        address, stays below them. Priority separates equals; it never lifts
+        a less specific scope over a more specific one.
+
+        Parameters
+        ----------
+        domain : str or sequence of str
+            The domain being addressed, or candidate domains in order of
+            priority.
+        scopes : str or Iterable[str], optional
+            The scopes to consider, one scope or many; the tree's own
+            domains by default.
+
+        Raises
+        ------
+        ValidationError
+            If `domain` is not one domain or an ordered, non-empty
+            sequence of domains (see :func:`as_domains`).
+
+        Returns
+        -------
+        List[str]
+            The matching scopes, most specific first.
+
+        Examples
+        --------
+        >>> root = NamedTreeNode[str]("root")
+        >>> root["a.name"] = "1"
+        >>> root["b.name"] = "2"
+        >>> root["name"] = "3"
+        >>> root.matching_scopes(("b.name", "a.name"))
+        ['b.name', 'a.name', 'name']
+        """
+        if scopes is None:
+            scopes = self.domains
+        # one scope may be given on its own, as one domain may
+        scopes = [scopes] if isinstance(scopes, str) else list(scopes)
+        ranked: dict[str, tuple] = {}
+        for priority, candidate in enumerate(as_domains(domain)):
+            for scope in scopes:
+                if scope in ranked or not self.scope_matches(candidate, scope):
+                    continue
+                *structure, name = self._scope_specificity(scope)
+                ranked[scope] = (*structure, priority, name)
+        return sorted(ranked, key=ranked.__getitem__)
 
     @property
     def path(self) -> str:

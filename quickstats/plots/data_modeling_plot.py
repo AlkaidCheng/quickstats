@@ -274,7 +274,7 @@ class DataModelingPlot(HistogramPlot):
         Optional[Any]
             The value carried by the most specific matching scope, or None.
         """
-        for scope in self._matching_scopes(self.config_map.domains, target):
+        for scope in self.config_map.matching_scopes(target):
             entry = self.config_map.get(scope)
             if entry is not None and entry.get(name) is not None:
                 return entry[name]

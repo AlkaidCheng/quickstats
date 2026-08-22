@@ -9,7 +9,8 @@ from quickstats.core.trees import (
     NodeConfig,
     NamedTreeNode,
     ValidationError,
-    DomainError
+    DomainError,
+    as_domains
 )
 
 class TestNodeConfig(unittest.TestCase):
@@ -233,6 +234,179 @@ class TestTreeDataTypes(unittest.TestCase):
         self.assertEqual(tree["a"], 1)
         self.assertEqual(tree["b"], "string")
         self.assertEqual(tree["c"], [1, 2, 3])
+
+class TestScopeResolution(unittest.TestCase):
+    """A scope addresses a domain when it matches any suffix of it, with the
+    wildcard standing for any run of characters; specificity is how much of
+    the domain the scope spells out."""
+
+    def setUp(self):
+        self.tree = NamedTreeNode[str]("root")
+
+    def order(self, domain, scopes):
+        return self.tree.matching_scopes(domain, scopes=scopes)
+
+    # --- the ordering rule ---
+
+    def test_scopes_order_by_structural_specificity(self):
+        # exact full wins; then the bare exact leaf '1sigma' (1 literal
+        # component, no wildcard) beats the same-depth wildcards
+        scopes = ['1sigma', 'primary.*', 'primary.*sigma', 'primary.1sigma']
+        self.assertEqual(
+            self.order('primary.1sigma', scopes),
+            ['primary.1sigma', '1sigma', 'primary.*sigma', 'primary.*'])
+
+    def test_an_exact_scope_beats_a_same_depth_wildcard(self):
+        self.assertEqual(
+            self.order('alt.BM1.1sigma', ['alt.*.1sigma', 'BM1.1sigma']),
+            ['BM1.1sigma', 'alt.*.1sigma'])
+
+    def test_the_winning_scope_is_name_length_independent(self):
+        # the winner must not flip on how long the middle component is named
+        for name in ['BM1', 'kl1p0kt1p0', 'x', 'longbenchmarkname', 'k2v0']:
+            order = self.order(f'alt.{name}.expected',
+                               ['alt.*.expected', f'{name}.expected'])
+            self.assertEqual(order[0], f'{name}.expected')
+
+    def test_a_wildcard_pinning_more_components_beats_a_bare_leaf(self):
+        self.assertEqual(
+            self.order('alt.BM1.expected', ['alt.*.expected', 'expected']),
+            ['alt.*.expected', 'expected'])
+
+    def test_the_full_mixed_cascade_order(self):
+        scopes = ['alt.BM1.expected', 'alt.*.expected', 'BM1.expected',
+                  'expected', '*.expected', 'alt.*', '*']
+        self.assertEqual(
+            self.order('alt.BM1.expected', scopes),
+            ['alt.BM1.expected', 'BM1.expected', 'alt.*.expected',
+             'expected', '*.expected', 'alt.*', '*'])
+
+    def test_a_partial_wildcard_pins_more_than_a_bare_one(self):
+        # within a component, the literal characters count: 'obs_*' pins the
+        # 'obs_' prefix, a bare '*' pins nothing
+        self.assertEqual(self.order('obs_a', ['obs_a', 'obs_*', '*']),
+                         ['obs_a', 'obs_*', '*'])
+        self.assertEqual(
+            self.order('primary.1sigma', ['primary.*sigma', 'primary.*']),
+            ['primary.*sigma', 'primary.*'])
+
+    def test_partial_specificity_ignores_the_scope_length(self):
+        # only literals *inside* the wildcard component count, never the
+        # whole scope, so a longer exact prefix does not out-rank on length
+        for name in ['a', 'longbenchmarkname']:
+            self.assertEqual(
+                self.order(f'{name}.obs_x', [f'{name}.obs_*', f'{name}.*']),
+                [f'{name}.obs_*', f'{name}.*'])
+
+    def test_a_wildcard_free_domain_orders_as_a_suffix_cascade(self):
+        self.assertEqual(self.order('a.b.c', ['c', 'b.c', 'a.b.c']),
+                         ['a.b.c', 'b.c', 'c'])
+
+    def test_a_trailing_wildcard_spans_the_rest_of_the_domain(self):
+        self.assertEqual(self.order('a.b.c', ['a.*']), ['a.*'])
+
+    def test_a_scope_matches_any_suffix_of_the_domain(self):
+        self.assertEqual(self.order('a.b.c', ['c']), ['c'])
+
+    def test_a_non_matching_scope_is_dropped(self):
+        self.assertEqual(
+            self.order('primary.1sigma', ['secondary.*', 'primary.expected']),
+            [])
+
+    def test_every_separator_in_a_domain_cascades(self):
+        # nothing in a domain is atomic: each separator opens a scope
+        self.assertEqual(
+            self.order('secondary.quantile.obs', ['obs', 'quantile.obs']),
+            ['quantile.obs', 'obs'])
+
+    def test_only_the_wildcard_is_a_metacharacter(self):
+        # a regex/glob metacharacter in a name matches itself, nothing else
+        self.assertEqual(self.order('a[x]', ['a[x]']), ['a[x]'])
+        self.assertEqual(self.order('ax', ['a[x]']), [])
+
+    def test_the_order_is_total_for_equal_length_scopes(self):
+        self.assertEqual(self.order('ab', ['*b', 'a*']), ['*b', 'a*'])
+
+    # --- candidate domains ---
+
+    def test_candidate_domains_break_a_specificity_tie(self):
+        # equally specific scopes are separated by the order their domains
+        # are given, so the first candidate outranks the second
+        scopes = ['name', 'b.name', 'a.name']
+        self.assertEqual(self.order(('b.name', 'a.name'), scopes),
+                         ['b.name', 'a.name', 'name'])
+        self.assertEqual(self.order(('a.name', 'b.name'), scopes),
+                         ['a.name', 'b.name', 'name'])
+
+    def test_candidate_priority_does_not_beat_specificity(self):
+        # priority separates equals; it never lifts a less specific scope
+        self.assertEqual(self.order(('name', 'a.name'), ['name', 'a.name']),
+                         ['a.name', 'name'])
+
+    def test_a_scope_both_candidates_address_takes_the_earlier(self):
+        self.assertEqual(self.order(('b.name', 'a.name'), ['name', 'b.*', 'a.*']),
+                         ['name', 'b.*', 'a.*'])
+
+    def test_the_tree_domains_are_the_default_scopes(self):
+        for domain in ('a.name', 'b.name', 'name'):
+            self.tree[domain] = domain
+        self.assertEqual(self.tree.matching_scopes(('b.name', 'a.name')),
+                         ['b.name', 'a.name', 'name'])
+
+    # --- the separator is the tree's own ---
+
+    def test_matching_follows_the_tree_separator(self):
+        tree = NamedTreeNode[str]("root", separator='/')
+        self.assertTrue(tree.scope_matches('a/b', 'b'))
+        self.assertEqual(tree.matching_scopes('a/b/c', ['c', 'b/c', 'a/*']),
+                         ['b/c', 'c', 'a/*'])
+
+    def test_a_target_naming_no_domain_is_refused(self):
+        # None means no target was given; an empty sequence was built and
+        # asks to resolve against nothing, which is a caller error
+        for empty in ([], ()):
+            with self.assertRaises(ValidationError):
+                self.tree.matching_scopes(empty)
+        self.assertEqual(as_domains(None), ())
+
+    def test_one_scope_may_be_given_on_its_own(self):
+        # a bare string is one scope, not a sequence of characters
+        self.assertEqual(self.tree.matching_scopes('a.b', scopes='a.b'), ['a.b'])
+        self.assertEqual(self.tree.matching_scopes('a.b', scopes='b'), ['b'])
+        self.assertEqual(self.tree.matching_scopes('a.b', scopes='c'), [])
+
+    def test_no_scopes_to_consider_is_not_an_error(self):
+        # unlike a target naming no domain, having nothing to match
+        # against is an ordinary outcome of filtering
+        self.assertEqual(self.tree.matching_scopes('a.b', scopes=[]), [])
+
+    def test_candidates_must_carry_an_order(self):
+        # priority is positional, so a container with no order cannot
+        # express one
+        for unordered in ({'a.name', 'b.name'}, iter(['a.name'])):
+            with self.assertRaises(ValidationError):
+                as_domains(unordered)
+
+    def test_candidates_must_be_strings(self):
+        with self.assertRaises(ValidationError):
+            as_domains([1])
+        with self.assertRaises(ValidationError):
+            as_domains(['a.name', None])
+
+    def test_a_separator_carrying_the_wildcard_is_refused(self):
+        # the two would be indistinguishable in a scope: a stored domain
+        # 'a*b' would read as the wildcard and address the unrelated 'axb'
+        with self.assertRaises(ValidationError):
+            NamedTreeNode[str]("root", separator='*')
+        with self.assertRaises(ValidationError):
+            NamedTreeNode[str]("root", separator='.*')
+
+    def test_a_dotted_name_is_atomic_under_another_separator(self):
+        # with '/' separating, a '.' is an ordinary character in a name
+        tree = NamedTreeNode[str]("root", separator='/')
+        self.assertEqual(tree.matching_scopes('a.b', ['a.b']), ['a.b'])
+        self.assertEqual(tree.matching_scopes('a.b', ['b']), [])
+
 
 if __name__ == '__main__':
     unittest.main()

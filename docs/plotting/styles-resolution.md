@@ -200,6 +200,7 @@ then to the base.*
 - `get_target_label(name, target=None)` / `get_target_color(name, target=None)`
   → `map['<target>.<name>']`, cascading through every scope of the domain
   down to the bare `map['<name>']`: a target `'a.b'` tries `'a.b.<name>'`,
-  `'b.<name>'`, `'a.b.*'`, `'<name>'`, then `'a.*'`. The target and the name
-  join into one domain, so every `.` in either cascades.
+  `'b.<name>'`, `'a.b.*'`, `'<name>'`, then `'*'`. The target and the name
+  join into one domain, so every `.` in either cascades and each wildcard
+  component matches exactly one component.
 - Never mutate `self.styles`, class-level dicts, or a caller's dict; copy first.

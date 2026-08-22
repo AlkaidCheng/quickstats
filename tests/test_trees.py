@@ -237,8 +237,8 @@ class TestTreeDataTypes(unittest.TestCase):
 
 class TestScopeResolution(unittest.TestCase):
     """A scope addresses a domain when it matches any suffix of it, with the
-    wildcard standing for any run of characters; specificity is how much of
-    the domain the scope spells out."""
+    wildcard matching characters within one component; specificity is how
+    much of the domain the scope spells out."""
 
     def setUp(self):
         self.tree = NamedTreeNode[str]("root")
@@ -279,7 +279,7 @@ class TestScopeResolution(unittest.TestCase):
         self.assertEqual(
             self.order('alt.BM1.expected', scopes),
             ['alt.BM1.expected', 'BM1.expected', 'alt.*.expected',
-             'expected', '*.expected', 'alt.*', '*'])
+             'expected', '*.expected', '*'])
 
     def test_a_partial_wildcard_pins_more_than_a_bare_one(self):
         # within a component, the literal characters count: 'obs_*' pins the
@@ -302,8 +302,18 @@ class TestScopeResolution(unittest.TestCase):
         self.assertEqual(self.order('a.b.c', ['c', 'b.c', 'a.b.c']),
                          ['a.b.c', 'b.c', 'c'])
 
-    def test_a_trailing_wildcard_spans_the_rest_of_the_domain(self):
-        self.assertEqual(self.order('a.b.c', ['a.*']), ['a.*'])
+    def test_a_wildcard_stays_within_one_component(self):
+        self.assertEqual(self.order('a.b', ['a.*']), ['a.*'])
+        self.assertEqual(self.order('a.b.c', ['a.*']), [])
+        self.assertEqual(self.order('a.b.c', ['a.*.*']), ['a.*.*'])
+        self.assertEqual(self.order('obs_', ['obs_*']), ['obs_*'])
+
+    def test_a_component_scope_may_match_a_domain_suffix(self):
+        self.assertEqual(self.order('x.a.b', ['a.*']), ['a.*'])
+
+    def test_repeated_wildcards_preserve_literal_order(self):
+        self.assertEqual(self.order('a' * 24, ['*' * 10 + 'z']), [])
+        self.assertEqual(self.order('ababac', ['*a*b*a*c']), ['*a*b*a*c'])
 
     def test_a_scope_matches_any_suffix_of_the_domain(self):
         self.assertEqual(self.order('a.b.c', ['c']), ['c'])
@@ -358,8 +368,15 @@ class TestScopeResolution(unittest.TestCase):
     def test_matching_follows_the_tree_separator(self):
         tree = NamedTreeNode[str]("root", separator='/')
         self.assertTrue(tree.scope_matches('a/b', 'b'))
-        self.assertEqual(tree.matching_scopes('a/b/c', ['c', 'b/c', 'a/*']),
-                         ['b/c', 'c', 'a/*'])
+        self.assertEqual(
+            tree.matching_scopes('a/b/c', ['c', 'b/c', 'a/*', 'a/*/*']),
+            ['b/c', 'c', 'a/*/*'])
+
+    def test_matching_supports_a_multicharacter_separator(self):
+        tree = NamedTreeNode[str]("root", separator='::')
+        self.assertTrue(tree.scope_matches('left:x::right', 'left:*::right'))
+        self.assertFalse(tree.scope_matches('left:x::middle::right',
+                                            'left:*::right'))
 
     def test_a_target_naming_no_domain_is_refused(self):
         # None means no target was given; an empty sequence was built and
@@ -384,7 +401,10 @@ class TestScopeResolution(unittest.TestCase):
         # priority is positional, so a container with no order cannot
         # express one
         for unordered in ({'a.name', 'b.name'}, iter(['a.name'])):
-            with self.assertRaises(ValidationError):
+            with self.assertRaisesRegex(
+                ValidationError,
+                'string or ordered sequence of strings',
+            ):
                 as_domains(unordered)
 
     def test_candidates_must_be_strings(self):

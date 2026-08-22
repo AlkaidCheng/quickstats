@@ -41,7 +41,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A theory_columns option for UpperLimitBenchmarkPlot naming the columns holding its theory-function parameters. (!464)
 - A column_map option for UpperLimitBenchmarkPlot naming the data column behind each standard key. (!463)
 - Transient naming atoms: names a draw binds from the data are dropped on the next draw, so redraws do not clash. (!456)
-- Wildcard scopes in the plot domain cascade: '*' in a styles, colour, label or config key matches any run of characters. (!447)
+- Wildcard scopes in the plot domain cascade: '*' in a styles, colour, label or config key matches characters within one domain component. (!447, !591)
 - This changelog, backfilled across the project's release history.
 - An 'all' optional-dependency extra: pip install quickstats[all]. (!368)
 - Range views ranges(), intervals() and astuples() on MultiRange, items() on NamedRanges, and Range.astuple(). (!380)

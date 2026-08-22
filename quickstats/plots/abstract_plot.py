@@ -278,8 +278,8 @@ class AbstractPlot(AbstractObject):
         '.': ("the scope separator. Use a separator-free name and put the "
               "display string (dots, LaTeX and all) in a label_map value, "
               "e.g. label_map={'mH': '$m_H = 125.09$'}."),
-        '*': ("the wildcard standing for the rest of a domain, so the name "
-              "would address the scopes of unrelated targets (e.g. the "
+        '*': ("the wildcard for characters within one component. The name "
+              "would address scopes of unrelated targets (e.g. the "
               "styles key 'primary.*.fill_between')."),
     }
     # role words a subclass reserves for itself in the dotted-domain grammar;
@@ -1145,6 +1145,26 @@ class AbstractPlot(AbstractObject):
                         f"{innermost!r} is {found}."
                     )
 
+    @staticmethod
+    def _split_target(
+        target: DomainType,
+    ) -> tuple[tuple[str, ...], Optional[tuple[str, ...]], str]:
+        """Split candidate targets into candidates, domains, and object key."""
+        candidates = as_domains(target)
+        domains, keys = [], []
+        for candidate in candidates:
+            head, _, tail = candidate.rpartition('.')
+            keys.append(tail)
+            if head:
+                domains.append(head)
+        if len(set(keys)) > 1:
+            raise PlottingError(
+                f'candidate targets name different objects: {sorted(set(keys))}. '
+                'Candidates address one object from several domains, so '
+                'they must share their last component.'
+            )
+        return candidates, tuple(domains) or None, keys[0]
+
     def get_target_styles(
         self,
         artist: Optional[str] = None,
@@ -1178,9 +1198,10 @@ class AbstractPlot(AbstractObject):
             domains in order of priority — ``('run2.observed',
             'dataset_2.observed')`` resolves what the dataset names ahead
             of what its drawing position names, while an entry both
-            address stays below. Candidates address one object from
-            several domains, so they must share their last component, and
-            an empty sequence is refused — pass None for no target.
+            address stays below. When `artist` is given, candidates must
+            share their last component because it names the object. With
+            `artist` None, each candidate is a complete style domain. An
+            empty sequence is refused; pass None for no target.
         merge : bool, default True
             Include the base ``styles[artist]`` entry underneath the
             target-specific entries.
@@ -1203,7 +1224,7 @@ class AbstractPlot(AbstractObject):
         Raises
         ------
         PlottingError
-            If candidate targets name different objects.
+            If `artist` is given and candidate targets name different objects.
         ValidationError
             If `target` is neither one domain nor an ordered, non-empty
             sequence of candidate domains.
@@ -1217,7 +1238,8 @@ class AbstractPlot(AbstractObject):
             components.append(base)
         elif artist is None:
             # least-priority candidate first, so the first one given wins
-            for candidate in reversed(as_domains(target)):
+            candidates = as_domains(target)
+            for candidate in reversed(candidates):
                 components.append(self.styles_map.get(candidate, {}))
         else:
             # layer every domain carrying this artist that addresses the
@@ -1264,23 +1286,7 @@ class AbstractPlot(AbstractObject):
         """
         domain = key = None
         if target:
-            # candidates name one object from several domains, so they must
-            # agree on the object; the domains then stay candidates of one
-            # another and the shared key is what the maps are read for
-            domains, keys = [], []
-            for candidate in as_domains(target):
-                head, _, tail = candidate.rpartition('.')
-                keys.append(tail)
-                if head:
-                    domains.append(head)
-            if len(set(keys)) > 1:
-                raise PlottingError(
-                    f'candidate targets name different objects: {sorted(set(keys))}. '
-                    'Candidates address one object from several domains, so '
-                    'they must share their last component.'
-                )
-            key = keys[0]
-            domain = tuple(domains) or None
+            _, domain, key = self._split_target(target)
         if is_field_artist(artist):
             # the colormap mapped to the object, where a discrete artist
             # takes the color; an unmapped object keeps the artist's own. No
@@ -1460,7 +1466,7 @@ class AbstractPlot(AbstractObject):
         Resolves ``color_map['<target>.<name>']``, cascading (with `fallback`)
         through every scope of the domain down to the bare
         ``color_map['<name>']``: a target ``'a.b'`` tries ``'a.b.<name>'``,
-        ``'b.<name>'``, ``'a.b.*'``, ``'<name>'``, then ``'a.*'`` (see
+        ``'b.<name>'``, ``'a.b.*'``, ``'<name>'``, then ``'*'`` (see
         :meth:`~quickstats.core.trees.NamedTreeNode.scope_matches`). The first
         key that carries a value terminates
         the cascade, including an explicit ``None`` (suppression); only keys
@@ -1568,7 +1574,7 @@ class AbstractPlot(AbstractObject):
         cascading (with `fallback`) through every scope of the domain down to
         the bare ``label_map['<name>']``: a target ``'a.b'`` tries
         ``'a.b.<name>'``, ``'b.<name>'``, ``'a.b.*'``, ``'<name>'``, then
-        ``'a.*'`` (see :meth:`~quickstats.core.trees.NamedTreeNode.scope_matches`).
+        ``'*'`` (see :meth:`~quickstats.core.trees.NamedTreeNode.scope_matches`).
         The first key that carries a
         value terminates the cascade, including an explicit ``None``
         (suppression); only keys with no value fall through."""

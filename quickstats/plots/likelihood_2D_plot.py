@@ -47,10 +47,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         }
     }
 
-    # Level colors are keyed by the artist that draws them
-    # ('contour.1_sigma'), so artist names double as domain components and
-    # cannot be target names: a target named 'contour' would look up its own
-    # color under the line artist's key and take that color.
+    # Contour artist names are domain atoms and cannot also name targets.
     RESERVED_NAMES = frozenset({'contour', 'contourf'})
 
     COLOR_MAP: dict[str, str] = {
@@ -112,8 +109,9 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             Likelihood scan data. Either a single DataFrame or a dictionary
             mapping dataset names to DataFrames.
         color_map : dict, optional
-            Color overrides, keyed by contour level and optionally scoped
-            by target and artist (see :attr:`Likelihood2DPlot.COLOR_MAP`).
+            Color overrides keyed as ``<level>``, ``<artist>.<level>``, or
+            ``<target>.<artist>.<level>``. See
+            :attr:`Likelihood2DPlot.COLOR_MAP`.
         color_cycle : ColormapType, optional
             Color cycle for automatic color assignment.
         color_cycle_map : dict, optional
@@ -163,7 +161,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
 
     def _get_color_for_level(
         self,
-        target: str,
+        target: Optional[str],
         artist: str,
         key: str,
         used_colors: list[str],
@@ -171,16 +169,11 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         color_index: int
     ) -> tuple[str, int]:
         """Get color for contour level."""
-        for domain in [
-            self.color_map.format(target, artist, key),
-            self.color_map.format(target, key),
-            self.color_map.format(artist, key),
-            self.color_map.format(key)
-        ]:
-            if domain in self.color_map:
-                color = self.color_map[domain]
-                if (color not in used_colors) or (not self.config['distinct_colors']):
-                    return color, color_index
+        distinct_colors = self.config['distinct_colors']
+        domain = self.color_map.format(target, artist)
+        for _, color in self.color_map.iter_target_items(key, domain):
+            if (color not in used_colors) or (not distinct_colors):
+                return color, color_index
 
         if color_index >= len(default_colors):
             self.stdout.warning(

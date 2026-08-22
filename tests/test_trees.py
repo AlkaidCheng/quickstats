@@ -363,6 +363,43 @@ class TestScopeResolution(unittest.TestCase):
         self.assertEqual(self.tree.matching_scopes(('b.name', 'a.name')),
                          ['b.name', 'a.name', 'name'])
 
+    def test_target_items_include_the_scope_and_stored_value(self):
+        for domain, value in [('a.name', 'A'), ('b.name', 'B'),
+                              ('name', 'default')]:
+            self.tree[domain] = value
+        self.assertEqual(
+            list(self.tree.iter_target_items('name', ('b', 'a'))),
+            [('b.name', 'B'), ('a.name', 'A'), ('name', 'default')],
+        )
+
+    def test_target_items_preserve_none_and_skip_dataless_nodes(self):
+        tree = NamedTreeNode[Optional[str]]('root')
+        tree['a.name.leaf'] = 'leaf'
+        tree['b.name'] = None
+        tree['name'] = 'default'
+        self.assertEqual(
+            list(tree.iter_target_items('name', 'a')),
+            [('name', 'default')],
+        )
+        self.assertEqual(
+            list(tree.iter_target_items('name', 'b')),
+            [('b.name', None), ('name', 'default')],
+        )
+
+    def test_target_items_honor_exact_lookup_and_the_tree_separator(self):
+        tree = NamedTreeNode[str]('root', separator='/')
+        tree['a/name'] = 'scoped'
+        tree['name'] = 'default'
+        tree['*'] = 'wildcard'
+        self.assertEqual(
+            list(tree.iter_target_items('name', 'a', fallback=False)),
+            [('a/name', 'scoped')],
+        )
+        self.assertEqual(
+            list(tree.iter_target_items('name')),
+            [('name', 'default')],
+        )
+
     # --- the separator is the tree's own ---
 
     def test_matching_follows_the_tree_separator(self):

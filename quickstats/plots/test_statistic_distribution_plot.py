@@ -10,7 +10,6 @@ from quickstats.plots.core import DataFormat
 from quickstats.plots.artists import get_artist_color_keys
 from quickstats.concepts import HypoTestData
 
-_NO_VALUE = object()
 
 class TestStatisticDistributionPlot(AbstractPlot):
     r"""
@@ -607,10 +606,7 @@ class TestStatisticDistributionPlot(AbstractPlot):
         after the first takes its positional color instead."""
         if dataset is None:
             return False
-        target = self.color_map.format(dataset, key)
-        for scope in self.color_map.matching_scopes(target):
-            if self.color_map.get(scope, _NO_VALUE) is _NO_VALUE:
-                continue
+        for scope, _ in self.color_map.iter_target_items(key, dataset):
             return not self.color_map.scope_matches(key, scope)
         return False
 

@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- NamedTreeNode resolves which of its domains address a target, from one domain or from candidate domains given in priority order. (!590)
 - MultiPanel1DPlot's datasets selection takes a per-panel form, one entry (a name or a list of names) per panel. (!584)
 - AxesLayout gains fit_ticklabels and set_row_height, fitting tick labels into a bounded margin and sizing the axes by rows. (!576)
 - An AxesLayout helper that measures rendered artists and adjusts a figure's margins and axes size in inches. (!575)

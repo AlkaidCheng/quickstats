@@ -290,3 +290,64 @@ class TestSignificanceLimits:
         plot = BumpHunt1DPlot(data, ref, sig_hist=sig)
         _, ax_significance = plot.draw(ylim_significance=(-3.0, 3.0))
         assert ax_significance.get_ylim() == (-3.0, 3.0)
+
+
+class TestPanelLegends:
+    """The main panel legends itself; the significance panel repeats those
+    objects, so its legend is opt-in through 'significance.draw_legend'."""
+
+    def test_the_significance_panel_has_no_legend_by_default(self, hists):
+        data, ref, sig = hists
+        plot = BumpHunt1DPlot(data, ref, sig_hist=sig)
+        ax, ax_significance = plot.draw(bump_edge=(3.0, 6.0))
+        main = [t.get_text() for t in ax.get_legend().get_texts()]
+        assert main == ['Data', 'Reference', 'Bump']
+        assert ax_significance.get_legend() is None
+
+    def test_the_significance_legend_is_drawn_when_asked_for(self, hists):
+        data, ref, sig = hists
+        plot = BumpHunt1DPlot(data, ref, sig_hist=sig,
+                              config={'significance.draw_legend': True})
+        ax, ax_significance = plot.draw(bump_edge=(3.0, 6.0))
+        main = [t.get_text() for t in ax.get_legend().get_texts()]
+        panel = [t.get_text()
+                 for t in ax_significance.get_legend().get_texts()]
+        assert main == ['Data', 'Reference', 'Bump']
+        assert panel == ['Significance', 'Bump']
+
+    def test_the_panel_option_scopes_the_global_one(self, hists):
+        # the panel's default is a scope of 'draw_legend', not a separate
+        # option, so the global entry keeps its own value
+        data, ref, sig = hists
+        plot = BumpHunt1DPlot(data, ref, sig_hist=sig)
+        assert plot.get_target_config('draw_legend', 'significance') is False
+        assert plot.get_target_config('draw_legend', None) is True
+
+    def test_the_global_option_turns_both_panels_off(self, hists):
+        data, ref, sig = hists
+        plot = BumpHunt1DPlot(data, ref, sig_hist=sig,
+                              config={'draw_legend': False})
+        ax, ax_significance = plot.draw(bump_edge=(3.0, 6.0))
+        assert ax.get_legend() is None
+        assert ax_significance.get_legend() is None
+
+    def test_the_panel_scope_outranks_the_global_option(self, hists):
+        # the scoped entry is the more specific of the two, so a panel
+        # legend can be asked for while the main one is turned off
+        data, ref, sig = hists
+        plot = BumpHunt1DPlot(
+            data, ref, sig_hist=sig,
+            config={'draw_legend': False, 'significance.draw_legend': True})
+        ax, ax_significance = plot.draw(bump_edge=(3.0, 6.0))
+        assert ax.get_legend() is None
+        assert _legend_texts(ax_significance) == ['Significance', 'Bump']
+
+    def test_the_panel_handles_stay_registered_when_unlabelled(self, hists):
+        # the legend is off, not the handles: drawing one on that axis
+        # afterwards still finds them
+        data, ref, sig = hists
+        plot = BumpHunt1DPlot(data, ref, sig_hist=sig)
+        _, ax_significance = plot.draw(bump_edge=(3.0, 6.0))
+        assert ax_significance.get_legend() is None
+        plot.draw_legend(ax_significance)
+        assert _legend_texts(ax_significance) == ['Significance', 'Bump']

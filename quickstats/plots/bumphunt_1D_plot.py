@@ -18,30 +18,53 @@ class BumpHunt1DPlot(AbstractPlot):
     per-bin significance of the data-reference deviation as filled bins
     around a zero reference line, with the bump edges mirrored onto it.
 
-    The named targets are ``data``, ``ref`` and ``bump`` in the main panel,
-    and the same roles under the ``significance`` domain in the significance
-    panel: ``significance.data`` (the significance of the data deviation),
-    ``significance.ref`` (the zero reference line) and ``significance.bump``
-    (the mirrored window edges). Colors resolve through `color_map` (keys
-    ``data``, ``ref``, ``bump``, ``significance.data``,
-    ``significance.ref``), labels through `label_map` (the bare
-    ``significance`` entry titles the significance panel's y-axis), and
-    styles through `styles` / `styles_map` with the artist-qualified keys
-    ``data.errorbar``, ``ref.hist``, ``bump.line``,
-    ``significance.data.hist``, ``significance.ref.line`` and
-    ``significance.bump.line`` (the mirrored edges, inheriting
-    ``bump.line``).
+    The main panel's legend lists the data, the reference and the bump
+    window. The significance panel repeats those objects, so it is left
+    unlabeled unless its legend is asked for with
+    ``config={'significance.draw_legend': True}``; its entries are then
+    the significance bins and the mirrored bump edges.
 
-    The default legend lists the main-panel entries (``data``, ``ref``,
-    ``bump``) plus any labeled registered artist drawn on the main panel;
-    the significance-panel handles (``significance.data``,
-    ``significance.bump``) are registered against that panel's axis, so they
-    appear only in a legend drawn on it (``draw_legend(ax_significance)``).
+    Examples
+    --------
+    A flat background estimate against data with an excess, the bump
+    window marked on both panels::
 
-    The histograms load through the standard dataset surface as the named
-    datasets ``'data'``, ``'ref'`` and ``'significance'``:
-    ``load_data({'data': ..., 'ref': ...})`` replaces them all at once,
-    on the same one-shared-binning terms as the constructor.
+        import numpy as np
+        from quickstats.concepts import Histogram1D
+        from quickstats.plots import BumpHunt1DPlot
+
+        edges = np.linspace(0.0, 10.0, 11)
+        ref = np.full(10, 20.0)
+        data = ref + np.array([0, 1, -1, 2, 5, 3, 0, -2, 1, 0])
+        sig = (data - ref) / np.sqrt(ref)
+        plot = BumpHunt1DPlot(
+            data_hist=Histogram1D(bin_content=data, bin_edges=edges),
+            ref_hist=Histogram1D(bin_content=ref, bin_edges=edges),
+            sig_hist=Histogram1D(bin_content=sig, bin_edges=edges))
+        ax, ax_significance = plot.draw(bump_edge=(3.0, 6.0),
+                                        xlabel='mass [GeV]')
+
+    The significance panel labelled too, which it is not by default::
+
+        plot = BumpHunt1DPlot(
+            data_hist=Histogram1D(bin_content=data, bin_edges=edges),
+            ref_hist=Histogram1D(bin_content=ref, bin_edges=edges),
+            sig_hist=Histogram1D(bin_content=sig, bin_edges=edges),
+            label_map={'significance.data': 'Data $-$ fit'},
+            config={'significance.draw_legend': True})
+        ax, ax_significance = plot.draw(bump_edge=(3.0, 6.0))
+
+    Custom colors, labels and styles for the reference and the bump
+    window::
+
+        plot = BumpHunt1DPlot(
+            data_hist=Histogram1D(bin_content=data, bin_edges=edges),
+            ref_hist=Histogram1D(bin_content=ref, bin_edges=edges),
+            color_map={'ref': 'gray', 'bump': 'crimson'},
+            label_map={'data': 'Sideband data'},
+            styles={'ref.hist': {'linestyle': '--'},
+                    'bump.line': {'linewidth': 3}})
+        ax = plot.draw(bump_edge=(3.0, 6.0), ylabel='Events')
 
     Parameters
     ----------
@@ -54,20 +77,33 @@ class BumpHunt1DPlot(AbstractPlot):
         The per-bin significance of the data-reference deviation, in units
         of standard deviation; must share the data histogram's binning.
     color_map : dict, optional
-        Color overrides by target (``data``, ``ref``, ``bump``,
-        ``significance.data``, ``significance.ref``).
+        Color overrides by target: ``data``, ``ref`` and ``bump`` in the
+        main panel, ``significance.data`` (the significance bins) and
+        ``significance.ref`` (the zero reference line) in the significance
+        panel. The mirrored bump edges follow ``bump`` unless a
+        ``significance.bump`` entry recolors them.
     label_map : dict, optional
-        Label overrides by target (``data``, ``ref``, ``bump``,
-        ``significance``).
+        Label overrides by target: ``data``, ``ref`` and ``bump`` for the
+        main panel's legend entries, ``significance.data`` and
+        ``significance.bump`` for the significance panel's legend when it
+        is drawn, and ``significance`` for that panel's y-axis title.
     styles : dict or str, optional
-        Style overrides, including the domain-qualified keys listed above.
+        Style overrides. The data points take the ``data.errorbar``
+        entry, the reference line ``ref.hist``, the bump edges
+        ``bump.line``, the significance bins ``significance.data.hist``,
+        the zero reference line ``significance.ref.line`` and the
+        mirrored bump edges ``significance.bump.line`` (inheriting
+        ``bump.line``).
     styles_map : dict, optional
-        Per-domain style overrides, merged over `styles`.
+        Per-target style overrides, merged over `styles`.
     config : dict, optional
         Configuration overrides (see ``CONFIG``): ``xerr`` draws horizontal
         bin-width bars on the data points; ``significance_ref`` draws
         the zero reference line in the significance panel;
-        ``polygon_legend_handle`` sets the legend handle style.
+        ``polygon_legend_handle`` sets the legend handle style;
+        ``draw_legend`` draws the legends. The significance panel's
+        legend is off by default and is turned on with
+        ``significance.draw_legend``, which outranks the global entry.
     template : str or dict, optional
         A template configuration applied under the other options.
     figure_index : int, optional
@@ -134,7 +170,10 @@ class BumpHunt1DPlot(AbstractPlot):
     CONFIG = {
         'xerr': True,
         'significance_ref': True,
-        'polygon_legend_handle': 'line'
+        'polygon_legend_handle': 'line',
+        # the significance panel repeats what the main panel's legend
+        # already names, so it stays unlabeled unless asked for
+        'significance.draw_legend': False
     }
 
     # the three roles the mapping may name, each one dataset
@@ -380,8 +419,11 @@ class BumpHunt1DPlot(AbstractPlot):
 
         # render any framework-registered artists (add_hline, ...) on every panel
         self.finalize()
-        self.draw_legend(ax)
+        if self.config['draw_legend']:
+            self.draw_legend(ax)
 
         if ax_significance is not None:
+            if self.get_target_config('draw_legend', 'significance'):
+                self.draw_legend(ax_significance)
             return ax, ax_significance
         return ax

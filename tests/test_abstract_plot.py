@@ -931,8 +931,8 @@ class TestAtomLifecycle:
 
 
 class TestWildcardScopes:
-    """A scope may use '*' for any run of characters; specificity is how much
-    of the domain the scope spells out, counted in non-wildcard characters."""
+    """A scope may use '*' within one component; specificity is how much of
+    the domain the scope spells out, counted in non-wildcard characters."""
 
     @pytest.fixture
     def plot(self):
@@ -973,6 +973,14 @@ class TestWildcardScopes:
     def test_config_reaches_a_wildcard_scope(self, plot):
         assert plot.get_target_config('draw_it', 'primary.1sigma') is False
         assert plot.get_target_config('draw_it', 'secondary.1sigma') is True
+
+    def test_each_wildcard_component_matches_one_domain_component(self):
+        plot = AbstractPlot(color_map={
+            'primary.*': 'red',
+            'primary.*.*': 'blue',
+        })
+        assert plot.get_target_color('expected', 'primary') == 'red'
+        assert plot.get_target_color('expected', 'primary.row') == 'blue'
 
     # --- the atom ban ---
 
@@ -1069,6 +1077,15 @@ class TestCandidateTargets:
                             color_map={'role.bar': 'blue'})
         with pytest.raises(PlottingError, match='name different objects'):
             plot.get_target_styles('plot', ('named.foo', 'role.bar'))
+
+    def test_whole_styles_take_complete_candidate_domains(self):
+        plot = AbstractPlot(styles={
+            'run2.plot': {'marker': 'x'},
+            'dataset_2.plot': {'marker': 'o', 'linewidth': 9},
+        })
+        styles = plot.get_target_styles(None, ('run2', 'dataset_2'))
+        assert styles['plot']['marker'] == 'x'
+        assert styles['plot']['linewidth'] == 9
 
     @pytest.mark.parametrize('empty', [[], ()])
     def test_a_target_naming_no_domain_is_refused(self, empty):

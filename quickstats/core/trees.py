@@ -33,7 +33,7 @@ from typing import (
 )
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
-from functools import cache, lru_cache
+from functools import lru_cache
 import copy
 import re
 
@@ -48,17 +48,62 @@ DomainType = Optional[str]
 ScopeTarget = Union[Sequence[str], str]
 
 
-@cache
-def _compile_scope(scope: str, wildcard: str) -> re.Pattern:
-    """The scope compiled to a regex in which only the wildcard is special:
-    every other character is escaped, so a name is never read as a
-    metacharacter."""
-    return re.compile('.*'.join(map(re.escape, scope.split(wildcard))) + r'\Z')
+@lru_cache(maxsize=512)
+def _parse_scope(
+    scope: str,
+    separator: str,
+    wildcard: str,
+) -> tuple[tuple[tuple[str, ...], ...], tuple[int, int, int, str]]:
+    """Parse a scope into component patterns and its specificity."""
+    components = scope.split(separator)
+    patterns = tuple(tuple(component.split(wildcard))
+                     for component in components)
+    wildcard_count = sum(wildcard in component for component in components)
+    pinned = sum(len(component.replace(wildcard, '')) for component in components
+                 if wildcard in component)
+    specificity = (
+        -(len(components) - wildcard_count),
+        wildcard_count,
+        -pinned,
+        scope,
+    )
+    return patterns, specificity
+
+
+def _wildcard_matches(value: str, pattern: tuple[str, ...]) -> bool:
+    """Match one component against a split wildcard pattern."""
+    assert len(pattern) > 1, 'pattern must contain a wildcard'
+    if not value.startswith(pattern[0]):
+        return False
+    position = len(pattern[0])
+    for literal in pattern[1:-1]:
+        position = value.find(literal, position)
+        if position < 0:
+            return False
+        position += len(literal)
+    return value.endswith(pattern[-1], position)
+
+
+def _parsed_scope_matches(
+    domain: tuple[str, ...],
+    scope: tuple[tuple[str, ...], ...],
+) -> bool:
+    """Match a parsed scope against an equal-length domain suffix."""
+    if len(scope) > len(domain):
+        return False
+    offset = len(domain) - len(scope)
+    for index, pattern in enumerate(scope):
+        value = domain[offset + index]
+        if len(pattern) == 1:
+            if value != pattern[0]:
+                return False
+        elif not _wildcard_matches(value, pattern):
+            return False
+    return True
 
 
 def as_domains(domain: Optional[ScopeTarget]) -> tuple[str, ...]:
-    """
-    The candidate domains of a resolution target, in order of priority.
+    """Return the candidate domains of a resolution target in priority order.
 
     Parameters
     ----------
@@ -74,12 +119,8 @@ def as_domains(domain: Optional[ScopeTarget]) -> tuple[str, ...]:
     Raises
     ------
     ValidationError
-        If the candidates are not an ordered sequence of strings, or the
-        sequence is empty. Priority is positional, so a container that
-        carries no order — a set, an exhausted iterator — cannot express
-        one; and an empty sequence, unlike None, was deliberately built
-        and asks to resolve against no domain at all, which says nothing
-        a caller could have meant.
+        If `domain` is not a string or ordered sequence of strings, or if
+        the sequence is empty.
 
     Examples
     --------
@@ -96,8 +137,8 @@ def as_domains(domain: Optional[ScopeTarget]) -> tuple[str, ...]:
         return (domain,)
     if not isinstance(domain, Sequence):
         raise ValidationError(
-            f'candidate domains must be given in order, got '
-            f'{type(domain).__name__}, which carries none'
+            'candidate domains must be a string or ordered sequence of '
+            f'strings, got {type(domain).__name__}'
         )
     candidates = tuple(domain)
     if not candidates:
@@ -212,7 +253,8 @@ class NamedTreeNode(Generic[NodeData]):
     # without a copy; a node that needs different settings assigns its own.
     DEFAULT_CONFIG: ClassVar[NodeConfig] = NodeConfig()
 
-    # the one character a scope may use to stand for any run of characters.
+    # the one character a scope may use to stand for any run of characters
+    # within one domain component.
     # Part of the addressing grammar rather than a per-tree setting, unlike
     # the separator, so a scope reads the same whatever a tree is keyed by
     WILDCARD: ClassVar[str] = '*'
@@ -872,12 +914,11 @@ class NamedTreeNode(Generic[NodeData]):
         return self._separator.join(comp for comp in components if comp)
 
     def scope_matches(self, domain: str, scope: str) -> bool:
-        """
-        Whether `scope` addresses `domain`.
+        """Return whether `scope` addresses `domain`.
 
-        A scope matches when it matches any **suffix** of the domain, where
-        the wildcard stands for any run of characters: with the default
-        separator, ``'c'``, ``'b.c'`` and ``'a.*'`` all address ``'a.b.c'``.
+        A scope matches an equal-length suffix of the domain. The wildcard
+        stands for any run of characters within one component and never
+        consumes the separator.
 
         Parameters
         ----------
@@ -897,14 +938,17 @@ class NamedTreeNode(Generic[NodeData]):
         >>> root.scope_matches("a.b.c", "b.c")
         True
         >>> root.scope_matches("a.b.c", "a.*")
+        False
+        >>> root.scope_matches("a.b.c", "a.*.*")
         True
         >>> root.scope_matches("a.b.c", "a.b")
         False
         """
-        pattern = _compile_scope(scope, self.WILDCARD)
-        parts = domain.split(self.separator)
-        return any(pattern.match(self.separator.join(parts[i:]))
-                   for i in range(len(parts)))
+        scope_pattern, _ = _parse_scope(scope, self.separator, self.WILDCARD)
+        return _parsed_scope_matches(
+            tuple(domain.split(self.separator)),
+            scope_pattern,
+        )
 
     def _scope_specificity(self, scope: str) -> tuple[int, int, int, str]:
         """
@@ -937,13 +981,7 @@ class NamedTreeNode(Generic[NodeData]):
         tuple
             A sort key ordering scopes most-specific first.
         """
-        components = scope.split(self.separator)
-        wildcards = [component for component in components
-                     if self.WILDCARD in component]
-        exact_depth = len(components) - len(wildcards)
-        pinned = sum(len(component.replace(self.WILDCARD, ''))
-                     for component in wildcards)
-        return (-exact_depth, len(wildcards), -pinned, scope)
+        return _parse_scope(scope, self.separator, self.WILDCARD)[1]
 
     def matching_scopes(
         self,
@@ -991,17 +1029,25 @@ class NamedTreeNode(Generic[NodeData]):
         >>> root.matching_scopes(("b.name", "a.name"))
         ['b.name', 'a.name', 'name']
         """
+        candidates = as_domains(domain)
         if scopes is None:
             scopes = self.domains
         # one scope may be given on its own, as one domain may
         scopes = [scopes] if isinstance(scopes, str) else list(scopes)
-        ranked: dict[str, tuple] = {}
-        for priority, candidate in enumerate(as_domains(domain)):
-            for scope in scopes:
-                if scope in ranked or not self.scope_matches(candidate, scope):
+        parsed_scopes = {
+            scope: _parse_scope(scope, self.separator, self.WILDCARD)
+            for scope in scopes
+        }
+        ranked: dict[str, tuple[int, int, int, int, str]] = {}
+        for priority, candidate in enumerate(candidates):
+            components = tuple(candidate.split(self.separator))
+            for scope, (scope_pattern, specificity) in parsed_scopes.items():
+                if scope in ranked or not _parsed_scope_matches(
+                    components,
+                    scope_pattern,
+                ):
                     continue
-                *structure, name = self._scope_specificity(scope)
-                ranked[scope] = (*structure, priority, name)
+                ranked[scope] = (*specificity[:-1], priority, specificity[-1])
         return sorted(ranked, key=ranked.__getitem__)
 
     @property

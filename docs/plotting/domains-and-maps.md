@@ -29,15 +29,16 @@ exposing `key`.
 
 ### Scopes
 
-An entry addresses a domain through a **scope**. A scope matches when it matches
-any *suffix* of the domain, and it may use `*` to stand for any run of
-characters:
+An entry addresses a domain through a **scope**. A scope matches an equal-length
+suffix of the domain, and `*` stands for any run of characters within one
+component. It never consumes the separator:
 
 | scope | addresses |
 |---|---|
 | `primary.1sigma` | that one object of that one target |
 | `primary.*sigma` | `1sigma` and `2sigma` of `primary`, not `primary.expected` |
-| `primary.*` | everything under `primary` |
+| `primary.*` | every one-component key directly under `primary` |
+| `primary.*.*` | every two-component key under `primary` |
 | `1sigma` | that object of every target |
 
 Resolution runs from most to least specific, and specificity is **structural**:

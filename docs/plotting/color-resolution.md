@@ -26,8 +26,8 @@ if color is not None:
 
 - **`get_target_color(name, target)`** builds the dotted domain
   `color_map.format(target, name)` → `'<target>.<name>'` and cascades through
-  every scope of the domain down to the bare `'<name>'` — a target `'a.b'`
-  tries `'a.b.<name>'`, `'b.<name>'`, `'a.b.*'`, `'<name>'`, then `'a.*'` —
+  every scope of the domain down to the bare `'<name>'`. A target `'a.b'`
+  tries `'a.b.<name>'`, `'b.<name>'`, `'a.b.*'`, `'<name>'`, then `'*'`,
   returning the first color found or `None`. (`label_map` /
   `get_target_label` resolve by the identical rule — see
   [domains and the map stores](domains-and-maps.md).)

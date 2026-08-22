@@ -301,7 +301,7 @@ class UpperLimit3DPlot(AbstractPlot):
             return self.get_target_color(key, domain)
         no_value = object()
         target = self.color_map.format(domain, key)
-        for scope in self._matching_scopes(self.color_map.domains, target):
+        for scope in self.color_map.matching_scopes(target):
             if scope == key:
                 # the bare standard entry: the cycle differentiates instead
                 break

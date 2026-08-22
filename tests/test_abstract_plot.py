@@ -8,6 +8,7 @@ from matplotlib.patches import Rectangle
 
 from quickstats import AbstractObject
 from quickstats.plots import AbstractPlot, LegendEntry, PlottingError
+from quickstats.core.trees import ValidationError
 from quickstats.plots.core import (
     DataFormat, as_array, as_dataframe, as_instance_of,
 )
@@ -939,86 +940,6 @@ class TestWildcardScopes:
 
     # --- the ordering rule ---
 
-    def test_scopes_order_by_structural_specificity(self):
-        # exact full wins; then the bare exact leaf '1sigma' (1 literal
-        # component, no wildcard) beats the same-depth wildcards
-        scopes = ['1sigma', 'primary.*', 'primary.*sigma', 'primary.1sigma']
-        assert AbstractPlot._matching_scopes(scopes, 'primary.1sigma') == [
-            'primary.1sigma', '1sigma', 'primary.*sigma', 'primary.*']
-
-    def test_an_exact_scope_beats_a_same_depth_wildcard(self):
-        # bug: a wildcard scope used to outrank an exact one of equal depth
-        assert AbstractPlot._matching_scopes(
-            ['alt.*.1sigma', 'BM1.1sigma'], 'alt.BM1.1sigma') == [
-            'BM1.1sigma', 'alt.*.1sigma']
-
-    def test_the_winning_scope_is_name_length_independent(self):
-        # bug: the winner used to flip on how long the benchmark was named
-        for name in ['BM1', 'kl1p0kt1p0', 'x', 'longbenchmarkname', 'k2v0']:
-            order = AbstractPlot._matching_scopes(
-                ['alt.*.expected', f'{name}.expected'], f'alt.{name}.expected')
-            assert order[0] == f'{name}.expected'   # always the exact scope
-
-    def test_a_wildcard_pinning_more_components_beats_a_bare_leaf(self):
-        # the dataset-wide default is still more specific than a bare key
-        assert AbstractPlot._matching_scopes(
-            ['alt.*.expected', 'expected'], 'alt.BM1.expected') == [
-            'alt.*.expected', 'expected']
-
-    def test_the_full_mixed_cascade_order(self):
-        scopes = ['alt.BM1.expected', 'alt.*.expected', 'BM1.expected',
-                  'expected', '*.expected', 'alt.*', '*']
-        assert AbstractPlot._matching_scopes(scopes, 'alt.BM1.expected') == [
-            'alt.BM1.expected', 'BM1.expected', 'alt.*.expected',
-            'expected', '*.expected', 'alt.*', '*']
-
-    def test_a_partial_wildcard_pins_more_than_a_bare_one(self):
-        # within a component, the literal characters count: 'obs_*' pins the
-        # 'obs_' prefix, a bare '*' pins nothing
-        assert AbstractPlot._matching_scopes(
-            ['obs_a', 'obs_*', '*'], 'obs_a') == ['obs_a', 'obs_*', '*']
-        assert AbstractPlot._matching_scopes(
-            ['primary.*sigma', 'primary.*'], 'primary.1sigma') == [
-            'primary.*sigma', 'primary.*']
-
-    def test_partial_specificity_ignores_the_scope_length(self):
-        # only literals *inside* the wildcard component count, never the whole
-        # scope, so a longer exact prefix does not out-rank on length alone
-        for name in ['a', 'longbenchmarkname']:
-            order = AbstractPlot._matching_scopes(
-                [f'{name}.obs_*', f'{name}.*'], f'{name}.obs_x')
-            assert order == [f'{name}.obs_*', f'{name}.*']
-
-    def test_a_wildcard_free_domain_orders_as_a_suffix_cascade(self):
-        scopes = ['c', 'b.c', 'a.b.c']
-        assert AbstractPlot._matching_scopes(scopes, 'a.b.c') == [
-            'a.b.c', 'b.c', 'c']
-
-    def test_a_trailing_wildcard_spans_the_rest_of_the_domain(self):
-        assert AbstractPlot._matching_scopes(['a.*'], 'a.b.c') == ['a.*']
-
-    def test_a_scope_matches_any_suffix_of_the_domain(self):
-        assert AbstractPlot._matching_scopes(['c'], 'a.b.c') == ['c']
-
-    def test_a_non_matching_scope_is_dropped(self):
-        assert AbstractPlot._matching_scopes(
-            ['secondary.*', 'primary.expected'], 'primary.1sigma') == []
-
-    def test_every_separator_in_a_domain_cascades(self):
-        # nothing in a domain is atomic: each '.' opens a scope
-        assert AbstractPlot._matching_scopes(
-            ['obs', 'quantile.obs'], 'secondary.quantile.obs') == [
-                'quantile.obs', 'obs']
-
-    def test_only_the_star_is_a_metacharacter(self):
-        # a regex/glob metacharacter in a name matches itself, nothing else
-        assert AbstractPlot._matching_scopes(['a[x]'], 'a[x]') == ['a[x]']
-        assert AbstractPlot._matching_scopes(['a[x]'], 'ax') == []
-
-    def test_the_order_is_total_for_equal_length_scopes(self):
-        assert AbstractPlot._matching_scopes(
-            ['*b', 'a*'], 'ab') == ['*b', 'a*']
-
     # --- the four resolvers ---
 
     def test_styles_reach_a_wildcard_scope(self, plot):
@@ -1079,6 +1000,102 @@ class TestWildcardScopes:
     def test_a_wildcard_free_name_is_accepted(self, plot):
         plot._register_name('run2', 'dataset')
         assert plot._name_roles['run2'].role == 'dataset'
+
+
+class TestCandidateTargets:
+    """A target may be candidate domains in priority order: an entry
+    addressing an earlier one overrides an equally specific entry
+    addressing a later one, and an entry both address stays below."""
+
+    CANDIDATES = ('run2.observed', 'dataset_2.observed')
+
+    def test_styles_take_the_earlier_candidate(self):
+        plot = AbstractPlot(styles={
+            'plot': {'linewidth': 1},
+            'observed.plot': {'linewidth': 2, 'marker': 'o'},
+            'dataset_2.observed.plot': {'marker': 's'},
+            'run2.observed.plot': {'marker': 'D'}})
+        styles = plot.get_target_styles('plot', self.CANDIDATES)
+        assert styles['marker'] == 'D'
+        assert styles['linewidth'] == 2
+
+    def test_a_later_candidate_applies_where_the_earlier_is_silent(self):
+        plot = AbstractPlot(styles={
+            'observed.plot': {'marker': 'o'},
+            'dataset_2.observed.plot': {'marker': 's'},
+            'run2.observed.plot': {'linewidth': 9}})
+        styles = plot.get_target_styles('plot', self.CANDIDATES)
+        assert styles['linewidth'] == 9
+        assert styles['marker'] == 's'
+
+    def test_the_mapped_color_and_label_follow_the_same_order(self):
+        # the maps must not disagree with the styles they are overlaid onto
+        plot = AbstractPlot(
+            color_map={'observed': 'k', 'dataset_2.observed': 'blue',
+                       'run2.observed': 'red'},
+            label_map={'observed': 'Obs', 'dataset_2.observed': 'Second',
+                       'run2.observed': 'Run 2'})
+        styles = plot.get_target_styles('plot', self.CANDIDATES)
+        assert styles['color'] == 'red'
+        assert styles['label'] == 'Run 2'
+
+    def test_a_later_candidate_colors_what_the_earlier_does_not(self):
+        plot = AbstractPlot(color_map={'observed': 'k',
+                                       'dataset_2.observed': 'blue'})
+        styles = plot.get_target_styles('plot', self.CANDIDATES)
+        assert styles['color'] == 'blue'
+
+    def test_an_entry_restating_the_base_value_still_ranks(self):
+        # provenance, not value: an entry asking for what the bare key
+        # already carries is still an entry naming its domain
+        plot = AbstractPlot(color_map={'observed': 'k',
+                                       'dataset_2.observed': 'blue',
+                                       'run2.observed': 'k'})
+        assert plot.get_target_color('observed', ('run2', 'dataset_2')) == 'k'
+
+    def test_colors_labels_and_config_take_candidates(self):
+        plot = AbstractPlot(
+            color_map={'observed': 'k', 'dataset_2.observed': 'blue'},
+            label_map={'observed': 'Obs', 'run2.observed': 'Run 2'},
+            config_map={'dataset_2': {'wide': True}})
+        assert plot.get_target_color('observed', ('run2', 'dataset_2')) == 'blue'
+        assert plot.get_target_label('observed', ('run2', 'dataset_2')) == 'Run 2'
+        assert plot.get_target_config('wide', ('run2', 'dataset_2')) is True
+
+    def test_candidates_naming_different_objects_are_refused(self):
+        # otherwise the styles would resolve for one object while the
+        # mapped color and label resolved for another
+        plot = AbstractPlot(styles={'named.foo.plot': {'marker': 'x'}},
+                            color_map={'role.bar': 'blue'})
+        with pytest.raises(PlottingError, match='name different objects'):
+            plot.get_target_styles('plot', ('named.foo', 'role.bar'))
+
+    @pytest.mark.parametrize('empty', [[], ()])
+    def test_a_target_naming_no_domain_is_refused(self, empty):
+        # unlike None, an empty sequence was deliberately built: it asks to
+        # resolve against no domain at all, which says nothing a caller
+        # could have meant, so it is refused rather than read as None
+        plot = AbstractPlot(color_map={'thing': 'k'},
+                            label_map={'thing': 'Thing'},
+                            config_map={'other': {'opt': 1}},
+                            config={'opt': 0},
+                            styles={'plot': {'linewidth': 1}})
+        plot.cmap_map['thing'] = 'viridis'
+        for resolve in (lambda t: plot.get_target_color('thing', t),
+                        lambda t: plot.get_target_label('thing', t),
+                        lambda t: plot.get_target_cmap('thing', t, default=None),
+                        lambda t: plot.get_target_config('opt', t),
+                        lambda t: plot.get_target_styles('plot', t)):
+            with pytest.raises(ValidationError):
+                resolve(empty)
+            # while None keeps resolving without a domain
+            assert resolve(None) is not None
+
+    def test_one_domain_resolves_as_before(self):
+        plot = AbstractPlot(styles={'plot': {'linewidth': 1},
+                                    'a.b.plot': {'linewidth': 5}})
+        assert plot.get_target_styles('plot', 'a.b')['linewidth'] == 5
+        assert plot.get_target_styles('plot', ['a.b'])['linewidth'] == 5
 
 
 class TestLegendLabelOverrides:

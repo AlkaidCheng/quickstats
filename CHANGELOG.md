@@ -239,6 +239,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- BumpHunt1DPlot's draw honours the draw_legend config option, which it previously ignored. (!593)
+- BumpHunt1DPlot can label its significance panel with a legend of its own, off by default and turned on with the significance.draw_legend config option. (!593)
 - Wildcard color_map entries apply to Likelihood2DPlot contour levels. (!592)
 - MultiPanel1DPlot writes the x-axis label under the last panel instead of every panel. (!584)
 - A one-sided error-column specification in BidirectionalBarChart raises an error naming the missing column instead of silently drawing no errors. (!579)

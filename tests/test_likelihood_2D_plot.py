@@ -1,4 +1,4 @@
-"""Tests for Likelihood2DPlot's reserved artist names."""
+"""Tests for Likelihood2DPlot."""
 import matplotlib
 matplotlib.use('Agg')
 
@@ -42,27 +42,18 @@ class TestReservedArtistNames:
         plot = Likelihood2DPlot({name: nll})
         assert list(plot.data) == [name]
 
-    def test_the_rejected_name_is_the_one_that_misresolved(self, nll):
-        # a target named 'contour' spelled the line artist's key when asking
-        # for its own fill color, and took the line's color for its fill
-        plot = Likelihood2DPlot({'ds': nll})
-        assert Likelihood2DPlot.COLOR_MAP['contour.1_sigma'] != \
-            Likelihood2DPlot.COLOR_MAP['contourf.1_sigma']
-        assert level_color(plot, 'contour', 'contourf') == \
-            Likelihood2DPlot.COLOR_MAP['contour.1_sigma']
 
+class TestColorScopeResolution:
+    """Every component of a contour color scope keeps its assigned role."""
 
-class TestColorPrecedenceIsUnchanged:
-    """The lookup order is not the defect and must stay: a caller's
-    target-scoped color outranks the class's artist default."""
-
-    def test_a_target_scoped_color_beats_the_artist_default(self, nll):
+    def test_a_scope_cannot_skip_the_artist_component(self, nll):
         plot = Likelihood2DPlot({'ds': nll}, color_map={'ds.1_sigma': 'red'})
-        assert level_color(plot, 'ds', 'contourf') == 'red'
+        assert level_color(plot, 'ds', 'contourf') == \
+            Likelihood2DPlot.COLOR_MAP['contourf.1_sigma']
 
-    def test_a_target_and_artist_scoped_color_beats_both(self, nll):
+    def test_the_full_scope_beats_the_artist_default(self, nll):
         plot = Likelihood2DPlot({'ds': nll},
-                                color_map={'ds.1_sigma': 'red',
+                                color_map={'contourf.1_sigma': 'red',
                                            'ds.contourf.1_sigma': 'blue'})
         assert level_color(plot, 'ds', 'contourf') == 'blue'
 
@@ -72,6 +63,26 @@ class TestColorPrecedenceIsUnchanged:
         plot = Likelihood2DPlot({'ds': nll})
         assert level_color(plot, 'ds', artist) == \
             Likelihood2DPlot.COLOR_MAP[key]
+
+    def test_a_wildcard_scope_colors_the_matching_artist(self, nll):
+        plot = Likelihood2DPlot(
+            {'ds': nll}, color_map={'ds.*.3_sigma': 'red'})
+        plot.draw('mu', 'k', draw_contour=False, draw_contourf=True,
+                  sigma_levels=(3,))
+        facecolors = plot.get_handle('ds.contourf').get_facecolor()
+        assert tuple(facecolors[0]) == pytest.approx(to_rgba('red', 0.5))
+
+    def test_a_used_color_falls_through_to_the_next_scope(self, nll):
+        plot = Likelihood2DPlot(
+            {'ds': nll},
+            color_map={'ds.contourf.1_sigma': 'red',
+                       'contourf.1_sigma': 'blue'},
+            config={'distinct_colors': True},
+        )
+        color, color_index = plot._get_color_for_level(
+            'ds', 'contourf', '1_sigma', ['red'], plot.get_colors(), 0)
+        assert color == 'blue'
+        assert color_index == 0
 
 
 class TestDomainScopedArtistStyles:

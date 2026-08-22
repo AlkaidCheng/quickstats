@@ -1050,6 +1050,46 @@ class NamedTreeNode(Generic[NodeData]):
                 ranked[scope] = (*specificity[:-1], priority, specificity[-1])
         return sorted(ranked, key=ranked.__getitem__)
 
+    def iter_target_items(
+        self,
+        name: str,
+        target: Optional[ScopeTarget] = None,
+        fallback: bool = True,
+    ) -> Iterator[tuple[str, NodeData]]:
+        """Yield value-bearing scopes for an object, most specific first.
+
+        `name` is appended to each candidate target before matching. With no
+        target, only the bare `name` is consulted. Each result carries its
+        scope as well as its value so callers that depend on where a value came
+        from do not need to repeat the tree lookup.
+
+        Parameters
+        ----------
+        name : str
+            The object name stored at the rightmost end of a domain.
+        target : str or sequence of str, optional
+            One target domain, or candidate domains in priority order.
+        fallback : bool, default True
+            Whether to include matching suffix and wildcard scopes.
+
+        Yields
+        ------
+        tuple[str, NodeData]
+            The matching scope and its stored value. An explicit ``None`` is
+            a stored value and is yielded.
+        """
+        if target is None:
+            scopes = (name,)
+        else:
+            candidates = tuple(
+                self.format(domain, name) for domain in as_domains(target)
+            )
+            scopes = self.matching_scopes(candidates) if fallback else candidates
+        for scope in scopes:
+            value = self.get(scope, NOTSET)
+            if value is not NOTSET:
+                yield scope, value
+
     @property
     def path(self) -> str:
         """

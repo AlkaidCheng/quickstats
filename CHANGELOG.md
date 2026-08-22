@@ -42,6 +42,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A column_map option for UpperLimitBenchmarkPlot naming the data column behind each standard key. (!463)
 - Transient naming atoms: names a draw binds from the data are dropped on the next draw, so redraws do not clash. (!456)
 - Wildcard scopes in the plot domain cascade: '*' in a styles, colour, label or config key matches characters within one domain component. (!447, !591)
+- NamedTreeNode.iter_target_items(), yielding matching stored scopes and values in resolution order. (!592)
 - This changelog, backfilled across the project's release history.
 - An 'all' optional-dependency extra: pip install quickstats[all]. (!368)
 - Range views ranges(), intervals() and astuples() on MultiRange, items() on NamedRanges, and Range.astuple(). (!380)
@@ -238,6 +239,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Wildcard color_map entries apply to Likelihood2DPlot contour levels. (!592)
 - MultiPanel1DPlot writes the x-axis label under the last panel instead of every panel. (!584)
 - A one-sided error-column specification in BidirectionalBarChart raises an error naming the missing column instead of silently drawing no errors. (!579)
 - Rotated x-axis labels on BidirectionalBarChart no longer run off the bottom of the figure. (!579)

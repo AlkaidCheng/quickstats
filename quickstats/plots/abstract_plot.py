@@ -1494,16 +1494,8 @@ class AbstractPlot(AbstractObject):
             If `target` is neither one domain nor an ordered, non-empty
             sequence of candidate domains.
         """
-        if target is None:
-            return self.color_map.get(name)
-        candidates = tuple(self.color_map.format(domain, name)
-                           for domain in as_domains(target))
-        keys = (self.color_map.matching_scopes(candidates)
-                if fallback else list(candidates))
-        for key in keys:
-            color = self.color_map.get(key, _NO_VALUE)
-            if color is not _NO_VALUE:
-                return color
+        for _, color in self.color_map.iter_target_items(name, target, fallback):
+            return color
         return None
 
     def get_target_cmap(
@@ -1552,16 +1544,8 @@ class AbstractPlot(AbstractObject):
         """
         if default is _NO_VALUE:
             default = self.cmap
-        if target is None:
-            return self.cmap_map.get(name, default)
-        candidates = tuple(self.cmap_map.format(domain, name)
-                           for domain in as_domains(target))
-        keys = (self.cmap_map.matching_scopes(candidates)
-                if fallback else list(candidates))
-        for key in keys:
-            cmap = self.cmap_map.get(key, _NO_VALUE)
-            if cmap is not _NO_VALUE:
-                return cmap
+        for _, cmap in self.cmap_map.iter_target_items(name, target, fallback):
+            return cmap
         return default
 
     def _lookup_label(
@@ -1578,16 +1562,8 @@ class AbstractPlot(AbstractObject):
         The first key that carries a
         value terminates the cascade, including an explicit ``None``
         (suppression); only keys with no value fall through."""
-        if target is None:
-            return self.label_map.get(name)
-        candidates = tuple(self.label_map.format(domain, name)
-                           for domain in as_domains(target))
-        keys = (self.label_map.matching_scopes(candidates)
-                if fallback else list(candidates))
-        for key in keys:
-            label = self.label_map.get(key, _NO_VALUE)
-            if label is not _NO_VALUE:
-                return label
+        for _, label in self.label_map.iter_target_items(name, target, fallback):
+            return label
         return None
 
     def _fill_label_templates(

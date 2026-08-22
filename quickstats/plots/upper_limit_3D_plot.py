@@ -299,15 +299,11 @@ class UpperLimit3DPlot(AbstractPlot):
         """
         if cycle_color is None:
             return self.get_target_color(key, domain)
-        no_value = object()
-        target = self.color_map.format(domain, key)
-        for scope in self.color_map.matching_scopes(target):
+        for scope, color in self.color_map.iter_target_items(key, domain):
             if scope == key:
                 # the bare standard entry: the cycle differentiates instead
                 break
-            color = self.color_map.get(scope, no_value)
-            if color is not no_value:
-                return color
+            return color
         return cycle_color
 
     def plot_bands(self, ax, cp, cp_obs=None,
@@ -577,4 +573,3 @@ class UpperLimit3DPlot(AbstractPlot):
         self.draw_legend(ax, domains=legend_domains, targets=legend_targets)
 
         return ax
-

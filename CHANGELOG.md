@@ -67,6 +67,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Every plot class documents what it draws, its constructor options and worked examples that run as written. (!595)
 - TestStatisticDistributionPlot colors overlaid records by their drawing position through color_map entries such as 'dataset_2.null', which an entry naming the record overrides. (!588)
 - A plot class's RESERVED_NAMES entries are matched as regular expressions, so a class can reserve a name shape as well as a fixed word. (!589)
 - ScoreDistributionPlot is the score specialization of VariableDistributionPlot, drawing through the family histogram pipeline. (!586)

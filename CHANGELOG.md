@@ -67,6 +67,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- ForestPlot looks for a series' columns when the series is drawn rather than when it is declared, so only the series being drawn are checked. (!596)
+- A plot class reading a DataFrame refuses a pandas Series, which it previously read as a single-column frame. (!596)
 - Every plot class documents what it draws, its constructor options and worked examples that run as written. (!595)
 - TestStatisticDistributionPlot colors overlaid records by their drawing position through color_map entries such as 'dataset_2.null', which an entry naming the record overrides. (!588)
 - A plot class's RESERVED_NAMES entries are matched as regular expressions, so a class can reserve a name shape as well as a fixed word. (!589)
@@ -241,6 +243,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- ForestPlot draws the data replaced through load_data, instead of the frame the plot was built with. (!596)
 - BumpHunt1DPlot's draw honours the draw_legend config option, which it previously ignored. (!593)
 - BumpHunt1DPlot can label its significance panel with a legend of its own, off by default and turned on with the significance.draw_legend config option. (!593)
 - Wildcard color_map entries apply to Likelihood2DPlot contour levels. (!592)

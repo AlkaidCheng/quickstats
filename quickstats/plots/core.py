@@ -1,6 +1,7 @@
 
 
 
+import os
 from typing import Any
 from collections.abc import Callable
 
@@ -63,11 +64,33 @@ class DataFormat(DescriptiveEnum):
 def as_dataframe(data: Any) -> pd.DataFrame:
     """
     Read `data` as a pandas DataFrame: a frame is taken as it is, and anything
-    a frame can be built from (a mapping of columns, a sequence of records) is
-    converted.
+    a frame is directly constructed from (a mapping of columns, a sequence of
+    records) is converted.
+
+    Three shapes pandas would otherwise take are refused, because a plot reads
+    named columns and none of them carries any: a Series is one column, a
+    mapping of frames is one frame per key rather than one frame, and a path
+    names a file rather than holding data.
     """
     if isinstance(data, pd.DataFrame):
         return data
+    if isinstance(data, pd.Series):
+        raise TypeError(
+            'cannot read a Series as DataFrame: it holds a single column, '
+            'where the data is a table of named columns.'
+        )
+    if isinstance(data, (str, os.PathLike)):
+        raise TypeError(
+            f'cannot read {type(data).__name__} as DataFrame: a path names a '
+            'file rather than holding data; read it and pass the frame.'
+        )
+    if isinstance(data, dict) and any(
+        isinstance(value, pd.DataFrame) for value in data.values()
+    ):
+        raise TypeError(
+            'cannot read a mapping of frames as DataFrame: pass one frame '
+            'holding every column, which pandas.concat builds from several.'
+        )
     try:
         return pd.DataFrame(data)
     except Exception as exc:

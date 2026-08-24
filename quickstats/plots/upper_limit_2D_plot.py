@@ -15,21 +15,70 @@ from quickstats.utils.common_utils import combine_dict
 from quickstats.maths.interpolation import get_intervals_between_curves
 
 class UpperLimit2DPlot(AbstractPlot):
+    r"""
+    Plot upper limits as a function of a scan parameter — in the
+    typical use case, the 95% CL limit on a signal cross section over a
+    resonance mass or a coupling.
 
-    # the words the class leads a styles or color key with, and does not
-    # itself use as an artist or dataset name. A curve or highlight named
-    # through add_curve / add_highlight takes that name as its styling
-    # domain, and a dataset of dict-form data takes its key as the leading
-    # component of its domains ('<dataset>.<key>'), so a name spelling a
-    # limit line or band would take that object's styles and label.
-    #
-    # 'curve' and 'highlight' are absent deliberately: each is both an artist
-    # kind, leading '<kind>.plot', and the default name of the artist of that
-    # kind, which is how its label resolves. Reserving either would reject the
-    # class's own default.
+    The observed limit is drawn against the expected limit and its one-
+    and two-sigma bands. A theory prediction can be overlaid as a curve
+    and the excluded range of the scan parameter annotated. Up to three
+    scans can be overlaid for comparison, each in its own color.
+
+    Examples
+    --------
+    A limit scan over a mass column, in the column layout quickstats
+    writes ('0' the expected limit, '-2'/'-1'/'1'/'2' the band edges,
+    'obs' the observed limit)::
+
+        x = np.linspace(1, 5, 9)
+        df = pd.DataFrame({'mass': x, '-2': x - 2, '-1': x - 1,
+                           '0': x, '1': x + 1, '2': x + 2,
+                           'obs': x + 0.5})
+        UpperLimit2DPlot(df).draw(
+            'mass', xlabel=r'$m_X$ [GeV]',
+            ylabel=r'95% CL upper limit on $\sigma$ [pb]')
+
+    The theory prediction overlaid as a curve, with the allowed range
+    of the scan parameter annotated::
+
+        plot = UpperLimit2DPlot(df, theory_func=lambda m: 2.0 / m)
+        plot.draw('mass', xlabel=r'$m_X$ [GeV]',
+                  draw_theory_curve=True, draw_interval=True)
+
+    Two limit scans overlaid for comparison. The first keeps the bands
+    and the second is drawn as lines, in its own color and marker::
+
+        df2 = df.assign(obs=df['obs'] * 1.2)
+        UpperLimit2DPlot({'nominal': df, 'run2': df2}).draw(
+            'mass', datasets=['nominal', 'run2'])
+
+    The same comparison with the second scan recolored and given its
+    bands as well::
+
+        UpperLimit2DPlot(
+            {'nominal': df, 'run2': df2},
+            color_map={'run2.expected': 'crimson',
+                       'run2.observed': 'crimson'},
+        ).draw('mass', datasets=['nominal', 'run2'],
+               draw_errorband=True)
+
+    The constructor options are documented on :meth:`__init__`.
+    """
+
+    # names the class already uses for the things it draws: a dataset,
+    # curve or highlight of one of these names would take that object's
+    # colors, labels and styles. 'curve' and 'highlight' are absent because
+    # they are the default names of the artists add_curve and add_highlight
+    # create, which reserving them would refuse.
     RESERVED_NAMES = frozenset({
         'expected', 'observed', '1sigma', '2sigma',
+        # the positional domains ('dataset_2.expected', ...) name a
+        # dataset by its drawing position, so a dataset of that shape would
+        # take the colors of whichever dataset draws there
+        r'dataset_\d+',
     })
+
 
     DATA_FORMAT = DataFormat.ANY
     # the predominant use is one dataset; extra datasets are opt-in
@@ -41,6 +90,10 @@ class UpperLimit2DPlot(AbstractPlot):
     # (lower, upper) pair of column names, a point a single name. Overridden
     # per key through the column_map option.
     COLUMN_MAP = DEFAULT_LIMIT_COLUMN_MAP
+
+    # the domain naming a dataset by its drawing position, filled with the
+    # 1-based position: the second dataset drawn resolves 'dataset_2.<key>'
+    POSITION_DOMAIN_FMT = 'dataset_{index}'
 
     STYLES = {
         'axis':{
@@ -83,15 +136,50 @@ class UpperLimit2DPlot(AbstractPlot):
             'color': '#E9F1DF',
             'markeredgecolor': 'black'
         },
-        # sigma-band fills. A band's target is '<dataset>.<key>' for a
-        # dataset of dict-form data ('run2.1sigma') and the bare '<key>' for
-        # single-frame data, so the base entry styles every band, a '<key>'
-        # entry styles that band across datasets, and a '<dataset>.<key>'
-        # entry one dataset's. Per-dataset distinctions (a hatch, a
-        # transparency) are user-supplied under the dataset-scoped keys; the
-        # class declares none, since the dataset names are the caller's.
+        # sigma-band fills: this entry styles every band, a '<key>' entry
+        # styles that band across datasets, and a '<dataset>.<key>' entry
+        # one dataset's
         'fill_between': {
             'alpha': 1
+        },
+        # each position past the first draws its observed limit with its
+        # own marker, and the third its expected limit with its own dashes,
+        # so a comparison is not read from color alone
+        'dataset_2.observed.plot': {
+            'marker': 's'
+        },
+        'dataset_3.observed.plot': {
+            'marker': '^'
+        },
+        'dataset_3.expected.plot': {
+            'linestyle': '-.'
+        },
+        # the bands belong to the first dataset by default; a caller who
+        # asks for a later dataset's gets them outlined and hatched
+        # underneath
+        'dataset_2.1sigma.fill_between': {
+            'edgecolor': '#5790FC',
+            'linewidth': 0.8,
+            'hatch': '///',
+            'zorder': 0.9
+        },
+        'dataset_2.2sigma.fill_between': {
+            'edgecolor': '#5790FC',
+            'linewidth': 0.8,
+            'hatch': '///',
+            'zorder': 0.9
+        },
+        'dataset_3.1sigma.fill_between': {
+            'edgecolor': '#7A21DD',
+            'linewidth': 0.8,
+            'hatch': '\\\\\\',
+            'zorder': 0.8
+        },
+        'dataset_3.2sigma.fill_between': {
+            'edgecolor': '#7A21DD',
+            'linewidth': 0.8,
+            'hatch': '\\\\\\',
+            'zorder': 0.8
         }
     }
 
@@ -99,7 +187,22 @@ class UpperLimit2DPlot(AbstractPlot):
         '2sigma': '#FDC536',
         '1sigma': '#4AD9D9',
         'expected': 'k',
-        'observed': 'k'
+        'observed': 'k',
+        # overlaid datasets are told apart by drawing position: the second
+        # takes the 'dataset_2' colors, the third 'dataset_3'. A dataset
+        # resolves against its own name first, then its position, then the
+        # bare key, so the first position is left to the keys above and an
+        # override of one still reaches it. Each position's band colors are
+        # its line color over white and apply only when its bands are
+        # drawn. A dataset past the last position warns.
+        'dataset_2.2sigma': '#D5E3FE',
+        'dataset_2.1sigma': '#ABC8FE',
+        'dataset_2.expected': '#5790FC',
+        'dataset_2.observed': '#5790FC',
+        'dataset_3.2sigma': '#DEC8F6',
+        'dataset_3.1sigma': '#BC90EE',
+        'dataset_3.expected': '#7A21DD',
+        'dataset_3.observed': '#7A21DD',
     }
 
     LABEL_MAP = {
@@ -158,11 +261,12 @@ class UpperLimit2DPlot(AbstractPlot):
             through `column_map`). The scan-parameter values the curves are
             drawn against live in a column of the data (e.g. ``'mass'``),
             named per draw as ``draw(column)``. A single DataFrame
-            holds one unnamed dataset, drawn under bare styling keys. A dict
-            maps dataset names to DataFrames, overlaid on the same axis:
-            each key becomes its dataset's styling domain
-            (``'<dataset>.<key>'``) and ``draw(datasets=...)`` selects which
-            datasets to draw, in which order.
+            holds one unnamed dataset. A dict maps dataset names to
+            DataFrames, overlaid on the same axis: the color, label and
+            style options below apply to a single dataset when prefixed
+            with its name (``'<dataset>.<key>'``, e.g.
+            ``'run2.expected'``), and ``draw(datasets=...)`` selects
+            which datasets to draw, in which order.
         theory_func : callable, optional
             Theory prediction as a function of the scan parameter, used for
             the theory curve and for scaling limits to the prediction. It
@@ -172,18 +276,22 @@ class UpperLimit2DPlot(AbstractPlot):
             documented in :meth:`set_theory_function`.
         color_map : dict, optional
             Overrides for the standard colors, keyed by '2sigma', '1sigma',
-            'expected' and 'observed'. With dict-form data, a color is
-            scoped to one dataset with ``'<dataset>.<key>'``
-            (``{'run2.expected': 'r'}``); a key without a dataset-scoped
-            entry falls back to the standard color, so datasets share the
-            standard colors unless told apart explicitly.
+            'expected' and 'observed'. Prefixing a key with a dataset name
+            colors that dataset alone (``{'run2.expected': 'r'}``);
+            prefixing it with a drawing position
+            (``{'dataset_2.expected': 'r'}``) colors whichever dataset is
+            drawn there, which is how overlaid datasets are told apart by
+            default. In a comparison a standard key on its own reaches the
+            first dataset; name the dataset or the position to color the
+            others.
         label_map : dict, optional
             Overrides for the standard legend labels. The standard keys are
             '2sigma', '1sigma', 'expected', 'observed', 'curve' (the theory
-            curve) and 'highlight' (the highlighted marker). The curve and
-            highlight labels are keyed by the artist's registry name, so
-            ``add_curve(name=...)`` / ``add_highlight(name=...)`` resolve a
-            label from ``label_map[name]``. With dict-form data, a label is
+            curve) and 'highlight' (the highlighted marker). A curve or
+            marker added under a custom name
+            (``add_curve(name=...)`` / ``add_highlight(name=...)``)
+            takes its label from the entry of that name instead. With
+            dict-form data, a label is
             scoped to one dataset with ``'<dataset>.<key>'``, e.g.
             ``{'run2.expected': 'Run 2 expected'}``; a key without a
             dataset-scoped entry falls back to the standard label.
@@ -225,15 +333,19 @@ class UpperLimit2DPlot(AbstractPlot):
             ``'<key>.fill_between'`` (``'1sigma.fill_between'``), and, with
             dict-form data, one dataset's band through
             ``'<dataset>.<key>.fill_between'``
-            (``'run2.1sigma.fill_between'`` — the place for a hatch or
-            transparency that tells overlaid datasets apart). The expected
-            and observed limit lines use the ``'expected.plot'`` /
-            ``'observed.plot'`` entries, the theory curve the
-            ``'curve.plot'`` / ``'curve.fill_between'`` entries, and the
-            highlighted marker the ``'highlight.plot'`` entry. See
+            (``'run2.1sigma.fill_between'``). The expected and observed
+            limit lines use the ``'expected.plot'`` / ``'observed.plot'``
+            entries, the theory curve the ``'curve.plot'`` /
+            ``'curve.fill_between'`` entries, and the highlighted marker
+            the ``'highlight.plot'`` entry. A drawing position in place of
+            the dataset name (``'dataset_2.observed.plot'``) styles
+            whichever dataset is drawn there, which is how overlaid
+            datasets take their markers and dashes by default. See
             :attr:`UpperLimit2DPlot.STYLES` for the defaults.
         styles_map : dict, optional
-            Per-domain style overrides, merged over `styles`.
+            Style overrides grouped by the object they apply to, e.g.
+            ``{'1sigma': {'fill_between': {'hatch': '//'}}}``; merged
+            over `styles`.
         template : dict or str, optional
             Template configuration merged beneath the explicit options: the
             name of a class template (see :attr:`TEMPLATES`), the path to a
@@ -373,12 +485,14 @@ class UpperLimit2DPlot(AbstractPlot):
         label : Optional[str], default None
             Legend label; defaults to ``label_map['<name>']``.
         name : str, default 'curve'
-            The artist's registry name and styling domain. Styles
-            resolve at draw time: the ``'curve.<artist>'`` kind
-            defaults, then the ``'<name>.<artist>'`` entries, then
-            `line_styles` / `fill_styles`; styles / label_map edits
-            made before ``draw()`` take effect. Distinct names
-            draw independent curves; re-using a name replaces it.
+            The name the curve is styled and labeled under. A
+            ``'<name>.plot'`` / ``'<name>.fill_between'`` styles entry
+            or a ``label_map['<name>']`` label applies to it on top of
+            the ``'curve.plot'`` / ``'curve.fill_between'`` defaults
+            (then `line_styles` / `fill_styles`), even when set after
+            this call, since the curve's styles are read when it is
+            drawn. Distinct names draw independent curves; re-using a
+            name replaces the curve.
         line_styles : Optional[dict], default None
             Style overrides for the line (``ax.plot``).
         fill_styles : Optional[dict], default None
@@ -409,12 +523,13 @@ class UpperLimit2DPlot(AbstractPlot):
         label : Optional[str], default None
             Legend label; defaults to ``label_map['<name>']``.
         name : str, default 'highlight'
-            The artist's registry name and styling domain. The marker
-            resolves at draw time: the ``'highlight.plot'`` kind
-            default (a star), then the ``'<name>.plot'`` entry, then
-            `styles`. Styles / label_map edits made before ``draw()``
-            therefore take effect. Distinct names draw independent
-            markers; re-using a name replaces it.
+            The name the marker is styled and labeled under. A
+            ``'<name>.plot'`` styles entry or a ``label_map['<name>']``
+            label applies to it on top of the ``'highlight.plot'``
+            default (a star) and `styles`, even when set after this
+            call, since the marker's styles are read when it is drawn.
+            Distinct names draw independent markers; re-using a name
+            replaces the marker.
         styles : Optional[dict], default None
             Style overrides for the marker (``ax.plot``).
         """
@@ -425,6 +540,18 @@ class UpperLimit2DPlot(AbstractPlot):
                        styles=override)
         self.add_artist(artist, name=name, overwrite=True)
 
+    def _color_scoped(self, key:str, domain:Optional[str]) -> bool:
+        """Whether an entry scoped to `domain` colors `key`.
+
+        Follows the :meth:`get_target_color` cascade: the first
+        value-bearing scope decides, and an entry that also addresses the
+        bare key does not count as scoped."""
+        if domain is None:
+            return False
+        for scope, _ in self.color_map.iter_target_items(key, domain):
+            return not self.color_map.scope_matches(key, scope)
+        return False
+
     def draw_single_data(self, ax:Axes, data:pd.DataFrame,
                          column:str,
                          scale_theory:bool=False,
@@ -433,8 +560,22 @@ class UpperLimit2DPlot(AbstractPlot):
                          draw_expected:bool=True,
                          draw_observed:bool=True,
                          draw_errorband:bool=True,
-                         target:Optional[str]=None) -> None:
+                         target:Optional[str]=None,
+                         index:int=0) -> None:
         x, data = self.resolve_scan_values(data, column)
+
+        position = self.POSITION_DOMAIN_FMT.format(index=index + 1)
+
+        def with_position(artist:str, key:str) -> dict:
+            """The artist's styles, resolved for the dataset at its position.
+
+            The dataset is the first candidate and its drawing position
+            the second, so an entry naming the dataset outranks the
+            position's, which in turn outranks the bare key.
+            """
+            return self.get_target_styles(
+                artist, (self.color_map.format(target, key),
+                         self.color_map.format(position, key)))
 
         if (not scale_theory) or (self.theory_func is None):
             scale_factor = 1.0
@@ -451,11 +592,9 @@ class UpperLimit2DPlot(AbstractPlot):
             y_n2sigma = data[lo_2sigma].values * scale_factor
             y_p1sigma = data[hi_1sigma].values * scale_factor
             y_p2sigma = data[hi_2sigma].values * scale_factor
-            styles_2sigma = self.get_target_styles(
-                'fill_between', self.color_map.format(target, '2sigma'))
+            styles_2sigma = with_position('fill_between', '2sigma')
             handle_2sigma = ax.fill_between(x, y_n2sigma, y_p2sigma, **styles_2sigma)
-            styles_1sigma = self.get_target_styles(
-                'fill_between', self.color_map.format(target, '1sigma'))
+            styles_1sigma = with_position('fill_between', '1sigma')
             handle_1sigma = ax.fill_between(x, y_n1sigma, y_p1sigma, **styles_1sigma)
 
         if (not logx) and (not logy):
@@ -469,14 +608,12 @@ class UpperLimit2DPlot(AbstractPlot):
 
         if draw_observed:
             y_obs = data[self.column_map['observed']].values * scale_factor
-            observed_styles = self.get_target_styles(
-                'plot', self.color_map.format(target, 'observed'))
+            observed_styles = with_position('plot', 'observed')
             handle_observed = draw_fn(x, y_obs, **observed_styles)[0]
 
         if draw_expected:
             y_exp = data[self.column_map['expected']].values  * scale_factor
-            expected_styles = self.get_target_styles(
-                'plot', self.color_map.format(target, 'expected'))
+            expected_styles = with_position('plot', 'expected')
             handle_expected = draw_fn(x, y_exp, **expected_styles)[0]
 
         # register in the conventional legend order (observed, expected, then
@@ -603,7 +740,7 @@ class UpperLimit2DPlot(AbstractPlot):
              logy:bool=False,
              draw_expected:Union[bool, dict]=True,
              draw_observed:Union[bool, dict]=True,
-             draw_errorband:Union[bool, dict]=True,
+             draw_errorband:Union[bool, dict, None]=None,
              draw_theory_curve:bool=False, draw_interval:bool=False,
              draw_length:bool=False,
              legend_order:Optional[list[str]]=None) -> Axes:
@@ -621,11 +758,12 @@ class UpperLimit2DPlot(AbstractPlot):
         datasets : list[str], optional
             The datasets to draw, in order (the first paints underneath).
             Single-frame data holds one unnamed dataset: leave this as
-            ``None`` (the default) and the frame draws under bare keys.
-            Dict-form data requires the selection: name the dict keys to
-            draw, e.g. ``datasets=['nominal', 'run2']``; each drawn dataset
-            takes its key as its styling domain. A name that is not a dict
-            key raises.
+            ``None`` (the default). Dict-form data requires the
+            selection: name the dict keys to draw, e.g.
+            ``datasets=['nominal', 'run2']``; a color, label or style
+            entry prefixed with a dataset name (``'run2.expected'``)
+            then applies to that dataset alone. A name that is not a
+            dict key raises.
         scale_theory : bool or dict, default False
             Multiply the limits by the theory function's scale factor. A
             plain value applies to every drawn dataset; a dict keyed by
@@ -639,12 +777,18 @@ class UpperLimit2DPlot(AbstractPlot):
             name keeps the default).
         draw_observed : bool or dict, default True
             Draw the observed-limit line; plain value or per-dataset dict.
-        draw_errorband : bool or dict, default True
-            Draw the 1/2 sigma bands; plain value or per-dataset dict.
+        draw_errorband : bool or dict, optional
+            Draw the 1/2 sigma bands. Left unset, a dataset drawn alone
+            gets its bands and a comparison gives them to the first
+            dataset only, the rest being read from their lines. Set it to
+            draw them anyway (``True``, or per dataset as
+            ``{'run2': True}``); the further datasets' bands then come out
+            outlined and hatched underneath the first's.
         draw_theory_curve : bool, default False
-            Add the theory prediction as a 'curve' artist spanning the
-            drawn datasets' scan range (requires the theory function;
-            skipped when a 'curve' artist is already registered).
+            Draw the theory prediction as a curve spanning the drawn
+            datasets' scan range (requires the theory function; skipped
+            when :meth:`add_curve` already added a curve under the
+            default name).
         draw_interval : bool, default False
             Annotate the allowed interval(s) of the scan parameter, one
             block stacking every drawn dataset's lines.
@@ -652,9 +796,11 @@ class UpperLimit2DPlot(AbstractPlot):
             Annotate the total allowed length of the scan parameter.
         legend_order : Optional[list], default None
             Legend entry names, taken verbatim (unknown names are
-            skipped); defaults to the handle registration order. With
-            dict-form data the entries are dataset-scoped
-            (``'<dataset>.<key>'``).
+            skipped); defaults to the handle registration order, which
+            reads observed, expected, then the bands whatever order they
+            were drawn in.
+            With dict-form data the entries carry the dataset name
+            (``'<dataset>.<key>'``, e.g. ``'run2.expected'``).
 
         Returns
         -------
@@ -670,24 +816,51 @@ class UpperLimit2DPlot(AbstractPlot):
 
         ax = self.draw_frame()
 
+        # a dataset drawn alone keeps the standard colors; only a comparison
+        # gives its datasets the colors of their drawing positions, and gives
+        # the bands to the first of them alone
+        comparison = len(drawn) > 1
+        # a position the class has no colors for would repeat the first
+        # dataset's, which the positions exist to prevent
+        unmapped_positions: list[str] = []
         dataset_options = {}
-        for name in drawn:
+        for index, name in enumerate(drawn):
+            band_default = (index == 0) if comparison else True
+            if comparison and index:
+                position = self.POSITION_DOMAIN_FMT.format(index=index + 1)
+                if any(not self._color_scoped(key, name)
+                       and not self._color_scoped(key, position)
+                       for key in ('expected', 'observed')):
+                    unmapped_positions.append(position)
             dataset_options[name] = {
                 'data': self.get_dataset(name, copy=False),
                 'scale_theory': self._per_dataset(scale_theory, name, default=False),
                 'draw_expected': self._per_dataset(draw_expected, name, default=True),
                 'draw_observed': self._per_dataset(draw_observed, name, default=True),
-                'draw_errorband': self._per_dataset(draw_errorband, name, default=True),
+                'draw_errorband': (band_default if draw_errorband is None else
+                                   self._per_dataset(draw_errorband, name,
+                                                     default=band_default)),
             }
 
-        for name, options in dataset_options.items():
+        for index, (name, options) in enumerate(dataset_options.items()):
             self.draw_single_data(ax, options['data'], column=column,
+                                  index=index,
                                   logx=logx, logy=logy,
                                   scale_theory=options['scale_theory'],
                                   draw_expected=options['draw_expected'],
                                   draw_observed=options['draw_observed'],
                                   draw_errorband=options['draw_errorband'],
                                   target=name)
+
+        if unmapped_positions:
+            wanted = ', '.join(
+                f"'{position}.expected' / '{position}.observed'"
+                for position in unmapped_positions)
+            self.stdout.warning(
+                f'No color entries for {wanted}, so these datasets repeat '
+                'the colors of the first; add the entries to color_map to '
+                'tell them apart.'
+            )
 
         if draw_theory_curve and (self.theory_func is not None) and ('curve' not in self._artists):
             # the curve spans the drawn datasets' scan range

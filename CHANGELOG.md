@@ -67,6 +67,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- UpperLimit2DPlot draws overlaid datasets in the colors, markers and dashes of their drawing position, which an entry naming the dataset overrides. (!597)
+- UpperLimit2DPlot gives the uncertainty bands of a comparison to its first dataset alone, the rest being drawn as lines unless draw_errorband asks for their bands too. (!597)
 - ForestPlot looks for a series' columns when the series is drawn rather than when it is declared, so only the series being drawn are checked. (!596)
 - A plot class reading a DataFrame refuses a pandas Series, which it previously read as a single-column frame. (!596)
 - Every plot class documents what it draws, its constructor options and worked examples that run as written. (!595)

@@ -12,28 +12,35 @@ from .colors import get_color_brightness, inverse_brightness_color
 
 
 class CorrelationPlot(AbstractPlot):
-    """
-    Plot a correlation matrix as an annotated heatmap.
+    r"""
+    Plot a correlation matrix as an annotated heatmap: one colored cell
+    per matrix entry, the value printed inside each cell in a color
+    picked to contrast with the cell, gridlines between the cells, and
+    an optional colorbar. In the typical use case the matrix holds the
+    correlation coefficients of the parameters of a fit.
 
-    Appearance flows entirely through the styles system.  The class-level
-    ``STYLES`` keys specific to this plot are:
+    Examples
+    --------
+    A three-parameter correlation matrix, drawn with a colorbar::
 
-    - ``'matshow'``    : options forwarded to ``ax.matshow``; ``'cmap'`` is the
-      default colormap and ``'vmin'`` / ``'vmax'`` the default color range
-      (overridable per-draw with the ``cmap``, ``vmin``, ``vmax`` and ``norm``
-      arguments).
-    - ``'values'``     : options forwarded to the per-cell value ``ax.text``
-      (alignment, ``fontsize``).  ``'color'`` is the value-text color; the
-      default ``'auto'`` picks a per-cell contrast color, and it is overridable
-      per-draw with the ``value_color`` argument.
-    - ``'gridline'``   : options forwarded to the separating ``ax.axhline`` /
-      ``ax.axvline`` calls (``linestyle``, ``color``); toggled by the
-      ``draw_gridlines`` config flag.
-    - ``'axis_divider'`` : geometry of the colorbar axes (``position``,
-      ``size``, ``pad``), forwarded to the axis divider's ``append_axes``.
-    - ``'xticklabel'`` / ``'yticklabel'`` : options for the tick labels
-      (``rotation``, ``fontsize``), plus ``'pad'`` (tick-label padding) and
-      ``'position'`` (the axis side the ticks sit on).
+        corr = pd.DataFrame(
+            [[1.0, -0.4, 0.2],
+             [-0.4, 1.0, 0.6],
+             [0.2, 0.6, 1.0]],
+            columns=['mu', 'mu_XS', 'theta_JES'],
+            index=['mu', 'mu_XS', 'theta_JES'],
+        )
+        CorrelationPlot(corr).draw(draw_colorbar=True)
+
+    Display labels for the parameters, a different colormap, and the
+    cell values printed to one decimal place::
+
+        CorrelationPlot(
+            corr,
+            label_map={'mu': r'$\mu$', 'mu_XS': r'$\mu_{XS}$',
+                       'theta_JES': r'$\theta_{JES}$'},
+            styles={'matshow': {'cmap': 'coolwarm'}},
+        ).draw(value_precision=1)
 
     Parameters
     ----------
@@ -44,15 +51,38 @@ class CorrelationPlot(AbstractPlot):
         ``'colorbar'`` sets the colorbar label (see the ``colorbar_label``
         draw argument).
     color_map : dict, optional
-        Color overrides for artists added through the registry
-        (add_hline, add_point, ...), keyed by artist name.
+        Color overrides, keyed by artist name. The heatmap itself is
+        colored by the ``matshow`` colormap (see `styles`), so this only
+        affects extra artists added with methods such as
+        :meth:`add_hline` and :meth:`add_point`.
     styles : dict or str, optional
-        Global style overrides, or the name of a registered style template.
+        Style overrides, or the name of a built-in style template. The
+        entries specific to this plot:
+
+        - ``matshow``: options of the heatmap; ``cmap`` is the colormap
+          (``'RdBu_r'`` by default) and ``vmin`` / ``vmax`` the color
+          range (-1 to 1 by default), each overridable per-draw with
+          the argument of the same name.
+        - ``values``: options of the per-cell value texts (alignment,
+          ``fontsize``); ``color`` is the value-text color, and the
+          default ``'auto'`` picks a per-cell contrast color (the
+          ``value_color`` draw argument overrides it).
+        - ``gridline``: options of the lines separating the cells
+          (``linestyle``, ``color``); toggled by the ``draw_gridlines``
+          config option.
+        - ``axis_divider``: geometry of the colorbar axes (``position``,
+          ``size``, ``pad``).
+        - ``xticklabel`` / ``yticklabel``: options of the tick labels
+          (``rotation``, ``fontsize``), plus ``pad`` (tick-label
+          padding) and ``position`` (the axis side the ticks sit on).
     config : dict, optional
-        Configuration overrides.
+        Configuration overrides. ``draw_gridlines`` (default True) draws
+        the lines separating the cells.
     styles_map : dict, optional
-        Per-name style overrides for artists added through the registry,
-        e.g. ``styles_map={'ref': {'hline': {'linestyle': ':'}}}``.
+        Per-name style overrides, e.g.
+        ``styles_map={'ref': {'hline': {'linestyle': ':'}}}``. Like
+        `color_map`, this only affects extra artists added with methods
+        such as :meth:`add_hline` and :meth:`add_point`.
     template : dict or str, optional
         Template configuration merged beneath the explicit options: the
         name of a class template (see :attr:`TEMPLATES`), the path to a
@@ -157,8 +187,53 @@ class CorrelationPlot(AbstractPlot):
              vmin: Optional[float] = None, vmax: Optional[float] = None,
              norm: Optional[Normalize] = None, draw_colorbar: bool = False,
              colorbar_label: Optional[str] = None):
-        """Draw the correlation matrix as an annotated heatmap and return
-        the matplotlib axes."""
+        """Draw the correlation matrix as an annotated heatmap.
+
+        Parameters
+        ----------
+        cmap : str, optional
+            Colormap of the heatmap, overriding the ``matshow`` styles
+            entry (``'RdBu_r'`` by default).
+        label_size : float, optional
+            Font size of the tick labels on both axes, overriding the
+            ``xticklabel`` / ``yticklabel`` styles entries.
+        figscale : float, default 1
+            Figure inches per matrix row: the figure is square, with a
+            side of ``max(nrows, ncols) * figscale`` inches.
+        show_values : bool, default True
+            Print each cell's value inside the cell.
+        value_color : str or callable, optional
+            Color of the printed values: a color, ``'auto'`` to pick a
+            per-cell color contrasting with the cell's background, or a
+            callable receiving the background brightness (0 to 1) and
+            returning a color. Defaults to the ``color`` entry of the
+            ``values`` styles (``'auto'``).
+        value_size : float, optional
+            Font size of the printed values, overriding the ``values``
+            styles entry.
+        value_precision : int, default 2
+            Number of decimal places of the printed values.
+        title : str, optional
+            Plot title.
+        xlabel, ylabel : str, optional
+            Axis labels.
+        vmin, vmax : float, optional
+            Color range of the heatmap, overriding the ``matshow``
+            styles entries (-1 and 1 by default); ignored when a
+            normalization is in effect.
+        norm : matplotlib.colors.Normalize, optional
+            Normalization of the color scale, replacing `vmin` / `vmax`.
+        draw_colorbar : bool, default False
+            Draw a colorbar next to the matrix.
+        colorbar_label : str, optional
+            Colorbar label. Defaults to the ``'colorbar'`` entry of the
+            label map.
+
+        Returns
+        -------
+        matplotlib.axes.Axes
+            The plotted axes.
+        """
         size = np.max([len(self.data.columns), len(self.data.index)])
         figsize = size * figscale
         ax = self.draw_frame()

@@ -10,11 +10,18 @@ T = TypeVar('T')
 
 class MultiDataPlot(AbstractPlot):
     """
-    Plot class supporting multiple datasets with customizable styles.
+    Base class for plots drawing one or more named datasets.
 
-    Data is a single pandas DataFrame or a mapping of dataset names to
-    DataFrames; each named dataset styles and labels through its name as
-    the domain.
+    It provides the shared data intake — a single data object, or a
+    dictionary mapping dataset names to data objects — and lets each
+    dataset be colored, labeled and styled on its own through its name
+    as the key of `color_map`, `label_map` and `styles_map`. Dataset
+    names must be non-empty strings containing neither ``'.'`` nor
+    ``'*'``.
+
+    The drawing lives in the subclasses (:class:`General1DPlot` and
+    :class:`General2DPlot` among them), whose docstrings carry the
+    drawing options and worked examples.
     """
 
 
@@ -40,43 +47,46 @@ class MultiDataPlot(AbstractPlot):
 
         Parameters
         ----------
-        data : Union[pd.DataFrame, Dict[str, T]]
-            Input data. Either a single data object or a dictionary mapping
-            dataset names to data objects
-        color_map : Optional[Dict[str, ColorType]], default None
-            Mapping of datasets to colors
-        color_cycle : Optional[ColormapType], default None
-            Color cycle for automatic color assignment
-        color_cycle_map : Optional[Dict[str, ColormapType]], default None
-            Mapping of datasets to color cycles
-        label_map : Optional[Dict[str, str]], default None
-            Mapping of datasets to display labels
-        styles : Optional[Dict[str, Any]], default None
-            Global plot styles
-        styles_map : Optional[Dict[str, Union[Dict[str, Any], str]]], default None
-            Dataset-specific style overrides
-        config : Optional[Dict[str, Any]], default None
-            Additional configuration parameters
-        config_map : Optional[Dict[str, Dict[str, Any]]], default None
-            Dataset-specific configuration updates
+        data : pandas.DataFrame or dict of (str, pandas.DataFrame)
+            Input data. Either a single data object or a dictionary
+            mapping dataset names to data objects.
+        color_map : dict, optional
+            Color overrides by dataset name.
+        color_cycle : ColormapType, optional
+            Color cycle for automatic color assignment.
+        color_cycle_map : dict, optional
+            Per-dataset color-cycle overrides.
+        label_map : dict, optional
+            Legend-label overrides by dataset name.
+        styles : dict or str, optional
+            Global style overrides.
+        styles_map : dict, optional
+            Style overrides for single datasets, keyed by dataset name
+            and merged over `styles`.
+        config : dict, optional
+            Configuration overrides.
+        config_map : dict, optional
+            Configuration overrides for single datasets, keyed by
+            dataset name.
         template : dict or str, optional
             Template configuration merged beneath the explicit options: the
             name of a class template (see :attr:`TEMPLATES`), the path to a
             configuration file (JSON, YAML or TOML), or a dict of override
             fragments (``styles``, ``styles_map``, ``color_map``,
             ``label_map``, ``config``).
-        figure_index : Optional[int], default None
-            Index of the matplotlib figure to draw on
-        verbosity : Union[int, str], default 'INFO'
-            Logging verbosity
+        figure_index : int, optional
+            Index of the matplotlib figure to draw on.
+        verbosity : int or str, default 'INFO'
+            Logging verbosity.
 
         Raises
         ------
         TypeError
             If the input, or a dataset within it, cannot be read as a
-            DataFrame
+            DataFrame.
         ValueError
-            If a dataset name is not a valid naming atom
+            If a dataset name is not a non-empty string, or contains
+            ``'.'`` or ``'*'``.
         """
         super().__init__(
             data=data,

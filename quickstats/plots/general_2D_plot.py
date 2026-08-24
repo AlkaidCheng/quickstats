@@ -22,7 +22,7 @@ from .template import (
 from .colors import ColorType, ColormapType
 
 class General2DPlot(MultiDataPlot):
-    r"""
+    """
     Plot a 2D scalar field as a colormesh, as contours, or as a scatter.
 
     Each dataset of `data` is read from three of its columns: the x and y
@@ -43,33 +43,40 @@ class General2DPlot(MultiDataPlot):
     some of them, or `zmin` / `zmax` (or a `norm`) to set the range by
     hand.
 
-    A colormesh and a contour take a colormap rather than a color. Each
-    artist carries its own (``plasma`` for the colormesh, ``GnBu`` for the
-    contours), and a `color_cycle_map` entry replaces it: keyed by artist
-    (``'contour'``) for every dataset, by dataset name (``'A'``, or
-    ``'A.*'``) for all of one dataset's fields, or by both
-    (``'A.contour'``) for one field of one dataset, the more specific
-    entry winning. The `cmap` draw argument overrides them all for a
-    single draw, and a ``cmap`` styles entry sets an artist's own. Giving
-    contours a ``colors`` entry draws them in flat colors and replaces the
-    colormap. The scatter overlay does take a color: `color_map` sets it,
-    keyed by dataset name, and a dataset without an entry takes the color
-    of the ``scatter`` styles. `label_map` gives the legend labels, keyed
-    by dataset name as well.
+    Examples
+    --------
+    A scalar field sampled on nine points, drawn as a colormesh with
+    contours on top::
 
-    Contour labels are drawn inline on the lines when ``draw_clabel`` is on,
-    formatted by the ``fmt`` of the ``clabel`` styles entry (``'%1.3f'``, any
-    format matplotlib's ``clabel`` accepts). They are placed where matplotlib
-    finds room unless `clabel_loc` names the data coordinates to put them at,
-    one ``(x, y)`` per label, each label landing on the contour nearest the
-    point given.
+        import pandas as pd
+        from quickstats.plots import General2DPlot
 
-    Styles are keyed by artist — ``pcolormesh``, ``contour``, ``contourf``,
-    ``clabel``, ``scatter``, ``colorbar``, ``colorbar_label``,
-    ``colorbar_axis``, ``axis_divider`` and ``legend`` — and by dataset
-    with the qualified key ``<dataset>.<artist>``, so
-    ``styles={'A.contour': {'linewidths': 1}}`` thins the contours of
-    dataset ``A`` alone.
+        data = pd.DataFrame({
+            'x': [0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0],
+            'y': [0.0, 1.0, 2.0, 0.0, 1.0, 2.0, 0.0, 1.0, 2.0],
+            'z': [4.0, 2.0, 3.0, 2.0, 0.0, 1.5, 3.5, 1.5, 2.5],
+        })
+        plot = General2DPlot(data)
+        ax = plot.draw('x', 'y', 'z', draw_contour=True,
+                       xlabel='x', ylabel='y', zlabel='z')
+
+    Contour lines alone, labeled inline at chosen levels::
+
+        plot = General2DPlot(data)
+        ax = plot.draw('x', 'y', 'z', draw_colormesh=False,
+                       draw_contour=True, draw_colorbar=False,
+                       contour_levels=[1.0, 2.0, 3.0])
+
+    Two datasets' contours drawn from one colormap, dataset ``A``'s
+    thinned on their own::
+
+        plot = General2DPlot(
+            {'A': data, 'B': data.assign(z=data['z'] * 1.5)},
+            color_cycle_map={'contour': 'viridis'},
+            styles={'A.contour': {'linewidths': 1}},
+        )
+        ax = plot.draw('x', 'y', 'z', draw_colormesh=False,
+                       draw_contour=True, draw_colorbar=False)
 
     Parameters
     ----------
@@ -77,22 +84,38 @@ class General2DPlot(MultiDataPlot):
         Input data. Either a single DataFrame or a dictionary mapping
         dataset names to DataFrames.
     color_map : dict, optional
-        Color overrides by dataset name, applied to the scatter overlay.
-        The colormesh and the contours take a colormap instead, set
-        through `cmap` or a ``cmap`` styles entry.
+        Color overrides by dataset name, applied to the scatter overlay;
+        a dataset without an entry takes the color of the ``scatter``
+        styles. The colormesh and the contours take a colormap instead
+        (see `color_cycle_map`).
     color_cycle : ColormapType, optional
         The colormap the axes take their color cycle from; field artists
         without a mapped colormap keep the one their styles carry.
     color_cycle_map : dict, optional
-        Colormaps by artist, by dataset, or by both, replacing the
-        colormap of the fields they address (see above).
+        Colormap overrides for the colormesh and the contours, which
+        take a colormap rather than a color (``plasma`` for the
+        colormesh, ``GnBu`` for the contours). Entries are keyed by
+        artist (``'contour'``) for every dataset, by dataset name
+        (``'A'``, or ``'A.*'``) for all of one dataset's fields, or by
+        both (``'A.contour'``) for one field of one dataset, the more
+        specific entry winning. The `cmap` draw argument overrides them
+        all for a single draw, and a ``cmap`` styles entry sets an
+        artist's own; giving contours a ``colors`` styles entry draws
+        them in flat colors and replaces the colormap.
     label_map : dict, optional
         Legend label overrides by dataset name.
     styles : dict or str, optional
-        Style overrides, including the artist- and dataset-qualified keys
-        listed above.
+        Style overrides, keyed by artist — ``pcolormesh``, ``contour``,
+        ``contourf``, ``clabel``, ``scatter``, ``colorbar``,
+        ``colorbar_label``, ``colorbar_axis``, ``axis_divider`` and
+        ``legend`` — and by dataset with the qualified key
+        ``<dataset>.<artist>``, so an ``'A.contour'`` entry restyles
+        the contours of dataset ``A`` alone. The ``clabel`` entry
+        formats the inline contour labels through its ``fmt``
+        (``'%1.3f'``, any format matplotlib's ``clabel`` accepts).
     styles_map : dict, optional
-        Per-domain style overrides, merged over `styles`.
+        Style overrides for single datasets, keyed by dataset name and
+        merged over `styles`.
     config : dict, optional
         Configuration overrides:
 
@@ -120,23 +143,6 @@ class General2DPlot(MultiDataPlot):
         Index of the matplotlib figure to draw on.
     verbosity : int or str, default 'INFO'
         Logging verbosity.
-
-    Examples
-    --------
-    A scalar field sampled on nine points, drawn as a colormesh with
-    contours on top::
-
-        import pandas as pd
-        from quickstats.plots import General2DPlot
-
-        data = pd.DataFrame({
-            'x': [0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0],
-            'y': [0.0, 1.0, 2.0, 0.0, 1.0, 2.0, 0.0, 1.0, 2.0],
-            'z': [4.0, 2.0, 3.0, 2.0, 0.0, 1.5, 3.5, 1.5, 2.5],
-        })
-        plot = General2DPlot(data)
-        ax = plot.draw('x', 'y', 'z', draw_contour=True,
-                       xlabel='x', ylabel='y', zlabel='z')
     """
 
     COLOR_CYCLE: str = 'default'
@@ -226,7 +232,8 @@ class General2DPlot(MultiDataPlot):
             Style overrides, keyed by artist and, for one dataset, by
             ``<dataset>.<artist>``.
         styles_map : dict, optional
-            Per-domain style overrides, merged over `styles`.
+            Style overrides for single datasets, keyed by dataset name
+            and merged over `styles`.
         config : dict, optional
             Configuration overrides: ``interpolation``, ``num_grid_points``,
             ``contour_shape`` and ``alphashape_alpha`` (see the class
@@ -636,7 +643,9 @@ class General2DPlot(MultiDataPlot):
         draw_colorbar : bool, default True
             Draw colorbar
         clabel_loc : Optional[Sequence[Tuple[float, float]]], default None
-            Data positions to place the contour labels at, one per label
+            Data positions to place the contour labels at, one per label,
+            each label landing on the contour nearest the point given;
+            without them each label sits where matplotlib finds room
             (the ``clabel`` styles entry holds their format and font)
         contour_levels : Optional[List[float]], default None
             Specific levels for contours

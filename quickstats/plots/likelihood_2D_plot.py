@@ -18,8 +18,40 @@ from .likelihood_mixin import LikelihoodMixin
 from .colors import ColorType, ColormapType
 
 class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
-    """
-    Class for plotting 2D likelihood scans with confidence levels.
+    r"""
+    Plot 2D likelihood scans: contours of the test statistic over the
+    two scanned parameters at the requested sigma or confidence levels,
+    with a marker at the best-fit point (a star by default, restyled
+    through the ``bestfit`` styles entry). The likelihood surface
+    itself can be drawn underneath as a colormesh with a colorbar, and
+    regions where the scan has no value can be shaded.
+
+    Examples
+    --------
+    A paraboloid scan of two parameters, drawn with the default 1- and
+    2-sigma contour lines and the best-fit star::
+
+        grid = np.linspace(-2, 2, 15)
+        x, y = np.meshgrid(grid, grid)
+        df = pd.DataFrame({'mu': x.ravel(), 'k': y.ravel(),
+                           'qmu': (x ** 2 + y ** 2).ravel()})
+        Likelihood2DPlot(df).draw('mu', 'k', xlabel=r'$\mu$',
+                                  ylabel=r'$\kappa$')
+
+    Filled 68% and 95% CL regions over the likelihood surface::
+
+        Likelihood2DPlot(df).draw(
+            'mu', 'k', draw_colormesh=True, draw_contourf=True,
+            sigma_levels=None, confidence_levels=(0.68, 0.95))
+
+    Custom colors for the contour lines, and a larger best-fit star::
+
+        Likelihood2DPlot(
+            df,
+            color_map={'contour.1_sigma': 'black',
+                       'contour.2_sigma': 'gray'},
+            styles={'bestfit': {'markersize': 25}},
+        ).draw('mu', 'k')
     """
 
     DOF: int = 2
@@ -109,23 +141,53 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             Likelihood scan data. Either a single DataFrame or a dictionary
             mapping dataset names to DataFrames.
         color_map : dict, optional
-            Color overrides keyed as ``<level>``, ``<artist>.<level>``, or
-            ``<target>.<artist>.<level>``. See
-            :attr:`Likelihood2DPlot.COLOR_MAP`.
+            Color overrides keyed by level (``1_sigma``, ``0p95_CL``,
+            ...), plus ``bestfit`` for the best-fit marker. A level key
+            may be prefixed with the element drawing it
+            (``contour.1_sigma`` for the 1-sigma contour line,
+            ``contourf.2_sigma`` for the 2-sigma filled region), and
+            with a dataset name before that
+            (``obs.contour.1_sigma``), the more specific key winning;
+            the class presets the line and fill colors of the 1- and
+            2-sigma levels this way. Levels without an entry take
+            colors from the color cycle.
         color_cycle : ColormapType, optional
             Color cycle for automatic color assignment.
         color_cycle_map : dict, optional
-            Colormaps by artist, by target, or by both.
+            Colormaps by artist, by dataset, or by both.
         label_map : dict, optional
-            Overrides for the standard labels. See
-            :attr:`Likelihood2DPlot.LABEL_MAP`.
+            Display label overrides by dataset name, plus the templates
+            of the generated texts (the placeholder syntax is documented
+            in docs/plotting/label-templates.md):
+            ``confidence_level`` / ``sigma_level`` for the level legend
+            entries, ``bestfit`` for the best-fit marker (filled with
+            the fitted point, ``'Best fit (%(x).2f, %(y).2f)'`` by
+            default) and ``polygon`` for the shaded no-value regions.
         styles : dict or str, optional
             Global style overrides.
         styles_map : dict, optional
-            Per-domain style overrides, merged over `styles`.
+            Per-dataset style overrides, merged over `styles`.
         config : dict, optional
-            Plot configuration overrides. See
-            :attr:`Likelihood2DPlot.CONFIG`.
+            Plot configuration overrides:
+
+            - ``interpolation``: the method the scan points are
+              interpolated onto the drawing grid with (``'cubic'`` by
+              default); None pivots the raw points into a grid instead,
+              for scans already sampled on one.
+            - ``num_grid_points``: the number of grid points per axis
+              the interpolation produces (500 by default).
+            - ``remove_nan_points_within_distance``: also blank
+              interpolated values within this distance of a region
+              where the scan has no value (None by default).
+            - ``shade_nan_points``: draw a shaded outline around each
+              region where the scan has no value (False by default;
+              needs the optional alphashape package).
+            - ``alphashape_alpha``: how tightly those outlines follow
+              the no-value points, larger values hugging them more
+              closely (0.1 by default).
+            - ``distinct_colors``: skip level colors already used by
+              another level instead of repeating them (False by
+              default).
         template : dict or str, optional
             Template configuration merged beneath the explicit options: the
             name of a class template (see :attr:`TEMPLATES`), the path to a
@@ -308,7 +370,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         """Get interpolated data handling NaN regions.
 
         The shapes of any NaN regions are stored in ``nan_shapes`` under
-        `domain`, the target the data belongs to.
+        `domain`, the name of the dataset the data belongs to.
         """
         X, Y, Z = super().get_interp_data(x, y, z)
 

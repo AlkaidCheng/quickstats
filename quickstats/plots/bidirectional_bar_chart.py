@@ -39,6 +39,7 @@ class BidirectionalBarChart(AbstractPlot):
     Two datasets overlaid, the second distinguished by its line style and
     both named in the legend::
 
+        df2 = df.assign(up=df['up'] * 0.9, down=df['down'] * 0.9)
         BidirectionalBarChart({'Nominal': df, 'Smoothed': df2}).draw(
             'source', 'up', 'down')
 
@@ -265,7 +266,7 @@ class BidirectionalBarChart(AbstractPlot):
             The up/down error columns; both or neither (a one-sided
             specification raises a ``ValueError`` naming the missing one).
         datasets : list of str, optional
-            One or two dataset names to draw (dict-form data only);
+            One or two dataset names to draw, when several are loaded;
             defaults to all datasets, of which there must be at most two.
         merge_option : {'intersection', 'union'}, default 'intersection'
             How two datasets' entries are aligned: the common entries
@@ -370,7 +371,7 @@ class BidirectionalBarChart(AbstractPlot):
             Rotation of the x tick labels; overrides the
             ``xticklabel`` styles entry.
         datasets : list of str, optional
-            One or two dataset names to draw (dict-form data only).
+            One or two dataset names to draw, when several are loaded.
         merge_option : {'intersection', 'union'}, default 'intersection'
             How two datasets' entries are aligned.
 

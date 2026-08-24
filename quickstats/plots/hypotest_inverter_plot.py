@@ -5,6 +5,64 @@ import pandas as pd
 from quickstats.plots import AbstractPlot
 
 class HypoTestInverterPlot(AbstractPlot):
+    """
+    Plot the p-value scan of a hypothesis test inversion: the observed
+    CLs, CLb and CLs+b curves against the scanned parameter, with the
+    expected CLs median and its one- and two-sigma bands.
+
+    The input is a ``ROOT.RooStats.HypoTestInverterResult`` — in the
+    typical use case, a toy-based CLs scan over a signal strength. A
+    horizontal line marks the CL threshold (0.05 by default), where the
+    crossing of the observed CLs curve reads off the 95% CL upper limit.
+
+    Examples
+    --------
+    Build a small toy scan by hand (in practice the result comes out of
+    a hypothesis test inversion) and draw the full scan::
+
+        import numpy as np
+        import ROOT
+        from quickstats.plots import HypoTestInverterPlot
+
+        rng = np.random.default_rng(1)
+        poi = ROOT.RooRealVar('mu', 'mu', 1.0)
+        result = ROOT.RooStats.HypoTestInverterResult('scan', poi, 0.95)
+        for mu in (0.5, 1.0, 1.5, 2.0, 2.5, 3.0):
+            null = ROOT.RooStats.SamplingDistribution(
+                'null', 'null',
+                ROOT.std.vector('double')(rng.chisquare(1, 500) / mu))
+            alt = ROOT.RooStats.SamplingDistribution(
+                'alt', 'alt',
+                ROOT.std.vector('double')(rng.chisquare(1, 500)))
+            point = ROOT.RooStats.HypoTestResult(f'point_{mu}')
+            point.SetBackgroundAsAlt(True)
+            point.SetNullDistribution(null)
+            point.SetAltDistribution(alt)
+            point.SetTestStatisticData(1.5)
+            # each scan point deletes its own distributions
+            ROOT.SetOwnership(null, False)
+            ROOT.SetOwnership(alt, False)
+            result.Add(mu, point)
+
+        HypoTestInverterPlot(result).draw()
+
+    The observed CLs curve alone against the one-sigma expected band,
+    with the threshold line moved to CLs = 0.1::
+
+        plot = HypoTestInverterPlot(result,
+                                    config={'cl_threshold': 0.1})
+        plot.draw(nsig=1, draw_CLb=False, draw_CLsplusb=False)
+
+    Custom curve colors and labels, with the expected median restyled
+    on its own::
+
+        HypoTestInverterPlot(
+            result,
+            color_map={'CLs': 'black', '2sigma': 'gold'},
+            label_map={'expected': 'Median expected CLs'},
+            styles={'expected.errorbar': {'linestyle': ':'}},
+        ).draw()
+    """
 
     STYLES = {
         'axis':{

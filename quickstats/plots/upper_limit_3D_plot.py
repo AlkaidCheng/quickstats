@@ -13,6 +13,50 @@ from quickstats.plots.limit_schema import DEFAULT_LIMIT_COLUMN_MAP
 from quickstats.plots.template import create_transform
 
 class UpperLimit3DPlot(AbstractPlot):
+    r"""
+    Plot exclusion contours on the plane of two scan parameters — in
+    the typical use case, the 95% CL exclusion of a signal over two
+    coupling modifiers.
+
+    The limits, given per scanned point, are interpolated onto a
+    regular grid and compared against a theory prediction on that
+    grid; a point is excluded where the prediction exceeds the limit.
+    The plot draws the expected and observed exclusion contours and
+    fills the one- and two-sigma bands around the expected one.
+    Several datasets overlay on the same axes for comparison, and a
+    marker (e.g. the SM point) is added with :meth:`add_highlight`.
+
+    Examples
+    --------
+    Limits scanned over a grid of two coupling modifiers, in the
+    column layout quickstats writes ('0' the expected limit,
+    '-2'/'-1'/'1'/'2' the band edges, 'obs' the observed limit),
+    compared against a theory prediction sampled on the interpolation
+    grid (here 30 points per axis)::
+
+        kl, k2v = np.meshgrid(np.linspace(-2, 6, 11),
+                              np.linspace(-1, 3, 11))
+        df = pd.DataFrame({'klambda': kl.ravel(), 'k2v': k2v.ravel()})
+        for column, factor in [('0', 1.0), ('-1', 0.8), ('1', 1.2),
+                               ('-2', 0.65), ('2', 1.4), ('obs', 1.05)]:
+            df[column] = 2.5 * factor
+        xg, yg = UpperLimit3DPlot.get_grid((-2, 6), (-1, 3), 30)
+        theory = 0.5 + 5.0 * (xg + 2) / 8
+        UpperLimit3DPlot(df, num_grid_points=30).draw(
+            'klambda', 'k2v', theory_grid=theory,
+            xlabel=r'$\kappa_\lambda$', ylabel=r'$\kappa_{2V}$')
+
+    The SM point highlighted, with lines drawn through it and the
+    two-sigma band hatched on its own::
+
+        plot = UpperLimit3DPlot(df, num_grid_points=30,
+                                styles={'2sigma.fill': {'hatch': '//'}})
+        plot.add_highlight(1.0, 1.0, label='SM prediction')
+        plot.draw('klambda', 'k2v', theory_grid=theory,
+                  draw_sm_line=True)
+
+    The constructor options are documented on :meth:`__init__`.
+    """
 
     # a dataset named after a limit line or band would take that object's
     # styles and label, so these names are refused as dataset names
@@ -22,7 +66,7 @@ class UpperLimit3DPlot(AbstractPlot):
 
     DATA_FORMAT = DataFormat.ANY
     # the predominant use is one dataset; extra datasets are opt-in
-    # comparisons, so a draw of dict-form data must name what it wants
+    # comparisons, so a draw of several datasets must name what it wants
     DATASETS_REQUIRED = True
 
     STYLES = {
@@ -63,7 +107,7 @@ class UpperLimit3DPlot(AbstractPlot):
         # sigma-band fill options; overridable per band ('<band>.fill', e.g.
         # '2sigma.fill'), per dataset ('<dataset>.fill'), or both
         # ('<dataset>.<band>.fill'), the dataset domains being the keys of
-        # dict-form data. Per-dataset distinctions (a hatch, a transparency)
+        # several datasets. Per-dataset distinctions (a hatch, a transparency)
         # are user-supplied under the dataset-scoped keys; the class declares
         # none, since the dataset names are the caller's.
         'fill': {
@@ -91,7 +135,7 @@ class UpperLimit3DPlot(AbstractPlot):
     }
 
     # the canonical per-dataset key order of the standard limit objects. With
-    # dict-form data these keys interleave across the drawn datasets through
+    # several datasets these keys interleave across the drawn datasets through
     # the domains= expansion in draw(); the registered artists (highlights
     # among them) trail.
     LEGEND_ORDER = ('observed', 'expected', '1sigma', '2sigma')
@@ -204,11 +248,13 @@ class UpperLimit3DPlot(AbstractPlot):
         label : Optional[str], default None
             Legend label; defaults to ``label_map['<name>']``.
         name : str, default 'highlight'
-            The name the marker is registered and styled under: a
+            The name the marker is styled and labeled under. A
             ``'<name>.plot'`` styles entry or a ``label_map['<name>']``
-            label applies to it, even when set after this call, since the
-            marker resolves when it is drawn. Distinct names draw
-            independent markers; re-using a name replaces the marker.
+            label applies to it on top of the ``'highlight.plot'``
+            default (a star) and `styles`, even when set after this
+            call, since the marker's styles are read when it is drawn.
+            Distinct names draw independent markers; re-using a name
+            replaces the marker.
         styles : Optional[dict], default None
             Style overrides for the marker (``ax.plot``).
         """
@@ -265,12 +311,10 @@ class UpperLimit3DPlot(AbstractPlot):
         return level_paths
 
     def resolve_fill_styles(self, band:str, domain:Optional[str]=None) -> dict:
-        """
-        Resolve the fill styles of a sigma band, in increasing precedence:
-        ``fill``, ``<band>.fill``, ``<domain>.fill``,
-        ``<domain>.<band>.fill``; the domain is the dataset name of
-        dict-form data.
-        """
+        """Return the fill options of one band (`band` is '1sigma',
+        '2sigma' or 'excluded'), for the dataset `domain` names when
+        several are loaded. Style entries naming the band, the dataset,
+        or both win over the general ``'fill'`` entry, in that order."""
         # dotted styles keys live in the styles_map store, keyed by their
         # domain; reading them off self.styles (the null-domain data) finds
         # nothing and silently deadens every override channel
@@ -486,21 +530,23 @@ class UpperLimit3DPlot(AbstractPlot):
         ylim, xlim : tuple of float, optional
             Axis ranges.
         datasets : list of str, optional
-            The datasets to draw, in order (the first paints underneath).
-            Single-frame data holds one unnamed dataset: leave this as
-            ``None`` (the default) and the frame draws under bare styling
-            keys. Dict-form data requires the selection: name the dict keys
-            to draw, e.g. ``datasets=['nominal', 'run2']``; a
-            ``'<dataset>.<key>'`` map entry then styles that dataset
-            alone. A name that is not a dict key raises.
+            The datasets to draw, in order (the first paints
+            underneath). A single unnamed dataset needs no selection:
+            leave this as ``None`` (the default). When several named
+            datasets are loaded the selection is required — name the
+            ones to draw, e.g. ``datasets=['nominal', 'run2']`` — and a
+            color, label or style entry prefixed with a dataset name
+            (``'run2.expected'``) then applies to that dataset alone.
+            An unknown name raises.
         draw_observed : bool, default True
             Draw the observed exclusion contour.
         draw_sm_line : bool, default False
             Draw lines through the SM point (``config['sm_values']``).
         legend_order : list of str, optional
-            Legend entry names, taken verbatim, each expanded across the
-            drawn datasets; defaults to the class ``LEGEND_ORDER`` with the
-            registered artists trailing.
+            Legend entry names, taken verbatim, each entry covering
+            every drawn dataset; defaults to the observed limit, the
+            expected limit, the one- and two-sigma bands, then any
+            added markers.
 
         Returns
         -------

@@ -15,45 +15,123 @@ from .colors import ColormapType, ColorType
 
 
 class DataModelingPlot(HistogramPlot):
-    """
-    Plot data histograms against model curves, with an optional comparison
-    panel below.
+    r"""
+    Plot data histograms against the models describing them, with an
+    optional comparison panel below.
 
-    Every histogram in `data` is a user-named target drawn in one of
-    the roles, under the scope chosen by the `analytic_model` flag:
+    The input is a mapping of at least two named histograms; each draw
+    names which of them are the data (`data_targets`) and which are
+    the models (`model_targets`). By default everything draws in
+    histogram form — step histograms with a shaded error band per bin.
+    With ``analytic_model=True`` the models are treated as continuous
+    shapes: the data draws as points with error bars and the models as
+    lines with a filled error band. In the typical use case the data
+    is an observed spectrum and the model a fitted pdf, such as a
+    signal-plus-background fit over a mass distribution.
 
-    - scopes: ``BINNED``, ``ANALYTIC``
-    - roles: ``DATA``, ``MODEL``, ``COMPARISON``
+    Examples
+    --------
+    An observed spectrum drawn against its fit::
 
-    ``DATA`` holds the observed points and ``MODEL`` the fitted curves; the
-    ``BINNED`` scope draws in histogram formats (step histogram with a
-    shaded error band) while ``ANALYTIC`` draws in point formats (error
-    bars for the data, a continuous line with a filled error band for the
-    model). ``COMPARISON`` is the comparison panel under the same scopes.
-    Together they form the ``<scope>.<role>`` config domains (e.g.
-    ``BINNED.MODEL``, ``ANALYTIC.COMPARISON``). The role and scope words
-    are this class's reserved domain vocabulary (see ``RESERVED_NAMES``);
-    a target may not take any of them as its name.
+        from quickstats.concepts import Histogram1D
 
-    Styling resolves per role then per target: the ``DATA`` / ``MODEL``
-    ``'DATA.*'`` / ``'MODEL.*'`` scopes of ``STYLES_MAP`` carry the role
-    defaults (data markers, model lines, the dashed ``masked_errorbar`` for
-    the masked section of a model); a target's own ``'<target>.<artist>'``
-    styles or ``styles_map['<target>']`` entries override them, and a
-    role-wide user override takes the same wildcard spelling
-    (``styles_map={'MODEL.*': ...}``). Colors resolve through
-    `color_map` (keyed by target name) with the color cycle as the fallback
-    for unmapped targets; labels resolve through `label_map` with the keys
-    ``'<target>'``, ``'<target>.masked'`` (the masked section) and
-    ``'<target>.error'`` (the error entry when ``isolate_error_legend`` is
-    set).
+        edges = np.linspace(100., 150., 6)
+        obs = Histogram1D(
+            bin_content=np.array([12., 25., 33., 24., 11.]),
+            bin_edges=edges)
+        fit = Histogram1D(
+            bin_content=np.array([13., 24., 34., 22., 12.]),
+            bin_edges=edges)
+        DataModelingPlot({'obs': obs, 'fit': fit}).draw(
+            data_targets='obs', model_targets='fit',
+            xlabel=r'$m_{\gamma\gamma}$ [GeV]')
 
-    The ``plot_format`` / ``error_format`` options resolve per target: a
-    `config_map` scope addressing the target (exact, suffix or wildcard,
-    e.g. ``'obs'`` or ``'ob*'``) wins; otherwise the class's
-    ``'<scope>.<role>'`` default applies (``'BINNED.DATA'``,
-    ``'ANALYTIC.MODEL'``, ``'BINNED.COMPARISON'``, ...); otherwise the
-    un-scoped ``config`` value.
+    An analytic model, with a ratio panel underneath::
+
+        plot = DataModelingPlot({'obs': obs, 'fit': fit},
+                                analytic_model=True)
+        ax, ax_comp = plot.draw(
+            'obs', 'fit',
+            comparison_options={
+                'components': {'reference': 'fit', 'target': 'obs'},
+                'ylabel': 'Data / Fit'})
+
+    Mapped colors and labels, the data points restyled on their own
+    and every model's line thickened at once::
+
+        DataModelingPlot(
+            {'obs': obs, 'fit': fit},
+            analytic_model=True,
+            color_map={'obs': 'black', 'fit': 'crimson'},
+            label_map={'obs': 'Data', 'fit': 'S+B fit'},
+            styles={'obs.errorbar': {'marker': 's'}},
+            styles_map={'MODEL.*': {'errorbar': {'linewidth': 3}}},
+        ).draw(data_targets='obs', model_targets='fit')
+
+    Parameters
+    ----------
+    data : dict of Histogram1D
+        The input histograms, keyed by dataset name: at least two (the
+        data and the models drawn against them). A name may not
+        contain ``.`` or ``*`` or be one of the class's reserved words
+        (``DATA``, ``MODEL``, ``COMPARISON``, ``BINNED``,
+        ``ANALYTIC``). A single histogram on its own belongs to
+        :class:`~quickstats.plots.HistogramPlot`.
+    analytic_model : bool, default False
+        Whether the models are continuous shapes rather than binned:
+        the data then draws as points with error bars and the models
+        as lines with a filled error band, instead of step histograms
+        with shaded errors.
+    color_map : dict, optional
+        Colors by dataset name; unmapped datasets take the next color
+        from the color cycle.
+    color_cycle : str or list or Colormap, optional
+        The color cycle for datasets without a mapped color: a
+        colormap name, a Colormap instance, or a list of colors.
+    color_cycle_map : dict, optional
+        Color-cycle overrides by dataset name.
+    label_map : dict, optional
+        Legend labels by dataset name (default: the name itself). The
+        masked section of a masked model takes an entry like
+        ``'fit.masked'``, and its error band ``'fit.error'`` when the
+        ``isolate_error_legend`` config gives the band its own legend
+        entry.
+    styles : dict, optional
+        Style overrides. The step histograms take the ``hist`` entry,
+        the points and model lines ``errorbar``, a filled error band
+        ``fill_between`` and the per-bin shaded band ``bar``; the
+        masked section of a masked model takes ``masked_errorbar``
+        (dashed by default). An entry can be scoped to one dataset
+        (``'obs.errorbar'``, ``'fit.hist'``) or to all data / all
+        models at once (``'DATA.errorbar'``,
+        ``'MODEL.masked_errorbar'``).
+    styles_map : dict, optional
+        Per-dataset style overrides, merged over `styles`: keyed by
+        dataset name (``'obs'``), or by ``'DATA.*'`` / ``'MODEL.*'``
+        to cover every dataset drawn as data / as a model.
+    config : dict, optional
+        Configuration overrides, e.g. ``plot_format`` /
+        ``error_format`` (the fallback formats),
+        ``isolate_error_legend`` (each error band gets its own legend
+        entry) or ``inherit_color`` (the error decoration takes its
+        dataset's color).
+    config_map : dict, optional
+        Per-dataset configuration overrides. An entry keyed by
+        dataset name sets that dataset's formats
+        (``{'obs': {'plot_format': 'errorbar'}}``); the
+        ``'BINNED.DATA'``, ``'ANALYTIC.MODEL'``, ... entries change
+        the default formats of everything drawn as data / as a model
+        in the binned / analytic case.
+    template : str or dict, optional
+        Template configuration merged beneath the explicit options:
+        the name of a class template, the path to a configuration
+        file (JSON, YAML or TOML), or a dict of override fragments
+        (``styles``, ``styles_map``, ``color_map``, ``label_map``,
+        ``config``).
+    figure_index : int, optional
+        Index of the matplotlib figure to draw on.
+    verbosity : int or str, default 'INFO'
+        Logging verbosity.
     """
 
     # These words are reserved domain components that scope this class's own
@@ -135,68 +213,6 @@ class DataModelingPlot(HistogramPlot):
         figure_index: Optional[int] = None,
         verbosity: Union[int, str] = 'INFO'
     ) -> None:
-        """
-        Initialize DataModelingPlot.
-
-        Parameters
-        ----------
-        data : Dict[str, Histogram1D]
-            Input histograms: a dictionary mapping target names to
-            histograms, holding at least two datasets (the data and the
-            models drawn against them). A target name may not contain
-            ``.`` or ``*`` or reuse one of the class's reserved words
-            (``RESERVED_NAMES``). A single histogram on its own belongs
-            to :class:`~quickstats.plots.HistogramPlot`.
-        analytic_model : bool, default False
-            Whether the models are analytic (continuous) rather than binned.
-            Selects the ``'ANALYTIC.<role>'`` (errorbar / fill) over the
-            ``'BINNED.<role>'`` (hist / shade) format defaults.
-        color_map : Optional[Dict[str, ColorType]], default None
-            Mapping of target names to colors; unmapped targets take the
-            next color from the color cycle.
-        color_cycle : Optional[ColormapType], default None
-            Color cycle for automatic color assignment.
-        color_cycle_map : Optional[Dict[str, ColormapType]], default None
-            Per-domain color cycle overrides.
-        label_map : Optional[Dict[str, str]], default None
-            Mapping of targets to display labels. Standard keys:
-            ``'<target>'`` (the legend entry, defaulting to the target
-            name), ``'<target>.masked'`` (the masked section of a masked
-            model) and ``'<target>.error'`` (the error entry when the
-            ``isolate_error_legend`` config is set).
-        styles : Optional[Dict[str, Any]], default None
-            Global styles, including domain-qualified keys such as
-            ``'DATA.errorbar'``, ``'MODEL.masked_errorbar'`` or
-            ``'<target>.hist'``.
-        styles_map : Optional[Dict[str, Union[Dict[str, Any], str]]], default None
-            Per-domain style overrides, merged over `styles`.
-        config : Optional[Dict[str, Any]], default None
-            Configuration overrides, e.g. ``plot_format`` / ``error_format``
-            (the un-scoped defaults), ``isolate_error_legend`` or
-            ``inherit_color``.
-        config_map : Optional[Dict[str, Dict[str, Any]]], default None
-            Per-domain configuration overrides. Scopes addressing a target
-            (``'obs'``, ``'ob*'``) override its formats; the
-            ``'<scope>.<role>'`` keys override a whole role's defaults.
-        template : dict or str, optional
-            Template configuration merged beneath the explicit options: the
-            name of a class template, the path to a configuration file (JSON,
-            YAML or TOML), or a dict of override fragments (``styles``,
-            ``styles_map``, ``color_map``, ``label_map``, ``config``).
-        figure_index : Optional[int], default None
-            Index of the matplotlib figure to draw on.
-        verbosity : Union[int, str], default 'INFO'
-            Logging verbosity.
-
-        Raises
-        ------
-        TypeError
-            If `data` is not a dictionary, or a value of the dictionary
-            is not a histogram.
-        ValueError
-            If the dictionary holds fewer than two datasets, or a target
-            name contains ``.`` or ``*`` or is a reserved word.
-        """
         super().__init__(
             data=data,
             color_map=color_map,
@@ -438,17 +454,17 @@ class DataModelingPlot(HistogramPlot):
         """
         Draw the data and model histograms.
 
-        Every draw names targets for both roles: the ``DATA`` targets are
-        drawn against the ``MODEL`` targets.
+        Each draw names which datasets are the data and which are the
+        models; the data is drawn against the models.
 
         Parameters
         ----------
         data_targets : Union[str, List[str]]
-            The target(s) drawn in the ``DATA`` role: a dataset name or a
-            non-empty list of dataset names.
+            The dataset(s) drawn as data: a name or a non-empty list
+            of names.
         model_targets : Union[str, List[str]]
-            The target(s) drawn in the ``MODEL`` role: a dataset name or a
-            non-empty list of dataset names.
+            The dataset(s) drawn as models: a name or a non-empty list
+            of names.
         xlabel : Optional[str], default None
             The x-axis label.
         ylabel : Optional[str], default None
@@ -498,8 +514,8 @@ class DataModelingPlot(HistogramPlot):
         Raises
         ------
         ValueError
-            If a role names no target, or a named target is unknown or
-            duplicated.
+            If `data_targets` or `model_targets` names no dataset, or
+            a named dataset is unknown or duplicated.
         """
         targets = {
             'DATA': data_targets,

@@ -82,7 +82,161 @@ def _merge_styles(
 
 class VariableDistributionPlot(HistogramPlot):
     """
-    Plot variable distributions from one or more samples, with optional stacking, error display, and comparison (ratio/difference) panels.
+    Show how a variable is distributed across one or more samples —
+    in the typical use case, a kinematic variable across the signal
+    and background samples of an analysis.
+
+    Each sample can be drawn on its own, pooled with others into a
+    named group, or stacked with them. Counts can be weighted per
+    event and normalized, errors can be drawn on any of the samples,
+    and a panel below the main plot can show how one sample compares
+    with another.
+
+    Examples
+    --------
+    Two weighted samples, histogrammed and normalized to unit area::
+
+        import numpy as np
+        import pandas as pd
+        from quickstats.plots import VariableDistributionPlot
+
+        rng = np.random.default_rng(0)
+        data = {
+            'ggF': pd.DataFrame({
+                'jet_pt': rng.exponential(60.0, 1000),
+                'weight': rng.uniform(0.5, 1.5, 1000)}),
+            'VBF': pd.DataFrame({
+                'jet_pt': rng.exponential(90.0, 1000),
+                'weight': rng.uniform(0.5, 1.5, 1000)}),
+        }
+        plot = VariableDistributionPlot(data)
+        plot.draw('jet_pt', weight_name='weight',
+                  xlabel='Leading jet $p_T$', unit='GeV')
+
+    The production modes pooled into one signal group, recolored and
+    restyled through the group's own key::
+
+        plot = VariableDistributionPlot(
+            data,
+            plot_options={'Signal': {'samples': ['ggF', 'VBF']}},
+            color_map={'Signal': 'crimson'},
+            styles={'Signal.hist': {'linestyle': '--'}})
+        plot.draw('jet_pt', weight_name='weight')
+
+    The samples stacked, with one error band covering the whole
+    stack::
+
+        plot = VariableDistributionPlot(
+            data,
+            config={'combine_stacked_error': True},
+            label_map={'stacked_0.error': 'Stat. uncertainty'})
+        plot.draw('jet_pt', weight_name='weight', stacked=True)
+
+    Parameters
+    ----------
+    data : pandas.DataFrame or dict of pandas.DataFrame
+        The input data: one dataframe, or a dictionary of dataframes
+        keyed by sample name.
+    plot_options : dict, optional
+        Per-sample or per-group drawing options. A key naming a
+        loaded sample configures that sample alone; any other key
+        defines a new group pooling the samples it lists. A group
+        name may use any characters except ``.`` and ``*``; display
+        text with those characters belongs in `label_map`. Each entry
+        may carry:
+
+        - ``samples``: the sample names pooled into the group
+          (default: the key itself).
+        - ``weight_scale``: a factor scaling the group's weights.
+        - ``styles``: options of the drawing call (``ax.hist`` for
+          the ``'hist'`` format, ``ax.errorbar`` for ``'errorbar'``),
+          layered over the group's resolved styles.
+        - ``error_styles``: options of the error decoration
+          (``ax.errorbar``, ``ax.fill_between`` or ``ax.bar`` for the
+          ``'errorbar'``, ``'fill'`` and ``'shade'`` formats). When
+          both formats are ``'errorbar'``, the error draws with
+          ``styles`` instead.
+        - ``plot_format``: ``'hist'`` or ``'errorbar'``; defaults to
+          the ``plot_format`` config option.
+        - ``error_format``: ``'errorbar'``, ``'fill'`` or
+          ``'shade'``; defaults to ``'errorbar'`` for an errorbar
+          draw and to the ``error_format`` config option otherwise.
+        - ``show_error``: whether to draw the error decoration.
+        - ``primary``: marks the group whose formats and styles
+          govern the stack it belongs to.
+        - ``stack_index``: groups sharing an index stack together
+          when drawn with ``stacked=True`` (default 0, one common
+          stack).
+        - ``mask_condition``: the bins to hide, given as a
+          ``(start, end)`` range or as a function of the bin centers
+          and contents returning True for each bin to hide.
+    color_map : dict, optional
+        Color overrides by sample or group name. An unmapped name
+        takes the next color of `color_cycle`.
+    color_cycle : ColormapType, optional
+        The color sequence for samples without a `color_map` entry.
+    label_map : dict, optional
+        Legend-label overrides by sample or group name. A
+        ``'<name>.error'`` entry labels a separate error entry (see
+        the ``isolate_error_legend`` config option) and a
+        ``'<name>.masked'`` entry the masked part of a histogram.
+    styles : dict or str, optional
+        Style overrides. Step histograms take the ``hist`` entry,
+        point draws ``errorbar``, and the filled / shaded error
+        decorations ``fill_between`` / ``bar``; a key scoped to one
+        sample or group (``'ggF.hist'``) styles that one alone.
+    styles_map : dict, optional
+        Per-sample style overrides, merged over `styles`.
+    config : dict, optional
+        Configuration overrides:
+
+        - ``plot_format`` (default ``'hist'``) and ``error_format``
+          (default ``'shade'``): how a group and its errors draw when
+          its `plot_options` entry does not choose (see there for the
+          allowed formats).
+        - ``comparison_mode`` (default ``'ratio'``): what the
+          comparison panel shows — ``'ratio'`` for the target
+          divided by the reference, ``'difference'`` for the target
+          minus it, or a function of the two histograms returning
+          the histogram to draw. Histograms add, subtract, scale and
+          divide, so
+          ``lambda target, reference: (target - reference) /
+          reference`` draws a relative difference.
+        - ``show_xerr`` (default False): give errorbar draws
+          horizontal error bars spanning each bin width.
+        - ``error_on_top`` (default True): draw the error decoration
+          above its histogram instead of underneath.
+        - ``inherit_color`` (default True): an error decoration with
+          no color of its own takes the drawn color of its group.
+        - ``combine_stacked_error`` (default False): draw one error
+          decoration covering a whole stack instead of one per
+          member.
+        - ``isolate_error_legend`` (default False): give each error
+          decoration its own legend entry, labeled by the
+          ``'<name>.error'`` entry of `label_map`.
+        - ``polygon_legend_handle`` (default ``'line'``): the legend
+          handle drawn for a histogram — ``'line'`` draws the handle
+          of an outline-only (step) histogram as a line matching its
+          outline, ``'box'`` keeps the filled box.
+        - ``stacked_object_id`` (default ``'stacked_{index}'``): the
+          name of each drawn stack of more than one group,
+          ``'stacked_0'`` for the default index. A stack's colors,
+          labels and styles are addressed by that name, and its
+          combined error band as ``'stacked_0.error'``.
+        - ``default_ylabel``: the y-axis labels used when
+          :meth:`draw` is given no ``ylabel``, one per normalization
+          state; the ``{bin_width}``, ``{unit}`` and ``{space}``
+          fields fill from the binning and the ``unit`` draw option.
+    config_map : dict, optional
+        Per-sample or per-group configuration overrides. The
+        ``'comparison'`` entry sets the defaults of the comparison
+        panel, which otherwise draws as points with error bars.
+    template : str or dict, optional
+        A template configuration applied under the other options.
+    figure_index : int, optional
+        Index of the matplotlib figure to draw on.
+    verbosity : int or str, default 'INFO'
+        Logging verbosity.
     """
 
     # the samples are dataframes, histogrammed at draw time, where the parent
@@ -152,105 +306,6 @@ class VariableDistributionPlot(HistogramPlot):
         figure_index: Optional[int] = None,
         verbosity: Union[int, str] = 'INFO'
     ) -> None:
-        """
-        Initialize the VariableDistributionPlot.
-
-        Parameters
-        ----------
-        data : Union[pd.DataFrame, Dict[str, pd.DataFrame]]
-            Input dataframe(s). If dictionary, maps sample names to dataframes
-        plot_options : Optional[Dict[str, Dict[str, Any]]], optional
-            A dictionary containing the plot options for various group of samples.
-            It should be of the form
-            { <sample_group>:
-              {
-                "samples": <list of sample names>,
-                "weight_scale": <scale factor>,
-                "styles" : <matplotlib artist options>,
-                "error_styles": <matplotlib artist options>,
-                "plot_format": "hist" or "errorbar",
-                "error_format": "errorbar", "fill" or "shade"
-                "show_error": True or False,
-                "primary": True or False,
-                "stack_index": <stack index>,
-                "mask_condition": <callable or tuple of 2 floats>
-              }
-            }
-
-            "styles" should match the options available in mpl.hist if
-            `plot_format` = "hist" or mpl.errorbar if `plot_format` = "errorbar"
-
-            "error_styles" should match the options available in mpl.errorbar if
-            `error_format` = "errorbar", mpl.bar if `error_format` = "shade" or
-            mpl.fill_between if `error_format` = "fill"
-
-            (optional) "weight_scale" scales the weights of the given group of
-            samples by the given factor
-
-            (optional) "plot_format" selects the matplotlib artist that
-            draws the variable distribution; allowed formats are "hist"
-            or "errorbar"; by default the internal value from
-            config['plot_format'] is used
-
-            (optional) "error_format" selects the matplotlib artist that
-            draws the error information; allowed formats are "errorbar",
-            "fill" or "shade"; by default a target with `plot_format` =
-            "errorbar" uses "errorbar" and other formats use the internal
-            value from config['error_format']
-
-            (optional) "show_error" specifies whether to show the errorbar/
-            errorbands for this target
-
-            (optional) "stack_index" groups targets for stacking: sample
-            groups with the same stack index are stacked; only used when
-            `plot_format` = "hist" and the draw method is called with the
-            `stack` option set to True; by default a stack index of 0 is
-            assigned. A stack of more than one target is an object of its
-            own, named by config['stacked_object_id'] ('stacked_{index}',
-            so 'stacked_0' for the default index), and its styles, color
-            and label resolve under that name; with
-            config['combine_stacked_error'] the one band covering the
-            stack is 'stacked_0.error', since the combined error belongs
-            to the stack rather than to any target within it
-
-            (optional) "mask_condition" masks portion(s) of the data in
-            the plot; in case of a 2-tuple, it gives the (start, end)
-            bin range of data to hide; in case of a callable, it takes
-            the bin_centers (x) and bin_content (y) of the histogram
-            and returns a boolean array marking the locations of the
-            histogram to hide
-
-            Note: If "samples" is not given, it defaults to [<sample_group>]
-
-            Note: A key that matches a sample name configures that sample
-            alone, and its "samples" entry, if given, may only name that
-            same sample. Any other key defines a new group; a group name
-            may not contain '.' or '*', so a display string with such
-            characters belongs in `label_map` rather than in the key.
-
-            Note: If both `plot_format` and `error_format` are errorbar, "styles"
-            is used instead of "error_styles" for the error styles
-        color_map : Optional[Dict[str, ColorType]], optional
-            Color overrides by target name
-        label_map : Optional[Dict[str, str]], optional
-            Mapping from target names to display labels
-        color_cycle : Optional[ColormapType], optional
-            Color cycle for plotting
-        styles : Optional[Union[Dict[str, Any], str]], optional
-            Global styles for plot artists
-        styles_map : Optional[Dict[str, Union[Dict[str, Any], str]]], optional
-            Target-specific style overrides
-        config : Optional[Dict[str, Any]], optional
-            Configuration parameters
-        config_map : Optional[Dict[str, Dict[str, Any]]], optional
-            Target-specific configuration updates
-        template : dict or str, optional
-            Template configuration merged beneath the explicit options
-        figure_index : Optional[int], optional
-            Index of the matplotlib figure to draw on
-        verbosity : Union[int, str], optional
-            Logging verbosity level, by default 'INFO'
-        """
         self.plot_options = plot_options
         super().__init__(
             data=data,
@@ -554,7 +609,7 @@ class VariableDistributionPlot(HistogramPlot):
 
         Parameters
         ----------
-        comparison_options : Dict[str, Any]], optional
+        comparison_options : Dict[str, Any], optional
             Comparison options dictionary
         plot_options : Dict[str, Dict[str, Any]], optional
             Plot options dictionary
@@ -918,8 +973,9 @@ class VariableDistributionPlot(HistogramPlot):
             be included in the plot, by default None (i.e. all are
             included).
         selection : str, optional
-            Filter the data with the given selection (a boolean expression), by default None.
-            The selection is applied before any variable scaling.
+            Filter the data with the given selection (a boolean
+            expression), applied before any variable scaling. By
+            default None.
         xlabel : str, optional
             Label of x-axis, by default None (no label).
         ylabel : str, optional
@@ -933,7 +989,8 @@ class VariableDistributionPlot(HistogramPlot):
         bin_range : Sequence, optional
             Range of histogram bins, by default None.
         clip_weight : bool
-            If True, ignore data outside given range when evaluating total weight used in normalization, by default True.
+            If True, ignore data outside the bin range when evaluating
+            the total weight used in normalization, by default True.
         underflow : bool
             Include underflow data in the first bin, by default False.
         overflow : bool
@@ -977,7 +1034,8 @@ class VariableDistributionPlot(HistogramPlot):
         Returns
         -------
         Axes or Tuple[Axes, Axes]
-            Axes object(s) for the plot. If comparison is drawn, returns a tuple of axes.
+            The main axes, or the (main, comparison) axes when a
+            comparison panel is drawn.
 
         Raises
         ------

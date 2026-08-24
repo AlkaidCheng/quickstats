@@ -13,13 +13,37 @@ class TomographyPlot(AbstractPlot):
     Plot a tomography scan: one horizontal segment per row of the input
     data, spanning the row's low and high x values at the row's y value.
 
-    All segments are drawn as one line collection under the single named
-    target ``segment``. Its color resolves through `color_map` (key
-    ``segment``), its legend label through `label_map` (key ``segment``;
-    unset by default, so no legend is drawn — set a label to list the
-    segments in a legend), and its styles through `styles` / `styles_map`
-    with the artist-qualified key ``segment.line_collection`` (base key
-    ``line_collection``).
+    In the typical use case the segments are the windows scanned by a
+    bump hunt — each spanning the mass range it covers, drawn at the
+    p-value of the excess found there — so the plot shows at a glance
+    which regions of the spectrum are most discrepant with the
+    background expectation, and over which widths. The data comes from
+    :meth:`~quickstats.algorithms.bump_hunt.BumpHunt1D.get_tomography_data`
+    (which :meth:`~quickstats.algorithms.bump_hunt.BumpHunt1D.plot_tomography`
+    feeds straight into this class), read as a frame with its
+    ``lower_edge`` / ``upper_edge`` / ``pval`` columns.
+
+    Examples
+    --------
+    The windows of a bump-hunt scan, drawn at their p-values::
+
+        df = pd.DataFrame({
+            'lower_edge': [110.0, 115.0, 110.0],
+            'upper_edge': [115.0, 120.0, 120.0],
+            'pval': [0.30, 0.02, 0.08],
+        })
+        TomographyPlot(df).draw('lower_edge', 'upper_edge', 'pval',
+                                xlabel='mass [GeV]', ylabel='p-value',
+                                logy=True)
+
+    Recolored, thicker segments, named in a legend::
+
+        TomographyPlot(
+            df,
+            color_map={'segment': 'steelblue'},
+            label_map={'segment': 'Scanned window'},
+            styles={'segment.line_collection': {'linewidths': 2}},
+        ).draw('lower_edge', 'upper_edge', 'pval', logy=True)
 
     Parameters
     ----------
@@ -28,13 +52,16 @@ class TomographyPlot(AbstractPlot):
         row. The columns to read are named at draw time (`xloattrib`,
         `xhiattrib`, `yattrib`).
     color_map : dict, optional
-        Color overrides by target (``segment``).
+        Color override for the segments, under the key ``segment``.
     label_map : dict, optional
-        Label overrides by target (``segment``).
+        Legend label for the segments, under the key ``segment``. Unset
+        by default, so no legend is drawn; set a label to list the
+        segments in a legend.
     styles : dict or str, optional
-        Style overrides, including the artist-qualified key listed above.
+        Style overrides. The segments take the ``line_collection`` entry
+        (``segment.line_collection`` also addresses them).
     styles_map : dict, optional
-        Per-domain style overrides, merged over `styles`.
+        Per-target style overrides, merged over `styles`.
     config : dict, optional
         Configuration overrides.
     template : str or dict, optional
@@ -120,7 +147,8 @@ class TomographyPlot(AbstractPlot):
              ypadlo: Optional[float] = 0.05,
              ypadhi: Optional[float] = 0.05,
              logy: bool = False):
-        """Draw one horizontal segment per row, from ``xlo`` to ``xhi`` at height ``y``.
+        """Draw one horizontal segment per row, from ``xlo`` to ``xhi``
+        at height ``y``.
 
         Parameters
         ----------

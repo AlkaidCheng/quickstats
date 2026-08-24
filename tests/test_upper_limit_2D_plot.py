@@ -7,6 +7,7 @@ matplotlib.use('Agg')
 import numpy as np
 import pandas as pd
 import pytest
+from matplotlib.colors import to_hex
 from matplotlib.text import Annotation
 
 from quickstats.plots import UpperLimit2DPlot
@@ -86,7 +87,7 @@ class TestDatasetMapping:
 
     def test_dataset_scoped_key_styles_one_band(self, plot):
         plot.styles_map['run2.1sigma'] = {'fill_between': {'hatch': 'oo'}}
-        plot.draw('m', datasets=['nominal', 'run2'])
+        plot.draw('m', datasets=['nominal', 'run2'], draw_errorband=True)
         hatches = [c.get_hatch() for c in plot.axes[0].collections]
         assert hatches.count('oo') == 1
 
@@ -95,26 +96,181 @@ class TestDatasetMapping:
         # scope: the cascade visits it as the suffix of '<dataset>.<key>'
         plot = UpperLimit2DPlot(
             {'a': limits, 'b': make_limits(offset=1.5)},
+            styles={'1sigma.fill_between': {'alpha': 0.3}})
+        plot.draw('m', datasets=['a', 'b'], draw_errorband=True)
+        alphas = [c.get_alpha() for c in plot.axes[0].collections
+                  if c.get_label() == ONE_SIGMA]
+        assert alphas == [0.3, 0.3]
+
+    def test_a_position_outranks_a_bare_entry_for_what_it_sets(self, limits):
+        # the tiers are: bare key, then the drawing position, then the
+        # dataset by name. A bare entry setting an option a position also
+        # sets reaches the first dataset only — the later positions are
+        # what tells the datasets apart, so they keep it
+        plot = UpperLimit2DPlot(
+            {'a': limits, 'b': make_limits(offset=1.5)},
             styles={'1sigma.fill_between': {'linewidth': 3}})
-        plot.draw('m', datasets=['a', 'b'])
+        plot.draw('m', datasets=['a', 'b'], draw_errorband=True)
+        widths = [c.get_linewidth()[0] for c in plot.axes[0].collections
+                  if c.get_label() == ONE_SIGMA]
+        assert widths == [3.0, 0.8]
+        # naming the dataset is what takes it back
+        plot = UpperLimit2DPlot(
+            {'a': limits, 'b': make_limits(offset=1.5)},
+            styles={'1sigma.fill_between': {'linewidth': 3},
+                    'b.1sigma.fill_between': {'linewidth': 3}})
+        plot.draw('m', datasets=['a', 'b'], draw_errorband=True)
         widths = [c.get_linewidth()[0] for c in plot.axes[0].collections
                   if c.get_label() == ONE_SIGMA]
         assert widths == [3.0, 3.0]
 
     def test_scoped_color_overrides_the_standard_one(self, plot):
         plot.color_map['run2.2sigma'] = 'purple'
-        plot.draw('m', datasets=['nominal', 'run2'])
-        facecolors = [tuple(c.get_facecolor()[0][:3])
+        plot.draw('m', datasets=['nominal', 'run2'], draw_errorband=True)
+        facecolors = [to_hex(c.get_facecolor()[0])
                       for c in plot.axes[0].collections
                       if c.get_label() == TWO_SIGMA]
-        assert len(set(facecolors)) == 2
+        # the scoped entry, not merely the positional default, is what the
+        # second band takes
+        assert facecolors == [to_hex('#FDC536'), to_hex('purple')]
 
-    def test_datasets_share_the_standard_colors_by_default(self, plot):
+    def test_a_standard_key_override_reaches_the_first_dataset(self, limits):
+        # the first position is left to the standard keys, so overriding one
+        # still reaches the dataset drawn there
+        plot = UpperLimit2DPlot(
+            {'a': limits, 'b': make_limits(offset=1.5)},
+            color_map={'observed': 'red', 'expected': 'red',
+                       '2sigma': '#FFFF00', '1sigma': '#00FF00'})
+        plot.draw('m', datasets=['a', 'b'], draw_errorband=True)
+        ax = plot.axes[0]
+        assert [to_hex(line.get_color()) for line in ax.lines[:2]] == \
+            [to_hex('red')] * 2
+        assert [to_hex(c.get_facecolor()[0]) for c in ax.collections[:2]] == \
+            [to_hex('#FFFF00'), to_hex('#00FF00')]
+        # while the second dataset still takes the colors of its position
+        assert to_hex(ax.lines[2].get_color()) == to_hex('#5790FC')
+
+    def test_a_bare_style_entry_reaches_the_first_dataset(self, limits):
+        plot = UpperLimit2DPlot(
+            {'a': limits, 'b': make_limits(offset=1.5)},
+            styles={'observed.plot': {'marker': 'v'}})
+        plot.draw('m', datasets=['a', 'b'])
+        assert plot.axes[0].lines[0].get_marker() == 'v'
+
+    @pytest.mark.parametrize('color', ['k', 'black', '#000000'])
+    def test_a_dataset_entry_asking_for_the_standard_value_is_kept(
+            self, limits, color):
+        # the position steps aside for an entry that names the dataset,
+        # whatever value that entry asks for — including the one the
+        # standard key already carries
+        plot = UpperLimit2DPlot({'a': limits, 'b': make_limits(offset=1.5)},
+                                color_map={'b.observed': color})
+        plot.draw('m', datasets=['a', 'b'])
+        assert to_hex(plot.axes[0].lines[2].get_color()) == to_hex('k')
+
+    def test_a_dataset_style_asking_for_the_standard_value_is_kept(self, limits):
+        plot = UpperLimit2DPlot({'a': limits, 'b': make_limits(offset=1.5)},
+                                styles={'b.observed.plot': {'marker': 'o'}})
+        plot.draw('m', datasets=['a', 'b'])
+        assert plot.axes[0].lines[2].get_marker() == 'o'
+
+    def test_the_first_position_is_addressable(self, limits):
+        plot = UpperLimit2DPlot({'a': limits, 'b': make_limits(offset=1.5)},
+                                color_map={'dataset_1.observed': 'orange'})
+        plot.draw('m', datasets=['a', 'b'])
+        assert to_hex(plot.axes[0].lines[0].get_color()) == to_hex('orange')
+
+    def test_datasets_take_distinct_colors_by_position(self, plot):
+        # the second dataset drawn takes the 'dataset_2' colors, so an
+        # overlay is readable without any user configuration
         plot.draw('m', datasets=['nominal', 'run2'])
-        facecolors = [tuple(c.get_facecolor()[0][:3])
-                      for c in plot.axes[0].collections
-                      if c.get_label() == TWO_SIGMA]
-        assert len(facecolors) == 2 and len(set(facecolors)) == 1
+        colors = [to_hex(line.get_color()) for line in plot.axes[0].lines]
+        assert colors[:2] == [to_hex('k')] * 2
+        assert colors[2:] == [to_hex('#5790FC')] * 2
+
+    def test_positions_differ_by_more_than_color(self, plot):
+        # the marker and dash pattern carry the same distinction, so it
+        # survives in greyscale and for a colorblind reader
+        plot.draw('m', datasets=['nominal', 'run2'])
+        observed = [plot.axes[0].lines[0], plot.axes[0].lines[2]]
+        assert [line.get_marker() for line in observed] == ['o', 's']
+
+    def test_bands_belong_to_the_first_dataset(self, plot):
+        # stacked pale fills stop being told apart, so a comparison draws
+        # the bands of its first dataset only
+        plot.draw('m', datasets=['nominal', 'run2'])
+        assert len(plot.axes[0].collections) == 2
+
+    def test_bands_are_drawn_for_every_dataset_when_asked(self, plot):
+        plot.draw('m', datasets=['nominal', 'run2'], draw_errorband=True)
+        collections = plot.axes[0].collections
+        assert len(collections) == 4
+        # the bands that would otherwise be indistinguishable come out
+        # outlined and hatched, beneath the first dataset's
+        assert collections[2].get_hatch() == '///'
+        assert collections[2].get_zorder() < collections[0].get_zorder()
+        assert to_hex(collections[2].get_edgecolor()[0]) == to_hex('#5790FC')
+
+    def test_draw_single_data_takes_a_position_on_its_own(self, limits):
+        # the public method carries the position too, so it must not depend
+        # on state that only draw sets up
+        plot = UpperLimit2DPlot(limits)
+        ax = plot.draw_frame()
+        plot.draw_single_data(ax, limits, column='m', index=3)
+        assert ax.lines
+
+    def test_three_datasets_take_three_identities(self, limits):
+        plot = UpperLimit2DPlot({'a': limits, 'b': make_limits(offset=1.5),
+                                 'c': make_limits(offset=2.0)})
+        plot.draw('m', datasets=['a', 'b', 'c'])
+        lines = plot.axes[0].lines
+        assert [to_hex(line.get_color()) for line in lines] == \
+            [to_hex('k')] * 2 + [to_hex('#5790FC')] * 2 + [to_hex('#7A21DD')] * 2
+        assert [lines[i].get_marker() for i in (0, 2, 4)] == ['o', 's', '^']
+        assert lines[5].get_linestyle() == '-.'
+
+    def test_a_lone_dataset_keeps_its_bands(self, limits):
+        plot = UpperLimit2DPlot(limits)
+        plot.draw('m')
+        assert len(plot.axes[0].collections) == 2
+
+    def test_a_positional_entry_recolors_that_position(self, plot):
+        plot.color_map['dataset_2.2sigma'] = '#00FF00'
+        plot.draw('m', datasets=['nominal', 'run2'], draw_errorband=True)
+        facecolors = [to_hex(c.get_facecolor()[0]) for c in
+                      plot.axes[0].collections if c.get_label() == TWO_SIGMA]
+        assert to_hex('#00FF00') in facecolors
+
+    def test_a_positional_style_entry_restyles_that_position(self, limits):
+        plot = UpperLimit2DPlot(
+            {'a': limits, 'b': make_limits(offset=1.5)},
+            styles={'dataset_2.observed.plot': {'marker': 'X'}})
+        plot.draw('m', datasets=['a', 'b'])
+        assert plot.axes[0].lines[2].get_marker() == 'X'
+
+    def test_a_dataset_name_wins_over_its_positional_entry(self, plot):
+        plot.color_map['dataset_2.2sigma'] = '#00FF00'
+        plot.color_map['run2.2sigma'] = '#0000FF'
+        plot.draw('m', datasets=['nominal', 'run2'], draw_errorband=True)
+        facecolors = [to_hex(c.get_facecolor()[0]) for c in
+                      plot.axes[0].collections if c.get_label() == TWO_SIGMA]
+        assert to_hex('#0000FF') in facecolors
+        assert to_hex('#00FF00') not in facecolors
+
+    def test_a_dataset_style_wins_over_its_positional_entry(self, limits):
+        plot = UpperLimit2DPlot(
+            {'a': limits, 'b': make_limits(offset=1.5)},
+            styles={'b.observed.plot': {'marker': 'D'}})
+        plot.draw('m', datasets=['a', 'b'])
+        line = plot.axes[0].lines[2]
+        assert line.get_marker() == 'D'
+        # the colors of the position it does not name still apply
+        assert to_hex(line.get_color()) == to_hex('#5790FC')
+
+    def test_a_dataset_named_like_a_position_is_refused(self, limits):
+        with pytest.raises(ValueError, match='is reserved by the name shape'):
+            UpperLimit2DPlot({'dataset_2': limits,
+                              'other': make_limits(offset=1.5)})
 
     def test_a_scoped_label_names_one_dataset(self, plot):
         plot.label_map['run2.expected'] = 'Run 2 expected'
@@ -152,6 +308,50 @@ class TestDatasetMapping:
         plot.draw('m', datasets=['a'])
         assert 'a.expected' in plot.handles
         assert 'expected' not in plot.handles
+
+
+class TestPositionOverflow:
+    """The class colors positions two and three; a dataset drawn past them
+    would take the first dataset's colors, which is what the positions
+    exist to prevent."""
+
+    REPEATED = 'repeat the colors of the first'
+
+    @staticmethod
+    def _four():
+        return {f'd{i}': make_limits(offset=0.5 * i) for i in range(1, 5)}
+
+    def test_a_dataset_past_the_last_position_warns(self, capsys):
+        plot = UpperLimit2DPlot(self._four())
+        plot.draw('m', datasets=list(self._four()))
+        printed = capsys.readouterr().out
+        assert self.REPEATED in printed
+        assert 'dataset_4.expected' in printed
+
+    def test_a_colored_dataset_past_the_last_position_is_silent(self, capsys):
+        # the caller told it apart by name, so there is nothing to say
+        plot = UpperLimit2DPlot(self._four())
+        plot.color_map['d4.expected'] = 'green'
+        plot.color_map['d4.observed'] = 'green'
+        plot.draw('m', datasets=list(self._four()))
+        assert self.REPEATED not in capsys.readouterr().out
+
+    def test_a_colored_position_past_the_last_is_silent(self, capsys):
+        plot = UpperLimit2DPlot(self._four())
+        plot.color_map['dataset_4.expected'] = 'green'
+        plot.color_map['dataset_4.observed'] = 'green'
+        plot.draw('m', datasets=list(self._four()))
+        assert self.REPEATED not in capsys.readouterr().out
+
+    def test_the_positions_the_class_colors_are_silent(self, capsys):
+        plot = UpperLimit2DPlot({'a': make_limits(), 'b': make_limits(offset=1),
+                                 'c': make_limits(offset=2)})
+        plot.draw('m', datasets=['a', 'b', 'c'])
+        assert self.REPEATED not in capsys.readouterr().out
+
+    def test_a_lone_dataset_is_not_a_comparison(self, capsys):
+        UpperLimit2DPlot(make_limits()).draw('m')
+        assert self.REPEATED not in capsys.readouterr().out
 
 
 class TestScanValueResolution:
@@ -475,10 +675,10 @@ class TestHatching:
     def test_a_dataset_scoped_hatch_reaches_one_dataset(self, limits):
         plot = UpperLimit2DPlot(
             {'a': limits, 'b': make_limits(offset=1.5)},
-            styles={'b.1sigma.fill_between': {'hatch': '///'}})
-        plot.draw('m', datasets=['a', 'b'])
+            styles={'b.1sigma.fill_between': {'hatch': 'oo'}})
+        plot.draw('m', datasets=['a', 'b'], draw_errorband=True)
         hatches = [c.get_hatch() for c in plot.axes[0].collections]
-        assert hatches.count('///') == 1
+        assert hatches.count('oo') == 1
 
 
 

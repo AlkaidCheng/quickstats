@@ -509,29 +509,67 @@ class TestTextStyleCollisions:
 
 
 class TestDataForms:
-    """Wide frame vs dict-of-frames, shared specs, and sparse series."""
+    """The index gives the rows and each series names its own value and
+    uncertainty columns."""
 
     @pytest.fixture(autouse=True)
     def _close_figures(self):
         yield
         plt.close('all')
 
-    def test_dict_data_shared_spec(self):
-        a = pd.DataFrame({'mu': [1.0, 2.0], 'u': [0.1, 0.2]},
-                         index=['r1', 'r2'])
-        b = pd.DataFrame({'mu': [3.0]}, index=['r3']).assign(u=0.3)
-        plot = ForestPlot({'X': a, 'Y': b}, series_map={'value': 'mu', 'u': 'u'})
+    def test_two_series_read_their_own_columns(self):
+        df = pd.DataFrame({'x_mu': [1.0, 2.0], 'x_u': [0.1, 0.2],
+                           'y_mu': [1.5, 2.5], 'y_u': [0.15, 0.25]},
+                          index=['r1', 'r2'])
+        plot = ForestPlot(df, series_map={'X': {'value': 'x_mu', 'u': 'x_u'},
+                                          'Y': {'value': 'y_mu', 'u': 'y_u'}})
         ax = plot.draw()
-        # rows = index union in first-seen order
+        assert [t.get_text() for t in ax.get_yticklabels()] == ['r1', 'r2']
+        assert len([line for line in ax.lines if line.get_marker() == 'o']) == 4
+
+    def test_a_series_may_cover_only_some_rows(self):
+        # an empty cell draws no marker for that series on that row, so
+        # a series need not cover every row
+        df = pd.DataFrame({'x_mu': [1.0, 2.0, 3.0], 'x_u': [0.1, 0.2, 0.3],
+                           'y_mu': [1.5, np.nan, np.nan],
+                           'y_u': [0.15, np.nan, np.nan]},
+                          index=['r1', 'r2', 'r3'])
+        plot = ForestPlot(df, series_map={'X': {'value': 'x_mu', 'u': 'x_u'},
+                                          'Y': {'value': 'y_mu', 'u': 'y_u'}})
+        ax = plot.draw()
         assert [t.get_text() for t in ax.get_yticklabels()] == \
             ['r1', 'r2', 'r3']
-        # sparse: Y has no r1/r2 entry and X no r3, so 3 markers total
-        assert len([line for line in ax.lines if line.get_marker() == 'o']) == 3
+        assert len([line for line in ax.lines if line.get_marker() == 'o']) == 4
 
-    def test_dict_data_missing_spec_raises(self):
+    def test_columns_no_series_names_are_ignored(self):
+        df = pd.DataFrame({'mu': [1.0], 'u': [0.1], 'unused': [9.9]},
+                          index=['r1'])
+        ax = ForestPlot(df, series_map={'X': {'value': 'mu', 'u': 'u'}}).draw()
+        assert len([line for line in ax.lines if line.get_marker() == 'o']) == 1
+
+    def test_a_series_naming_a_missing_column_raises(self):
+        df = pd.DataFrame({'mu': [1.0], 'u': [0.1]}, index=['r1'])
+        with pytest.raises(ValueError, match='missing'):
+            ForestPlot(df, series_map={'X': {'value': 'nope', 'u': 'u'}})
+
+    def test_add_series_reads_the_same_frame(self):
+        df = pd.DataFrame({'x_mu': [1.0], 'x_u': [0.1],
+                           'y_mu': [2.0], 'y_u': [0.2]}, index=['r1'])
+        plot = ForestPlot(df, series_map={'X': {'value': 'x_mu', 'u': 'x_u'}})
+        plot.add_series('Y', {'value': 'y_mu', 'u': 'y_u'})
+        ax = plot.draw()
+        assert len([line for line in ax.lines if line.get_marker() == 'o']) == 2
+
+    def test_a_mapping_of_frames_is_refused(self):
+        # the constructor takes one frame, so a mapping is a caller error
         a = pd.DataFrame({'mu': [1.0], 'u': [0.1]}, index=['r1'])
-        with pytest.raises(ValueError, match='no data'):
-            ForestPlot({'X': a}, series_map={'Z': {'value': 'mu', 'u': 'u'}})
+        with pytest.raises(TypeError, match='must be a pandas DataFrame'):
+            ForestPlot({'X': a}, series_map={'X': {'value': 'mu', 'u': 'u'}})
+
+    def test_a_spec_not_keyed_by_series_name_is_refused(self):
+        df = pd.DataFrame({'mu': [1.0], 'u': [0.1]}, index=['r1'])
+        with pytest.raises(ValueError, match='keyed by series name'):
+            ForestPlot(df, series_map={'value': 'mu', 'u': 'u'})
 
     def test_nan_nominal_skips_entry(self):
         df = pd.DataFrame({'mu': [1.0, np.nan], 'u': [0.1, 0.2]},

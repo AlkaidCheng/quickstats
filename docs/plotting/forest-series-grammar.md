@@ -104,11 +104,9 @@ ForestPlot(
 )
 ```
 
-Spec insertion order is the band stacking order (first underneath). Two data
-layouts, one contract: a single wide frame (all series read from it), or a
-dict keyed by series name — the two-experiments reality — whose rows are the
-index union in first-seen order. With dict data and identical column layouts,
-one shared `SeriesSpec` may be passed for all keys. Series can also be added
+Spec insertion order is the band stacking order (first underneath). The
+DataFrame's index gives the rows and each series names its own columns; an
+empty cell draws no marker for that series on that row. Series can also be added
 incrementally with `add_series(name, spec)`, or — for a quick single-series
 plot — bound at draw time:
 

@@ -196,6 +196,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- ForestPlot's per-series mapping of DataFrames; one DataFrame holds every series, each naming its own columns. (!594)
 - ScoreDistributionPlot.draw's nbins argument and the resolve_plot_options method. (!586)
 - TwoPanel1DPlot's legend_order_upper and legend_order_lower draw options; the legend_order option orders both panels. (!585)
 - The sec_data option of TestStatisticDistributionPlot. (!571)

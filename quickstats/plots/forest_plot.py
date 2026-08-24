@@ -75,58 +75,80 @@ _POSITIONAL_ALIAS_RE = re.compile(r"unc\d+$")
 
 
 class ForestPlot(AbstractPlot):
-    r"""Forest plot: point estimates with error bands, one row per compared item.
+    r"""Forest plot: point estimates with error bands, one row per item.
 
-    The pieces of the plot:
+    Compare one measurement across several items on a single figure —
+    in the typical use case a signal strength across the analyses,
+    channels or parameters of a combination. Each item takes a row, laid
+    out top-to-bottom from the data index, showing its value and the
+    uncertainty around it.
 
-    * **Row** — one horizontal line of the plot, holding the results of one
-      compared item (one analysis, one channel, one parameter, ...). The
-      rows come from the DataFrame index and are laid out top-to-bottom.
-    * **Series** — one named set of results with one value per row, for
-      example the observed measurements across all analyzes. A series draws
-      one marker per row; when several series are declared, each row shows
-      one marker per series, offset vertically around the row's position.
-    * **Uncertainty** — a named error band belonging to a series, for
-      example its statistical or systematic error. A series may carry any
-      number of them; each draws as an error bar or a filled band around
-      the marker, stacked in declaration order, and each appears in the
-      legend under its name.
-    * **Value text** — an optional numeric annotation next to each marker,
-      e.g. ``1.09 ± 0.12`` (``config['show_values']``).
-    * **Row band** — the alternating background shading behind the rows
-      that makes long plots easier to read across.
-    * **Group label** — a text label spanning a contiguous block of rows,
-      e.g. an experiment name over its analyzes (the `group_labels` draw
-      option).
+    One named set of results is a *series*: it draws one marker per row
+    and carries any number of named *uncertainties*, each an error bar
+    or a filled band around that marker, stacked in declaration order
+    and named in the legend. Several series can share the rows — each
+    row then showing one marker per series, offset around its position
+    — so a reader sees both how the items compare and how they differ
+    between series.
 
-    The columns of `data` bind to series in one of two ways. To draw a
-    single series — one value per row — name the columns at draw time:
+    Three further options: the numeric *value text* beside each
+    marker, e.g. ``1.09 ± 0.12``, is ``config['show_values']``; the
+    alternating *row bands* are ``config['draw_row_bands']``; and the
+    *group labels* titling contiguous blocks of rows, e.g. an
+    experiment name over its analyses, are the `group_labels` draw
+    option. Every customization map (`color_map`, `label_map`, dotted `styles`
+    keys, `legend_order`) is keyed by the row, series and uncertainty
+    names, alone or dotted together as in ``'combined.observed.stat'``
+    (row ``combined``, series ``observed``, band ``stat``); the
+    full naming reference lives in
+    :doc:`/plotting/forest-series-grammar`.
 
-    >>> ForestPlot(df).draw("mu", errors="err")
+    Examples
+    --------
+    A minimal single-series plot, binding the columns at draw time::
 
-    For multiple series, reuse across draws, and full customization,
-    declare them up front through `series_map`:
+        df = pd.DataFrame({"mu": [1.09, 0.98], "err": [0.12, 0.21]},
+                          index=["Combined", "ggF"])
+        ForestPlot(df).draw("mu", errors="err", xlabel=r"$\hat{\mu}$")
 
-    >>> ForestPlot(df, series_map={
-    ...     "observed": {"value": "obs", "stat": "obs_stat"},
-    ...     "expected": {"value": "exp", "stat": "exp_stat"},
-    ... }).draw(legend_merge={"observed": True})
+    The same data with value texts next to the markers, a separating
+    line between the rows, and a group label spanning both rows::
 
-    Every customization map (`color_map`, `label_map`, dotted `styles` keys,
-    `legend_order`, `config_map`) is keyed by the same names (rows, series
-    and uncertainties), optionally combined into dotted scopes such as
-    ``'bbyy.observed.stat'``; see the Notes for the full grammar. `config_map`
-    is the exception: only the domain-scoped options
-    (:attr:`DOMAIN_SCOPED_CONFIG`) take a scope.
+        ForestPlot(df, config={"show_values": True}).draw(
+            "mu", errors="err", xlabel=r"$\hat{\mu}$",
+            line_indices=[1], group_labels=[(0, 1, "Run 2")])
+
+    Two series with stat/syst bands and merged, custom-labeled legend
+    entries::
+
+        df = pd.DataFrame({
+            "obs": [1.09, 0.98], "obs_stat": [0.10, 0.15],
+            "s_lo": [0.05, 0.08], "s_hi": [0.06, 0.09],
+            "exp": [1.00, 1.00], "exp_stat": [0.12, 0.18],
+            "e_lo": [0.06, 0.10], "e_hi": [0.07, 0.11],
+        }, index=["Combined", "ggF"])
+        plotter = ForestPlot(
+            df,
+            series_map={
+                "observed": {"value": "obs", "stat": "obs_stat",
+                             "syst": ("s_lo", "s_hi")},
+                "expected": {"value": "exp", "stat": "exp_stat",
+                             "syst": ("e_lo", "e_hi")},
+            },
+            color_map={"observed": "k"},
+            label_map={"observed": r"Observed (stat $\oplus$ syst)"},
+        )
+        plotter.draw(legend_merge={"observed": True, "expected": ["stat"]},
+                     legend_order=["observed", "expected", "expected.syst"])
 
     Parameters
     ----------
-    data : pandas.DataFrame or dict[str, pandas.DataFrame]
-        A single wide DataFrame (all series read their columns from it;
-        rows are its index), or a dict keyed by series name with one
-        DataFrame per series (rows are the index union in first-seen
-        order). Dict keys must match the `series_map` keys.
-    series_map : dict[str, SeriesSpec] or SeriesSpec, optional
+    data : pandas.DataFrame
+        The plotted results. The index gives the row names, drawn
+        top-to-bottom, and the columns hold the values and
+        uncertainties `series_map` names; any other column is ignored.
+        An empty cell draws no marker for that series on that row.
+    series_map : dict[str, SeriesSpec], optional
         The series to draw and the columns each one reads, keyed by series
         name. In each spec, the reserved ``'value'`` key names the column
         holding the series' central values; every other key declares one
@@ -147,30 +169,35 @@ class ForestPlot(AbstractPlot):
             }
 
         Spec insertion order is the band stacking order (first underneath).
-        With dict-form `data` and identical column layouts, a single
-        ``SeriesSpec`` may be passed and is applied to every dict key.
         Series may also be added incrementally with :meth:`add_series`, or
         a single series bound at draw time through
-        ``draw(value=..., errors=...)``.
+        ``draw(value=..., errors=...)``. Row, series and uncertainty
+        names must be strings without ``'.'`` or ``'*'``, distinct
+        across the three kinds (uncertainty names may repeat across
+        series), and outside the small reserved set
+        (:attr:`RESERVED_NAMES`).
     color_map : dict[str, ColorType], optional
-        Color overrides keyed by the grammar above. The marker resolves
-        ``<row>.<series>`` -> ``<series>``; a band resolves
-        ``<row>.<series>.<unc>`` -> ``<series>.<unc>`` -> ``<unc>`` and then
-        *inherits the marker chain* (so a bare series color is the series'
-        identity: marker and bands together), before falling back to the
-        styles and finally the color cycle (one cycle color per drawn
-        series, in draw order). Texts resolve their full domain, then their
-        role word (``value_text``, ``target_label``, ``group_label``).
+        Color overrides keyed as ``<series>`` or ``<row>.<series>`` for
+        a marker, and ``<unc>``, ``<series>.<unc>`` or
+        ``<row>.<series>.<unc>`` for an uncertainty band, the most
+        specific key present winning (``'observed'``,
+        ``'observed.stat'``, ``'combined.observed.stat'``). A bare
+        series key colors that series' identity, its marker and its
+        bands together; a longer key recolors one band, or one row's
+        entry alone. A series no key addresses takes the next color of
+        `color_cycle`. The texts take ``'value_text'``,
+        ``'target_label'`` and ``'group_label'``, each optionally
+        prefixed by the names it belongs to. The full resolution order
+        lives in :doc:`/plotting/forest-series-grammar`.
     color_cycle : ColormapType, optional
         The color cycle unmapped series fall back to, consumed one color
         per drawn series in draw order. Defaults to the class palette
         (:attr:`ForestPlot.COLOR_CYCLE`).
     label_map : dict[str, str], optional
-        Label overrides keyed by the grammar above. Bare ``<row>`` keys
-        rename a row everywhere it is displayed. Legend entries resolve
-        their registered key with suffix fallback (e.g.
-        ``<row>.<series>.<unc>`` -> ``<series>.<unc>`` -> ``<unc>``) and
-        default to the series / uncertainty name itself. The
+        Label overrides, keyed like `color_map`, plus a bare ``<row>``
+        key renaming a row everywhere it is displayed. A legend entry
+        takes its most specific key present and defaults to the series
+        or uncertainty name itself. The
         ``'value_text'`` key holds the value-text template, a ``%(name)s``
         format string filled per (row, series) with ``%(value)``, and per
         uncertainty ``u`` with ``%(u)`` (symmetric only), ``%(u_lo)`` and
@@ -190,27 +217,29 @@ class ForestPlot(AbstractPlot):
         ``group_label_frame`` (the :class:`~matplotlib.patches.FancyBboxPatch`
         behind each group label; its ``boxstyle`` key takes matplotlib's
         own box-style names ``'square'``, ``'round'``, ``'round4'``, ...,
-        sized by ``pad``), and the text roles ``value_text.text``,
-        ``target_label.text``, ``group_label.text``.
-        Any entry can be scoped with the grammar's dotted keys, e.g.
+        sized by ``pad``), and the text roles ``value_text.text`` (the
+        value annotations), ``target_label.text`` (the row names when
+        they are drawn inside the axes rather than as tick labels) and
+        ``group_label.text``.
+        Any entry can be scoped to one series, band or row with dotted
+        keys, e.g.
         ``styles['stat.errorbar']`` (every series' stat band),
         ``styles['CMS.plot']`` (one series' markers),
         ``styles['ATLAS.stat.errorbar']`` (one series' stat band).
     config : dict, optional
         Plot configuration. Each option is documented at its default in
         :attr:`ForestPlot.CONFIG`; the sizing options are covered in
-        :doc:`/plotting/forest-series-grammar`. A domain-scoped option may
-        also be given here as a dotted ``config['<domain>.<option>']`` key;
-        this is `config_map` shorthand, exactly as a dotted `styles` key is
-        `styles_map` shorthand.
+        :doc:`/plotting/forest-series-grammar`. An option that takes a
+        per-name scope (:attr:`DOMAIN_SCOPED_CONFIG`) may also be given
+        here under a dotted key (``config['observed.show_values']``),
+        equivalent to the matching `config_map` entry.
     styles_map : dict, optional
         Per-object style overrides, e.g.
-        ``styles_map['comb.ATLAS'] = {'plot': {'markersize': 14}}``: the
-        two-level spelling of the dotted `styles` keys, held in the same
-        store and cascading by suffix/specificity identically. At the
-        same key, `styles` wins over `styles_map`.
+        ``styles_map['combined.ATLAS'] = {'plot': {'markersize': 14}}``: the
+        two-level spelling of the dotted `styles` keys, resolved
+        identically. At the same key, `styles` wins over `styles_map`.
     config_map : dict, optional
-        Per-scope overrides for the domain-scoped config options only
+        Per-scope overrides for the scoped config options only
         (:attr:`DOMAIN_SCOPED_CONFIG`); every other option is global and must
         be set through `config`. The innermost (last) scope of each key names
         the object the option addresses:
@@ -231,67 +260,6 @@ class ForestPlot(AbstractPlot):
         Index of the matplotlib figure to draw on.
     verbosity : int or str, default 'INFO'
         Logging verbosity, forwarded to the base class.
-
-    Notes
-    -----
-    **The naming grammar.** Three name categories combine into one dotted
-    domain per drawable object: ``<row>`` (an index entry), ``<series>`` (a
-    key of `series_map`, or the value column of the single-series
-    ``draw(value=...)`` shortcut) and ``<unc>`` (a
-    series-spec key other than the ``'value'`` binding keyword). That domain
-    (or a suffix of it) is the key in *every* map:
-
-    ================  ==============================  =========================
-    object            full domain                     generic forms
-    ================  ==============================  =========================
-    series marker     ``<row>.<series>``              ``<series>``
-    uncertainty band  ``<row>.<series>.<unc>``        ``<series>.<unc>``, ``<unc>``
-    value text        ``<row>.<series>.value_text``   ``<series>.value_text``, ``value_text``
-    row-name text     ``<row>.target_label``          ``target_label``
-    row band          ``<row>.<phase>.row_band``      ``<phase>.row_band``, ``row_band``
-    group label       ``<group>.group_label``         ``group_label``
-    ================  ==============================  =========================
-
-    Legend entries are registered under exactly these strings (``<series>``,
-    ``<series>.<unc>``, ``<row>.<series>``, ``<row>.<series>.<unc>``), so the
-    key written in `label_map` / `legend_order` is the entry seen in the
-    legend. Row, series and uncertainty names must be dot-free and pairwise
-    distinct across categories (validated; uncertainty names may repeat
-    across series). ``'value_text'``, ``'target_label'`` and
-    ``'group_label'`` are reserved role words. The full reference, with the color and label chains,
-    lives in :doc:`/plotting/forest-series-grammar`.
-
-    Examples
-    --------
-    A minimal single-series plot, binding the columns at draw time::
-
-        df = pd.DataFrame({"mu": [1.09, 0.98], "err": [0.12, 0.21]},
-                          index=["Combined", "ggF"])
-        ForestPlot(df).draw("mu", errors="err", xlabel=r"$\hat{\mu}$")
-
-    The same data with value texts next to the markers, a separating line
-    above the first row, and a group label spanning both rows::
-
-        ForestPlot(df, config={"show_values": True}).draw(
-            "mu", errors="err", xlabel=r"$\hat{\mu}$",
-            line_indices=[1], group_labels=[(0, 1, "Run 2")])
-
-    Two series with stat/syst bands and merged, custom-labeled legend
-    entries::
-
-        plotter = ForestPlot(
-            df,
-            series_map={
-                "observed": {"value": "obs", "stat": "obs_stat",
-                             "syst": ("s_lo", "s_hi")},
-                "expected": {"value": "exp", "stat": "exp_stat",
-                             "syst": ("e_lo", "e_hi")},
-            },
-            color_map={"observed": "k"},
-            label_map={"observed": r"Observed (stat $\oplus$ syst)"},
-        )
-        plotter.draw(legend_merge={"observed": True, "expected": ["stat"]},
-                     legend_order=["observed", "expected", "expected.syst"])
     """
 
     STYLES = {
@@ -487,7 +455,7 @@ class ForestPlot(AbstractPlot):
 
     def __init__(
         self,
-        data: Union[pd.DataFrame, dict[str, pd.DataFrame]],
+        data: pd.DataFrame,
         series_map: Optional[Union[dict[str, SeriesSpec], SeriesSpec]] = None,
         color_map: Optional[dict[str, ColorType]] = None,
         color_cycle: Optional[ColormapType] = None,
@@ -500,25 +468,26 @@ class ForestPlot(AbstractPlot):
         figure_index: Optional[int] = None,
         verbosity: Union[int, str] = "INFO",
     ) -> None:
-        self._shared_frame, self._data_map = self._normalize_data(data)
+        if not isinstance(data, pd.DataFrame):
+            raise TypeError(
+                "`data` must be a pandas DataFrame whose index holds the row "
+                "names and whose columns hold each series' values and "
+                f"uncertainties; got {type(data).__name__}."
+            )
         self._series_specs: dict[str, dict[str, Any]] = {}
 
         effective: dict[str, SeriesSpec] = {}
         if series_map:
-            # a bare SeriesSpec (its 'value' entry is a column name, not a
-            # nested spec) is shared across every dict-form series
+            # a bare SeriesSpec (its 'value' entry is a column name, not
+            # a nested spec) names no series, so it cannot be placed
             if "value" in series_map and not any(
                 isinstance(value, dict) for value in series_map.values()
             ):
-                if self._shared_frame is not None:
-                    raise ValueError(
-                        "a single shared SeriesSpec requires dict-form "
-                        "`data` (one DataFrame per series); with a single "
-                        "DataFrame pass series_map={<series name>: <spec>}."
-                    )
-                effective.update(dict.fromkeys(self._data_map, series_map))
-            else:
-                effective.update(series_map)
+                raise ValueError(
+                    "`series_map` must be keyed by series name, each entry "
+                    "one SeriesSpec: series_map={<series name>: <spec>}."
+                )
+            effective.update(series_map)
 
         super().__init__(
             color_map=color_map,
@@ -533,44 +502,13 @@ class ForestPlot(AbstractPlot):
             verbosity=verbosity,
         )
 
+        self.data = data
         for name, spec in effective.items():
             self.add_series(name, spec)
-
-        if self._data_map and set(self._data_map) - set(self._series_specs):
-            unmatched = sorted(set(self._data_map) - set(self._series_specs))
-            raise ValueError(
-                f"`data` holds frames for series without a spec: {unmatched}; "
-                "declare them in `series_map` (or pass one shared spec)."
-            )
 
     # ------------------------------------------------------------------ #
     # input validation & series bookkeeping                              #
     # ------------------------------------------------------------------ #
-
-    @staticmethod
-    def _normalize_data(
-        data: Union[pd.DataFrame, dict[str, pd.DataFrame]],
-    ) -> tuple[Optional[pd.DataFrame], dict[str, pd.DataFrame]]:
-        """Return ``(shared_frame, {series: frame})`` for either data form.
-
-        For a single wide frame, ``shared_frame`` is that frame and the map
-        is empty until series are declared; for dict-form data,
-        ``shared_frame`` is None and the map holds one frame per series.
-        """
-        if isinstance(data, pd.DataFrame):
-            return data, {}
-        if isinstance(data, dict):
-            for key, frame in data.items():
-                if not isinstance(frame, pd.DataFrame):
-                    raise TypeError(
-                        f"`data[{key!r}]` must be a pandas DataFrame, got "
-                        f"{type(frame).__name__}."
-                    )
-            return None, dict(data)
-        raise TypeError(
-            "`data` must be a pandas DataFrame or a dict of DataFrames "
-            f"keyed by series name; got {type(data).__name__}."
-        )
 
     def add_series(self, name: str, spec: SeriesSpec,
                    transient: bool = False) -> None:
@@ -603,11 +541,18 @@ class ForestPlot(AbstractPlot):
             redraw drops them (used by the single-series
             ``draw(value=..., errors=...)`` shortcut).
 
+        Notes
+        -----
+        The columns are checked against the constructor's DataFrame
+        here, so a spec naming a column it does not hold raises at
+        declaration rather than at draw.
+
         Raises
         ------
         ValueError
             On a malformed spec, a name collision, a reserved or dotted
-            name, a respecified series, or missing columns.
+            name, a respecified series, or columns missing from the
+            series' frame.
         TypeError
             On wrong spec types.
         """
@@ -654,38 +599,37 @@ class ForestPlot(AbstractPlot):
                     f"2-tuple of column names, got {columns!r}."
                 )
 
-        frame = self._data_map.get(name, self._shared_frame)
-        if frame is None:
-            raise ValueError(
-                f"series {name!r} has no data: dict-form `data` holds no "
-                "frame under this name."
-            )
+        frame = self.data
 
-        # Rows are looked up whole (never parsed as dotted scopes), so a
-        # non-string index (e.g. integer mass points) is a legal set of
-        # row names. Coerce it to str on a copy so name registration, the
-        # `rows` property and the `frame.loc[row]` lookups in draw all agree
-        # on str labels, without mutating the caller's frame; an all-str index
-        # is left untouched. The duplicate check runs afterwards so a collision
-        # the coercion creates (e.g. 1 and '1') is still caught.
-        if any(not isinstance(label, str) for label in frame.index):
-            frame = frame.rename(index=str)
+        if frame is not None:
+            # Rows are looked up whole (never parsed as dotted scopes), so a
+            # non-string index (e.g. integer mass points) is a legal set of
+            # row names. Coerce it to str on a copy so name registration, the
+            # `rows` property and the `frame.loc[row]` lookups in draw all
+            # agree on str labels, without mutating the caller's frame; an
+            # all-str index is left untouched. The duplicate check runs
+            # afterwards so a collision the coercion creates (e.g. 1 and '1')
+            # is still caught.
+            if any(not isinstance(label, str) for label in frame.index):
+                frame = frame.rename(index=str)
 
-        if frame.index.has_duplicates:
-            duplicated = sorted(map(str, frame.index[frame.index.duplicated()]))
-            raise ValueError(
-                f"series {name!r}: the DataFrame index contains duplicate "
-                f"row name(s): {duplicated}; row names must be unique."
-            )
-        required = {value_column}
-        for lower, upper in uncertainties.values():
-            required.update((lower, upper))
-        missing = sorted(required.difference(frame.columns))
-        if missing:
-            raise ValueError(
-                f"series {name!r}: DataFrame is missing required "
-                f"column(s): {', '.join(missing)}"
-            )
+            if frame.index.has_duplicates:
+                duplicated = sorted(
+                    map(str, frame.index[frame.index.duplicated()]))
+                raise ValueError(
+                    f"series {name!r}: the DataFrame index contains "
+                    f"duplicate row name(s): {duplicated}; row names must "
+                    "be unique."
+                )
+            required = {value_column}
+            for lower, upper in uncertainties.values():
+                required.update((lower, upper))
+            missing = sorted(required.difference(frame.columns))
+            if missing:
+                raise ValueError(
+                    f"series {name!r}: DataFrame is missing required "
+                    f"column(s): {', '.join(missing)}"
+                )
 
         # register this call's atoms atomically: the series name, then the
         # uncertainties (guarded by the positional-alias check), then the rows.
@@ -712,8 +656,9 @@ class ForestPlot(AbstractPlot):
                         "such as 'stat' or 'syst'."
                     )
                 register(unc, "uncertainty")
-            for row in frame.index:
-                register(row, "row")
+            if frame is not None:
+                for row in frame.index:
+                    register(row, "row")
         except Exception:
             for atom in newly_registered:
                 self._name_roles.pop(atom, None)
@@ -725,8 +670,6 @@ class ForestPlot(AbstractPlot):
             "symmetric": symmetric,
             "frame": frame,
         }
-        if name not in self._data_map:
-            self._data_map[name] = frame
 
     def _register_series_atoms(self, name: str, transient: bool = False) -> None:
         """Bind a declared series' naming atoms — its name, its uncertainty
@@ -736,8 +679,9 @@ class ForestPlot(AbstractPlot):
         self._register_name(name, "series", transient=transient)
         for unc in spec["uncs"]:
             self._register_name(unc, "uncertainty", transient=transient)
-        for row in spec["frame"].index:
-            self._register_name(row, "row", transient=transient)
+        if spec["frame"] is not None:
+            for row in spec["frame"].index:
+                self._register_name(row, "row", transient=transient)
 
     def reset_metadata(self) -> None:
         """Reset the draw metadata, dropping the collected value texts."""
@@ -746,12 +690,8 @@ class ForestPlot(AbstractPlot):
 
     @property
     def rows(self) -> list[str]:
-        """All row names: the index union across series, first-seen order."""
-        seen: dict[str, None] = {}
-        for spec in self._series_specs.values():
-            for row in spec["frame"].index:
-                seen.setdefault(str(row))
-        return list(seen)
+        """All row names, in the order the data index gives them."""
+        return [str(row) for row in self.data.index]
 
     def resolve_targets(
         self,
@@ -768,12 +708,17 @@ class ForestPlot(AbstractPlot):
         self,
         series: Optional[Sequence[str]] = None,
     ) -> list[str]:
-        """Validate and return the series to render, in order."""
+        """Validate and return the series to render, in order.
+
+        ``None`` selects every declared series.
+        """
         if not self._series_specs:
             raise RuntimeError(
                 "no series declared; pass `series_map` to the constructor "
                 "or call add_series() before draw()."
             )
+        if series is None:
+            return list(self._series_specs)
         return self._resolve_selection(
             series, list(self._series_specs), "series"
         )
@@ -832,10 +777,11 @@ class ForestPlot(AbstractPlot):
             column>), ...}``). Requires `value`.
         targets : sequence of str, optional
             Rows to render, in display order top-to-bottom. Defaults to
-            all rows (the index union across series, first-seen order).
+            all rows, in the order the data index gives them.
         series : sequence of str, optional
-            Series to render, in order. Defaults to every declared series
-            in specification order. Within a row, series are dodged
+            Series to render, in order. Defaults to every declared
+            series, in specification order; naming a series
+            without data raises. Within a row, series are dodged
             vertically (``config['series_offset']``, auto-sized by default),
             first series on top.
         line_indices : sequence of int, optional
@@ -911,10 +857,9 @@ class ForestPlot(AbstractPlot):
         logx : bool, default False
             Whether to use a log scale on the x-axis.
         legend_order : sequence of str, optional
-            Ordered list of legend keys to display, validated against the
-            registered entries (an unknown key raises, listing what is
-            available). Registered keys are ``'<series>'``,
-            ``'<series>.<unc>'`` and the per-row
+            Ordered list of legend entries to display; an unknown name
+            raises, listing what is available. The entry names are
+            ``'<series>'``, ``'<series>.<unc>'`` and the per-row
             ``'<row>.<series>[.<unc>]'`` forms. Passing any value here
             forces the legend even when ``config['draw_legend']`` is
             ``False``. The default order lists, per drawn series: the
@@ -1161,7 +1106,6 @@ class ForestPlot(AbstractPlot):
                 # its spec, its frame binding and its transient atoms, so a
                 # later add_series is free to reuse the names
                 spec = self._series_specs.pop(value, None)
-                self._data_map.pop(value, None)
                 if spec is not None:
                     for atom in {value, *spec["uncs"], *spec["frame"].index}:
                         entry = self._name_roles.get(atom)

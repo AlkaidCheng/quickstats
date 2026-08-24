@@ -13,8 +13,42 @@ from .template import create_transform
 from .colors import ColorType, ColormapType
 
 class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
-    """
-    Class for plotting 1D likelihood scans with confidence levels.
+    r"""
+    Plot 1D likelihood scans: one curve of the test statistic against
+    the scanned parameter per dataset, with horizontal lines marking
+    the requested sigma or confidence levels and, optionally, an
+    annotation of the allowed intervals where each curve stays below
+    a level.
+
+    Examples
+    --------
+    A parabolic scan of a signal strength, with the default 1- and
+    2-sigma level lines::
+
+        x = np.linspace(-2, 2, 81)
+        df = pd.DataFrame({'mu': x, 'qmu': x ** 2})
+        Likelihood1DPlot(df).draw('mu', xlabel=r'$\mu$')
+
+    An observed and an expected scan overlaid, with the 68% and 95% CL
+    intervals stated on the plot::
+
+        df_obs = pd.DataFrame({'mu': x, 'qmu': (x - 0.2) ** 2})
+        df_exp = pd.DataFrame({'mu': x, 'qmu': x ** 2})
+        Likelihood1DPlot(
+            {'obs': df_obs, 'exp': df_exp},
+            label_map={'obs': 'Observed', 'exp': 'Expected'},
+        ).draw('mu', sigma_levels=None, confidence_levels=(0.68, 0.95),
+               draw_level_intervals=True)
+
+    Restyled level lines, and a three-decimal interval annotation
+    placed in the upper left::
+
+        Likelihood1DPlot(
+            df,
+            styles={'level_line': {'color': 'black', 'linestyle': ':'}},
+            label_map={'level_interval.interval': '[%(lo).3f, %(hi).3f]'},
+            config={'level_interval': {'loc': (0.05, 0.9), 'dy': 0.06}},
+        ).draw('mu', draw_level_intervals=True)
     """
 
     DOF: int = 1
@@ -88,7 +122,7 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         figure_index: Optional[int] = None,
         verbosity: Union[int, str] = 'INFO'
     ) -> None:
-        """
+        r"""
         Initialize Likelihood1DPlot.
 
         Parameters
@@ -101,19 +135,37 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         color_cycle : ColormapType, optional
             Color cycle for automatic color assignment.
         color_cycle_map : dict, optional
-            Per-target color-cycle overrides, replacing the color cycle
-            for the targets they address.
+            Per-dataset color-cycle overrides, replacing the color cycle
+            for the datasets they address.
         label_map : dict, optional
-            Display label overrides by dataset name.
+            Display label overrides by dataset name, plus the templates
+            of the generated texts (the placeholder syntax is documented
+            in docs/plotting/label-templates.md):
+
+            - ``confidence_level`` / ``sigma_level``: the level-line
+              texts (``'%(level_percent).0f%% CL'`` and
+              ``'%(level).0g $\sigma$'`` by default).
+            - ``interval_text``: one interval-annotation line per level,
+              filled with the level label, the axis label and the
+              formatted intervals.
+            - ``interval_main_text``: an optional heading above the
+              interval lines (none by default).
+            - ``level_interval.interval``: one allowed range
+              (``'[%(lo).2f, %(hi).2f]'`` by default, with the decimal
+              precision part of the template);
+              ``level_interval.separator`` joins multiple ranges. A
+              dataset name may prefix these two to override them for
+              that dataset alone (``'obs.level_interval.interval'``).
         styles : dict or str, optional
             Global style overrides.
         styles_map : dict, optional
-            Per-domain style overrides, merged over `styles`.
+            Per-dataset style overrides, merged over `styles`.
         config : dict, optional
-            Plot configuration overrides. See
-            :attr:`Likelihood1DPlot.CONFIG`.
+            Plot configuration overrides. ``level_interval`` places the
+            interval annotations: ``loc`` is the axes-fraction position
+            of the block and ``dy`` the vertical spacing between lines.
         config_map : dict, optional
-            Per-domain configuration overrides.
+            Per-dataset configuration overrides.
         template : dict or str, optional
             Template configuration merged beneath the explicit options: the
             name of a class template (see :attr:`TEMPLATES`), the path to a
@@ -310,8 +362,10 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
             The allowed ranges of one level: a single entry of the
             mapping :meth:`get_intervals` returns.
         domain : str, optional
-            The data target being annotated; scopes the label lookups
-            (``'<domain>.level_interval.interval'`` and so on).
+            The dataset being annotated; scopes the label lookups (a
+            dataset named ``'obs'`` reads
+            ``'obs.level_interval.interval'`` and
+            ``'obs.level_interval.separator'``).
         """
         target = ('level_interval' if domain is None
                   else f'{domain}.level_interval')
@@ -342,34 +396,40 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         confidence_levels: Optional[tuple[float, ...]] = None
     ) -> Any:
         r"""
-        Draw likelihood profile plot.
+        Draw the likelihood scan curves with their level lines and,
+        optionally, the allowed-interval annotations.
 
         Parameters
         ----------
         xattrib : str
-            Column name for x values
+            Column name of the scanned parameter values.
         yattrib : str, default 'qmu'
-            Column name for likelihood values
-        xlabel : Optional[str]
-            X-axis label
-        ylabel : Optional[str], default ``'$-2\Delta ln(L)$'``
-            Y-axis label
-        title : Optional[str], default None
-            Title
-        datasets : Optional[List[str]]
-            The datasets to draw, by name; None draws every dataset
-        ymin, ymax : float
-            Y-axis limits
-        xmin, xmax : Optional[float]
-            X-axis limits
+            Column name of the test-statistic values.
+        xlabel : str, optional
+            X-axis label, also filled into the interval annotations.
+        ylabel : str, optional, default ``'$-2\Delta ln(L)$'``
+            Y-axis label.
+        title : str, optional
+            Plot title.
+        datasets : list of str, optional
+            The datasets to draw, by name; None draws every dataset.
+        ymin, ymax : float, default 0 and 7
+            Y-axis limits.
+        xmin, xmax : float, optional
+            X-axis limits.
         draw_level_lines : bool, default True
-            Draw horizontal lines for confidence levels
+            Draw a horizontal line at each level's threshold.
         draw_level_intervals : bool, default False
-            Draw confidence interval annotations
-        sigma_levels : Optional[Tuple[float, ...]], default (1, 2)
-            Sigma levels to indicate
-        confidence_levels : Optional[Tuple[float, ...]]
-            Confidence levels to indicate
+            Annotate the allowed intervals of each drawn dataset.
+        sigma_levels : tuple of float, optional, default (1, 2)
+            Sigma levels to indicate.
+        confidence_levels : tuple of float, optional
+            Confidence levels to indicate.
+
+        Returns
+        -------
+        matplotlib.axes.Axes
+            The plotted axes.
         """
 
         ax = super().draw(

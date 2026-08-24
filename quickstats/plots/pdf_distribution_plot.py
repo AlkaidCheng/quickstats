@@ -18,9 +18,114 @@ class PdfPlotType(DescriptiveEnum):
     HIST     = (1, "Draw the distribution as histogram bars")
 
 class PdfDistributionPlot(AbstractPlot):
-    """Plot one or more binned distributions (points with error bars or
-    histogram bars), with optional blinding and ratio/difference
-    comparison panels."""
+    r"""
+    Plot one or more binned distributions on a shared x axis, each as
+    points with error bars or as histogram bars.
+
+    An x range can be blinded: a curve drawn without error data keeps
+    a dashed segment across the blinded range, with its own legend
+    entry, while a dataset drawn with error bars simply skips the
+    blinded bins. A comparison panel below the main axes shows the
+    ratio or difference of two datasets. In the typical use case a
+    fitted pdf is drawn over the observed data — a signal-plus-
+    background fit on a mass spectrum, say — with a ratio panel
+    underneath.
+
+    Examples
+    --------
+    A fit drawn over data, with a filled error band on the fit and a
+    ratio panel::
+
+        x = np.linspace(0, 10, 21)
+        fit_y = np.exp(-x / 3.1) * 98
+        plot = PdfDistributionPlot(
+            {'data': {'x': x, 'y': np.exp(-x / 3) * 100,
+                      'yerr': np.sqrt(np.exp(-x / 3) * 100)},
+             'fit': {'x': x, 'y': fit_y, 'yerr': 0.05 * fit_y}})
+        plot.set_error_options('fit', display_format='fill',
+                               styles={'alpha': 0.3})
+        ax, ax_ratio = plot.draw(
+            xlabel=r'$m_{\gamma\gamma}$ [GeV]', ylabel='Events',
+            comparison_options={
+                'components': {'reference': 'data', 'target': 'fit'},
+                'ylabel': 'Fit / Data'})
+
+    The signal region blinded, with its own legend labels::
+
+        plot = PdfDistributionPlot(
+            {'data': {'x': x, 'y': np.exp(-x / 3) * 100}},
+            label_map={'data': 'Sideband data',
+                       'data.blind': 'Blinded region'})
+        ax = plot.draw(blind_range=[4, 6])
+
+    Mapped colors, with the data points restyled on their own::
+
+        plot = PdfDistributionPlot(
+            {'data': {'x': x, 'y': np.exp(-x / 3) * 100,
+                      'yerr': np.sqrt(np.exp(-x / 3) * 100)},
+             'fit': {'x': x, 'y': np.exp(-x / 3.1) * 98}},
+            color_map={'data': 'black', 'fit': 'crimson'},
+            styles={'data.errorbar': {'marker': 's'}})
+        ax = plot.draw()
+
+    Parameters
+    ----------
+    data : dict
+        The input distributions, keyed by dataset name. Each dataset
+        is a dict of arrays: ``'x'`` and ``'y'``, plus optional error
+        arrays — symmetric ``'xerr'`` / ``'yerr'``, or asymmetric
+        ``'xerrlo'`` / ``'xerrhi'`` and ``'yerrlo'`` / ``'yerrhi'``.
+    plot_options : dict, optional
+        Artist options by dataset name, merged over that dataset's
+        styles at draw time, e.g. ``{'fit': {'linestyle': '--'}}``.
+        An entry naming no loaded dataset is kept and applies whenever
+        a dataset of that name is drawn.
+    color_map : dict, optional
+        Colors by dataset name; unmapped datasets take the next color
+        from the color cycle.
+    label_map : dict, optional
+        Legend labels by dataset name (default: the name itself). An
+        entry like ``'data.blind'`` labels the blind segment of the
+        dataset ``'data'``, defaulting to the dataset label with
+        " (blind)" appended.
+    color_cycle : str or list or Colormap, optional
+        The color cycle for datasets without a mapped color: a
+        colormap name, a Colormap instance, or a list of colors.
+    styles : dict or str, optional
+        Style overrides. The points take the ``errorbar`` entry, a
+        curve drawn without error data ``plot``, histogram bars
+        ``bar``, and the 'fill' / 'shade' error bands
+        ``fill_between``; each can be scoped to one dataset
+        (``'data.errorbar'``, ``'fit.plot'``). The blind segment's
+        line takes ``'blind.plot'`` (dashed by default), also per
+        dataset (``'data.blind.plot'``). The comparison panel's
+        horizontal reference line takes ``'reference_line'``, and its
+        axis labels and ticks take entries such as
+        ``'comparison.ylabel'``. The annotation text set with
+        :meth:`set_annotation` takes ``'annotate'``.
+    styles_map : dict, optional
+        Per-dataset style overrides, merged over `styles` and keyed
+        by dataset name.
+    config : dict, optional
+        Configuration overrides. ``draw_reference_line`` (default
+        True) draws the comparison panel's horizontal line at 1
+        (ratio) or 0 (difference); the panel and its options are
+        documented in :doc:`/plotting/comparison-options`.
+    config_map : dict, optional
+        Per-dataset configuration overrides;
+        ``{'comparison': {'draw_reference_line': False}}`` turns the
+        reference line off for the comparison panel alone.
+    template : str or dict, optional
+        Template configuration merged beneath the explicit options:
+        the name of a class template, the path to a configuration
+        file (JSON, YAML or TOML), or a dict of override fragments
+        (``styles``, ``styles_map``, ``color_map``, ``label_map``,
+        ``config``).
+    figure_index : int, optional
+        Index of the matplotlib figure to draw on.
+    verbosity : int or str, default 'INFO'
+        Logging verbosity.
+    """
 
     parse_dataset = staticmethod(as_instance_of(dict))
     DATA_FORMAT = DataFormat.MAPPING
@@ -345,8 +450,9 @@ class PdfDistributionPlot(AbstractPlot):
                         error_styles:Optional[dict]=None,
                         name:Optional[str]=None):
         """Draw a target/reference comparison onto `ax` — `mode` 'ratio'
-        or 'diff'/'difference' — and return the drawn handle; `name` scopes
-        the styles resolution to the comparison target's dataset."""
+        or 'diff'/'difference' — and return the drawn handle; pass the
+        target's dataset name as `name` so the drawn points take that
+        dataset's styles and colors."""
         pdata_ref = self.process_data(reference_data, blind_range=blind_range)
         pdata_tgt = self.process_data(target_data, blind_range=blind_range)
         if not np.allclose(pdata_tgt['x'], pdata_ref['x']):
@@ -530,30 +636,6 @@ class PdfDistributionPlot(AbstractPlot):
         matplotlib.axes.Axes or (Axes, Axes)
             The main axes, or (main, ratio) axes when
             `comparison_options` is given.
-
-        Examples
-        --------
-        A fit drawn against data and compared on a ratio panel. The
-        comparison inherits the fit's shaded error band and recolors it:
-
-        >>> x = np.linspace(0, 10, 21)
-        >>> plot = PdfDistributionPlot(
-        ...     {'data': {'x': x, 'y': np.exp(-x / 3) * 100,
-        ...               'yerr': np.sqrt(np.exp(-x / 3) * 100)},
-        ...      'fit': {'x': x, 'y': np.exp(-x / 3.1) * 98}})
-        >>> plot.set_error_options('fit', display_format='fill',
-        ...                        styles={'alpha': 0.3})
-        >>> ax, ax_ratio = plot.draw(
-        ...     comparison_options={'reference': 'data', 'target': 'fit',
-        ...                         'error_styles': {'color': 'gray'}})
-
-        The same comparison with its own error display, overriding the
-        target's:
-
-        >>> ax, ax_ratio = plot.draw(
-        ...     comparison_options={'reference': 'data', 'target': 'fit',
-        ...                         'error_format': 'errorbar',
-        ...                         'error_styles': {'elinewidth': 2}})
         """
         plot_type = PdfPlotType.parse(plot_type)
         datasets = self.resolve_datasets(datasets)

@@ -19,6 +19,53 @@ from .colors import (
 )
 
 class UpperLimit1DPlot(AbstractPlot):
+    r"""
+    Plot a summary of upper limits, one row per entry — in the typical
+    use case, the 95% CL limits of several analysis channels or mass
+    points, compared side by side.
+
+    A row draws whichever limit objects the `columns` draw option
+    selects, each as a marker line for a point limit or a filled range
+    for a band; by default the expected limit sits inside its one- and
+    two-sigma bands with the observed limit over them. Selected point
+    limits are also printed as text columns on the right under a header
+    row (`value_columns`), and a vertical reference limit — the SM
+    prediction, say — can be added with :meth:`add_reference_limit`.
+
+    Examples
+    --------
+    The limits of three channels, in the column layout quickstats
+    writes ('0' the expected limit, '-2'/'-1'/'1'/'2' the band edges,
+    'obs' the observed limit), with the channel names as rows::
+
+        df = pd.DataFrame(
+            {'obs': [1.0, 2.0, 1.5], '0': [1.1, 1.8, 1.4],
+             '-1': [0.8, 1.3, 1.0], '1': [1.5, 2.5, 1.9],
+             '-2': [0.6, 1.0, 0.8], '2': [2.0, 3.2, 2.4]},
+            index=['bbyy', 'bbtautau', 'bbbb'])
+        UpperLimit1DPlot(df).draw(
+            xlabel=r'95% CL upper limit on $\sigma/\sigma_{SM}$')
+
+    A reference limit at the SM prediction, drawn as a vertical line
+    with a band and a trailing legend entry::
+
+        plot = UpperLimit1DPlot(df)
+        plot.add_reference_limit(1.2, xerrlo=1.1, xerrhi=1.3,
+                                 label='SM prediction')
+        plot.draw(xlabel=r'95% CL upper limit on $\sigma$ [pb]')
+
+    Custom band colors and labels, with the expected limit's line
+    style overridden on its own::
+
+        UpperLimit1DPlot(
+            df,
+            color_map={'2sigma': 'orange', '1sigma': 'limegreen'},
+            label_map={'observed': 'Obs. (95% CL)'},
+            styles_map={'expected': {'plot': {'linestyle': ':'}}},
+        ).draw(xlabel=r'95% CL upper limit on $\sigma$ [pb]')
+
+    The constructor options are documented on :meth:`__init__`.
+    """
 
     parse_dataset = staticmethod(as_dataframe)
     DATA_FORMAT = DataFormat.SINGLE
@@ -140,9 +187,48 @@ class UpperLimit1DPlot(AbstractPlot):
             limit values read through :attr:`UpperLimit1DPlot.COLUMN_MAP`
             ('observed'/'expected' as single columns, '1sigma'/'2sigma'
             as (lower, upper) column pairs; `column_map` remaps entries).
-
-        The remaining options match the sibling limit plots' documented
-        options.
+        color_map : dict, optional
+            Overrides for the standard colors, keyed by '2sigma',
+            '1sigma', 'expected', 'observed' and 'hline' (the
+            horizontal separator lines).
+        label_map : dict, optional
+            Overrides for the standard legend labels, keyed by
+            '2sigma', '1sigma', 'expected' and 'observed'. A
+            ``'header.<key>'`` entry sets a value column's printed
+            header (``'header.observed'``, default 'Obs.'), and an
+            entry keyed by a row name sets that row's y-axis tick
+            label, which otherwise defaults to the row name itself.
+        column_map : dict, optional
+            Overrides for the data column each standard key is read
+            from, keyed by the standard key. A band is given as a
+            (lower, upper) pair of column names, a point as a single
+            name, e.g. ``{'observed': 'obs_run2'}``. An entry left out
+            keeps its default. See :attr:`UpperLimit1DPlot.COLUMN_MAP`.
+        styles : dict or str, optional
+            Style overrides. The limit lines take the ``'plot'`` entry,
+            the bands ``'fill_between'``, the printed values and their
+            headers ``'text'``, and the separator lines ``'hline'``;
+            an entry naming one object wins over the base entry for it
+            (``'observed.plot'``, ``'1sigma.fill_between'``). See
+            :attr:`UpperLimit1DPlot.STYLES` for the defaults.
+        config : dict, optional
+            Plot configuration overrides. The class defaults
+            ``'polygon_legend_border'`` to True, boxing every filled
+            legend entry with the ``'legend_border'`` styles.
+        styles_map : dict, optional
+            Style overrides grouped by the object they apply to,
+            e.g. ``{'observed': {'plot': {'marker': 's'}}}``; merged
+            over `styles`.
+        template : dict or str, optional
+            Template configuration merged beneath the explicit options:
+            the name of a class template (see :attr:`TEMPLATES`), the
+            path to a configuration file (JSON, YAML or TOML), or a
+            dict of override fragments (``styles``, ``styles_map``,
+            ``color_map``, ``label_map``, ``config``).
+        figure_index : int, optional
+            Index of the matplotlib figure to draw on.
+        verbosity : int or str, default 'INFO'
+            Logging verbosity.
         """
         # merged up the MRO, as COLOR_MAP and LABEL_MAP are, so a subclass
         # renaming one column keeps the rest rather than replacing the map
@@ -190,8 +276,8 @@ class UpperLimit1DPlot(AbstractPlot):
         label : Optional[str], default None
             Legend label (the entry trails the standard limit objects).
         name : Optional[str], default None
-            Registry name of the artist (defaults to a name derived
-            from the label).
+            The name the line is styled and labeled under (defaults
+            to a name derived from the label).
         plot_styles : Optional[dict], default None
             Style overrides for the line (``ax.plot``).
         fill_styles : Optional[dict], default None
@@ -279,7 +365,8 @@ class UpperLimit1DPlot(AbstractPlot):
         columns : tuple or list of str, default ('observed', 'expected', '1sigma', '2sigma')
             The limit objects to draw per row: a point key draws a
             marker line, a band key a filled range. Selection only:
-            the legend order follows the class ``LEGEND_ORDER``.
+            the legend keeps its standard order (the observed limit,
+            the expected limit, then the one- and two-sigma bands).
         value_columns : tuple or list of str, default ('observed', 'expected')
             Point-limit values printed as text columns on the right,
             with a header row.
@@ -298,8 +385,9 @@ class UpperLimit1DPlot(AbstractPlot):
         logx : bool, default False
             Use a logarithmic x-axis.
         legend_order : Optional[list[str]], default None
-            Legend entry names, taken verbatim; defaults to the class
-            ``LEGEND_ORDER`` with reference-limit artists trailing.
+            Legend entry names, taken verbatim; defaults to the
+            observed limit, the expected limit, the one- and two-sigma
+            bands, then any reference limits.
         """
         targets = self.resolve_targets(targets)
         if not targets:

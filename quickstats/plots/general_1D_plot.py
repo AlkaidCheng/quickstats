@@ -23,31 +23,51 @@ _ALL_DATASETS = object()
 
 class General1DPlot(MultiDataPlot):
     """
-    Class for plotting general 1D data.
+    Plot y-versus-x curves read from the columns of one or more
+    DataFrames.
 
-    Notes
-    -----
-    With a single (un-named) DataFrame, the data curve registers under the
-    name ``'plot'``: its legend label, color and styles are addressable
-    through ``label_map`` / ``color_map`` / ``styles_map`` with that key.
-    With a dictionary of DataFrames, each curve registers under its dataset
-    name.
+    Each dataset draws as one line through its points, sorted in x —
+    in the typical use case, a measured or expected quantity scanned
+    against a model parameter. Error columns, when named in
+    :meth:`draw`, surround the line with a filled band, error bars or
+    shaded boxes (the ``error_format`` config option), and statistical
+    annotations configured through :meth:`configure_stats` draw on
+    top.
 
     Examples
     --------
-    A single DataFrame, its curve labeled and colored through the
-    ``'plot'`` key::
+    A single DataFrame with a y-error band; its one curve is labeled
+    and colored through the key ``'plot'``::
 
+        import numpy as np
+        import pandas as pd
+        from quickstats.plots import General1DPlot
+
+        x = np.linspace(0.0, 2.0, 20)
+        df = pd.DataFrame({'x': x, 'y': x**2,
+                           'lo': x**2 - 0.5, 'hi': x**2 + 0.5})
         plot = General1DPlot(df, label_map={'plot': 'Simulation'},
                              color_map={'plot': 'darkred'})
-        plot.draw('x', 'y')
+        plot.draw('x', 'y', yerrloattrib='lo', yerrhiattrib='hi',
+                  xlabel='x', ylabel='y')
 
-    A dictionary of DataFrames, each curve addressed by its dataset name::
+    A dictionary of DataFrames, each curve addressed by its dataset
+    name::
 
-        plot = General1DPlot({'obs': df_obs, 'exp': df_exp},
-                             label_map={'obs': 'Observed', 'exp': 'Expected'},
+        df_exp = pd.DataFrame({'x': x, 'y': x**2 + 0.2})
+        plot = General1DPlot({'obs': df, 'exp': df_exp},
+                             label_map={'obs': 'Observed',
+                                        'exp': 'Expected'},
                              color_map={'exp': 'gray'})
         plot.draw('x', 'y')
+
+    One dataset's line restyled on its own, and the errors drawn as
+    error bars instead of a band::
+
+        plot = General1DPlot({'obs': df, 'exp': df_exp},
+                             styles={'exp.plot': {'linestyle': '--'}},
+                             config={'error_format': 'errorbar'})
+        plot.draw('x', 'y', yerrloattrib='lo', yerrhiattrib='hi')
     """
 
     COLOR_CYCLE: str = 'default'
@@ -90,25 +110,52 @@ class General1DPlot(MultiDataPlot):
 
         Parameters
         ----------
-        data : Union[pd.DataFrame, Dict[str, pd.DataFrame]]
-            Data to plot, single DataFrame or dictionary of DataFrames
-        color_map : Optional[Dict[str, ColorType]], default None
-            Color overrides by dataset name
-        color_cycle : Optional[ColormapType], default None
-            Color cycle for plots
-        color_cycle_map : Optional[Dict[str, ColormapType]], default None
-            Per-dataset color-cycle overrides, replacing the color cycle
-            for the datasets they address
-        label_map : Optional[Dict[str, str]], default None
-            Mapping of datasets to display labels
-        styles : Optional[Union[PlotStyles,str]], default None
-            Global plot styles
-        styles_map : Optional[Dict[str, Union[PlotStyles, str]]], default None
-            Dataset-specific style overrides
-        config : Optional[Dict[str, Any]], default None
-            Plot configuration parameters
-        config_map : Optional[Dict[str, Dict[str, Any]]], default None
-            Dataset-specific configuration updates
+        data : pandas.DataFrame or dict of (str, pandas.DataFrame)
+            Input data. Either a single DataFrame or a dictionary
+            mapping dataset names to DataFrames. The one curve of a
+            single (un-named) DataFrame is addressed in the maps below
+            by the key ``'plot'``.
+        color_map : dict, optional
+            Color overrides by dataset name; a dataset without an
+            entry takes the next color of the color cycle.
+        color_cycle : ColormapType, optional
+            The color cycle the curves take their colors from.
+        color_cycle_map : dict, optional
+            Per-dataset color-cycle overrides, replacing the color
+            cycle for the datasets they address.
+        label_map : dict, optional
+            Legend-label overrides by dataset name; an unmapped
+            dataset is labeled by its name. Named datasets always
+            appear in the legend; a single unnamed DataFrame draws no
+            legend unless a label is given for its ``'plot'`` key (or
+            a labeled extra artist is added).
+        styles : dict or str, optional
+            Style overrides. The curves take the ``plot`` entry and
+            the error bands ``fill_between`` (``errorbar`` or ``bar``
+            under the other error formats); an entry can be scoped to
+            one dataset with the qualified key ``<dataset>.plot``.
+        styles_map : dict, optional
+            Style overrides for individual datasets, keyed by dataset
+            name and merged over `styles`.
+        config : dict, optional
+            Configuration overrides:
+
+            - ``error_format``: how the error columns draw —
+              ``'fill'`` (default) for a filled band, ``'errorbar'``
+              for error bars, ``'shade'`` for shaded boxes.
+            - ``inherit_color``: draw the errors in the color of their
+              curve (default True).
+            - ``isolate_error_legend``: give the errors a legend entry
+              of their own instead of merging them into the curve's
+              (default False).
+            - ``error_on_top``: draw the errors above the curve
+              instead of beneath it (default False).
+
+            The inherited options apply as well, ``draw_legend`` among
+            them.
+        config_map : dict, optional
+            Configuration overrides for single datasets, keyed by
+            dataset name.
         template : dict or str, optional
             Template configuration merged beneath the explicit options: the
             name of a class template (see :attr:`TEMPLATES`), the path to a
@@ -377,41 +424,45 @@ class General1DPlot(MultiDataPlot):
         Parameters
         ----------
         xattrib : str
-            Column name for x values
+            Name of the column holding the x values.
         yattrib : str
-            Column name for y values
-        yerrloattrib : Optional[str], default None
-            Column name for lower y errors
-        yerrhiattrib : Optional[str], default None
-            Column name for upper y errors
-        xerrloattrib : Optional[str], default None
-            Column name for lower x errors
-        xerrhiattrib : Optional[str], default None
-            Column name for upper x errors
-        datasets : Optional[List[str]], default None
+            Name of the column holding the y values.
+        yerrloattrib : str, optional
+            Name of the column holding the lower y errors; the y
+            errors draw only when both y-error columns are named.
+        yerrhiattrib : str, optional
+            Name of the column holding the upper y errors.
+        xerrloattrib : str, optional
+            Name of the column holding the lower x errors; the x
+            errors draw only when both x-error columns are named.
+        xerrhiattrib : str, optional
+            Name of the column holding the upper x errors.
+        datasets : list of str, optional
             The datasets to draw, by name; None draws every dataset in
-            data order
-        xlabel : Optional[str], default None
-            X-axis label
-        ylabel : Optional[str], default None
-            Y-axis label
-        title : Optional[str], default None
-            Title
-        ymin, ymax : Optional[float], default None
-            Y-axis limits
-        xmin, xmax : Optional[float], default None
-            X-axis limits
+            data order.
+        xlabel : str, optional
+            The x-axis label.
+        ylabel : str, optional
+            The y-axis label.
+        title : str, optional
+            The plot title.
+        ymin, ymax : float, optional
+            Y-axis limits.
+        xmin, xmax : float, optional
+            X-axis limits.
         ypad : float, default 0.3
-            Y-axis padding fraction
+            Fraction of the y range kept clear above the drawn data.
         logx, logy : bool, default False
-            Use logarithmic scale
+            Draw the axis on a logarithmic scale.
         draw_stats : bool, default True
-            Draw statistical annotations
+            Draw the statistical annotations configured through
+            :meth:`configure_stats`.
         offset_error : bool, default False
             Interpret the error columns as offsets from the nominal
-            values; by default they are absolute (lo, hi) positions
-        legend_order : Optional[List[str]], default None
-            Custom legend order
+            values; by default they are absolute (lo, hi) positions.
+        legend_order : list of str, optional
+            The legend entries to show, by name and in order; None
+            keeps every entry.
 
         Returns
         -------

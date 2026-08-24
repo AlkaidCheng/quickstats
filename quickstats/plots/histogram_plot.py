@@ -94,7 +94,137 @@ def has_color_specification(styles: dict[str, Any]) -> bool:
 
 class HistogramPlot(MultiDataPlot):
     """
-    Histogram plotting class supporting multiple plot formats and error displays.
+    Plot pre-binned histograms, one per named dataset, as step
+    histograms or as points with error bars, with a configurable
+    error decoration and an optional comparison panel.
+
+    Each dataset is a histogram of bin contents, edges and errors; a
+    stacked histogram draws its components on top of each other with
+    one color per component. Errors show as a shaded band, a filled
+    band or error bars, and a comparison panel below the main plot
+    shows the ratio or difference between chosen pairs of datasets —
+    in the typical use case, the observed data over the simulated
+    prediction.
+
+    Examples
+    --------
+    A single histogram built from bin contents and edges::
+
+        import numpy as np
+        from quickstats.concepts import Histogram1D
+        from quickstats.plots import HistogramPlot
+
+        edges = np.linspace(50.0, 150.0, 26)
+        mc = Histogram1D(
+            bin_content=1000.0 * np.exp(-0.02 * edges[:-1]),
+            bin_edges=edges)
+        HistogramPlot(mc).draw(xlabel='$m_{jj}$', unit='GeV')
+
+    Data drawn as points over a prediction, compared in a ratio
+    panel::
+
+        rng = np.random.default_rng(0)
+        obs = Histogram1D(
+            bin_content=rng.poisson(mc.bin_content).astype(float),
+            bin_edges=edges, error_mode='poisson')
+        plot = HistogramPlot(
+            {'mc': mc, 'data': obs},
+            label_map={'mc': 'MC prediction', 'data': 'Data'},
+            config_map={'data': {'plot_format': 'errorbar',
+                                 'error_format': 'errorbar'}})
+        plot.draw(
+            xlabel='$m_{jj}$', unit='GeV',
+            comparison_options={
+                'components': [{'reference': 'mc', 'target': 'data',
+                                'mode': 'ratio'}],
+                'ylabel': 'Data / MC'})
+
+    Custom colors, with one dataset's points restyled on their own —
+    a ``'data.errorbar'`` key styles the ``data`` points alone::
+
+        plot = HistogramPlot(
+            {'mc': mc, 'data': obs},
+            color_map={'mc': 'steelblue', 'data': 'k'},
+            styles={'hist': {'linewidth': 1},
+                    'data.errorbar': {'markersize': 5}},
+            config_map={'data': {'plot_format': 'errorbar'}})
+        plot.draw(xlabel='$m_{jj}$', unit='GeV')
+
+    Parameters
+    ----------
+    data : Histogram1D, StackedHistogram, or dict
+        The input histograms: a single histogram, or a dictionary of
+        histograms keyed by dataset name.
+    color_map : dict, optional
+        Color overrides by dataset name. An unmapped dataset takes
+        the next color of `color_cycle`.
+    color_cycle : ColormapType, optional
+        The color sequence for datasets without a `color_map` entry.
+    label_map : dict, optional
+        Legend-label overrides by dataset name. A ``'<name>.error'``
+        entry labels a dataset's separate error entry (see the
+        ``isolate_error_legend`` config option) and a
+        ``'<name>.masked'`` entry the masked part of a masked
+        histogram.
+    styles : dict, optional
+        Style overrides. Step histograms take the ``hist`` entry,
+        point draws ``errorbar``, and the filled / shaded error
+        decorations ``fill_between`` / ``bar``; a key scoped to one
+        dataset (``'data.errorbar'``) styles that dataset alone.
+    styles_map : dict, optional
+        Per-dataset style overrides, merged over `styles`.
+    config : dict, optional
+        Configuration overrides:
+
+        - ``plot_format`` (default ``'hist'``): how a dataset draws,
+          ``'hist'`` (step histogram) or ``'errorbar'`` (points with
+          error bars).
+        - ``error_format`` (default ``'shade'``): how its errors
+          show, ``'shade'`` (a translucent block spanning each bin),
+          ``'fill'`` (a filled band) or ``'errorbar'``.
+        - ``comparison_mode`` (default ``'ratio'``): what the
+          comparison panel shows — ``'ratio'`` for the target
+          divided by the reference, ``'difference'`` for the target
+          minus it, or a function of the two histograms returning
+          the histogram to draw. Histograms add, subtract, scale and
+          divide, so
+          ``lambda target, reference: (target - reference) /
+          reference`` draws a relative difference.
+        - ``show_xerr`` (default False): give errorbar draws
+          horizontal error bars spanning each bin width.
+        - ``error_on_top`` (default True): draw the error decoration
+          above its histogram instead of underneath.
+        - ``inherit_color`` (default True): an error decoration with
+          no color of its own takes the drawn color of its dataset.
+        - ``polygon_legend_handle`` (default ``'box'``): the sample
+          drawn next to a step histogram's legend label — ``'box'``
+          keeps the filled box, ``'line'`` draws a line matching the
+          outline.
+        - ``combine_stacked_error`` (default False): draw one error
+          decoration covering a whole stacked histogram instead of
+          one per component.
+        - ``isolate_error_legend`` (default False): give each error
+          decoration its own legend entry, labeled by the
+          ``'<name>.error'`` entry of `label_map`.
+        - ``comparison_object_id`` (default
+          ``'comparison_{reference}_{target}'``): the name given to
+          each comparison component; its styles, colors and labels
+          resolve under that name.
+        - ``default_ylabel``: the y-axis labels used when
+          :meth:`draw` is given no ``ylabel``, one per normalization
+          state; the ``{bin_width}``, ``{unit}`` and ``{space}``
+          fields fill from the binning and the ``unit`` draw option.
+    config_map : dict, optional
+        Per-dataset configuration overrides, e.g.
+        ``{'data': {'plot_format': 'errorbar'}}``. The
+        ``'comparison'`` entry sets the defaults of the comparison
+        panel, which otherwise draws as points with error bars.
+    template : str or dict, optional
+        A template configuration applied under the other options.
+    figure_index : int, optional
+        Index of the matplotlib figure to draw on.
+    verbosity : int or str, default 'INFO'
+        Logging verbosity.
     """
 
     parse_dataset = staticmethod(as_instance_of(Histogram1D))

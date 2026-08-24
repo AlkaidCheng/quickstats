@@ -14,6 +14,54 @@ from quickstats.utils.common_utils import combine_dict
 from quickstats.maths.histograms import HistComparisonMode
 
 class UpperLimitBenchmarkPlot(AbstractPlot):
+    r"""
+    Plot upper limits at a set of benchmark points, one point per slot
+    on the x axis — in the typical use case, the 95% CL cross-section
+    limits of several signal benchmark models.
+
+    Each benchmark shows its expected limit as a marker inside its one-
+    and two-sigma bands, with the observed limit drawn on top and,
+    optionally, the theory prediction; selected benchmarks can be
+    shaded out. Several datasets overlay for comparison, with an
+    optional panel below the main one comparing them by ratio or
+    difference.
+
+    Examples
+    --------
+    Limits at three benchmark points, one row per benchmark indexed
+    by its name, in the column layout quickstats writes ('0' the
+    expected limit, '-2'/'-1'/'1'/'2' the band edges, 'obs' the
+    observed limit)::
+
+        df = pd.DataFrame(
+            {'-2': [0.5, 0.6, 0.7], '-1': [0.7, 0.8, 0.9],
+             '0': [1.0, 1.1, 1.2],
+             '1': [1.4, 1.5, 1.6], '2': [1.9, 2.0, 2.1],
+             'obs': [1.1, 1.3, 1.0]},
+            index=['BM1', 'BM2', 'BM3'])
+        UpperLimitBenchmarkPlot(df).draw(
+            ylabel=r'95% CL upper limit on $\sigma$ [pb]')
+
+    A subset of the benchmarks drawn, one of them shaded out and the
+    slots relabelled::
+
+        UpperLimitBenchmarkPlot(df).draw(
+            benchmarks=['BM1', 'BM2'], shaded_benchmarks=['BM2'],
+            xticklabels=['Model A', 'Model B'])
+
+    Two datasets overlaid, the second recolored by name, with a ratio
+    panel comparing them::
+
+        df2 = df.assign(obs=df['obs'] * 1.2)
+        plot = UpperLimitBenchmarkPlot(
+            {'run2': df, 'run3': df2},
+            color_map={'run3.observed': 'crimson'})
+        plot.draw(datasets=['run2', 'run3'],
+                  comparison_options={'components': [
+                      {'reference': 'run2', 'target': 'run3'}]})
+
+    The constructor options are documented on :meth:`__init__`.
+    """
 
     STYLES = {
         'figure':{
@@ -31,13 +79,9 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         }
     }
 
-    # Per-object style defaults, resolved through ``get_target_styles`` keyed by
-    # the standard key and the drawing artist. Every object is resolved per
-    # benchmark under a ``'<dataset>.<benchmark>.<key>'`` domain, so an
-    # alternative dataset's defaults, which apply to all of its benchmarks,
-    # carry a wildcard benchmark component (``'<dataset>.*.<key>'``) and hold
-    # only the differences from the base per-object styling, mirroring how
-    # COLOR_MAP / LABEL_MAP scope their alternative-dataset entries.
+    # the default look of each limit object, and of the same objects when an
+    # alternative dataset draws them: those entries name the dataset and hold
+    # only what differs, so a user override of the base look reaches both
     STYLES_MAP = {
         '2sigma': {
             'fill_between': {
@@ -79,13 +123,9 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         }
     }
 
-    # The standard limit objects every dataset contributes, topmost first:
-    # the order the default legend reads them in (whatever order a draw asked
-    # for), and reversed, the order the canvas paints them so a wider band goes
-    # down before the narrower one on top. Overrides the framework LEGEND_ORDER
-    # (see AbstractPlot): _resolve_legend_order composes it across the drawn
-    # datasets, building '<dataset>.<key>' itself because the dataset dimension
-    # is variable. Also drives the data columns and key validation.
+    # the limit objects a dataset draws, topmost first: the order the legend
+    # lists them in whatever order a draw asked for, and reversed, the order
+    # they are painted so a wider band goes down before the narrower one
     LEGEND_ORDER = ('observed', 'expected', '1sigma', '2sigma')
 
     # a benchmark scopes its row's handles and its bare label_map key doubles as
@@ -96,7 +136,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
 
     DATA_FORMAT = DataFormat.ANY
     # the predominant use is one dataset; extra datasets are opt-in
-    # comparisons, so a draw of dict-form data must name what it wants
+    # comparisons, so a draw of several datasets must name what it wants
     DATASETS_REQUIRED = True
 
     COLUMN_MAP = DEFAULT_LIMIT_COLUMN_MAP
@@ -171,9 +211,10 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             caller's, and are read only if named in `theory_columns`.
 
             A dict holds several datasets in that format, keyed by dataset
-            name. Each dataset draws under its name as a styling domain
-            (``'<dataset>.<benchmark>.<key>'`` in the maps below), the bare
-            keys giving the shared defaults, and ``draw`` then requires the
+            name. An entry in the maps below applies to a single dataset
+            when prefixed with its name
+            (``'<dataset>.<benchmark>.<key>'``), the unprefixed keys
+            giving the shared defaults, and ``draw`` then requires the
             `datasets` selection.
         theory_func : callable, optional
             Theory prediction, called with one array per column named in
@@ -191,7 +232,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             the outer levels dropped when they are not needed. A bare
             ``'expected'`` colors every dataset's expected everywhere; a
             single benchmark row of single-frame data is
-            ``'<benchmark>.expected'``. With dict-form `data`, a dataset is
+            ``'<benchmark>.expected'``. With several datasets, one is
             addressed by its key: all of its benchmarks with a wildcard,
             ``'<dataset>.*.expected'`` (e.g. ``{'run2.*.expected': 'b'}``),
             and one of its benchmarks with
@@ -227,9 +268,9 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             hides its data rather than drawing under the shading),
             ``shade_main_panel`` / ``shade_comparison_panel`` (where the
             ``shaded_benchmarks`` shading is drawn), and
-            ``polygon_legend_border`` (border around the band legend
-            swatches). The framework options (``draw_legend``, ...) apply
-            as well.
+            ``polygon_legend_border`` (a border around the filled boxes
+            drawn next to the band legend labels). The framework options
+            (``draw_legend``, ...) apply as well.
         styles_map : dict, optional
             Per-object style overrides, keyed by the standard key
             ('2sigma', '1sigma', 'expected', 'observed', 'theory',
@@ -746,7 +787,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             The standard keys to draw, in any order: any subset of
             :attr:`UpperLimitBenchmarkPlot.LEGEND_ORDER`. Defaults to all of
             them. What is drawn is a set, so the order carries no meaning:
-            the legend follows the order of ``LEGEND_ORDER``. With dict-form
+            the legend follows the standard order. With several
             data, a dict keyed by dataset name selects keys per dataset (one
             it does not name draws all), e.g. ``{'run2': ['expected']}``
             narrows only that dataset. A per-dataset dict naming a dataset
@@ -755,7 +796,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             Draw the theory prediction.
         scale_theory : bool or dict, default False
             Scale the limits to the theory prediction. A bool applies to every
-            drawn dataset; with dict-form data, a dict keyed by dataset name
+            drawn dataset; with several datasets, a dict keyed by dataset name
             applies per dataset, one it does not name defaulting to
             ``False``; ``{'run2': True}`` scales only that dataset.
         shaded_benchmarks : list[str], optional
@@ -778,7 +819,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             every drawn key of every drawn dataset, in draw order, each
             represented by its first drawn benchmark. A name is a bare key
             for single-frame data ('expected'), a dataset's key for
-            dict-form data ('run2.expected') or a single benchmark's
+            several datasets ('run2.expected') or a single benchmark's
             ('run2.SM2.1sigma'). A wildcard is refused: a name selects one
             handle, not a set.
         comparison_options : dict, optional
@@ -806,7 +847,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         # setup input data. Dict-form data selects and orders its datasets by
         # name; single-frame data resolves to the one unnamed dataset (None,
         # the null styling domain). Each per-dataset option may be a plain
-        # value (every dataset) or, for dict-form data, a dict keyed by
+        # value (every dataset) or, with several datasets, a dict keyed by
         # dataset name, its keys checked against the drawn ones.
         datasets = self.resolve_datasets(datasets)
         self._check_dataset_options(datasets, data_keys=data_keys, scale_theory=scale_theory)

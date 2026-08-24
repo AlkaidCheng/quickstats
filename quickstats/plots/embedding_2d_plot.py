@@ -28,84 +28,96 @@ _MARKER_CYCLE: list[str] = ["o", "s", "^", "D", "v", "P", "X", "p", "*", "h"]
 
 
 class Embedding2DPlot(AbstractPlot):
-    """Scatter-based visualization of 2D embeddings.
+    """Scatter plot of a 2D embedding, one point cloud per class.
 
-    Designed for visualizing the output of dimensionality-reduction methods
-    (t-SNE, UMAP, PCA, ...) where each class of events is represented as a
-    separate scatter layer.
+    Designed for visualizing the output of dimensionality-reduction
+    methods (t-SNE, UMAP, PCA, ...) where each class of events is drawn
+    as a separate scatter layer, optionally overlaid with contours of
+    its estimated point density. Each class takes its own color — and,
+    optionally, its own marker — and appears in the legend under its
+    name.
 
-    The named targets are the classes: the keys of ``data``, one scatter
-    layer (and optionally one density-contour set) per class. Class names are
-    naming atoms of the dotted-domain grammar — a name may not contain ``'.'``
-    or ``'*'`` (put display text in a ``label_map`` value instead) — and are
-    validated at construction. Colors resolve through `color_map` (key
-    ``'<class>'``; unmapped classes consume the color cycle in draw order),
-    labels through `label_map` (key ``'<class>'``; the class name is the
-    default display label, and a ``'_'``-prefixed label hides the class from
-    the legend), and styles through `styles` / `styles_map` with the
-    artist-qualified keys ``'scatter'`` / ``'<class>.scatter'`` and
-    ``'contour'`` / ``'<class>.contour'`` (plus ``'grid'`` and ``'legend'``;
-    the class pins ``legend.markerscale`` so the legend swatches stay legible
-    at small scatter point sizes).
+    Examples
+    --------
+    A signal and a background embedding with axis labels::
 
-    The legend is registry-driven and keyed by class name: the drawn scatter
-    artists are the legend handles, and a ``draw(legend_order=...)`` of class
-    names reorders or prunes the entries. Labeled artists registered through
-    ``add_point`` / ``add_hline`` / ... follow the class entries.
+        import numpy as np
+        rng = np.random.default_rng(42)
+        data = {
+            "Signal": rng.normal(loc=[2, 3], scale=0.8, size=(500, 2)),
+            "Background": rng.normal(loc=[-1, -1], scale=1.2,
+                                     size=(800, 2)),
+        }
+        Embedding2DPlot(data).draw(xlabel="t-SNE 1", ylabel="t-SNE 2")
+
+    Custom colors and legend labels, density contours for every class,
+    and the signal points enlarged on their own::
+
+        Embedding2DPlot(
+            data,
+            color_map={"Signal": "crimson", "Background": "gray"},
+            label_map={"Background": "QCD background"},
+            styles={"Signal.scatter": {"s": 24}},
+            config={"draw_density_contours": True},
+        ).draw()
 
     Parameters
     ----------
     data : Dict[str, numpy.ndarray]
         Mapping of class names to coordinate arrays.  Each value is
         array-like of shape ``(n_events, 2)`` (any sequence of ``(x, y)``
-        points); each key must be a valid naming atom (no ``'.'`` or
-        ``'*'``).
+        points); class names must be strings without ``'.'`` or ``'*'``
+        (put display text in a `label_map` value instead).
     color_map : Optional[Dict[str, ColorType]], default None
-        Explicit per-class color overrides, keyed by class name.
+        Explicit per-class color overrides, keyed by class name. A class
+        without an entry takes the next color of `color_cycle` in draw
+        order; a class's density contours follow its color.
     color_cycle : Optional[ColormapType], default None
         Color cycle to use when ``color_map`` does not provide a color for
         a given class.  Defaults to a colorblind-friendly palette.
     label_map : Optional[Dict[str, str]], default None
-        Mapping from class names to display labels.
+        Mapping from class names to display labels; the class name
+        itself is the default. A label starting with ``'_'`` hides its
+        class from the legend.
     styles : Optional[Dict[str, Any]], default None
-        Global style overrides (merged with ``STYLES``), including the
-        domain-qualified keys listed above.
+        Global style overrides (merged with ``STYLES``). The point
+        clouds take the ``scatter`` entry and the density contours
+        ``contour``; either can be scoped to one class
+        (``'Signal.scatter'``, ``'Background.contour'``). ``grid`` and
+        ``legend`` style the optional grid and the legend; the class
+        scales up the markers drawn next to the legend labels so they
+        stay legible at small scatter point sizes.
     styles_map : Optional[Dict[str, Union[Dict[str, Any], str]]], default None
-        Per-class style overrides keyed by class name.
+        Per-class style overrides keyed by class name, merged over
+        `styles`.
     config : Optional[Dict[str, Any]], default None
         Configuration overrides (merged with ``CONFIG``).
+        ``draw_density_contours`` overlays density contours per class,
+        with ``density_contour_levels`` setting how many contour levels
+        are drawn, ``density_contour_bandwidth`` the density-estimate
+        bandwidth (``None`` chooses it automatically) and
+        ``density_contour_grid_points`` the evaluation grid resolution.
+        ``use_marker_cycle`` gives each class its own marker from the
+        ``marker_cycle`` list. ``shuffle_points`` (seeded by
+        ``shuffle_seed``) shuffles each class's points so no class hides
+        another purely by draw order; ``draw_grid`` and ``draw_spines``
+        toggle the grid and the axes frame.
     config_map : Optional[Dict[str, Dict[str, Any]]], default None
-        Per-class configuration overrides keyed by class name; the per-class
-        options (``draw_density_contours``, ``density_contour_*``,
-        ``use_marker_cycle``, ``marker_cycle``, ``shuffle_points``,
-        ``shuffle_seed``) cascade through it.
+        Per-class configuration overrides keyed by class name, for the
+        options that act on one class: ``draw_density_contours``, the
+        ``density_contour_*`` values, ``shuffle_points``,
+        ``shuffle_seed``, ``use_marker_cycle`` and ``marker_cycle``.
+        A class takes its marker from ``marker_cycle`` when
+        ``use_marker_cycle`` is set and the first entry otherwise, so
+        one class is given a marker either through this map or, more
+        directly, in its scatter styles:
+        ``styles_map={'Signal': {'scatter': {'marker': '^'}}}``.
     template : Optional[Union[str, Dict[str, Any]]], default None
         A template configuration applied under the other options.
     figure_index : Optional[int], default None
         Index for the figure.
     verbosity : Union[int, str], default "INFO"
         Logging verbosity level.
-
-    Attributes
-    ----------
-    COLOR_CYCLE : ColormapType
-        Default colorblind-friendly color cycle.
-    STYLES : Dict[str, Any]
-        Default per-artist styles.
-    CONFIG : Dict[str, Any]
-        Default configuration (density contours, marker cycling, point
-        shuffling, ...).
-
-    Examples
-    --------
-    >>> import numpy as np
-    >>> rng = np.random.default_rng(42)
-    >>> data = {
-    ...     "Signal": rng.normal(loc=[2, 3], scale=0.8, size=(500, 2)),
-    ...     "Background": rng.normal(loc=[-1, -1], scale=1.2, size=(800, 2)),
-    ... }
-    >>> plot = Embedding2DPlot(data)
-    >>> ax = plot.draw(xlabel="t-SNE 1", ylabel="t-SNE 2")
     """
 
     # -- Class-level defaults ------------------------------------------------
@@ -414,9 +426,10 @@ class Embedding2DPlot(AbstractPlot):
         logy : bool, default False
             Use log scale on the y-axis.
         legend_order : Optional[List[str]], default None
-            Custom legend ordering, as a list of class names (plus any
-            labeled registered artist names to include).  Defaults to the
-            drawn class order followed by labeled registered artists.
+            Custom legend ordering, as a list of class names (plus the
+            names of any labeled extras added through ``add_point`` /
+            ``add_hline`` / ...).  Defaults to the drawn class order
+            followed by those extras.
 
         Returns
         -------

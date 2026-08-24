@@ -20,35 +20,45 @@ class StackedBarChart(AbstractPlot):
     normalized to 100%. Each section's percentage can be printed on it, in
     a text color chosen for contrast against the section color.
 
-    The named targets are the categories (``category`` domain) and the
-    samples (``sample`` domain). Category colors resolve through
-    `color_map` (``'<category>'`` or ``'category.<category>'``), falling
-    back to the color cycle in column order; labels resolve through
-    `label_map` (``'category.<category>'`` for the legend entries,
-    ``'sample.<sample>'`` for the y tick labels, both falling back to the
-    bare name); styles resolve through `styles` / `styles_map` with the
-    artist-qualified keys ``barh`` (per category
-    ``'category.<category>.barh'``) and ``value_text`` (the in-bar
-    percentage labels, shared by every category). The contrast pair of the
-    percentage text resolves through `color_map` under the reserved names
-    ``text_on_dark`` / ``text_on_light`` (see :meth:`get_text_color`); an
-    explicit ``value_text`` color in `styles` overrides both.
+    Examples
+    --------
+    The category composition of three samples — in the typical use
+    case, how each production mode populates the analysis categories::
 
-    Sample and category names become components of dotted domains, so they
-    must be strings without ``'.'`` or ``'*'``; a non-string index or
-    column set (e.g. the default integer index) is coerced to strings.
+        df = pd.DataFrame(
+            {'0-jet': [62.0, 10.0, 4.0],
+             '1-jet': [30.0, 42.0, 16.0],
+             '2-jet': [8.0, 48.0, 80.0]},
+            index=['ggF', 'VBF', 'ttH'])
+        StackedBarChart(df).draw()
+
+    A custom category color and legend label, a renamed sample, and one
+    category hatched on its own::
+
+        StackedBarChart(
+            df,
+            color_map={'2-jet': 'steelblue'},
+            label_map={'category.2-jet': '2 or more jets',
+                       'sample.ggF': 'ggF (Run 2)'},
+            styles={'category.2-jet.barh': {'hatch': '//'}},
+        ).draw(xlabel='Category composition [%]')
 
     Parameters
     ----------
     data : pandas.DataFrame
         The input data: one row per sample, one column per category, with
         non-negative entries; each row is normalized to percentages when
-        drawn. Index and column names must be free of duplicates.
+        drawn. Sample and category names must be strings without ``'.'``
+        or ``'*'`` and free of duplicates (a non-string index or column
+        set, e.g. the default integer index, is coerced to strings; the
+        names ``'text_on_dark'`` / ``'text_on_light'`` are reserved).
     color_map : dict, optional
         Color overrides: per category (``'<category>'`` /
-        ``'category.<category>'``) and the percentage-text contrast pair
-        (``'text_on_dark'`` / ``'text_on_light'``). A category without an
-        entry takes the next color of `color_cycle` in column order.
+        ``'category.<category>'``) and the two colors of the printed
+        percentages (``'text_on_dark'`` / ``'text_on_light'``), chosen
+        per bar section for contrast against the section color (see
+        :meth:`get_text_color`). A category without an entry takes the
+        next color of `color_cycle` in column order.
     color_cycle : list, str or ListedColormap, default "simple_contrast"
         The color cycle supplying the per-category fallback colors; it is
         resampled when it holds fewer colors than there are categories.
@@ -57,16 +67,20 @@ class StackedBarChart(AbstractPlot):
         and ``'sample.<sample>'`` for the y tick labels (both falling back
         to the bare ``'<name>'`` key, then to the name itself).
     styles : dict or str, optional
-        Style overrides, including the artist-qualified keys listed above.
+        Style overrides. The bars take the ``barh`` entry, scoped to a
+        single category as ``'category.<category>.barh'``; the printed
+        percentages take ``value_text`` (an explicit ``color`` there
+        overrides the contrast pair of `color_map`).
     styles_map : dict, optional
-        Per-domain style overrides, merged over `styles`.
+        Per-category style overrides (``'category.<category>'`` keys),
+        merged over `styles`.
     config : dict, optional
-        Configuration overrides (see ``CONFIG``): ``fig_bar_width`` /
-        ``fig_bar_height`` size the figure under the default
-        ``'auto'`` figure figsize; ``value_text_anchor`` places each value
-        text within its bar section as fractional (x, y) coordinates;
-        ``text_color_threshold`` is the
-        darkness threshold of :meth:`get_text_color`.
+        Configuration overrides (see ``CONFIG``): ``fig_bar_width`` and
+        ``fig_bar_height`` size the figure under the default ``'auto'``
+        figure figsize; ``value_text_anchor`` places each printed
+        percentage within its bar section as fractional (x, y)
+        coordinates; ``text_color_threshold`` is the darkness threshold
+        of :meth:`get_text_color`.
     template : str or dict, optional
         A template configuration applied under the other options.
     figure_index : int, optional

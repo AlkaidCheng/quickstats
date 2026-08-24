@@ -68,7 +68,7 @@ class TestColumnModel:
     def test_a_mapping_of_frames_is_rejected(self, frame):
         # a dict input is read as one dataset built from its columns
         # (DataFormat.SINGLE), so a dict of DataFrames is unreadable
-        with pytest.raises(TypeError, match='cannot read dict as DataFrame'):
+        with pytest.raises(TypeError, match='cannot read a mapping of frames'):
             TwoAxis1DPlot({'a': frame, 'b': frame})
 
 

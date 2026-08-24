@@ -1,3 +1,5 @@
+import pathlib
+
 import pytest
 import pandas as pd
 from typing import get_type_hints
@@ -2018,7 +2020,7 @@ class TestDeclaredDataForm:
         assert SinglePlot(self._frame()).data is not None
 
     def test_single_refuses_a_mapping(self):
-        with pytest.raises(TypeError, match='cannot read dict as DataFrame'):
+        with pytest.raises(TypeError, match='cannot read a mapping of frames'):
             SinglePlot({'a': self._frame()})
 
     def test_mapping_takes_named_datasets(self):
@@ -2078,6 +2080,25 @@ class TestDatasetConversion:
     def test_a_dataset_of_the_declared_type_is_left_alone(self):
         frame = pd.DataFrame({'x': [1.0]})
         assert SinglePlot(frame).data is frame
+
+    def test_shapes_carrying_no_named_columns_are_refused(self):
+        # pandas would take all three, each standing for a table the caller
+        # has not built: one column, one file name, one frame per key
+        frame = pd.DataFrame({'x': [1.0], 'y': [2.0]})
+        for data, message in (
+            (frame['x'], 'holds a single column'),
+            ('data.csv', 'a path names a file'),
+            (pathlib.Path('data.csv'), 'a path names a file'),
+            ({'a': frame, 'b': frame}, 'a mapping of frames'),
+        ):
+            with pytest.raises(TypeError, match=message):
+                SinglePlot(data)
+
+    def test_a_mapping_of_columns_holding_series_is_still_read(self):
+        # each Series is one column, which is the column mapping's own form
+        frame = pd.DataFrame({'x': [1.0], 'y': [2.0]})
+        plot = SinglePlot({'x': frame['x'], 'y': frame['y']})
+        assert list(plot.data.columns) == ['x', 'y']
 
     def test_a_reader_without_a_conversion_takes_only_its_own(self):
         class HistogramLike:

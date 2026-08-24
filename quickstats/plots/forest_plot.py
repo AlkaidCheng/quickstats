@@ -22,6 +22,7 @@ from matplotlib.text import Text
 
 from quickstats.core.typing import Real, ARRAY_TYPES
 from .abstract_plot import AbstractPlot
+from .core import DataFormat, as_dataframe
 from .artists import get_artist_color_keys
 from .colors import ColorType, ColormapType
 from .layout import AxesLayout
@@ -145,9 +146,13 @@ class ForestPlot(AbstractPlot):
     ----------
     data : pandas.DataFrame
         The plotted results. The index gives the row names, drawn
-        top-to-bottom, and the columns hold the values and
-        uncertainties `series_map` names; any other column is ignored.
-        An empty cell draws no marker for that series on that row.
+        top-to-bottom, and the columns hold the values and uncertainties
+        `series_map` names; any other column is ignored. An empty cell
+        draws no marker for that series on that row. A row name is how
+        that row is addressed in every customization map, while the label
+        drawn beside it comes from ``label_map['<row>']`` and defaults to
+        the name, so a short index key can still be drawn as a full
+        title.
     series_map : dict[str, SeriesSpec], optional
         The series to draw and the columns each one reads, keyed by series
         name. In each spec, the reserved ``'value'`` key names the column
@@ -453,6 +458,10 @@ class ForestPlot(AbstractPlot):
 
     _SUPPORTED_ARTISTS = ("errorbar", "fill_between")
 
+    DATA_FORMAT = DataFormat.SINGLE
+
+    parse_dataset = staticmethod(as_dataframe)
+
     def __init__(
         self,
         data: pd.DataFrame,
@@ -468,11 +477,12 @@ class ForestPlot(AbstractPlot):
         figure_index: Optional[int] = None,
         verbosity: Union[int, str] = "INFO",
     ) -> None:
-        if not isinstance(data, pd.DataFrame):
+        if data is None:
+            # every series validates its columns against the frame, so
+            # there is no state in which this plot is built without one
             raise TypeError(
-                "`data` must be a pandas DataFrame whose index holds the row "
-                "names and whose columns hold each series' values and "
-                f"uncertainties; got {type(data).__name__}."
+                "`data` is required: a forest plot reads every series from "
+                "one DataFrame, so it cannot be built before its data exists."
             )
         self._series_specs: dict[str, dict[str, Any]] = {}
 
@@ -490,6 +500,7 @@ class ForestPlot(AbstractPlot):
             effective.update(series_map)
 
         super().__init__(
+            data=data,
             color_map=color_map,
             color_cycle=color_cycle,
             label_map=label_map,
@@ -502,13 +513,48 @@ class ForestPlot(AbstractPlot):
             verbosity=verbosity,
         )
 
-        self.data = data
         for name, spec in effective.items():
             self.add_series(name, spec)
 
     # ------------------------------------------------------------------ #
     # input validation & series bookkeeping                              #
     # ------------------------------------------------------------------ #
+
+    def parse_data(self, data: Any) -> pd.DataFrame:
+        """Read the input frame and settle its row names.
+
+        Row names are looked up whole, never parsed as dotted scopes, so a
+        non-string index (integer mass points, say) is a legal set of them
+        and is coerced to str on a copy, leaving the caller's frame alone.
+        The duplicate check runs afterwards, so a collision the coercion
+        creates (``1`` and ``'1'``) is caught too.
+
+        Raises
+        ------
+        ValueError
+            If the index holds duplicate row names.
+        """
+        frame = super().parse_data(data)
+        if any(not isinstance(label, str) for label in frame.index):
+            frame = frame.rename(index=str)
+        if frame.index.has_duplicates:
+            duplicated = sorted(frame.index[frame.index.duplicated()])
+            raise ValueError(
+                "the DataFrame index contains duplicate row name(s): "
+                f"{duplicated}; row names must be unique."
+            )
+        return frame
+
+    def register_data_names(self, data: pd.DataFrame) -> None:
+        """Bind the row names the index introduces.
+
+        The rows belong to the data, so those the replaced data named are
+        dropped first.
+        """
+        super().register_data_names(data)
+        self._unregister_names("row")
+        for row in data.index:
+            self._register_name(row, "row")
 
     def add_series(self, name: str, spec: SeriesSpec,
                    transient: bool = False) -> None:
@@ -543,16 +589,16 @@ class ForestPlot(AbstractPlot):
 
         Notes
         -----
-        The columns are checked against the constructor's DataFrame
-        here, so a spec naming a column it does not hold raises at
-        declaration rather than at draw.
+        The spec is checked for shape, not against the data: the columns
+        are looked for when the series is drawn, so declaring a series
+        the current data cannot serve is not itself an error, and the
+        data may be replaced before it is drawn.
 
         Raises
         ------
         ValueError
             On a malformed spec, a name collision, a reserved or dotted
-            name, a respecified series, or columns missing from the
-            series' frame.
+            name, or a respecified series.
         TypeError
             On wrong spec types.
         """
@@ -599,40 +645,8 @@ class ForestPlot(AbstractPlot):
                     f"2-tuple of column names, got {columns!r}."
                 )
 
-        frame = self.data
-
-        if frame is not None:
-            # Rows are looked up whole (never parsed as dotted scopes), so a
-            # non-string index (e.g. integer mass points) is a legal set of
-            # row names. Coerce it to str on a copy so name registration, the
-            # `rows` property and the `frame.loc[row]` lookups in draw all
-            # agree on str labels, without mutating the caller's frame; an
-            # all-str index is left untouched. The duplicate check runs
-            # afterwards so a collision the coercion creates (e.g. 1 and '1')
-            # is still caught.
-            if any(not isinstance(label, str) for label in frame.index):
-                frame = frame.rename(index=str)
-
-            if frame.index.has_duplicates:
-                duplicated = sorted(
-                    map(str, frame.index[frame.index.duplicated()]))
-                raise ValueError(
-                    f"series {name!r}: the DataFrame index contains "
-                    f"duplicate row name(s): {duplicated}; row names must "
-                    "be unique."
-                )
-            required = {value_column}
-            for lower, upper in uncertainties.values():
-                required.update((lower, upper))
-            missing = sorted(required.difference(frame.columns))
-            if missing:
-                raise ValueError(
-                    f"series {name!r}: DataFrame is missing required "
-                    f"column(s): {', '.join(missing)}"
-                )
-
         # register this call's atoms atomically: the series name, then the
-        # uncertainties (guarded by the positional-alias check), then the rows.
+        # uncertainties (guarded by the positional-alias check).
         # Any of these can raise after earlier ones have been recorded, so on
         # failure roll back only the names THIS call newly added, leaving no
         # phantom behind. A name already in the ledger (e.g. a row shared
@@ -656,9 +670,6 @@ class ForestPlot(AbstractPlot):
                         "such as 'stat' or 'syst'."
                     )
                 register(unc, "uncertainty")
-            if frame is not None:
-                for row in frame.index:
-                    register(row, "row")
         except Exception:
             for atom in newly_registered:
                 self._name_roles.pop(atom, None)
@@ -668,20 +679,36 @@ class ForestPlot(AbstractPlot):
             "value": value_column,
             "uncs": uncertainties,
             "symmetric": symmetric,
-            "frame": frame,
         }
 
+    def _validate_series_columns(self, series: Sequence[str]) -> None:
+        """Check that the data holds the columns `series` will read.
+
+        Only the series being drawn are checked, and only against the
+        data loaded now: a series is free to name columns the current
+        data does not hold as long as it is not drawn from it.
+        """
+        frame = self.data
+        for name in series:
+            spec = self._series_specs[name]
+            required = {spec["value"]}
+            for lower, upper in spec["uncs"].values():
+                required.update((lower, upper))
+            missing = sorted(required.difference(frame.columns))
+            if missing:
+                raise ValueError(
+                    f"series {name!r}: DataFrame is missing required "
+                    f"column(s): {', '.join(missing)}"
+                )
+
     def _register_series_atoms(self, name: str, transient: bool = False) -> None:
-        """Bind a declared series' naming atoms — its name, its uncertainty
-        names and its row names — under the roles :meth:`add_series`
-        validated them for."""
+        """Bind a declared series' naming atoms — its name and its
+        uncertainty names — under the roles :meth:`add_series` validated
+        them for. The row names belong to the data and bind on intake."""
         spec = self._series_specs[name]
         self._register_name(name, "series", transient=transient)
         for unc in spec["uncs"]:
             self._register_name(unc, "uncertainty", transient=transient)
-        if spec["frame"] is not None:
-            for row in spec["frame"].index:
-                self._register_name(row, "row", transient=transient)
 
     def reset_metadata(self) -> None:
         """Reset the draw metadata, dropping the collected value texts."""
@@ -886,8 +913,9 @@ class ForestPlot(AbstractPlot):
             If no series is declared or no row is drawable.
         ValueError
             On invalid `targets` / `series` / `legend_order` /
-            `legend_merge` arguments, or a negative or NaN uncertainty
-            under a present nominal value.
+            `legend_merge` arguments, a drawn series naming a column the
+            data does not hold, or a negative or NaN uncertainty under a
+            present nominal value.
         """
         if errors is not None and value is None:
             raise ValueError("`errors` requires `value` (the single-series "
@@ -930,6 +958,7 @@ class ForestPlot(AbstractPlot):
             # later);
             # validate every config_map scope before any option is consulted
             self._validate_config_scope_names()
+            self._validate_series_columns(drawn_series)
             merge_map = self._normalize_legend_merge(legend_merge, drawn_series)
             if not targets:
                 raise RuntimeError("No target rows to draw.")
@@ -1103,11 +1132,11 @@ class ForestPlot(AbstractPlot):
         finally:
             if value is not None:
                 # the shortcut's series is bound for this draw only: drop
-                # its spec, its frame binding and its transient atoms, so a
-                # later add_series is free to reuse the names
+                # its spec and its transient atoms, so a later add_series is
+                # free to reuse the names
                 spec = self._series_specs.pop(value, None)
                 if spec is not None:
-                    for atom in {value, *spec["uncs"], *spec["frame"].index}:
+                    for atom in {value, *spec["uncs"]}:
                         entry = self._name_roles.get(atom)
                         if entry is not None and entry.transient:
                             self._name_roles.pop(atom)
@@ -1223,7 +1252,7 @@ class ForestPlot(AbstractPlot):
         drawn first so the central marker sits visually on top.
         """
         spec = self._series_specs[series]
-        frame = spec["frame"]
+        frame = self.data
         if row not in frame.index:
             return False
         data = frame.loc[row]

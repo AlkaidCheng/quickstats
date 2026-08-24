@@ -1,4 +1,5 @@
 import copy
+import pathlib
 
 import matplotlib
 matplotlib.use('Agg')
@@ -106,18 +107,19 @@ class TestForestPlotBasics:
         # series/row collision. A correct rollback lets it through.
         plot = ForestPlot(_data())      # rows chanA / chanB / chanC
         with pytest.raises(ValueError, match='positional'):
-            plot.add_series('chanA', {'value': 'mu', 'unc1': 'err'})
-        assert 'chanA' not in plot._name_roles
-        plot.add_series('bestfit', {'value': 'mu', 'total': 'err'})
+            plot.add_series('sig', {'value': 'mu', 'unc1': 'err'})
+        assert 'sig' not in plot._name_roles
+        plot.add_series('sig', {'value': 'mu', 'total': 'err'})
         assert plot.draw() is not None
 
     def test_early_add_series_failure_leaves_no_residue(self):
-        # the missing-column check fires before any registration, so an early
+        # the spec-shape checks fire before any registration, so an early
         # failure must leave both the ledger and the spec map pristine
         plot = ForestPlot(_data())
-        with pytest.raises(ValueError, match='missing required column'):
-            plot.add_series('sig', {'value': 'nope', 'total': 'err'})
-        assert plot._name_roles == {}
+        with pytest.raises(ValueError, match="missing the reserved 'value'"):
+            plot.add_series('sig', {'total': 'err'})
+        # the row names the data introduced stay; nothing of the series does
+        assert set(plot._name_roles) == set(plot.rows)
         assert not plot._series_specs
 
     def test_no_series_raises(self):
@@ -149,7 +151,7 @@ class TestNamingValidation:
             ForestPlot(df, series_map=SINGLE_SPEC)
 
     def test_series_row_collision(self):
-        with pytest.raises(ValueError, match='both as a series and as a row'):
+        with pytest.raises(ValueError, match='both as a row and as a series'):
             ForestPlot(_data(), series_map={'chanA': {'value': 'mu', 'u': 'err'}})
 
     def test_reserved_series_name(self):
@@ -165,8 +167,11 @@ class TestNamingValidation:
         assert plot.draw() is not None
 
     def test_missing_columns_listed(self):
+        # the columns are looked for when the series is drawn
+        plot = ForestPlot(_data(), series_map={'s': {'value': 'nope',
+                                                    'u': 'err'}})
         with pytest.raises(ValueError, match='missing required column'):
-            ForestPlot(_data(), series_map={'s': {'value': 'nope', 'u': 'err'}})
+            plot.draw()
 
     def test_positional_alias_unc_name_rejected(self):
         # 'unc<N>' is the positional value-template alias shape; allowing it
@@ -547,10 +552,32 @@ class TestDataForms:
         ax = ForestPlot(df, series_map={'X': {'value': 'mu', 'u': 'u'}}).draw()
         assert len([line for line in ax.lines if line.get_marker() == 'o']) == 1
 
-    def test_a_series_naming_a_missing_column_raises(self):
+    def test_a_drawn_series_naming_a_missing_column_raises(self):
         df = pd.DataFrame({'mu': [1.0], 'u': [0.1]}, index=['r1'])
-        with pytest.raises(ValueError, match='missing'):
-            ForestPlot(df, series_map={'X': {'value': 'nope', 'u': 'u'}})
+        plot = ForestPlot(df, series_map={'X': {'value': 'nope', 'u': 'u'}})
+        with pytest.raises(ValueError, match='missing required column'):
+            plot.draw()
+
+    def test_a_series_not_drawn_is_not_checked(self):
+        # only the requested series are read, so one the data cannot serve
+        # is no error until it is asked for
+        df = pd.DataFrame({'mu': [1.0], 'u': [0.1]}, index=['r1'])
+        plot = ForestPlot(df, series_map={'X': {'value': 'mu', 'u': 'u'},
+                                          'Y': {'value': 'absent'}})
+        assert plot.draw(series=['X']) is not None
+        with pytest.raises(ValueError, match='missing required column'):
+            plot.draw(series=['X', 'Y'])
+
+    def test_the_columns_are_checked_against_the_data_loaded_now(self):
+        # the check follows the data, so a series valid for the frame it
+        # was declared against is refused once that frame is replaced
+        spec = {'X': {'value': 'mu', 'u': 'u'}}
+        plot = ForestPlot(pd.DataFrame({'mu': [1.0], 'u': [0.1]},
+                                       index=['r1']), series_map=spec)
+        assert plot.draw() is not None
+        plot.load_data(pd.DataFrame({'other': [1.0]}, index=['r1']))
+        with pytest.raises(ValueError, match='missing required column'):
+            plot.draw()
 
     def test_add_series_reads_the_same_frame(self):
         df = pd.DataFrame({'x_mu': [1.0], 'x_u': [0.1],
@@ -563,8 +590,70 @@ class TestDataForms:
     def test_a_mapping_of_frames_is_refused(self):
         # the constructor takes one frame, so a mapping is a caller error
         a = pd.DataFrame({'mu': [1.0], 'u': [0.1]}, index=['r1'])
-        with pytest.raises(TypeError, match='must be a pandas DataFrame'):
+        with pytest.raises(TypeError, match='a mapping of frames'):
             ForestPlot({'X': a}, series_map={'X': {'value': 'mu', 'u': 'u'}})
+
+    def test_anything_a_frame_is_constructed_from_is_read(self):
+        # a mapping of column to values and a list of row records both
+        # construct a frame directly, so both are read rather than refused
+        spec = {'X': {'value': 'mu', 'u': 'u'}}
+        columns = ForestPlot({'mu': [1.0, 1.2], 'u': [0.1, 0.2]},
+                             series_map=spec)
+        records = ForestPlot([{'mu': 1.0, 'u': 0.1}, {'mu': 1.2, 'u': 0.2}],
+                             series_map=spec)
+        for plot in (columns, records):
+            assert isinstance(plot.data, pd.DataFrame)
+            assert plot.rows == ['0', '1']      # the index names the rows
+            assert plot.draw() is not None
+
+    def test_a_series_is_refused(self):
+        # a Series is one column wide, so it cannot carry a plotted series'
+        # values beside its uncertainties, even though pandas would convert
+        # it into a one-column frame
+        spec = {'X': {'value': 'mu', 'u': 'u'}}
+        for data in (pd.Series([1.0, 1.2], index=['r1', 'r2'], name='mu'),
+                     pd.Series([1.0, 1.2], index=['r1', 'r2'])):
+            with pytest.raises(TypeError, match='holds a single column'):
+                ForestPlot(data, series_map=spec)
+
+    def test_a_path_is_refused(self):
+        # the plot does not load files; the caller reads the frame
+        spec = {'X': {'value': 'mu', 'u': 'u'}}
+        for data in ('results.csv', pathlib.Path('results.csv')):
+            with pytest.raises(TypeError, match='a path names a file'):
+                ForestPlot(data, series_map=spec)
+
+    def test_load_data_replaces_what_the_series_read(self):
+        # the series read the loaded frame, so replacing it draws the new
+        # values rather than the ones the plot was built with
+        def frame(value):
+            return pd.DataFrame({'mu': [value], 'u': [0.1]}, index=['r1'])
+
+        plot = ForestPlot(frame(1.0),
+                          series_map={'X': {'value': 'mu', 'u': 'u'}})
+        plot.load_data(frame(9.0))
+        ax = plot.draw()
+        drawn = {line.get_xdata()[0] for line in ax.get_lines()
+                 if len(line.get_xdata())}
+        assert drawn == {8.9, 9.0, 9.1}             # value and band edges
+
+    def test_load_data_rebinds_the_rows(self):
+        # the rows belong to the data, so replacing it drops the names the
+        # old index introduced and binds the new ones
+        plot = ForestPlot(pd.DataFrame({'mu': [1.0], 'u': [0.1]},
+                                       index=['before']),
+                          series_map={'X': {'value': 'mu', 'u': 'u'}})
+        plot.load_data(pd.DataFrame({'mu': [2.0], 'u': [0.2]},
+                                    index=['after']))
+        assert plot.rows == ['after']
+        assert 'before' not in plot._name_roles
+
+    def test_no_data_is_refused(self):
+        # every series validates against the frame, so unlike a plot the
+        # framework lets build before its data exists, this one has no
+        # such state and says so rather than failing later
+        with pytest.raises(TypeError, match='`data` is required'):
+            ForestPlot(None, series_map={'X': {'value': 'mu', 'u': 'u'}})
 
     def test_a_spec_not_keyed_by_series_name_is_refused(self):
         df = pd.DataFrame({'mu': [1.0], 'u': [0.1]}, index=['r1'])

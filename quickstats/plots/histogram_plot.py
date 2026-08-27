@@ -7,14 +7,13 @@ from matplotlib.artist import Artist
 from matplotlib.axes import Axes
 
 from quickstats.core import mappings as mp
-from quickstats.core.typing import is_indexable_sequence
 from quickstats.utils.string_utils import get_field_names, remove_format_spec
 from quickstats.maths.numerics import get_subsequences
 from quickstats.maths.histograms import HistComparisonMode
 from quickstats.concepts import Histogram1D, StackedHistogram
 from .abstract_plot import PlottingError
 from .multi_data_plot import MultiDataPlot
-from .template import get_artist_colors, is_transparent_color
+from .template import resolve_artist_color
 from .core import PlotFormat, ErrorDisplayFormat, as_instance_of
 from .colors import ColorType, ColormapType
 
@@ -459,7 +458,8 @@ class HistogramPlot(MultiDataPlot):
             optional top-level defaults for ``mode``, ``plot_format`` and
             ``error_format``.
         plot_options : Dict[str, Dict[str, Any]], optional
-            Plot options dictionary
+            The resolved plot options of the main-panel datasets; not read
+            by the base resolution, available to subclass overrides
 
         Returns
         -------
@@ -468,8 +468,6 @@ class HistogramPlot(MultiDataPlot):
         """
         if comparison_options is None:
             return None
-        self.reset_color_index()
-        plot_options = plot_options or {}
         comparison_options = mp.concat((comparison_options,), copy=True)
 
         comparison_mode = comparison_options.pop('mode', self.config['comparison_mode'])
@@ -482,13 +480,6 @@ class HistogramPlot(MultiDataPlot):
             components = [components]
             comparison_options['components'] = components
 
-        def get_target_color(target: str, style_type: str) -> Optional[str]:
-            if target in plot_options:
-                styles = plot_options[target][style_type]
-                return styles.get('color') or self.get_next_color()
-            return self.get_next_color()
-
-        inherit_color = self.config['inherit_color']
         for component in components:
             if 'target' not in component:
                 raise ValueError('Missing specification of "target" in comparison component')
@@ -504,15 +495,6 @@ class HistogramPlot(MultiDataPlot):
             component['mode'] = HistComparisonMode.parse(component['mode'])
             component['plot_format'] = PlotFormat.parse(component['plot_format'])
             component['error_format'] = ErrorDisplayFormat.parse(component['error_format'])
-            if inherit_color:
-                # inherit color from target
-                reference = component['target']
-                for style_type in ['styles', 'error_styles']:
-                    styles = component[style_type]
-                    # avoid calling get_target_color when a color is already set
-                    styles.setdefault('color', styles.get('color') or get_target_color(reference, style_type))
-                    if is_indexable_sequence(styles['color']):
-                        styles.pop('color')
         return comparison_options
 
     def draw_hist(
@@ -885,22 +867,9 @@ class HistogramPlot(MultiDataPlot):
             # priority: edgecolor > facecolor
             if not has_color_specification(error_styles_current):
                 plot_handle = plot_handles[len(error_handles)]
-
-                if plot_format == PlotFormat.HIST:
-                    # histtype 'step' or 'stepfilled' yields a list of patches
-                    plot_handle = plot_handle[0] if isinstance(plot_handle, list) else plot_handle
-                    colors = get_artist_colors(plot_handle)
-                    color = colors['edgecolor']
-                    if is_transparent_color(color):
-                        color = colors['facecolor']
-                elif plot_format == PlotFormat.ERRORBAR:
+                color = resolve_artist_color(plot_handle)
+                if isinstance(plot_handle, list) or (plot_format == PlotFormat.ERRORBAR):
                     plot_handle = plot_handle[0]
-                    colors = get_artist_colors(plot_handle)
-                    color = colors['markeredgecolor']
-                    if is_transparent_color(color):
-                        color = colors['markerfacecolor']
-                else:
-                    raise ValueError(f'Unsupported plot format: {plot_format}')
 
                 zorder = plot_handle.get_zorder()
                 if self.config['error_on_top']:
@@ -1055,6 +1024,30 @@ class HistogramPlot(MultiDataPlot):
         self.histograms[domain] = histogram
         self.update_legend_handles(handles)
 
+    def get_drawn_plot_color(self, domain: str) -> Optional[ColorType]:
+        """
+        Get the visible color of the plot artist drawn for a domain.
+
+        Parameters
+        ----------
+        domain : str
+            The domain the artist was registered under (a dataset name, or
+            a comparison object id).
+
+        Returns
+        -------
+        Optional[ColorType]
+            The drawn color, or None when the domain holds no single
+            plot artist (not drawn, or the per-member entries of a stacked
+            histogram).
+        """
+        entry = self.legend_data.get(domain)
+        handle = getattr(entry, 'handle', None)
+        if isinstance(handle, tuple):
+            # a (plot, error) pair, drawn in the order error_on_top gives
+            handle = handle[0] if self.config['error_on_top'] else handle[1]
+        return resolve_artist_color(handle)
+
     def draw_comparison_data(
         self,
         ax: Axes,
@@ -1104,6 +1097,16 @@ class HistogramPlot(MultiDataPlot):
         domain = self.config['comparison_object_id'].format(reference=reference,
                                                             target=target)
         self.histograms[domain] = histogram
+
+        # the comparison inherits the color of its target's drawn plot
+        # artist; an explicit component color takes priority
+        if (
+            not has_color_specification(styles or {})
+            and self.get_target_config('inherit_color', domain)
+        ):
+            color = self.get_drawn_plot_color(target)
+            if color is not None:
+                styles = mp.concat((styles or {}, {'color': color}), copy=True)
 
         self.draw_histogram_data(
             ax=ax,

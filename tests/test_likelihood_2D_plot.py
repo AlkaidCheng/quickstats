@@ -85,6 +85,31 @@ class TestColorScopeResolution:
         assert color_index == 0
 
 
+class TestBestfitColorResolution:
+    """The mapped bestfit color overrides a styles color; recoloring goes
+    through color_map."""
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        yield
+        plt.close('all')
+
+    @staticmethod
+    def _star(ax):
+        star, = [line for line in ax.lines if line.get_marker() == '*']
+        return star
+
+    def test_the_mapped_color_beats_a_styles_color(self, nll):
+        ax = Likelihood2DPlot(nll, styles={'bestfit': {'color': 'purple'}}).draw(
+            'mu', 'k', 'qmu')
+        assert to_rgba(self._star(ax).get_color()) == to_rgba('#E9F1DF')
+
+    def test_color_map_recolors_the_bestfit(self, nll):
+        ax = Likelihood2DPlot(nll, color_map={'bestfit': 'red'}).draw(
+            'mu', 'k', 'qmu')
+        assert to_rgba(self._star(ax).get_color()) == to_rgba('red')
+
+
 class TestDomainScopedArtistStyles:
     """draw_bestfit and draw_nan_shapes resolve their artist entries through
     the styles getter, so domain-qualified overrides reach them."""

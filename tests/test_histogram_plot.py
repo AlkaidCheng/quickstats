@@ -161,3 +161,57 @@ class TestComparisonPanelStyles:
         assert ax_ratio.yaxis.label.get_size() == 23
         plt.close('all')
 
+class TestComparisonInheritColor:
+    """A comparison component inherits the color of its target's
+    drawn artist and its error follows the component; an explicit component
+    color wins, and the per-domain inherit_color config gates it."""
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        yield
+        import matplotlib.pyplot as plt
+        plt.close('all')
+
+    @staticmethod
+    def _hist():
+        edges = np.linspace(0, 10, 21)
+        return Histogram1D(bin_content=np.full(20, 50.0), bin_edges=edges,
+                           error_mode='poisson')
+
+    @staticmethod
+    def _visible_patch_colors(ax):
+        return {to_hex(patch.get_facecolor()) for patch in ax.patches
+                if patch.get_facecolor()[3] > 0}
+
+    def _draw(self, component, **plot_kwargs):
+        plot = HistogramPlot({'A': self._hist(), 'B': self._hist()},
+                             **plot_kwargs)
+        return plot.draw(comparison_options={'components': [component]})
+
+    def test_the_comparison_error_matches_its_target(self):
+        _, ax_ratio = self._draw(
+            {'reference': 'A', 'target': 'B', 'error_format': 'shade'},
+            styles={'B.hist': {'color': 'red'}})
+        assert to_hex('red') in self._visible_patch_colors(ax_ratio)
+
+    def test_an_explicit_component_color_wins(self):
+        _, ax_ratio = self._draw(
+            {'reference': 'A', 'target': 'B', 'error_format': 'shade',
+             'error_styles': {'color': 'purple'}})
+        assert to_hex('purple') in self._visible_patch_colors(ax_ratio)
+
+    def test_inherit_color_off_leaves_the_base_default(self):
+        _, ax_ratio = self._draw(
+            {'reference': 'A', 'target': 'B', 'error_format': 'shade'},
+            config={'inherit_color': False})
+        assert self._visible_patch_colors(ax_ratio) == {to_hex('gray')}
+
+    def test_the_gate_scopes_to_the_comparison_domain(self):
+        _, ax_ratio = self._draw(
+            {'reference': 'A', 'target': 'B', 'error_format': 'shade'},
+            styles={'B.hist': {'color': 'red'}},
+            config_map={'comparison_A_B': {'inherit_color': False}})
+        colors = self._visible_patch_colors(ax_ratio)
+        assert to_hex('red') not in colors
+        assert to_hex('gray') in colors
+

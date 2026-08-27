@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 import matplotlib.pyplot as plt
 from matplotlib.collections import PolyCollection
+from matplotlib.colors import to_rgba
 
 from quickstats.plots import UpperLimitBenchmarkPlot
 from quickstats.plots.limit_schema import DEFAULT_LIMIT_COLUMN_MAP
@@ -518,6 +519,28 @@ class TestTheoryStyles:
         band = ax.collections[0]
         assert band.get_alpha() == 1             # STYLES_MAP['theory_unc']
         assert band.get_zorder() == 5            # the explicit override
+
+    def test_the_default_theory_color_is_the_mapped_one(self):
+        plot = self._plot()
+        _, ax = plt.subplots()
+        plot.draw_theory_points(ax)
+        line = ax.lines[-1]
+        assert to_rgba(line.get_color()) == to_rgba('darkred')
+        # unstyled markers follow the line color
+        assert to_rgba(line.get_markeredgecolor()) == to_rgba('darkred')
+
+    def test_a_styles_color_overrides_the_resolved_one(self):
+        # the styles dict is the override channel; there is no color argument
+        plot = self._plot()
+        _, ax = plt.subplots()
+        plot.draw_theory_points(ax, styles={'color': 'red'})
+        assert to_rgba(ax.lines[-1].get_color()) == to_rgba('red')
+
+    def test_the_default_label_is_the_mapped_one(self):
+        plot = self._plot()
+        _, ax = plt.subplots()
+        plot.draw_theory_points(ax)
+        assert ax.lines[-1].get_label() == 'Theory prediction'
 
 
 class TestNameRegistration:

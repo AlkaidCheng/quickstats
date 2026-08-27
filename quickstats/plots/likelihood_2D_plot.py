@@ -473,7 +473,9 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
     ) -> None:
         """Draw best fit point (minimum likelihood)."""
         styles = mp.concat((self.get_target_styles('bestfit', domain), styles), copy=True)
-        styles.setdefault('color', self.get_target_color('bestfit', domain))
+        color = self.get_target_color('bestfit', domain)
+        if color is not None:
+            styles['color'] = color
         bestfit_x, bestfit_y, bestfit_z = self.get_bestfit(x, y, z)
 
         bestfit_label = self.get_target_label(

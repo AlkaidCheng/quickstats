@@ -679,27 +679,18 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                            shaded_benchmarks:Optional[list[str]]=None,
                            benchmarks:Optional[list[str]]=None,
                            styles:Optional[dict]=None,
-                           color:Optional[str]=None,
-                           unc_styles:Optional[dict]=None,
-                           unc_color:Optional[str]=None,
-                           label:Optional[str]=None):
+                           unc_styles:Optional[dict]=None):
         # theory is one spanning artist, not per benchmark, so its domain
         # carries no benchmark component, just '<dataset>.theory'; explicit
         # styles layer on top of the resolved domain styles
         base_styles = self.get_target_styles(
             'plot', target=self._element_domain('theory', dataset=target))
         styles = base_styles if styles is None else combine_dict(base_styles, styles)
-        if color is None:
-            color = self.get_target_color('theory', target)
         base_unc_styles = self.get_target_styles(
             'fill_between',
             target=self._element_domain('theory_unc', dataset=target))
         unc_styles = (base_unc_styles if unc_styles is None
                       else combine_dict(base_unc_styles, unc_styles))
-        if unc_color is None:
-            unc_color = self.get_target_color('theory_unc', target)
-        if label is None:
-            label = self.get_target_label('theory', target)
         # theory is one shared prediction; `target` is only its styling domain
         df_theory = self.get_theory_scale(df=df)
         eps = self.config['sigma_width'] / 2
@@ -722,18 +713,13 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             xs.append(positions[benchmark])
             keep.append(row_index)
         x = np.array(xs, dtype=int)
-        # overwrite the marker colors
-        for color_key in ['markerfacecolor', 'markeredgecolor']:
-            styles.setdefault(color_key, color)
-        styles.setdefault('label', label)
         y = df_theory['theory_scale'].values[keep]
         yerrlo = df_theory['theory_errlo'].values[keep]
         yerrhi = df_theory['theory_errhi'].values[keep]
         # draw errorbands
         handle_fill = None
         if len(keep) and ((yerrlo[0] is not None) or (yerrhi[0] is not None)):
-            unc_styles['color'] = unc_color
-            unc_styles.setdefault('label', label)
+            unc_styles.setdefault('label', styles.get('label'))
             for x_i, yerrlo_i, yerrhi_i in zip(x, yerrlo, yerrhi):
                 handle_fill = ax.fill_between([x_i - eps, x_i + eps], yerrlo_i , yerrhi_i,
                                               **unc_styles)

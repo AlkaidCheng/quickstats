@@ -221,6 +221,32 @@ def validate_color(color: ColorType) -> None:
         raise ColorValidationError(f"Invalid color value: {color}") from e
 
 
+def is_transparent_color(color: ColorType) -> bool:
+    """
+    Check whether a color is fully transparent (zero alpha).
+
+    Parameters
+    ----------
+    color : ColorType
+        The color to check.
+
+    Returns
+    -------
+    bool
+        True if the color's alpha is zero.
+
+    Raises
+    ------
+    ValueError
+        If the input is not a valid color, None included.
+    """
+    try:
+        rgba = to_rgba(color)
+    except (ValueError, TypeError) as e:
+        raise ValueError(f"Invalid color format: {color}") from e
+    return rgba[3] == 0
+
+
 def register_colors(colors: dict[str, Union[ColorType, dict[str, ColorType]]]) -> None:
     """
     Register colors to Matplotlib's color registry.

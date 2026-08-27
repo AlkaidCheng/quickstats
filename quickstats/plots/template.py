@@ -17,7 +17,6 @@ from contextlib import contextmanager
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.transforms as transforms
-import matplotlib.colors as mcolors
 from matplotlib.figure import Figure
 from matplotlib.axes import Axes
 from matplotlib.axis import Axis
@@ -55,7 +54,7 @@ from matplotlib.legend_handler import (
 from quickstats import DescriptiveEnum
 from quickstats.core import mappings as mp
 from quickstats.core.typing import is_indexable_sequence
-from .colors import ColorType
+from .colors import ColorType, is_transparent_color
 from .settings import AXES_DOMAIN_FMT
 from .core import AxisType
 from . import template_styles
@@ -1328,30 +1327,6 @@ def draw_hatches(
         axis.add_patch(Rectangle((0, y), 1, height, **styles))
 
 
-def is_transparent_color(color: Optional[ColorType]) -> bool:
-    """
-    Check if a color is transparent.
-
-    Parameters
-    ----------
-    color : Optional[ColorType]
-        Color to check
-
-    Returns
-    -------
-    bool
-        True if color is transparent
-    """
-    if color is None:
-        raise ValueError("Color cannot be None")
-
-    try:
-        rgba = mcolors.to_rgba(color)
-        return rgba[3] == 0
-    except ValueError as e:
-        raise ValueError(f"Invalid color format: {color}") from e
-
-
 def get_artist_colors(
     artist: Artist,
     index: int = 0
@@ -1427,6 +1402,94 @@ def get_artist_colors(
         colors["textcolor"] = artist.get_color()
 
     return colors
+
+
+# the color attributes an artist's identity is read from, keyed by
+# artist type and listed in lookup order; a type not listed uses the
+# generic order below
+IDENTITY_COLOR_PRIORITY: dict[type, tuple[str, ...]] = {
+    Line2D: ('markeredgecolor', 'markerfacecolor', 'color'),
+    Patch: ('edgecolor', 'facecolor', 'color'),
+    Collection: ('edgecolor', 'facecolor', 'color'),
+    Text: ('textcolor',),
+}
+
+DEFAULT_IDENTITY_COLOR_PRIORITY: tuple[str, ...] = (
+    'color', 'edgecolor', 'facecolor'
+)
+
+
+def resolve_artist_color(
+    artist: Any,
+    priority: Optional[Sequence[str]] = None,
+    index: int = 0,
+    skip_transparent: bool = True,
+) -> Optional[ColorType]:
+    """
+    Read the color a drawn artist visibly reads as.
+
+    Where :func:`get_artist_colors` reports every color attribute an artist
+    carries, this answers the single question a caller usually has: which
+    one does the eye read it by. A drawn artist is the only place that
+    answer exists once a color has been through the styles cascade, a
+    color cycle or a colormap, so an artist that must match another one is
+    matched against this rather than against what was asked for.
+
+    Parameters
+    ----------
+    artist : Any
+        The drawn handle. A list or tuple is read from its first entry, as
+        is an errorbar container, so the handle a draw call returns can be
+        passed as it stands.
+    priority : sequence of str, optional
+        Color attribute names to try, in order. Defaults to the entry of
+        :data:`IDENTITY_COLOR_PRIORITY` for the artist's type, falling back
+        to :data:`DEFAULT_IDENTITY_COLOR_PRIORITY`.
+    index : int, default 0
+        Which member of a collection or container to read.
+    skip_transparent : bool, default True
+        Pass over a fully transparent value and keep looking, so a step
+        histogram answers with its outline and a filled one with its face.
+
+    Returns
+    -------
+    Optional[ColorType]
+        The color, or ``None`` when the artist carries none of the wanted
+        attributes -- an empty handle, or one whose members are colored
+        individually, such as a stacked histogram.
+
+    Examples
+    --------
+    Match a band to the line it belongs to::
+
+        line, = ax.plot(x, y)
+        ax.fill_between(x, lo, hi, color=resolve_artist_color(line))
+    """
+    while isinstance(artist, (list, tuple, ErrorbarContainer)):
+        if not len(artist):
+            return None
+        artist = artist[0]
+
+    try:
+        colors = get_artist_colors(artist, index=index)
+    except (IndexError, TypeError):
+        return None
+
+    if priority is None:
+        priority = DEFAULT_IDENTITY_COLOR_PRIORITY
+        for artist_type, keys in IDENTITY_COLOR_PRIORITY.items():
+            if isinstance(artist, artist_type):
+                priority = keys
+                break
+
+    for key in priority:
+        color = colors.get(key)
+        if color is None:
+            continue
+        if skip_transparent and is_transparent_color(color):
+            continue
+        return color
+    return None
 
 
 def convert_size(size_str: str) -> float:

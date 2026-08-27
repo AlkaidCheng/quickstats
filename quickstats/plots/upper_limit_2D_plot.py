@@ -624,7 +624,9 @@ class UpperLimit2DPlot(AbstractPlot):
                             ('1sigma', handle_1sigma), ('2sigma', handle_2sigma)):
             if handle is not None:
                 handles_map[key] = handle
-        self.update_legend_handles(handles_map, domain=target)
+        # the first dataset drawn also provides the global (bare-key)
+        # handles, so a comparison's default legend shows each entry once
+        self.update_legend_handles(handles_map, domain=target, globalize=True)
 
     def get_interval_options(self, option:Optional[dict]=None) -> dict:
         """The ``'interval_options'`` config entry with the per-call
@@ -894,16 +896,14 @@ class UpperLimit2DPlot(AbstractPlot):
                     target=name,
                     first_line=first_line)
 
-        # legend entries default to their insertion order (the order handles
-        # were registered: observed, expected, sigma bands, then curves /
-        # highlights); a caller overrides it verbatim through `legend_order`.
-        # The registered handle keys are already dataset-scoped, so no per-domain
-        # expansion is needed here.
+        # the default legend shows each standard entry once, through the
+        # global handles the first drawn dataset provides, with curves and
+        # highlights trailing; a caller overrides it verbatim through
+        # `legend_order`, where the dataset-scoped entries ('run2.expected')
+        # remain addressable
         if legend_order is not None:
             self.legend_order = list(legend_order)
-        else:
-            self.legend_order = list(self.handles)
 
-        self.draw_legend(ax, targets=self.legend_order)
+        self.draw_legend(ax, targets=self.legend_order or None)
 
         return ax

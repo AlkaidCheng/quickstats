@@ -272,12 +272,23 @@ class TestDatasetMapping:
             UpperLimit2DPlot({'dataset_2': limits,
                               'other': make_limits(offset=1.5)})
 
-    def test_a_scoped_label_names_one_dataset(self, plot):
-        plot.label_map['run2.expected'] = 'Run 2 expected'
+    def test_the_default_legend_shows_each_entry_once(self, plot):
+        # the first drawn dataset provides the global handles, so a
+        # comparison's default legend carries no duplicate entries
         plot.draw('m', datasets=['nominal', 'run2'])
         _, labels = plot.get_legend_handles_labels()
-        assert 'Run 2 expected' in labels
-        assert 'Expected limit (95% CL)' in labels
+        assert labels == ['Observed limit (95% CL)',
+                          'Expected limit (95% CL)',
+                          r'Expected limit $\pm 1\sigma$',
+                          r'Expected limit $\pm 2\sigma$']
+
+    def test_a_scoped_label_names_one_dataset(self, plot):
+        # the per-dataset entries appear through an explicit legend order
+        plot.label_map['run2.expected'] = 'Run 2 expected'
+        plot.draw('m', datasets=['nominal', 'run2'],
+                  legend_order=['expected', 'run2.expected'])
+        _, labels = plot.get_legend_handles_labels()
+        assert labels == ['Expected limit (95% CL)', 'Run 2 expected']
 
     @pytest.mark.parametrize('order', [['nominal', 'run2'],
                                        ['run2', 'nominal']])
@@ -285,9 +296,13 @@ class TestDatasetMapping:
         plot = UpperLimit2DPlot({'nominal': limits,
                                  'run2': make_limits(offset=1.5)})
         plot.draw('m', datasets=order)
-        # the handle keys group by dataset, in the selection order
+        # the dataset-scoped handle keys group by dataset, in the
+        # selection order; the interleaved bare keys are the global
+        # handles the first dataset provides
         grouping = []
         for key in plot.handles:
+            if '.' not in key:
+                continue
             dataset = key.split('.')[0]
             if not grouping or grouping[-1] != dataset:
                 grouping.append(dataset)
@@ -303,11 +318,12 @@ class TestDatasetMapping:
 
     def test_a_single_entry_dict_stays_dataset_scoped(self, limits):
         # a lone named dataset is still a named dataset: its keys carry
-        # the dataset scope, never the bare single-frame keys
+        # the dataset scope, and the bare key is the global handle it
+        # provides as the first (only) dataset drawn
         plot = UpperLimit2DPlot({'a': limits})
         plot.draw('m', datasets=['a'])
         assert 'a.expected' in plot.handles
-        assert 'expected' not in plot.handles
+        assert plot.get_handle('expected') is plot.get_handle('a.expected')
 
 
 class TestPositionOverflow:

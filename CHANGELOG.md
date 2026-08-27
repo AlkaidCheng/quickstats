@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- A globalize option on update_legend_handles registers the first drawn dataset's handles under their bare names, giving a comparison's default legend one entry per name. (!600)
 - A resolve_artist_color utility reading the color a drawn matplotlib handle visibly reads as, with the attribute order defaulting per artist type. (!598)
 - NamedTreeNode resolves which of its domains address a target, from one domain or from candidate domains given in priority order. (!590)
 - MultiPanel1DPlot's datasets selection takes a per-panel form, one entry (a name or a list of names) per panel. (!584)
@@ -68,6 +69,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- UpperLimit2DPlot's comparison legend shows each standard entry once, from the first drawn dataset. The per-dataset entries appear through an explicit legend_order such as ['expected', 'run2.expected']. (!600)
 - Histogram comparison components inherit the color of their target's drawn artist unless explicitly colored. (!599)
 - UpperLimit2DPlot draws overlaid datasets in the colors, markers and dashes of their drawing position, which an entry naming the dataset overrides. (!597)
 - UpperLimit2DPlot gives the uncertainty bands of a comparison to its first dataset alone, the rest being drawn as lines unless draw_errorband asks for their bands too. (!597)

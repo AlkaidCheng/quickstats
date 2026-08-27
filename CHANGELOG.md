@@ -68,6 +68,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Histogram comparison components inherit the color of their target's drawn artist unless explicitly colored. (!599)
 - UpperLimit2DPlot draws overlaid datasets in the colors, markers and dashes of their drawing position, which an entry naming the dataset overrides. (!597)
 - UpperLimit2DPlot gives the uncertainty bands of a comparison to its first dataset alone, the rest being drawn as lines unless draw_errorband asks for their bands too. (!597)
 - ForestPlot looks for a series' columns when the series is drawn rather than when it is declared, so only the series being drawn are checked. (!596)
@@ -202,6 +203,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- The color, unc_color and label arguments of UpperLimitBenchmarkPlot.draw_theory_points; the styles and unc_styles dicts carry these settings. (!599)
 - ForestPlot's per-series mapping of DataFrames; one DataFrame holds every series, each naming its own columns. (!594)
 - ScoreDistributionPlot.draw's nbins argument and the resolve_plot_options method. (!586)
 - TwoPanel1DPlot's legend_order_upper and legend_order_lower draw options; the legend_order option orders both panels. (!585)
@@ -252,6 +254,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Wildcard color_map entries apply to Likelihood2DPlot contour levels. (!592)
 - MultiPanel1DPlot writes the x-axis label under the last panel instead of every panel. (!584)
 - A one-sided error-column specification in BidirectionalBarChart raises an error naming the missing column instead of silently drawing no errors. (!579)
+- A styles color no longer overrides the mapped bestfit color in Likelihood2DPlot; recoloring goes through color_map. (!599)
 - Rotated x-axis labels on BidirectionalBarChart no longer run off the bottom of the figure. (!579)
 - Plot artist numeric options accept any real number where a float was required, so numpy integer and float32 scalar values no longer fail validation. (!578)
 - The axis-label line-break config wraps at word boundaries and preserves authored line breaks instead of splitting mid-word. (!577)

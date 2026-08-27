@@ -2130,6 +2130,7 @@ class AbstractPlot(AbstractObject):
         """Reset legend data and order."""
         self.legend_data = NamedTreeNode()
         self.legend_order = self.get_default_legend_order()
+        self._global_legend_aliases: set[str] = set()
 
     def _default_legend_targets(self) -> list[str]:
         """Resolve the default legend targets when no explicit order is set.
@@ -2147,6 +2148,19 @@ class AbstractPlot(AbstractObject):
             The default legend targets.
         """
         labeled = self.get_labeled_legend_domains()
+        if self._global_legend_aliases:
+            # a domain-scoped entry whose bare name holds a global handle is
+            # already shown through it; the scoped entries stay addressable
+            # through an explicit legend order
+            separator = self.legend_data.separator
+            # bare names always stay; a scoped name is skipped when its
+            # bare suffix holds a global alias
+            labeled = [
+                name for name in labeled
+                if separator not in name
+                or name.rpartition(separator)[2] not in
+                self._global_legend_aliases
+            ]
         if not self.LEGEND_ORDER:
             return labeled
         # a name owned by the artist registry (a user add_hline / add_point,
@@ -2200,6 +2214,7 @@ class AbstractPlot(AbstractObject):
         ax: Optional[Axes] = None,
         overwrite: bool = False,
         labels: Optional[dict[str, Optional[str]]] = None,
+        globalize: bool = False,
     ) -> None:
         """
         Update legend handles.
@@ -2210,6 +2225,15 @@ class AbstractPlot(AbstractObject):
             Mapping of names to handles
         domain : Optional[str], default None
             The domain context
+        globalize : bool, default False
+            Also register each handle under its bare name as the global
+            entry, if no entry holds that name yet — so of several domains
+            registering the same names, the first drawn provides the global
+            handles. The default legend then shows each name once (see
+            :meth:`_default_legend_targets`), while the domain-scoped
+            entries stay addressable through an explicit legend order. A
+            later registration of the bare name itself replaces the global
+            alias. Only meaningful with `domain`.
         ax : Optional[Axes], default None
             The axis the handles belong to; entries then only appear in
             legends drawn on that axis
@@ -2238,6 +2262,17 @@ class AbstractPlot(AbstractObject):
             not a string, or `labels` names an entry not in `handles`.
         """
         labels = labels or {}
+        if globalize:
+            separator = self.legend_data.separator
+            dotted = sorted(name for name in handles
+                            if name and separator in name)
+            if dotted:
+                raise PlottingError(
+                    f"globalize takes atom names (no {separator!r}); got "
+                    f"{dotted}. A composite name cannot be told apart from "
+                    "a domain-scoped entry, so its duplicates would survive "
+                    "the default legend."
+                )
         unknown = set(labels) - set(handles)
         if unknown:
             raise PlottingError(
@@ -2265,7 +2300,11 @@ class AbstractPlot(AbstractObject):
                     else self.legend_data.format(domain, name) if domain
                     else name
                 )
-                if (not overwrite) and (self.legend_data.get(key) is not None):
+                if (
+                    (not overwrite)
+                    and (self.legend_data.get(key) is not None)
+                    and (key not in self._global_legend_aliases)
+                ):
                     raise PlottingError(
                         f"legend entry {key!r} is already registered; use a "
                         "distinct name or pass overwrite=True"
@@ -2274,7 +2313,16 @@ class AbstractPlot(AbstractObject):
                 if labels.get(name) is not None:
                     label = labels[name]
                 entry = LegendEntry(handle=handle, label=label, axis_index=axis_index)
+                # an explicit registration of a bare name claims it from the
+                # global alias a domain-scoped one left behind
+                self._global_legend_aliases.discard(key)
                 self.legend_data[key] = entry
+                if (
+                    globalize and domain and (name is not None)
+                    and self.legend_data.get(name) is None
+                ):
+                    self._global_legend_aliases.add(name)
+                    self.legend_data[name] = entry
 
         except PlottingError:
             raise

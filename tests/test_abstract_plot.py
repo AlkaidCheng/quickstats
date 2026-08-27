@@ -1217,6 +1217,83 @@ class PlainPlot(AbstractPlot):
     """No LEGEND_ORDER and no order override: the default is registration order."""
 
 
+class TestGlobalLegendHandles:
+    """`update_legend_handles(globalize=True)`: of several domains
+    registering the same names, the first drawn also provides the global
+    (bare-name) handles, so the default legend shows each name once while
+    the domain-scoped entries stay addressable through an explicit order."""
+
+    class _Plot(AbstractPlot):
+        # a plain plot: no seeded legend order, so the default resolves
+        # through _default_legend_targets
+        pass
+
+    @pytest.fixture
+    def plot(self):
+        return self._Plot()
+
+    @staticmethod
+    def _line(label):
+        return Line2D([0], [0], label=label)
+
+    def test_the_first_domain_provides_the_global_handle(self, plot):
+        plot.update_legend_handles({'sig': self._line('Signal')},
+                                   domain='a', globalize=True)
+        plot.update_legend_handles({'sig': self._line('Signal')},
+                                   domain='b', globalize=True)
+        assert plot.get_handle('sig') is plot.get_handle('a.sig')
+        assert plot.get_handle('sig') is not plot.get_handle('b.sig')
+
+    def test_the_default_legend_shows_each_name_once(self, plot):
+        plot.update_legend_handles({'sig': self._line('Signal')},
+                                   domain='a', globalize=True)
+        plot.update_legend_handles({'sig': self._line('Signal')},
+                                   domain='b', globalize=True)
+        _, labels = plot.get_legend_handles_labels()
+        assert labels == ['Signal']
+
+    def test_an_explicit_order_reaches_the_scoped_entries(self, plot):
+        plot.update_legend_handles({'sig': self._line('Signal A')},
+                                   domain='a', globalize=True)
+        plot.update_legend_handles({'sig': self._line('Signal B')},
+                                   domain='b', globalize=True)
+        _, labels = plot.get_legend_handles_labels(
+            targets=['a.sig', 'b.sig'])
+        assert labels == ['Signal A', 'Signal B']
+
+    def test_a_bare_registration_claims_the_name_from_the_alias(self, plot):
+        plot.update_legend_handles({'sig': self._line('Scoped')},
+                                   domain='a', globalize=True)
+        own = self._line('Global')
+        plot.update_legend_handles({'sig': own})
+        assert plot.get_handle('sig') is own
+        # and the claimed name is no longer replaceable without overwrite
+        with pytest.raises(PlottingError, match='already registered'):
+            plot.update_legend_handles({'sig': self._line('Again')})
+
+    def test_without_globalize_nothing_changes(self, plot):
+        plot.update_legend_handles({'sig': self._line('Signal')},
+                                   domain='a')
+        assert plot.get_handle('sig') is None
+        _, labels = plot.get_legend_handles_labels()
+        assert labels == ['Signal']
+
+    def test_a_composite_name_is_refused(self, plot):
+        # the shadowing test reads a key's last component, so a name
+        # carrying the separator could not be told apart from a scoped
+        # entry and its duplicates would survive the default legend
+        with pytest.raises(PlottingError, match='atom names'):
+            plot.update_legend_handles({'x.y': self._line('A')},
+                                       domain='a', globalize=True)
+
+    def test_a_redraw_starts_clean(self, plot):
+        plot.update_legend_handles({'sig': self._line('Signal')},
+                                   domain='a', globalize=True)
+        plot.reset_legend_data()
+        assert plot.get_handle('sig') is None
+        assert plot._global_legend_aliases == set()
+
+
 class TestLegendOrderAttribute:
     """The class-level ``LEGEND_ORDER`` drives the default legend order: the
     canonical names first (ones not drawn are dropped), then any further

@@ -7,109 +7,36 @@ import pytest
 import matplotlib.pyplot as plt
 from matplotlib.colors import to_hex
 
+from quickstats.concepts import HypoTestInverterData
 from quickstats.plots import HypoTestInverterPlot
 
 MU_VALUES = [0.5, 1.0, 1.5, 2.0]
 
 
-class StubResult:
-    """A HypoTestInverterResult stand-in carrying the observed p-values."""
-
-    def __init__(self, mu):
-        self.mu = list(mu)
-
-    def ArraySize(self):
-        return len(self.mu)
-
-    def GetXValue(self, i):
-        return self.mu[i]
-
-    def CLs(self, i):
-        return 0.6 / (i + 1)
-
-    def CLb(self, i):
-        return 0.5
-
-    def CLsplusb(self, i):
-        return 0.3 / (i + 1)
-
-    def CLsError(self, i):
-        return 0.01
-
-    def CLbError(self, i):
-        return 0.01
-
-    def CLsplusbError(self, i):
-        return 0.01
-
-
-class FakeSamplingDistribution:
-    """The subset of ROOT.RooStats.SamplingDistribution the plot reads."""
-
-    def __init__(self, values):
-        self._values = np.asarray(values)
-
-    def GetSamplingDistribution(self):
-        return self
-
-    def data(self):
-        return self._values
-
-
-class FakeInverterResult:
-    """The subset of ROOT.RooStats.HypoTestInverterResult the plot reads."""
-
-    def __init__(self, mu, cls, with_expected=True):
-        self._mu = np.asarray(mu)
-        self._cls = np.asarray(cls)
-        if with_expected:
-            rng = np.random.RandomState(42)
-            self._dists = [FakeSamplingDistribution(rng.normal(c, 0.1, 500))
-                           for c in self._cls]
-        else:
-            self._dists = [None] * len(self._mu)
-
-    def ArraySize(self):
-        return len(self._mu)
-
-    def GetXValue(self, i):
-        return self._mu[i]
-
-    def GetExpectedPValueDist(self, i):
-        return self._dists[i]
-
-    def CLs(self, i):
-        return self._cls[i]
-
-    def CLb(self, i):
-        return 0.5
-
-    def CLsplusb(self, i):
-        return self._cls[i] / 2
-
-    def CLsError(self, i):
-        return 0.01
-
-    def CLbError(self, i):
-        return 0.01
-
-    def CLsplusbError(self, i):
-        return 0.01
-
-
-def _expected_data():
-    data = {}
-    for i, mu in enumerate(MU_VALUES):
-        median = 0.5 / (i + 1)
-        data[mu] = {-2: median * 0.4, -1: median * 0.7, 0: median,
-                    1: median * 1.4, 2: median * 1.9}
-    return data
+def _container(mu=None, cls=None, with_expected=True):
+    """A scan container with prescribed values, the test's ground truth."""
+    mu = list(MU_VALUES if mu is None else mu)
+    n = len(mu)
+    cls = [0.6 / (i + 1) for i in range(n)] if cls is None else list(cls)
+    kwargs = dict(
+        poi_values=mu, CLs=cls, CLb=[0.5] * n,
+        CLsplusb=[value / 2 for value in cls],
+        CLs_errors=[0.01] * n, CLb_errors=[0.01] * n,
+        CLsplusb_errors=[0.01] * n,
+    )
+    if with_expected:
+        medians = [0.5 / (i + 1) for i in range(n)]
+        kwargs['expected_poi_values'] = mu
+        kwargs['expected_CLs_quantiles'] = {
+            -2: [m * 0.4 for m in medians], -1: [m * 0.7 for m in medians],
+            0: medians, 1: [m * 1.4 for m in medians],
+            2: [m * 1.9 for m in medians],
+        }
+    return HypoTestInverterData(**kwargs)
 
 
 def _make_plot(**kwargs):
-    plot = HypoTestInverterPlot(StubResult(MU_VALUES), **kwargs)
-    plot.get_expected_CLs_data = _expected_data
-    return plot
+    return HypoTestInverterPlot(_container(), **kwargs)
 
 
 def _bands(ax):
@@ -164,18 +91,18 @@ class TestExpectedDistributionMissing:
     (e.g. computed without stored toys) draws the observed curves alone."""
 
     def test_draw_skips_the_expected_bands(self):
-        result = FakeInverterResult(np.linspace(0, 2, 5),
-                                    np.linspace(0.5, 0.01, 5),
-                                    with_expected=False)
-        ax = HypoTestInverterPlot(result).draw()
+        data = _container(mu=np.linspace(0, 2, 5),
+                          cls=np.linspace(0.5, 0.01, 5),
+                          with_expected=False)
+        ax = HypoTestInverterPlot(data).draw()
         labels = _legend_texts(ax)
         assert 'Observed CLs' in labels
         assert not any('Expected' in label for label in labels)
 
     def test_draw_with_expected_registers_the_bands(self):
-        result = FakeInverterResult(np.linspace(0, 2, 5),
-                                    np.linspace(0.5, 0.01, 5))
-        ax = HypoTestInverterPlot(result).draw()
+        data = _container(mu=np.linspace(0, 2, 5),
+                          cls=np.linspace(0.5, 0.01, 5))
+        ax = HypoTestInverterPlot(data).draw()
         labels = _legend_texts(ax)
         assert 'Expected CLs Median' in labels
         assert r'Expected CLs $\pm 2\sigma$' in labels
@@ -183,8 +110,8 @@ class TestExpectedDistributionMissing:
 
 @pytest.fixture
 def result():
-    return FakeInverterResult(np.linspace(0.5, 2.0, 4),
-                              np.linspace(0.5, 0.05, 4))
+    return _container(mu=np.linspace(0.5, 2.0, 4),
+                      cls=np.linspace(0.5, 0.05, 4))
 
 
 @pytest.fixture(autouse=True)

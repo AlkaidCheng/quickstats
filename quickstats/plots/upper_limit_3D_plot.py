@@ -62,6 +62,9 @@ class UpperLimit3DPlot(AbstractPlot):
     # styles and label, so these names are refused as dataset names
     RESERVED_NAMES = frozenset({
         'expected', 'observed', '1sigma', '2sigma', 'excluded',
+        # the positional domains name a dataset by the order it is drawn,
+        # so a dataset of that shape would take another's colors
+        r'dataset_\d+',
     })
 
     DATA_FORMAT = DataFormat.ANY
@@ -120,7 +123,17 @@ class UpperLimit3DPlot(AbstractPlot):
         '1sigma': '#4AD9D9',
         'expected': 'k',
         'excluded': 'w',
-        'observed': 'k'
+        'observed': 'k',
+        # overlaid datasets are told apart by the order they are drawn: the
+        # second takes the 'dataset_2' colors, the third 'dataset_3'. A
+        # dataset resolves against its own name first, then its position,
+        # then the bare key, so the first position is left to the keys above
+        # and a bare override still reaches it. A dataset past the third
+        # takes the next color of the color cycle.
+        'dataset_2.expected': '#5790FC',
+        'dataset_2.observed': '#5790FC',
+        'dataset_3.expected': '#7A21DD',
+        'dataset_3.observed': '#7A21DD',
     }
 
     LABEL_MAP = {
@@ -182,15 +195,24 @@ class UpperLimit3DPlot(AbstractPlot):
             Number of interpolation grid points per axis; required before
             drawing.
         color_map : dict, optional
-            Color overrides, keyed by '2sigma', '1sigma', 'expected',
-            'observed' and 'excluded'. When several datasets are drawn,
-            each dataset after the first takes its expected and observed
-            line colors from the color cycle, so overlaid limits stay
-            apart (the sigma bands keep the standard colors); a
-            dataset-prefixed entry overrides this.
+            Color overrides. A key takes one of two forms: ``<key>``
+            colors that object everywhere ('2sigma', '1sigma',
+            'expected', 'observed', 'excluded'), and ``<dataset>.<key>``
+            colors it for one dataset only, by its name
+            (``'run2.expected'``) or by the order it is drawn in —
+            ``'dataset_2.expected'`` colors whichever dataset is drawn
+            second. When two entries apply to the same object, the
+            two-part key overrides the bare one, and a dataset's name
+            overrides its position in the drawing order. The class
+            presets blue and violet expected/observed lines for the
+            second and third drawn datasets; a dataset past the third
+            takes the next color of the color cycle.
         label_map : dict, optional
-            Label overrides, keyed by '2sigma', '1sigma', 'expected' and
-            'observed', e.g. ``{'run2.expected': 'Run 2 expected'}``.
+            Display label overrides. ``<key>`` relabels an object's
+            legend entry ('2sigma', '1sigma', 'expected', 'observed');
+            ``<dataset>.<key>`` relabels it for one dataset only and
+            overrides the bare form (``{'run2.expected': 'Run 2
+            expected'}``, shown through an explicit ``legend_order``).
         column_map : dict, optional
             The data column behind each standard key: a (lower, upper)
             pair of column names for a band, a single name for a line,
@@ -329,29 +351,33 @@ class UpperLimit3DPlot(AbstractPlot):
         return styles
 
     def _resolve_line_color(self, key:str, domain:Optional[str]=None,
+                            position:Optional[str]=None,
                             cycle_color=None):
         """
         The color of one dataset's expected or observed limit line.
 
-        The color map is consulted first: an entry addressing the
-        dataset-scoped target (``'<dataset>.<key>'``, a dataset-wide
-        ``'<dataset>.*'``, ...) wins. With `cycle_color` set (a dataset
-        drawn after the first of a multi-dataset draw), a line the map does
-        not address per dataset takes it in place of the standard color, so
-        overlaid limit lines stay distinguishable by default; without it
-        the standard cascade applies.
+        The color map is consulted first, the dataset's own name ahead of
+        its drawing position (``'<dataset>.<key>'`` over
+        ``'dataset_<i>.<key>'``). With `cycle_color` set (a dataset drawn
+        after the first of a comparison), a line no dataset- or
+        position-scoped entry addresses takes it in place of the standard
+        color, so overlaid limit lines stay distinguishable past the
+        positions the class colors; without it the standard cascade
+        applies.
         """
+        target = (domain, position) if (domain and position) else (domain or position)
         if cycle_color is None:
-            return self.get_target_color(key, domain)
-        for scope, color in self.color_map.iter_target_items(key, domain):
-            if scope == key:
-                # the bare standard entry: the cycle differentiates instead
+            return self.get_target_color(key, target)
+        for scope, color in self.color_map.iter_target_items(key, target):
+            if self.color_map.scope_matches(key, scope):
+                # a dataset-independent entry: the cycle differentiates
                 break
             return color
         return cycle_color
 
     def plot_bands(self, ax, cp, cp_obs=None,
                    domain:Optional[str]=None,
+                   position:Optional[str]=None,
                    cycle_color=None):
         # loop over contour curves
         # assumption: 0,4 = 2sigma outer/inner boundaries; 1,3 = 1sigma outer/inner boundaries; 2 = expectation
@@ -371,6 +397,12 @@ class UpperLimit3DPlot(AbstractPlot):
         observ = None
         if cp_obs:
             observ = level_points(self.get_level_paths(cp_obs), 0)
+
+        # the sigma bands and the excluded mask belong to the first dataset
+        # of a comparison alone: opaque fills painted on fills leave only the
+        # last drawn visible, so the datasets after the first are read from
+        # their limit lines
+        bands = position is None
 
         styles_2sigma = self.resolve_fill_styles('2sigma', domain)
         styles_1sigma = self.resolve_fill_styles('1sigma', domain)
@@ -393,25 +425,25 @@ class UpperLimit3DPlot(AbstractPlot):
         labeled_1sigma['label'] = self.get_target_label('1sigma', domain)
         # fill outside-in; a band whose level had no path is skipped.
         handle_2sigma = handle_1sigma = handle_expected = handle_observed = None
-        if outer2 is not None:
+        if bands and (outer2 is not None):
             handle_2sigma = ax.fill(outer2[0][:,0], outer2[0][:,1],
                                     **labeled_2sigma)
-        if outer1 is not None:
+        if bands and (outer1 is not None):
             handle_1sigma = ax.fill(outer1[0][:,0], outer1[0][:,1],
                                     **labeled_1sigma)
         if center is not None:
             expected_target = f'{domain}.expected' if domain else 'expected'
             expected_styles = self.get_target_styles('plot', expected_target)
             expected_styles['color'] = self._resolve_line_color(
-                'expected', domain, cycle_color)
+                'expected', domain, position, cycle_color)
             expected_styles['label'] = self.get_target_label('expected', domain)
             handle_expected = ax.plot(center[0][:,0], center[0][:,1],
                                       **expected_styles)
-        if inner1 is not None:
+        if bands and (inner1 is not None):
             ax.fill(inner1[0][:,0], inner1[0][:,1], **styles_2sigma)
-        if inner2 is not None:
+        if bands and (inner2 is not None):
             ax.fill(inner2[0][:,0], inner2[0][:,1], **styles_excluded)
-        if (outer2 is not None) and (len(outer2) > 1):
+        if bands and (outer2 is not None) and (len(outer2) > 1):
             # the second open path is the excluded (unlabeled) region; it
             # must not overwrite the labeled 2sigma legend handle
             ax.fill(outer2[1][:,0], outer2[1][:,1], **styles_excluded)
@@ -420,7 +452,7 @@ class UpperLimit3DPlot(AbstractPlot):
             observed_target = f'{domain}.observed' if domain else 'observed'
             observed_styles = self.get_target_styles('plot', observed_target)
             observed_styles['color'] = self._resolve_line_color(
-                'observed', domain, cycle_color)
+                'observed', domain, position, cycle_color)
             observed_styles['label'] = self.get_target_label('observed', domain)
             handle_observed = ax.plot(observ[0][:,0], observ[0][:,1],
                                       **observed_styles)
@@ -433,14 +465,16 @@ class UpperLimit3DPlot(AbstractPlot):
             handles['1sigma'] = handle_1sigma[0]
         if handle_expected is not None:
             handles['expected'] = handle_expected[0]
-        self.update_legend_handles(handles, domain=domain)
+        self.update_legend_handles(handles, domain=domain, globalize=True)
         if cp_obs and (handle_observed is not None):
-            self.update_legend_handles({'observed': handle_observed[0]}, domain=domain)
+            self.update_legend_handles({'observed': handle_observed[0]},
+                                       domain=domain, globalize=True)
 
     def draw_single_data(self, ax, df, x='klambda', y='k2v', scale_factor=None,
                          theory_grid=None,
                          draw_observed:bool=False,
                          domain:Optional[str]=None,
+                         position:Optional[str]=None,
                          cycle_color=None):
 
         assert(theory_grid.shape == (self.num_grid_points, self.num_grid_points)), '`theory_grid` in draw() fails to have shape of (`self.num_grid_points`, `self.num_grid_points`)'
@@ -501,6 +535,7 @@ class UpperLimit3DPlot(AbstractPlot):
         self.plot_bands(ax, contour_exp,
                         cp_obs=contour_obs if draw_observed else None,
                         domain=domain,
+                        position=position,
                         cycle_color=cycle_color)
 
 
@@ -530,8 +565,11 @@ class UpperLimit3DPlot(AbstractPlot):
         ylim, xlim : tuple of float, optional
             Axis ranges.
         datasets : list of str, optional
-            The datasets to draw, in order (the first paints
-            underneath). A single unnamed dataset needs no selection:
+            The datasets to draw, in order. The first drawn dataset is
+            the one whose sigma bands and excluded region are filled;
+            the datasets after it draw their expected and observed
+            contours as lines — so put the dataset whose bands should
+            show first. A single unnamed dataset needs no selection:
             leave this as ``None`` (the default). When several named
             datasets are loaded the selection is required — name the
             ones to draw, e.g. ``datasets=['nominal', 'run2']`` — and a
@@ -569,10 +607,11 @@ class UpperLimit3DPlot(AbstractPlot):
 
         ax = self.draw_frame()
 
+        positions = self._target_positions(drawn)
         for index, name in enumerate(drawn):
-            # datasets after the first take the cycle's next color for their
-            # limit lines, unless a dataset-scoped color_map entry addresses
-            # them (see _resolve_line_color)
+            # a dataset after the first takes the colors of its drawing
+            # position; past the positions the class colors, the cycle's
+            # next color keeps the lines distinguishable
             cycle_color = self.get_next_color() if index else None
             self.draw_single_data(ax, df=self.get_dataset(name, copy=False),
                                   x=x, y=y,
@@ -580,6 +619,7 @@ class UpperLimit3DPlot(AbstractPlot):
                                   theory_grid=theory_grid,
                                   draw_observed=draw_observed,
                                   domain=name,
+                                  position=positions[name],
                                   cycle_color=cycle_color)
 
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel,
@@ -603,19 +643,13 @@ class UpperLimit3DPlot(AbstractPlot):
         # render any framework-registered artists (add_highlight, add_hline,
         # ...) before the legend
         self.finalize()
-        # the null domain reaches the bare keys (single-frame data, the
-        # registered artists); each drawn dataset's domain reaches its
-        # dataset-scoped keys
-        legend_domains = [None, *(name for name in drawn if name is not None)]
-        # the standard keys interleave across datasets via domains=; the
-        # registered artists (highlights among them) trail. Targets are given
-        # explicitly: domains= would double-expand the domain-qualified
-        # dataset keys that the framework's default resolution would append.
-        # A caller's legend_order overrides it.
+        # the default legend shows each standard entry once, through the
+        # global handles the first drawn dataset provides, with registered
+        # artists trailing; a caller overrides it verbatim through
+        # `legend_order`, where the dataset-scoped entries
+        # ('run2.expected') remain addressable
         if legend_order is not None:
             self.legend_order = list(legend_order)
-        artist_names = [name for name in self._artists if not name.startswith('_')]
-        legend_targets = self.legend_order or [*self.LEGEND_ORDER, *artist_names]
-        self.draw_legend(ax, domains=legend_domains, targets=legend_targets)
+        self.draw_legend(ax, targets=self.legend_order or None)
 
         return ax

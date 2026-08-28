@@ -69,6 +69,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- UpperLimit3DPlot draws overlaid datasets in the colors of their drawing position, gives the sigma bands to the first dataset alone, and its comparison legend shows each entry once. (!605)
 - UpperLimitBenchmarkPlot fans the datasets of a comparison out horizontally within each benchmark slot, sized automatically or by the dataset_offset config option, so overlaid bands no longer paint over one another. (!604)
 - Likelihood2DPlot draws overlaid scans in the colors and dashes of their drawing position, and its comparison legend shows each entry once, from the first drawn scan. (!603)
 - The shaded no-value regions of Likelihood2DPlot take their label from the nan_region label_map key, previously polygon. (!603)

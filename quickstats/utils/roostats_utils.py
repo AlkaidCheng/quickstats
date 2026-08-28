@@ -178,6 +178,13 @@ def get_hypotest_data(htr) -> "HypoTestData":
     from quickstats.concepts import HypoTestData
     return HypoTestData.from_result(htr)
 
+def get_hypotest_inverter_data(result) -> "HypoTestInverterData":
+    """Read a ``ROOT.RooStats.HypoTestInverterResult`` into a
+    :class:`~quickstats.concepts.HypoTestInverterData` container (see
+    :meth:`HypoTestInverterData.from_result`)."""
+    from quickstats.concepts import HypoTestInverterData
+    return HypoTestInverterData.from_result(result)
+
 def set_prior_pdf(ws: "ROOT.RooWorkspace",
                   mc: "ROOT.RooStats.ModelConfig",
                   pois: "ROOT.RooArgSet",

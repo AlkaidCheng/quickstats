@@ -2,7 +2,9 @@ from typing import Optional, Union
 
 import pandas as pd
 
+from quickstats.concepts import HypoTestInverterData
 from quickstats.plots import AbstractPlot
+from quickstats.plots.core import DataFormat
 
 class HypoTestInverterPlot(AbstractPlot):
     """
@@ -63,6 +65,17 @@ class HypoTestInverterPlot(AbstractPlot):
             styles={'expected.errorbar': {'linestyle': ':'}},
         ).draw()
     """
+
+    DATA_FORMAT = DataFormat.SINGLE
+
+    @staticmethod
+    def parse_dataset(data):
+        """Read the input as the scan container, converting a native
+        ``ROOT.RooStats.HypoTestInverterResult`` through
+        :meth:`HypoTestInverterData.from_result`."""
+        if isinstance(data, HypoTestInverterData):
+            return data
+        return HypoTestInverterData.from_result(data)
 
     STYLES = {
         'axis':{
@@ -139,7 +152,7 @@ class HypoTestInverterPlot(AbstractPlot):
     # artist (a user add_hline) trails; see AbstractPlot._default_legend_targets.
     LEGEND_ORDER = ('CLs', 'CLb', 'CLsplusb', 'expected', '1sigma', '2sigma')
 
-    def __init__(self, result,
+    def __init__(self, data,
                  color_map:Optional[dict]=None,
                  label_map:Optional[dict[str, str]]=None,
                  styles:Optional[Union[dict, str]]=None,
@@ -151,8 +164,11 @@ class HypoTestInverterPlot(AbstractPlot):
         """
         Parameters
         ----------
-        result : ROOT.RooStats.HypoTestInverterResult
-            The hypothesis test inversion result to plot.
+        data : HypoTestInverterData or ROOT.RooStats.HypoTestInverterResult
+            The CLs scan to plot: a
+            :class:`~quickstats.concepts.HypoTestInverterData` container,
+            or the native RooStats result, which is read into one (see
+            :meth:`HypoTestInverterData.from_result`).
         color_map : dict, optional
             Overrides for the standard colors, keyed by '2sigma', '1sigma',
             'expected', 'CLs', 'CLb' and 'CLsplusb'.
@@ -177,9 +193,8 @@ class HypoTestInverterPlot(AbstractPlot):
         verbosity : int or str, default 'INFO'
             Logging verbosity.
         """
-        self.result = result
-
-        super().__init__(color_map=color_map,
+        super().__init__(data=data,
+                         color_map=color_map,
                          label_map=label_map,
                          styles=styles,
                          config=config,
@@ -188,21 +203,8 @@ class HypoTestInverterPlot(AbstractPlot):
                          figure_index=figure_index,
                          verbosity=verbosity)
 
-    def get_expected_CLs_data(self):
-        from quickstats.utils.roostats_utils import get_array_quantiles
-        n_entries = self.result.ArraySize()
-        data = {}
-        for i in range(n_entries):
-            s = self.result.GetExpectedPValueDist(i)
-            if not s:
-                continue
-            values = s.GetSamplingDistribution().data()
-            mu = self.result.GetXValue(i)
-            data[mu] = get_array_quantiles(values)
-        return data
-
     def draw_expected(self, ax, nsig:int=2):
-        data = self.get_expected_CLs_data()
+        data = self.data.expected_CLs_by_poi()
         if not data:
             # no scan point carries an expected p-value distribution (e.g. a
             # result computed without stored toys), so there are no expected
@@ -239,32 +241,17 @@ class HypoTestInverterPlot(AbstractPlot):
         # legend order is set by the class LEGEND_ORDER, not this registration
         self.update_legend_handles(handles)
 
-    def get_observed_CL_data(self):
-        n_entries = self.result.ArraySize()
-        data = {}
-        for i in range(n_entries):
-            mu = self.result.GetXValue(i)
-            data[mu] = {
-                'CLs'          : self.result.CLs(i),
-                'CLb'          : self.result.CLb(i),
-                'CLsplusb'     : self.result.CLsplusb(i),
-                'CLsError'     : self.result.CLsError(i),
-                'CLbError'     : self.result.CLbError(i),
-                'CLsplusbError': self.result.CLsplusbError(i),
-            }
-        return data
-
     def draw_observed(self, ax, draw_CLs:bool=True, draw_CLb:bool=True,
                       draw_CLsplusb:bool=True):
-        data = self.get_observed_CL_data()
+        data = self.data.observed_pvalues_by_poi()
         df = pd.DataFrame(data).transpose().sort_index()
         mu_values = df.index.values
         CLs = df['CLs'].values
         CLb = df['CLb'].values
         CLsplusb = df['CLsplusb'].values
-        CLsError = df['CLsError'].values
-        CLbError = df['CLbError'].values
-        CLsplusbError = df['CLsplusbError'].values
+        CLsError = df['CLs_error'].values
+        CLbError = df['CLb_error'].values
+        CLsplusbError = df['CLsplusb_error'].values
         handles = {}
         if draw_CLs:
             curve_styles = self.get_target_styles('errorbar', 'CLs')
@@ -319,14 +306,10 @@ class HypoTestInverterPlot(AbstractPlot):
         if draw_observed:
             self.draw_observed(ax, draw_CLs=draw_CLs, draw_CLb=draw_CLb,
                                draw_CLsplusb=draw_CLsplusb)
-        n_entries = self.result.ArraySize()
-        mu_list = []
-        for i in range(n_entries):
-            mu_list.append(self.result.GetXValue(i))
         if xmin is None:
-            xmin = min(mu_list)
+            xmin = float(self.data.poi_values.min())
         if xmax is None:
-            xmax = max(mu_list)
+            xmax = float(self.data.poi_values.max())
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel,
                                   xlim=(xmin, xmax), ylim=(ymin, ymax))
 

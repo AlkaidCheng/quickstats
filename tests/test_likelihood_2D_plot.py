@@ -67,7 +67,7 @@ class TestColorScopeResolution:
     def test_a_wildcard_scope_colors_the_matching_artist(self, nll):
         plot = Likelihood2DPlot(
             {'ds': nll}, color_map={'ds.*.3_sigma': 'red'})
-        plot.draw('mu', 'k', draw_contour=False, draw_contourf=True,
+        plot.draw('mu', 'k', elements=('contourf', 'bestfit'),
                   sigma_levels=(3,))
         facecolors = plot.get_handle('ds.contourf').get_facecolor()
         assert tuple(facecolors[0]) == pytest.approx(to_rgba('red', 0.5))
@@ -176,12 +176,13 @@ class TestDegenerateLevels:
 
     def test_no_levels_still_draws_the_colormesh(self, nll):
         plot = Likelihood2DPlot(nll)
-        plot.draw('mu', 'k', sigma_levels=None, draw_colormesh=True)
+        plot.draw('mu', 'k', sigma_levels=None,
+                  elements=('colormesh', 'contour', 'bestfit'))
         assert plot.get_handle('pcm') is not None
 
     def test_a_single_sigma_level_fills(self, nll):
         plot = Likelihood2DPlot(nll)
-        plot.draw('mu', 'k', draw_contour=False, draw_contourf=True,
+        plot.draw('mu', 'k', elements=('contourf', 'bestfit'),
                   sigma_levels=(1,))
         handle = plot.get_handle('contourf')
         assert handle.levels[0] == pytest.approx(sigma_to_chi2(1, k=2))
@@ -189,7 +190,7 @@ class TestDegenerateLevels:
 
     def test_the_single_level_fill_keeps_the_level_color(self, nll):
         plot = Likelihood2DPlot(nll)
-        plot.draw('mu', 'k', draw_contour=False, draw_contourf=True,
+        plot.draw('mu', 'k', elements=('contourf', 'bestfit'),
                   sigma_levels=(1,))
         facecolors = plot.get_handle('contourf').get_facecolor()
         # the fill keeps the 1-sigma color at the styles alpha; the band
@@ -200,7 +201,7 @@ class TestDegenerateLevels:
 
     def test_two_levels_are_untouched(self, nll):
         plot = Likelihood2DPlot(nll)
-        plot.draw('mu', 'k', draw_contour=False, draw_contourf=True)
+        plot.draw('mu', 'k', elements=('contourf', 'bestfit'))
         handle = plot.get_handle('contourf')
         assert len(handle.levels) == 2
         assert np.isfinite(handle.levels).all()
@@ -208,7 +209,7 @@ class TestDegenerateLevels:
 
     def test_a_user_color_fills_the_single_level(self, nll):
         plot = Likelihood2DPlot(nll, styles={'contourf': {'colors': ['red']}})
-        plot.draw('mu', 'k', draw_contour=False, draw_contourf=True,
+        plot.draw('mu', 'k', elements=('contourf', 'bestfit'),
                   sigma_levels=(1,))
         facecolors = plot.get_handle('contourf').get_facecolor()
         assert tuple(facecolors[0]) == pytest.approx(to_rgba('red', 0.5))
@@ -219,7 +220,7 @@ class TestDegenerateLevels:
         # contour; a second user color must not end up on it
         plot = Likelihood2DPlot(
             nll, styles={'contourf': {'colors': ['red', 'green']}})
-        plot.draw('mu', 'k', draw_contour=False, draw_contourf=True,
+        plot.draw('mu', 'k', elements=('contourf', 'bestfit'),
                   sigma_levels=(1,))
         facecolors = plot.get_handle('contourf').get_facecolor()
         assert tuple(facecolors[0]) == pytest.approx(to_rgba('red', 0.5))
@@ -241,7 +242,8 @@ class TestColorbarLabel:
 
     def draw(self, nll, label_map=None, **draw_kwargs):
         plot = Likelihood2DPlot(nll, label_map=label_map)
-        ax = plot.draw('mu', 'k', draw_colormesh=True, **draw_kwargs)
+        ax = plot.draw('mu', 'k', elements=('colormesh', 'contour', 'bestfit'),
+                       **draw_kwargs)
         # the colorbar axes is appended beside the main axes
         labels = [a.get_ylabel() for a in ax.figure.axes if a is not ax]
         plt.close('all')
@@ -329,11 +331,154 @@ class TestNanShapeShading:
         ax = plot.draw('mu', 'k', 'qmu', zmax=8)
         assert 'ds' in plot.nan_shapes and plot.nan_shapes['ds']
         labels = [patch.get_label() for patch in ax.patches]
-        assert Likelihood2DPlot.LABEL_MAP['polygon'] in labels
+        assert Likelihood2DPlot.LABEL_MAP['nan_region'] in labels
 
     def test_a_single_dataframe_stores_and_shades(self, holed, fake_shapes):
         plot = Likelihood2DPlot(holed, config={'shade_nan_points': True})
         ax = plot.draw('mu', 'k', 'qmu', zmax=8)
         assert plot.nan_shapes.get(None)
         labels = [patch.get_label() for patch in ax.patches]
-        assert Likelihood2DPlot.LABEL_MAP['polygon'] in labels
+        assert Likelihood2DPlot.LABEL_MAP['nan_region'] in labels
+
+
+def _nll(shift=0.0):
+    grid = np.linspace(-2, 2, 15)
+    x, y = np.meshgrid(grid, grid)
+    return pd.DataFrame({'mu': x.ravel(), 'k': y.ravel(),
+                         'qmu': ((x - shift) ** 2 + y ** 2).ravel()})
+
+
+class TestDatasetIdentity:
+    """Overlaid scans are told apart by drawing position: the second takes
+    the 'dataset_2' colors and dashes, an entry naming the dataset outranks
+    the position's, and the sigma fills belong to the first scan alone."""
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        yield
+        plt.close('all')
+
+    @staticmethod
+    def _pair(**kwargs):
+        return Likelihood2DPlot({'LR': _nll(), 'Fisher': _nll(0.6)}, **kwargs)
+
+    @staticmethod
+    def _contour_sets(ax):
+        return [c for c in ax.collections if len(c.get_edgecolor())]
+
+    def test_the_second_dataset_takes_the_position_colors(self):
+        ax = self._pair().draw('mu', 'k', datasets=['LR', 'Fisher'])
+        first, second = self._contour_sets(ax)
+        assert [to_rgba(c) for c in ('#000000', '#F2385A')] == \
+            [tuple(c) for c in first.get_edgecolor()[:2]]
+        assert [to_rgba(c) for c in ('#5790FC', '#7A21DD')] == \
+            [tuple(c) for c in second.get_edgecolor()[:2]]
+
+    def test_the_second_dataset_draws_dashed(self):
+        ax = self._pair().draw('mu', 'k', datasets=['LR', 'Fisher'])
+        first, second = self._contour_sets(ax)
+        assert first.get_linestyle()[0][1] is None      # solid
+        assert second.get_linestyle()[0][1] is not None
+
+    def test_an_entry_naming_the_dataset_outranks_the_position(self):
+        plot = self._pair(color_map={'Fisher.contour.1_sigma': 'green'})
+        ax = plot.draw('mu', 'k', datasets=['LR', 'Fisher'])
+        _, second = self._contour_sets(ax)
+        assert tuple(second.get_edgecolor()[0]) == to_rgba('green')
+
+    def test_a_bare_override_reaches_the_first_dataset(self):
+        plot = self._pair(color_map={'contour.1_sigma': 'green'})
+        ax = plot.draw('mu', 'k', datasets=['LR', 'Fisher'])
+        first, second = self._contour_sets(ax)
+        assert tuple(first.get_edgecolor()[0]) == to_rgba('green')
+        assert tuple(second.get_edgecolor()[0]) == to_rgba('#5790FC')
+
+    @staticmethod
+    def _filled(ax):
+        return [c for c in ax.collections
+                if len(c.get_facecolor()) and c.get_facecolor()[0][3] > 0]
+
+    def test_a_dict_selection_draws_per_dataset(self):
+        # the reference form: the first scan filled, the second lines only
+        ax = self._pair().draw(
+            'mu', 'k', datasets=['LR', 'Fisher'],
+            elements={'LR': ('contour', 'contourf', 'bestfit'),
+                     'Fisher': ('contour', 'bestfit')})
+        assert len(self._filled(ax)) == 1
+
+    def test_a_shared_selection_draws_every_dataset(self):
+        ax = self._pair().draw('mu', 'k', datasets=['LR', 'Fisher'],
+                               elements=('contour', 'contourf', 'bestfit'))
+        assert len(self._filled(ax)) == 2
+
+    def test_a_dataset_the_dict_omits_keeps_the_default(self):
+        ax = self._pair().draw(
+            'mu', 'k', datasets=['LR', 'Fisher'],
+            elements={'LR': ('contourf',)})
+        # LR: fills only; Fisher: the default contour lines and bestfit
+        assert len(self._filled(ax)) == 1
+        stars = [ln for ln in ax.get_lines() if ln.get_marker() == '*']
+        assert len(stars) == 1
+
+    def test_a_bare_string_selects_one_element(self):
+        ax = self._pair().draw('mu', 'k', datasets=['LR', 'Fisher'],
+                               elements='contour')
+        assert not self._filled(ax)
+        assert not [ln for ln in ax.get_lines() if ln.get_marker() == '*']
+
+    def test_an_unknown_element_is_refused(self):
+        with pytest.raises(ValueError, match='unknown element'):
+            self._pair().draw('mu', 'k', datasets=['LR', 'Fisher'],
+                              elements='histogram')
+
+    def test_a_selection_naming_an_undrawn_dataset_is_refused(self):
+        with pytest.raises(ValueError, match='not being drawn'):
+            self._pair().draw('mu', 'k', datasets=['LR', 'Fisher'],
+                              elements={'run3': ('contour',)})
+
+    def test_the_bestfit_markers_take_the_position_tint(self):
+        ax = self._pair().draw('mu', 'k', datasets=['LR', 'Fisher'])
+        stars = [ln for ln in ax.get_lines() if ln.get_marker() == '*']
+        colors = [to_rgba(s.get_markerfacecolor()) for s in stars]
+        assert colors == [to_rgba('#E9F1DF'), to_rgba('#ABC8FE')]
+
+    def test_the_default_legend_shows_each_entry_once(self):
+        ax = self._pair().draw('mu', 'k', datasets=['LR', 'Fisher'])
+        labels = [t.get_text() for t in ax.get_legend().get_texts()]
+        assert len(labels) == 3          # 1 sigma, 2 sigma, one bestfit
+        assert len(set(labels)) == 3
+
+    def test_scoped_labels_name_the_datasets_in_an_explicit_order(self):
+        plot = self._pair(label_map={'LR.1_sigma': 'LR 1 sigma',
+                                     'Fisher.1_sigma': 'Fisher 1 sigma'})
+        ax = plot.draw('mu', 'k', datasets=['LR', 'Fisher'],
+                       legend_order=['LR.1_sigma', 'Fisher.1_sigma'])
+        labels = [t.get_text() for t in ax.get_legend().get_texts()]
+        assert labels == ['LR 1 sigma', 'Fisher 1 sigma']
+
+    def test_a_third_dataset_takes_the_third_position(self):
+        plot = Likelihood2DPlot({'a': _nll(), 'b': _nll(0.4), 'c': _nll(0.8)})
+        ax = plot.draw('mu', 'k', datasets=['a', 'b', 'c'])
+        third = self._contour_sets(ax)[2]
+        assert tuple(third.get_edgecolor()[0]) == to_rgba('#F89C20')
+
+    def test_a_dataset_past_the_last_position_warns(self, capsys):
+        plot = Likelihood2DPlot({f'd{i}': _nll(0.3 * i) for i in range(4)})
+        plot.draw('mu', 'k', datasets=[f'd{i}' for i in range(4)])
+        assert 'repeat the colors of the first' in capsys.readouterr().out
+
+    def test_the_colored_positions_are_silent(self, capsys):
+        plot = Likelihood2DPlot({'a': _nll(), 'b': _nll(0.4), 'c': _nll(0.8)})
+        plot.draw('mu', 'k', datasets=['a', 'b', 'c'])
+        assert 'repeat the colors' not in capsys.readouterr().out
+
+    def test_a_dataset_named_like_a_position_is_refused(self):
+        with pytest.raises(Exception, match='dataset'):
+            Likelihood2DPlot({'dataset_2': _nll()})
+
+    def test_a_lone_dataset_keeps_the_standard_identity(self):
+        plot = Likelihood2DPlot({'only': _nll()})
+        ax = plot.draw('mu', 'k', datasets=['only'])
+        first = self._contour_sets(ax)[0]
+        assert tuple(first.get_edgecolor()[0]) == to_rgba('#000000')
+        assert first.get_linestyle()[0][1] is None

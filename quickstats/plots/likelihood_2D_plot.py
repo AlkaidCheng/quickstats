@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Optional, Union, Any
+from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
@@ -41,7 +42,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
     Filled 68% and 95% CL regions over the likelihood surface::
 
         Likelihood2DPlot(df).draw(
-            'mu', 'k', draw_colormesh=True, draw_contourf=True,
+            'mu', 'k', elements=('colormesh', 'contourf', 'bestfit'),
             sigma_levels=None, confidence_levels=(0.68, 0.95))
 
     Custom colors for the contour lines, and a larger best-fit star::
@@ -76,11 +77,21 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         },
         'pcolormesh': {
             'cmap': 'GnBu'
+        },
+        # each position past the first draws its contours with its own
+        # dashes, so a comparison is not read from color alone
+        'dataset_2.contour': {
+            'linestyles': '--'
+        },
+        'dataset_3.contour': {
+            'linestyles': '-.'
         }
     }
 
-    # Contour artist names are domain atoms and cannot also name targets.
-    RESERVED_NAMES = frozenset({'contour', 'contourf'})
+    # Contour artist names are domain atoms and cannot also name targets;
+    # the positional domains name a dataset by its drawing position, so a
+    # dataset of that shape would take the colors of whichever draws there.
+    RESERVED_NAMES = frozenset({'contour', 'contourf', r'dataset_\d+'})
 
     COLOR_MAP: dict[str, str] = {
         'bestfit': '#E9F1DF',
@@ -94,6 +105,27 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         'contour.2_sigma': '#F2385A',
         'contourf.1_sigma': '#4AD9D9',
         'contourf.2_sigma': '#FDC536',
+        # overlaid scans are told apart by drawing position: the second
+        # takes the 'dataset_2' colors, the third 'dataset_3'. A dataset
+        # resolves against its own name first, then its position, then the
+        # bare key, so the first position is left to the keys above and an
+        # override of one still reaches it. Within a position each level
+        # keeps its own hue, distinct from the first dataset's black, red
+        # and gold. A dataset past the last position warns.
+        'dataset_2.contour.1_sigma': '#5790FC',
+        'dataset_2.contour.2_sigma': '#7A21DD',
+        'dataset_2.contour.3_sigma': '#9C9CA1',
+        'dataset_2.contour.0p68_CL': '#5790FC',
+        'dataset_2.contour.0p95_CL': '#7A21DD',
+        'dataset_2.contour.0p99_CL': '#9C9CA1',
+        'dataset_2.bestfit': '#ABC8FE',
+        'dataset_3.contour.1_sigma': '#F89C20',
+        'dataset_3.contour.2_sigma': '#964A8B',
+        'dataset_3.contour.3_sigma': '#A96B59',
+        'dataset_3.contour.0p68_CL': '#F89C20',
+        'dataset_3.contour.0p95_CL': '#964A8B',
+        'dataset_3.contour.0p99_CL': '#A96B59',
+        'dataset_3.bestfit': '#DEC8F6',
     }
 
     LABEL_MAP: dict[str, str] = {
@@ -102,7 +134,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         # a template filled with the fitted point (the placeholder syntax
         # is documented in docs/plotting/label-templates.md)
         'bestfit': 'Best fit (%(x).2f, %(y).2f)',
-        'polygon': 'Nan NLL region',
+        'nan_region': 'Nan NLL region',
     }
 
     CONFIG: dict[str, Any] = {
@@ -141,30 +173,65 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             Likelihood scan data. Either a single DataFrame or a dictionary
             mapping dataset names to DataFrames.
         color_map : dict, optional
-            Color overrides keyed by level (``1_sigma``, ``0p95_CL``,
-            ...), plus ``bestfit`` for the best-fit marker. A level key
-            may be prefixed with the element drawing it
-            (``contour.1_sigma`` for the 1-sigma contour line,
-            ``contourf.2_sigma`` for the 2-sigma filled region), and
-            with a dataset name before that
-            (``obs.contour.1_sigma``), the more specific key winning;
-            the class presets the line and fill colors of the 1- and
-            2-sigma levels this way. Levels without an entry take
-            colors from the color cycle.
+            Color overrides. A key for a contour level takes one of
+            three forms:
+            ``<level>`` colors that level in every dataset and element
+            (``'1_sigma'``, ``'0p95_CL'``, ...);
+            ``<element>.<level>`` colors the level as drawn by one
+            element only (``'contour.1_sigma'`` the 1-sigma line,
+            ``'contourf.2_sigma'`` the 2-sigma filled region);
+            ``<dataset>.<element>.<level>`` colors it for one dataset
+            only, by its name (``'obs.contour.1_sigma'``) or by the
+            order it is drawn in — ``'dataset_2.contour.1_sigma'``
+            colors whichever dataset is drawn second. Of several
+            entries for one contour level, the entry naming more of
+            dataset, element and level applies:
+            ``'obs.contour.1_sigma'`` overrides ``'contour.1_sigma'``,
+            which overrides ``'1_sigma'``; and for the dataset drawn
+            second, an entry with its name overrides one with
+            ``dataset_2``. The best-fit marker takes its color from the
+            ``'bestfit'`` entry, or from ``'<dataset>.bestfit'`` for
+            one dataset alone. The class presets the line and fill
+            colors of the 1- and 2-sigma levels, and the colors the
+            second and third drawn datasets take in a comparison; a
+            level with no entry takes the next color of the color
+            cycle.
         color_cycle : ColormapType, optional
-            Color cycle for automatic color assignment.
+            The color cycle: the sequence of colors handed out, in
+            order, to objects no ``color_map`` entry colors. Takes a
+            list of colors, a colormap, or a colormap name.
         color_cycle_map : dict, optional
-            Colormaps by artist, by dataset, or by both.
+            Color cycles for one part of the plot each, in the same
+            forms as `color_cycle`, keyed by element, by dataset, or by
+            ``'<dataset>.<element>'``; anything without an entry uses
+            `color_cycle`.
         label_map : dict, optional
-            Display label overrides by dataset name, plus the templates
-            of the generated texts (the placeholder syntax is documented
-            in docs/plotting/label-templates.md):
+            Display label overrides. ``<level>`` relabels a contour
+            level's legend entry; ``<dataset>.<level>`` relabels it for
+            one dataset only and overrides the bare form
+            (``{'obs.1_sigma': '1 sigma (observed)'}``, shown through
+            an explicit ``legend_order``). Beyond the levels, entries
+            hold the templates of the generated texts (placeholder
+            syntax in docs/plotting/label-templates.md):
             ``confidence_level`` / ``sigma_level`` for the level legend
             entries, ``bestfit`` for the best-fit marker (filled with
             the fitted point, ``'Best fit (%(x).2f, %(y).2f)'`` by
-            default) and ``polygon`` for the shaded no-value regions.
+            default) and ``nan_region`` for the shaded no-value
+            regions.
         styles : dict or str, optional
-            Global style overrides.
+            Global styles for the plot elements. The contour lines are
+            styled through the ``'contour'`` entry, the filled levels
+            through ``'contourf'``, the likelihood surface through
+            ``'pcolormesh'``, the scanned points through ``'scatter'``,
+            the best-fit marker through ``'bestfit'`` and the shaded
+            no-value regions through ``'polygon'``. Prefixing an entry
+            with a dataset name, or with the ``dataset_2`` form for
+            whichever dataset is drawn second, styles that dataset's
+            element alone (``'obs.contour'``, ``'dataset_2.contour'``).
+            The class presets two such entries: ``'dataset_2.contour'``
+            draws the second dataset's contour lines dashed, and
+            ``'dataset_3.contour'`` the third's dash-dotted. See
+            :attr:`Likelihood2DPlot.STYLES` for the defaults.
         styles_map : dict, optional
             Per-dataset style overrides, merged over `styles`.
         config : dict, optional
@@ -228,11 +295,55 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         key: str,
         used_colors: list[str],
         default_colors: list[str],
-        color_index: int
+        color_index: int,
+        position: Optional[str] = None
     ) -> tuple[str, int]:
-        """Get color for contour level."""
+        """Get the color of one contour level.
+
+        The color map is consulted first, then the color cycle: a level
+        no entry addresses takes the next cycle color.
+
+        Parameters
+        ----------
+        target : Optional[str]
+            The dataset whose level is being colored, as its styling
+            domain; None for the unnamed dataset of single-frame data.
+        artist : str
+            The artist drawing the level ('contour' or 'contourf'). It
+            leads the lookup domain, so the map is consulted at
+            ``<target>.<artist>.<key>`` down to ``<artist>.<key>``.
+        key : str
+            The level's color key, e.g. '1_sigma' or '0p95_CL'.
+        used_colors : List[str]
+            Colors already given to this artist's other levels. Under the
+            'distinct_colors' config a mapped color already in this list
+            is passed over, so two levels do not merge into one color;
+            the caller appends each returned color.
+        default_colors : List[str]
+            The color cycle serving as the fallback pool.
+        color_index : int
+            The next fallback slot to consume. It advances only when the
+            cycle is used, and the caller threads the returned value
+            through every level, artist and dataset, so one draw consumes
+            the cycle in order. Past the end of the pool the colors
+            recycle with a warning.
+        position : Optional[str], default None
+            The drawing-position domain ('dataset_2') of a dataset after
+            the first of a comparison. The dataset is then the first
+            candidate and its position the second, so an entry naming the
+            dataset outranks the position's, which in turn outranks the
+            bare key.
+
+        Returns
+        -------
+        Tuple[str, int]
+            The level's color, and the `color_index` to pass to the next
+            call.
+        """
         distinct_colors = self.config['distinct_colors']
         domain = self.color_map.format(target, artist)
+        if position is not None:
+            domain = (domain, self.color_map.format(position, artist))
         for _, color in self.color_map.iter_target_items(key, domain):
             if (color not in used_colors) or (not distinct_colors):
                 return color, color_index
@@ -244,15 +355,154 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         color = default_colors[color_index % len(default_colors)]
         return color, color_index + 1
 
+    DATASET_ELEMENTS = ('colormesh', 'contour', 'contourf', 'scatter',
+                        'bestfit')
+
+    # what a dataset draws when the elements selection does not say:
+    # the default of draw's elements option, and the selection of a
+    # dataset a dictionary form omits
+    DEFAULT_DATASET_ELEMENTS = ('contour', 'bestfit')
+
+    def _resolve_drawn_elements(
+        self,
+        elements: Union[str, Sequence[str], dict[str, Union[str, Sequence[str]]]],
+        names: list[Optional[str]]
+    ) -> dict[Optional[str], set[str]]:
+        """The elements each dataset draws, from the `elements` selection.
+
+        Parameters
+        ----------
+        elements : str, sequence of str, dict, or None
+            The selection as `draw` takes it, ``None`` meaning the class
+            default (``DEFAULT_DATASET_ELEMENTS``): a name or a sequence of
+            names applies to every dataset, while a dictionary keyed by
+            dataset name selects per dataset, a dataset it does not name
+            keeping the default selection. An element outside
+            ``DATASET_ELEMENTS``, or a dictionary key that is not a drawn
+            dataset, is refused.
+        names : list of Optional[str]
+            The datasets being drawn, in drawing order — the resolved
+            `datasets` selection of `draw` (``[None]`` for the unnamed
+            dataset of single-frame data). These are the keys of the
+            result and the names a dictionary selection may use.
+
+        Returns
+        -------
+        Dict[Optional[str], Set[str]]
+            The elements to draw, per dataset.
+        """
+        def as_set(value: Union[str, Sequence[str]], owner: str) -> set[str]:
+            selected = {value} if isinstance(value, str) else set(value)
+            unknown = selected.difference(self.DATASET_ELEMENTS)
+            if unknown:
+                raise ValueError(
+                    f"unknown element(s) {sorted(unknown)} in the elements "
+                    f"selection{owner}; the dataset elements are "
+                    f"{self.DATASET_ELEMENTS}."
+                )
+            return selected
+
+        if elements is None:
+            elements = self.DEFAULT_DATASET_ELEMENTS
+        if not isinstance(elements, dict):
+            shared = as_set(elements, '')
+            return {name: set(shared) for name in names}
+
+        unknown = set(elements).difference(names)
+        if unknown:
+            raise ValueError(
+                f"the elements selection names dataset(s) not being drawn: "
+                f"{sorted(map(str, unknown))}; drawn: "
+                f"{[str(name) for name in names]}."
+            )
+        default = as_set(self.DEFAULT_DATASET_ELEMENTS, '')
+        return {
+            name: (as_set(elements[name], f' for {name!r}')
+                   if name in elements else set(default))
+            for name in names
+        }
+
+    def _level_color_scoped(
+        self,
+        key: str,
+        name: Optional[str],
+        position: str
+    ) -> bool:
+        """Whether an entry scoped to the dataset or its position colors
+        the contour level `key`.
+
+        Follows the level-color cascade: the first value-bearing scope
+        decides, and an entry that also addresses the dataset-independent
+        ``contour.<key>`` target does not count as scoped. The draw
+        warning rests on this: a dataset none of whose drawn levels are
+        scoped repeats the first dataset's colors.
+
+        Parameters
+        ----------
+        key : str
+            The level's color key, e.g. '1_sigma' or '0p95_CL'.
+        name : Optional[str]
+            The dataset, as its styling domain; None for the unnamed
+            dataset of single-frame data, which no entry can scope.
+        position : str
+            The dataset's drawing-position domain, e.g. 'dataset_2'.
+
+        Returns
+        -------
+        bool
+            True when an entry naming the dataset or its position
+            colors the level.
+
+        Examples
+        --------
+        With the class defaults, the second position's levels are scoped
+        by the class entries while a fourth dataset only reaches the bare
+        key, which is what makes it warn::
+
+            self._level_color_scoped('1_sigma', 'b', 'dataset_2')  # True
+            self._level_color_scoped('1_sigma', 'd', 'dataset_4')  # False
+
+        An entry naming the dataset scopes it wherever it is drawn: with
+        ``color_map={'d.contour.1_sigma': 'green'}`` the second call
+        above returns True.
+        """
+        candidates = tuple(
+            self.color_map.format(domain, 'contour')
+            for domain in (name, position) if domain
+        )
+        if not candidates:
+            return False
+        base = self.color_map.format('contour', key)
+        for scope, _ in self.color_map.iter_target_items(key, candidates):
+            return not self.color_map.scope_matches(base, scope)
+        return False
+
     def resolve_target_styles(self, **kwargs) -> dict[str, dict[str, Any]]:
-        """Resolve styles for targets with level-specific colors."""
+        """Resolve styles for targets with level-specific colors.
+
+        In a comparison a dataset after the first resolves against its own
+        name first and its drawing position second, so an entry naming the
+        dataset outranks the position's, which outranks the bare key."""
         level_specs = kwargs.pop('level_specs', {})
         if level_specs:
             contour_levels = [spec['chi2'] for spec in level_specs.values()]
         else:
             contour_levels = None
 
+        names = list(kwargs.get('targets') or [])
+        positions = self._target_positions(names)
         target_styles = super().resolve_target_styles(contour_levels=contour_levels, **kwargs)
+        # a dataset after the first resolves its contour styles against its
+        # own name and its drawing position as alias candidates: name over
+        # position over bare
+        for name, position in positions.items():
+            if not position:
+                continue
+            for artist in ('contour', 'contourf'):
+                if artist not in target_styles.get(name, {}):
+                    continue
+                target_styles[name][artist] = self.get_target_styles(
+                    artist, (name, position))
         # without level specifications there are no level contours to color
         if not level_specs:
             return target_styles
@@ -269,7 +519,8 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
                 for key in level_specs:
                     color, color_index = self._get_color_for_level(
                         target, artist, key, colors,
-                        default_colors, color_index
+                        default_colors, color_index,
+                        position=positions.get(target)
                     )
                     colors.append(color)
 
@@ -460,7 +711,12 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
                 continue
             handles[key] = handle
 
-        self.update_legend_handles(handles, domain=domain)
+        # a label_map entry addressing the level (bare, or dataset-scoped
+        # like 'run2.1_sigma') overrides the level's template label; None
+        # falls back to the label on the handle
+        labels = {key: self.get_target_label(key, domain) for key in handles}
+        self.update_legend_handles(handles, domain=domain, globalize=True,
+                                   labels=labels)
 
     def draw_bestfit(
         self,
@@ -469,11 +725,17 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         y: np.ndarray,
         z: np.ndarray,
         styles: Optional[dict[str, Any]] = None,
-        domain: Optional[str] = None
+        domain: Optional[str] = None,
+        position: Optional[str] = None
     ) -> None:
-        """Draw best fit point (minimum likelihood)."""
-        styles = mp.concat((self.get_target_styles('bestfit', domain), styles), copy=True)
-        color = self.get_target_color('bestfit', domain)
+        """Draw best fit point (minimum likelihood).
+
+        The dataset is the first candidate and its drawing position the
+        second, so an entry naming the dataset outranks the position's."""
+        target = (domain, position) if position else domain
+        styles = mp.concat(
+            (self.get_target_styles('bestfit', target), styles), copy=True)
+        color = self.get_target_color('bestfit', target)
         if color is not None:
             styles['color'] = color
         bestfit_x, bestfit_y, bestfit_z = self.get_bestfit(x, y, z)
@@ -484,7 +746,8 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             styles['label'] = remove_neg_zero(bestfit_label)
 
         handle, = ax.plot(bestfit_x, bestfit_y, **styles)
-        self.update_legend_handles({'bestfit': handle}, domain=domain)
+        self.update_legend_handles({'bestfit': handle}, domain=domain,
+                                   globalize=True)
 
     def draw_nan_shapes(
         self,
@@ -498,7 +761,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             return
 
         styles = mp.concat((self.get_target_styles('polygon', domain), styles), copy=True)
-        label = self.get_target_label('polygon', domain)
+        label = self.get_target_label('nan_region', domain)
         if label:
             styles['label'] = label
 
@@ -531,6 +794,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         styles: Optional[dict[str, Any]] = None,
         level_specs: Optional[dict[str, dict[str, Any]]] = None,
         domain: Optional[str] = None,
+        position: Optional[str] = None,
     ) -> None:
         """Draw single dataset with all components."""
         styles = styles or {}
@@ -553,7 +817,8 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         self.create_custom_handles(level_specs=level_specs, domain=domain)
 
         if draw_bestfit:
-            self.draw_bestfit(ax, x, y, z, styles=styles.get('bestfit'), domain=domain)
+            self.draw_bestfit(ax, x, y, z, styles=styles.get('bestfit'),
+                              domain=domain, position=position)
 
         if self.config['shade_nan_points']:
             self.draw_nan_shapes(
@@ -584,13 +849,10 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         logy: bool = False,
         norm: Optional[Any] = None,
         cmap: Optional[str] = None,
-        draw_colormesh: bool = False,
-        draw_contour: bool = True,
-        draw_contourf: bool = False,
-        draw_scatter: bool = False,
+        elements: Optional[Union[str, Sequence[str],
+                           dict[str, Union[str, Sequence[str]]]]] = None,
         draw_clabel: bool = False,
         draw_colorbar: bool = True,
-        draw_bestfit: bool = True,
         sigma_levels: Optional[tuple[float, ...]] = (1, 2),
         confidence_levels: Optional[tuple[float, ...]] = None
     ) -> Axes:
@@ -631,20 +893,27 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         cmap : Optional[str], default None
             Colormap name; an explicit value overrides the styles entry
             (the class styles supply 'GnBu')
-        draw_colormesh : bool, default False
-            Draw pcolormesh plot
-        draw_contour : bool, default True
-            Draw contour lines
-        draw_contourf : bool, default False
-            Draw filled contours
-        draw_scatter : bool, default False
-            Draw scatter plot
+        elements : str, sequence of str or dict, optional
+            The per-dataset elements to draw, out of 'colormesh', 'contour',
+            'contourf', 'scatter' and 'bestfit'. The default is the class's
+            :attr:`DEFAULT_DATASET_ELEMENTS`, ``('contour', 'bestfit')``. A name or a sequence of
+            names draws those elements for every dataset::
+
+                elements='contour'
+                elements=('contour', 'contourf', 'bestfit')
+
+            A dictionary keyed by dataset name selects per dataset; a
+            dataset it does not name keeps the default::
+
+                elements={'nominal': ('contour', 'contourf', 'bestfit'),
+                          'run2': ('contour',)}
+
+            With no sigma or confidence levels there are no level contours,
+            so 'contour' and 'contourf' are dropped from every selection.
         draw_clabel : bool, default False
             Add contour labels
         draw_colorbar : bool, default True
             Draw colorbar
-        draw_bestfit : bool, default True
-            Draw best fit point
         sigma_levels : Optional[Tuple[float, ...]], default (1, 2)
             Sigma levels to show
         confidence_levels : Optional[Tuple[float, ...]], default None
@@ -684,11 +953,13 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             sigma_levels=sigma_levels,
             confidence_levels=confidence_levels
         )
+        drawn_elements = self._resolve_drawn_elements(elements, names)
         if not level_specs:
             # with no sigma or confidence levels there are no level contours
             # to draw; the colormesh and scatter components are unaffected
-            draw_contour = False
-            draw_contourf = False
+            for selection in drawn_elements.values():
+                selection.discard('contour')
+                selection.discard('contourf')
 
         target_styles = self.resolve_target_styles(
             targets=names,
@@ -697,6 +968,10 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             level_specs=level_specs
         )
 
+        positions = self._target_positions(names)
+        # a position past the last one the class colors would repeat the
+        # first dataset's colors, which the positions exist to prevent
+        unmapped_positions: list[str] = []
         for name in names:
             data = self.get_dataset(name, copy=False)
             x = data[xattrib].values
@@ -704,20 +979,38 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             z = data[zattrib].values
 
             target_draw_colorbar = draw_colorbar and name in colorbar_targets
+            position = positions[name]
+            selection = drawn_elements[name]
+            if (position and level_specs
+                    and ({'contour', 'contourf'} & selection)
+                    and any(not self._level_color_scoped(key, name, position)
+                            for key in level_specs)):
+                unmapped_positions.append(position)
 
             self.draw_single_data(
                 ax, x, y, z,
                 zlabel=zlabel,
-                draw_colormesh=draw_colormesh,
-                draw_contour=draw_contour,
-                draw_contourf=draw_contourf,
-                draw_scatter=draw_scatter,
+                draw_colormesh='colormesh' in selection,
+                draw_contour='contour' in selection,
+                draw_contourf='contourf' in selection,
+                draw_scatter='scatter' in selection,
                 draw_clabel=draw_clabel,
                 draw_colorbar=target_draw_colorbar,
-                draw_bestfit=draw_bestfit,
+                draw_bestfit='bestfit' in selection,
                 styles=target_styles[name],
                 level_specs=level_specs,
-                domain=name
+                domain=name,
+                position=position
+            )
+
+        if unmapped_positions:
+            wanted = ', '.join(
+                f"'{position}.contour.<level>'"
+                for position in unmapped_positions)
+            self.stdout.warning(
+                f'No color entries for {wanted}, so these datasets repeat '
+                'the colors of the first; add the entries to color_map to '
+                'tell them apart.'
             )
 
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel, title=title)

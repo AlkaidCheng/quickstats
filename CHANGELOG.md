@@ -69,7 +69,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- Candidate style domains that are whole, undotted names — a dataset and its drawing position, ('run2', 'dataset_2') — resolve as aliases of one another; only dotted candidates must share the object they address. (!602)
+- Likelihood2DPlot draws overlaid scans in the colors and dashes of their drawing position, and its comparison legend shows each entry once, from the first drawn scan. (!603)
+- The shaded no-value regions of Likelihood2DPlot take their label from the nan_region label_map key, previously polygon. (!603)
+- Candidate style domains that are whole, undotted names — a dataset and its drawing position, ('run2', 'dataset_2') — resolve as aliases of one another; only dotted candidates must share the object they address. (!601)
 - UpperLimit2DPlot's comparison legend shows each standard entry once, from the first drawn dataset. The per-dataset entries appear through an explicit legend_order such as ['expected', 'run2.expected']. (!600)
 - Histogram comparison components inherit the color of their target's drawn artist unless explicitly colored. (!599)
 - UpperLimit2DPlot draws overlaid datasets in the colors, markers and dashes of their drawing position, which an entry naming the dataset overrides. (!597)
@@ -206,6 +208,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- The draw_colormesh, draw_contour, draw_contourf, draw_scatter and draw_bestfit options of Likelihood2DPlot.draw, replaced by an elements option taking a name, a sequence, or a per-dataset dictionary. (!603)
 - The color, unc_color and label arguments of UpperLimitBenchmarkPlot.draw_theory_points; the styles and unc_styles dicts carry these settings. (!599)
 - ForestPlot's per-series mapping of DataFrames; one DataFrame holds every series, each naming its own columns. (!594)
 - ScoreDistributionPlot.draw's nbins argument and the resolve_plot_options method. (!586)

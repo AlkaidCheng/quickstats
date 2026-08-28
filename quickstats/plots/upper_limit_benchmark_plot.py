@@ -76,6 +76,11 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             'linestyle': 'none',
             'marker': 'o',
             'markersize': 8
+        },
+        # the template default is translucent; every band of this plot is
+        # opaque, with 'shade' alone pinning its own transparency
+        'fill_between': {
+            'alpha': 1
         }
     }
 
@@ -83,16 +88,6 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
     # alternative dataset draws them: those entries name the dataset and hold
     # only what differs, so a user override of the base look reaches both
     STYLES_MAP = {
-        '2sigma': {
-            'fill_between': {
-                'alpha': 1
-            }
-        },
-        '1sigma': {
-            'fill_between': {
-                'alpha': 1
-            }
-        },
         'expected': {
             'plot': {
                 'markerfacecolor': 'None',
@@ -107,11 +102,6 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         'theory': {
             'plot': {
                 'marker': 'P'
-            }
-        },
-        'theory_unc': {
-            'fill_between': {
-                'alpha': 1
             }
         },
         'shade': {
@@ -164,6 +154,10 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         # width of each benchmark's sigma band (and its shading), in
         # benchmark units; the benchmarks sit one unit apart
         'sigma_width': 0.6,
+        # horizontal step between the datasets of a comparison within each
+        # benchmark slot, in benchmark units; None sizes it automatically as
+        # 1 / (n_datasets + 1), and one dataset always sits at the center
+        'dataset_offset': None,
         # a shaded benchmark hides its data (markers and bands) rather than
         # drawing them under the shading
         'hide_shaded_data': True,
@@ -264,7 +258,10 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             :attr:`UpperLimitBenchmarkPlot.CONFIG`: ``xmargin`` (x-axis
             margin beyond the outermost benchmarks, in benchmark units),
             ``sigma_width`` (width of each benchmark's sigma band, in
-            benchmark units), ``hide_shaded_data`` (a shaded benchmark
+            benchmark units), ``dataset_offset`` (horizontal step between
+            the datasets of a comparison within each benchmark slot;
+            when None, the default, it is sized automatically, and a
+            lone dataset sits at the slot center), ``hide_shaded_data`` (a shaded benchmark
             hides its data rather than drawing under the shading),
             ``shade_main_panel`` / ``shade_comparison_panel`` (where the
             ``shaded_benchmarks`` shading is drawn), and
@@ -501,12 +498,33 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             return *prediction,
         raise RuntimeError('invalid return format from theory function')
 
+    def _dataset_offsets(self, n_datasets: int) -> list[float]:
+        """Horizontal offsets of a benchmark slot's datasets, first
+        dataset leftmost.
+
+        With ``config['dataset_offset']`` left as None, the step is the
+        slot width (the benchmarks sit one unit apart) divided by
+        ``n_datasets + 1``; a numeric ``dataset_offset`` is used
+        verbatim. One dataset sits at the slot center, at offset zero.
+        """
+        if n_datasets < 2:
+            return [0.0]
+        step = self.config['dataset_offset']
+        if step is None:
+            step = 1.0 / (n_datasets + 1)
+        step = float(step)
+        return [
+            step * (index - (n_datasets - 1) / 2.0)
+            for index in range(n_datasets)
+        ]
+
     def draw_single_data(self, ax, data:pd.DataFrame,
                          shaded_benchmarks:Optional[list[str]]=None,
                          target:Optional[str]=None,
                          data_keys:Optional[Iterable[str]]=None,
                          benchmarks:Optional[list[str]]=None,
-                         update_handle:bool=True):
+                         update_handle:bool=True,
+                         offset:float=0.0):
         keys = self._resolve_data_keys(data_keys)
         hide_shaded = self.config['hide_shaded_data']
         df = data
@@ -553,7 +571,8 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                 domain = self._element_domain(key, dataset=target, benchmark=benchmark)
                 styles = self.get_target_styles('fill_between', target=domain)
                 handle = ax.fill_between(
-                    [index - eps, index + eps], limit[lo], limit[hi], **styles)
+                    [index + offset - eps, index + offset + eps],
+                    limit[lo], limit[hi], **styles)
                 row_handles[domain] = handle
                 if not default_registered:
                     default_handles[handle_keys[key]] = handle
@@ -561,7 +580,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                 y = limit[self.column_map[key]]
                 domain = self._element_domain(key, dataset=target, benchmark=benchmark)
                 styles = self.get_target_styles('plot', target=domain)
-                handle = ax.plot([index], [y], **styles)[0]
+                handle = ax.plot([index + offset], [y], **styles)[0]
                 row_handles[domain] = handle
                 if not default_registered:
                     default_handles[handle_keys[key]] = handle
@@ -583,7 +602,8 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                     'fill_between',
                     target=self._element_domain('shade', dataset=target,
                                                 benchmark=benchmark))
-                ax.fill_between([index - eps, index + eps], limit[shade_lo], limit[shade_hi],
+                ax.fill_between([index + offset - eps, index + offset + eps],
+                                limit[shade_lo], limit[shade_hi],
                                 **shade_styles)
 
     def draw_comparison_data(self, ax,
@@ -909,9 +929,15 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         xlim = (0 - eps - xmargin, nbenchmark - 1 + eps + xmargin)
         self.draw_axis_components(ax, ylabel=ylabel, xlabel=xlabel, ylim=ylim, xlim=xlim)
 
-        for name, kwargs in dataset_kwargs.items():
+        # datasets fan out horizontally within each benchmark slot, in
+        # drawing order, so a comparison's bands sit beside one another
+        # instead of painting over each other
+        offsets = self._dataset_offsets(len(dataset_kwargs))
+        for dataset_offset, (name, kwargs) in zip(offsets, dataset_kwargs.items()):
             self.draw_single_data(ax, **kwargs, target=name,
-                                  shaded_benchmarks=shaded_benchmarks, benchmarks=benchmarks)
+                                  shaded_benchmarks=shaded_benchmarks,
+                                  benchmarks=benchmarks,
+                                  offset=dataset_offset)
 
         if comparison_options is not None:
             # a deep copy: the options are consumed destructively below, and

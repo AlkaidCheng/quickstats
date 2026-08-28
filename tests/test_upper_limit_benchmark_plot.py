@@ -718,10 +718,12 @@ class TestPerBenchmarkGrammar:
 
     @staticmethod
     def _points_at(ax, index):
-        """The single-point markers drawn at a benchmark's x position."""
+        """The single-point markers drawn in a benchmark's slot (datasets
+        of a comparison fan out around the slot center)."""
         from matplotlib.lines import Line2D
         return [line for line in ax.lines if isinstance(line, Line2D)
-                and [round(float(x), 6) for x in line.get_xdata()] == [float(index)]]
+                and len(line.get_xdata()) == 1
+                and abs(float(line.get_xdata()[0]) - index) < 0.5]
 
     @staticmethod
     def _band_at(ax, index):
@@ -918,10 +920,12 @@ class TestBenchmarkSelection:
 
     @staticmethod
     def _points_at(ax, index):
-        """The single-point markers drawn at an x position."""
+        """The single-point markers drawn in a benchmark's slot (datasets
+        of a comparison fan out around the slot center)."""
         from matplotlib.lines import Line2D
         return [line for line in ax.lines if isinstance(line, Line2D)
-                and [round(float(x), 6) for x in line.get_xdata()] == [float(index)]]
+                and len(line.get_xdata()) == 1
+                and abs(float(line.get_xdata()[0]) - index) < 0.5]
 
     @pytest.fixture(autouse=True)
     def _close_figures(self):
@@ -1259,3 +1263,64 @@ class TestConstructorSurface:
         assert plot.label_map['from_template'] == 'Templated'
         ax = plot.draw()
         assert ax.lines
+
+
+class TestDatasetOffset:
+    """The datasets of a comparison fan out horizontally within each
+    benchmark slot, in drawing order, so their bands sit beside one
+    another instead of painting over each other."""
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        yield
+        plt.close('all')
+
+    @staticmethod
+    def _pair(**kwargs):
+        return UpperLimitBenchmarkPlot(
+            {'nominal': _data(), 'run2': _data(scale=1.3)}, **kwargs)
+
+    @staticmethod
+    def _marker_xs(ax):
+        return sorted(float(line.get_xdata()[0]) for line in ax.lines
+                      if len(line.get_xdata()) == 1)
+
+    def test_a_lone_dataset_sits_at_the_slot_center(self):
+        plot = UpperLimitBenchmarkPlot(_data())
+        assert plot._dataset_offsets(1) == [0.0]
+        ax = plot.draw(data_keys=['expected'])
+        assert self._marker_xs(ax) == [0.0, 1.0, 2.0]
+
+    def test_two_datasets_fan_out_around_the_center(self):
+        plot = self._pair()
+        step = 1.0 / 3.0
+        assert plot._dataset_offsets(2) == pytest.approx([-step / 2, step / 2])
+        ax = plot.draw(data_keys=['expected'], datasets=['nominal', 'run2'])
+        xs = self._marker_xs(ax)
+        assert xs == pytest.approx(sorted(
+            [index + sign * step / 2 for index in range(3)
+             for sign in (-1, 1)]))
+
+    def test_the_first_dataset_is_leftmost(self):
+        plot = self._pair(color_map={'run2.*.expected': 'red'})
+        ax = plot.draw(data_keys=['expected'], datasets=['nominal', 'run2'])
+        left_of_slot0 = [line for line in ax.lines
+                         if len(line.get_xdata()) == 1
+                         and float(line.get_xdata()[0]) < 0]
+        assert left_of_slot0[0].get_color() != 'red'   # nominal, drawn first
+
+    def test_an_explicit_offset_is_used_verbatim(self):
+        plot = self._pair(config={'dataset_offset': 0.5})
+        assert plot._dataset_offsets(2) == pytest.approx([-0.25, 0.25])
+
+    def test_the_bands_follow_their_dataset(self):
+        plot = self._pair()
+        ax = plot.draw(datasets=['nominal', 'run2'])
+        centers = sorted(
+            round(float(np.mean(np.unique(band.get_paths()[0].vertices[:, 0]))), 6)
+            for band in ax.collections)
+        step = 1.0 / 3.0
+        expected = sorted(round(index + sign * step / 2, 6)
+                          for index in range(3) for sign in (-1, 1)
+                          for _ in range(2))          # 2 bands per dataset
+        assert centers == pytest.approx(expected)

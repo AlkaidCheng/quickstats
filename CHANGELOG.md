@@ -70,6 +70,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- NPRankingPlot lays out each page from its row count and label widths instead of cropping at save time, so pages share one row pitch and the live figure is no longer clipped. (!609)
+- AxesLayout.set_row_height accepts a fractional row count. (!609)
 - HypoTestInverterPlot takes a HypoTestInverterData container or the native RooStats result, through the data constructor parameter, previously result. (!608)
 - General2DPlot.draw selects its per-dataset elements through an elements option — a name, a sequence, or a per-dataset dictionary such as {'B': ('contour',)}. (!607)
 - UpperLimit3DPlot draws overlaid datasets in the colors of their drawing position, gives the sigma bands to the first dataset alone, and its comparison legend shows each entry once. (!605)

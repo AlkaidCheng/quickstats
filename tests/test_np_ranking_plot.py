@@ -615,3 +615,117 @@ class TestPullResultIntake:
         frame = _data()
         NPRankingPlot(data=frame)
         assert 'impact_postfit_total' not in frame.columns
+
+
+class TestPageGeometry:
+    """The page layout: every page shares the configured row pitch in
+    inches, the margins fit the NP names and the axis labels, and a save
+    reproduces the live figure without cropping."""
+
+    @pytest.fixture(autouse=True)
+    def _close_figures(self):
+        import matplotlib.pyplot as plt
+        yield
+        plt.close('all')
+
+    @staticmethod
+    def _frame(n, label='alpha_Sys_{i:02d}'):
+        return pd.DataFrame({
+            'nuis_label': [label.format(i=i) for i in range(n)],
+            'nuis_val': np.linspace(-0.5, 0.5, n),
+            'nuis_up': np.full(n, 0.9),
+            'nuis_down': np.full(n, 0.95),
+            'nuis_prefit': np.ones(n),
+            'impact_postfit_up': np.linspace(0.30, 0.05, n),
+            'impact_postfit_down': -np.linspace(0.28, 0.04, n),
+            'impact_prefit_up': np.linspace(0.35, 0.06, n),
+            'impact_prefit_down': -np.linspace(0.30, 0.05, n),
+        })
+
+    @staticmethod
+    def _row_pitch(ax, n_rows, padding=7):
+        fig_height = ax.figure.get_size_inches()[1]
+        return (ax.get_position().height * fig_height
+                / (n_rows + padding + 0.5))
+
+    def test_pages_share_the_configured_row_pitch(self):
+        for n_rows in (20, 3):
+            ax_pull, _ = NPRankingPlot(self._frame(n_rows)).draw()
+            assert self._row_pitch(ax_pull, n_rows) == pytest.approx(
+                0.4, abs=1e-6)
+
+    def test_a_row_height_override_sets_the_pitch(self):
+        plotter = NPRankingPlot(self._frame(10), config={'row_height': 0.6})
+        ax_pull, _ = plotter.draw()
+        assert self._row_pitch(ax_pull, 10) == pytest.approx(0.6, abs=1e-6)
+
+    def test_auto_row_height_tracks_the_label_height(self):
+        from quickstats.plots.layout import AxesLayout
+        plotter = NPRankingPlot(
+            self._frame(10), config={'row_height': 'auto'}
+        )
+        ax_pull, _ = plotter.draw()
+        label_height = AxesLayout(ax_pull).sizes(
+            ax_pull.get_yticklabels())[:, 1].max()
+        assert self._row_pitch(ax_pull, 10) == pytest.approx(
+            label_height * 1.2, abs=1e-6)
+
+    def test_row_height_none_keeps_the_figure_height(self):
+        plotter = NPRankingPlot(self._frame(10), config={
+            'row_height': None, 'autosize_axis_labels': False,
+        })
+        ax_pull, _ = plotter.draw()
+        seed = plotter.get_target_styles('figure')['figsize']
+        assert ax_pull.figure.get_size_inches()[1] == pytest.approx(
+            seed[1], abs=1e-6)
+
+    def test_an_unknown_row_height_string_is_refused(self):
+        plotter = NPRankingPlot(
+            self._frame(3), config={'row_height': 'huge'}
+        )
+        with pytest.raises(ValueError, match='row_height'):
+            plotter.draw()
+
+    def test_long_names_stay_inside_the_live_figure(self):
+        from quickstats.plots.layout import AxesLayout
+        frame = self._frame(5, label='alpha_' + 'VeryLong' * 12 + '_{i}')
+        ax_pull, _ = NPRankingPlot(frame).draw()
+        boxes = AxesLayout(ax_pull).extents(ax_pull.get_yticklabels())
+        assert boxes[:, 0].min() >= 0
+        # wider than the margin cap allows, so the figure grew leftward
+        assert ax_pull.figure.get_size_inches()[0] > 8
+
+    def test_axis_labels_stay_inside_the_live_figure(self):
+        from quickstats.plots.layout import AxesLayout
+        ax_pull, ax_impact = NPRankingPlot(self._frame(5)).draw()
+        figure = ax_pull.figure
+        height = figure.get_size_inches()[1]
+        bottom = AxesLayout(ax_pull).extents(
+            [ax_pull.xaxis.label, *ax_pull.get_xticklabels()])
+        top = AxesLayout(ax_pull).extents([ax_impact.xaxis.label])
+        assert bottom[:, 1].min() >= 0
+        assert top[:, 3].max() <= height
+
+    def test_autosize_off_keeps_the_seed_margins(self):
+        frame = self._frame(5, label='alpha_' + 'VeryLong' * 12 + '_{i}')
+        plotter = NPRankingPlot(frame, config={
+            'autosize_row_labels': False, 'autosize_axis_labels': False,
+        })
+        ax_pull, _ = plotter.draw()
+        assert ax_pull.figure.get_size_inches()[0] == pytest.approx(8.0)
+
+    def test_a_saved_page_reproduces_the_live_figure(self, tmp_path):
+        plotter = NPRankingPlot(self._frame(25))
+        pages = plotter.plot(
+            formats='png', rank_per_plot=20, outdir=str(tmp_path)
+        )
+        from PIL import Image
+        saved = sorted(tmp_path.glob('*.png'))
+        assert len(saved) == len(pages) == 2
+        for path, (ax_pull, _) in zip(saved, pages):
+            figure = ax_pull.figure
+            expected = tuple(
+                round(side * figure.dpi)
+                for side in figure.get_size_inches()
+            )
+            assert Image.open(path).size == expected

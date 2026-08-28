@@ -582,7 +582,7 @@ class AxesLayout:
 
     def set_row_height(
         self,
-        n_rows: int,
+        n_rows: float,
         height: float | None = None,
         leading: float = 1.0,
         grow_only: bool = True,
@@ -592,8 +592,9 @@ class AxesLayout:
 
         Parameters
         ----------
-        n_rows : int
-            How many rows the axes holds; must be at least one.
+        n_rows : float
+            How many rows the axes holds; a fractional count (part-rows
+            of padding around the rows) is allowed. Must be at least one.
         height : float, optional
             Inches per row. ``None`` measures the tallest y tick label
             and multiplies it by `leading`, so rows clear their labels.
@@ -611,7 +612,7 @@ class AxesLayout:
             description).
         """
         self._require_compatible(self.ax)
-        n_rows = int(n_rows)
+        n_rows = _finite(n_rows, 'n_rows')
         if n_rows < 1:
             raise ValueError(f'n_rows must be at least one; got {n_rows!r}')
         if height is None:

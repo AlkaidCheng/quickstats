@@ -378,6 +378,10 @@ class TestSetRowHeight:
         layout.set_row_height(5)
         assert np.allclose(ax.figure.get_size_inches(), before)
 
+    def test_a_fractional_row_count_scales_the_height(self, ax, layout):
+        layout.set_row_height(10.5, height=1.5, grow_only=False)
+        assert _axes_size(ax)[1] == pytest.approx(15.75, abs=1e-6)
+
     def test_zero_rows_are_refused(self, layout):
         with pytest.raises(ValueError, match='at least one'):
             layout.set_row_height(0, height=1.0)

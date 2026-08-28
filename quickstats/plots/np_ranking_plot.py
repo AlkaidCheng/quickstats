@@ -19,6 +19,7 @@ from quickstats.plots.abstract_plot import AbstractPlot
 from quickstats.plots.artists import AnalysisLabel
 from quickstats.plots.core import DataFormat, as_dataframe
 from quickstats.plots.colors import ColorType
+from quickstats.plots.layout import AxesLayout
 from quickstats.plots.template import (
     centralize_axis,
     draw_hatches,
@@ -34,7 +35,11 @@ class NPRankingPlot(AbstractPlot):
     deviation error) is drawn on the bottom axis, and its impact on the POI
     as horizontal bars on a twin top axis. :meth:`draw` renders one page,
     selected as a rank range over the loaded rows; :meth:`plot` paginates
-    the full ranking and saves every page.
+    the full ranking and saves every page. Each page sizes itself: the
+    figure height follows the row count, the left margin widens to hold
+    the NP names, and the top and bottom margins grow to hold the axis
+    labels (the ``row_height`` and ``autosize`` config options), so a
+    page is saved exactly as drawn.
 
     The standard styling targets are ``pull``, ``one_sigma``, ``prefit_1``,
     ``prefit_2``, ``postfit_1`` and ``postfit_2``, where ``_1``/``_2`` mean
@@ -89,7 +94,9 @@ class NPRankingPlot(AbstractPlot):
         drawn POI), overridable per draw through the `pull_xlabel` and
         `impact_xlabel` options.
     styles : dict, optional
-        Global style overrides (e.g. ``{'figure': {'figsize': (8, 14)}}``).
+        Global style overrides (e.g. ``{'figure': {'dpi': 150}}``). The
+        figure height is a seed the page layout replaces (see the
+        ``row_height`` config option); the width is kept.
     styles_map : dict, optional
         Per-target style overrides, e.g.
         ``{'pull': {'errorbar': {'marker': 's'}}}``.
@@ -114,7 +121,19 @@ class NPRankingPlot(AbstractPlot):
         the first page on all pages; ``output_basename`` is the
         ``str.format`` template of each saved page's file basename
         (fields ``outname``, ``rank_start``, ``rank_end``), the
-        combined PDF filling it with the full rank range.
+        combined PDF filling it with the full rank range;
+        ``row_height`` (0.4) sizes each page so every row measures this
+        many inches — ``'auto'`` instead makes every row
+        ``row_height_leading`` (1.2) times the height of the tallest NP
+        name, so the names keep some breathing room, and ``None`` keeps
+        the figure height of the ``figure`` style; ``autosize_row_labels``
+        (True) widens the left margin to fit the NP names — the margin
+        may claim up to ``row_label_max_width`` (0.0) of the figure width
+        from the plotting area, leaving ``min_axes_width`` (1.0) inches
+        of axes, and past that the figure grows leftward, so the default
+        keeps the axes width and grows the figure; ``autosize_axis_labels``
+        (True) grows the top and bottom margins to fit the axis titles
+        and tick labels.
     figure_index : int, optional
         Index of the matplotlib figure to draw on.
     verbosity : int or str, optional
@@ -125,7 +144,7 @@ class NPRankingPlot(AbstractPlot):
 
     STYLES = {
         'figure': {
-            'figsize': (8, 14),
+            'figsize': (8, 4),
             'dpi': 100,
         },
         'axis': {
@@ -292,6 +311,12 @@ class NPRankingPlot(AbstractPlot):
         'combine_pdf': True,
         'fix_axis_scale': True,
         'output_basename': '{outname}_rank_{rank_start:04d}_to_{rank_end:04d}',
+        'row_height': 0.4,
+        'row_height_leading': 1.2,
+        'autosize_row_labels': True,
+        'row_label_max_width': 0.0,
+        'min_axes_width': 1.0,
+        'autosize_axis_labels': True,
     }
 
     LEGEND_ORDER = (
@@ -702,6 +727,84 @@ class NPRankingPlot(AbstractPlot):
         ax.set_yticklabels(y_ticks_label, **self.get_target_styles('yticklabel'))
         ax.set_ylim((-padding * height, n * height + height / 2))
 
+    def _apply_page_layout(
+        self,
+        ax_pull: Axes,
+        ax_impact: Axes,
+        n_rows: int,
+        padding: int,
+    ) -> None:
+        """Size the page from its rows and fit the labels inside the
+        figure.
+
+        Applies the layout config options, documented on the
+        constructor's `config` parameter: the axes is sized so every row
+        measures ``row_height`` inches — the page's y-span counting the
+        data rows, the `padding` rows below and the half row of headroom
+        above — then the left margin widens to hold the NP names and the
+        bottom and top margins grow to hold the axis titles and tick
+        labels. Nothing on the page is left clipped, so a save needs no
+        bounding-box cropping.
+
+        Parameters
+        ----------
+        ax_pull : matplotlib.axes.Axes
+            The bottom (pull) axis, which owns the layout; the impact
+            axis is its twin and follows every position change.
+        ax_impact : matplotlib.axes.Axes
+            The top (impact) axis, whose title and tick labels the top
+            margin must hold; skipped when the axis is hidden.
+        n_rows : int
+            Number of data rows on the page.
+        padding : int
+            Number of empty rows kept below the plot for the analysis
+            label and legend.
+        """
+        layout = AxesLayout(ax_pull)
+        row_height = self.config['row_height']
+        span = n_rows + padding + 0.5
+        if isinstance(row_height, str):
+            if row_height != 'auto':
+                raise ValueError(
+                    f"config option 'row_height' must be a number, "
+                    f"'auto' or None; got {row_height!r}"
+                )
+            layout.set_row_height(
+                span,
+                leading=float(self.config['row_height_leading']),
+                grow_only=False,
+            )
+        elif row_height is not None:
+            layout.set_row_height(
+                span, height=float(row_height), grow_only=False,
+            )
+        pad = self._margin_pad_inches()
+        if self.config['autosize_row_labels']:
+            cap = float(self.config['row_label_max_width'])
+            if not np.isfinite(cap):
+                raise ValueError(
+                    f"config option 'row_label_max_width' must be a "
+                    f"finite fraction of the figure width; got {cap!r}"
+                )
+            layout.fit_ticklabels(
+                'left',
+                pad=pad,
+                max_margin=(
+                    max(cap, 0.0) * ax_pull.figure.get_size_inches()[0]
+                ),
+                min_axes=float(self.config['min_axes_width']),
+            )
+        if self.config['autosize_axis_labels']:
+            layout.fit(
+                [ax_pull.xaxis.label, *ax_pull.get_xticklabels()],
+                side='bottom', pad=pad,
+            )
+            if ax_impact.get_xaxis().get_visible():
+                AxesLayout(ax_impact).fit(
+                    [ax_impact.xaxis.label, *ax_impact.get_xticklabels()],
+                    side='top', pad=pad,
+                )
+
     def _adapt_analysis_label(
         self,
         artist: AnalysisLabel,
@@ -757,7 +860,10 @@ class NPRankingPlot(AbstractPlot):
         this per page and writes the output files; call this directly to
         draw onto a figure. The display toggles (impacts, bands, shading,
         correlation mode, the rank label) are set through the
-        constructor's `config` options.
+        constructor's `config` options. The finished page is laid out in
+        inches: the figure height follows the number of rows and the
+        margins fit the NP names and the axis labels (the ``row_height``
+        and ``autosize`` config options).
 
         Parameters
         ----------
@@ -938,6 +1044,9 @@ class NPRankingPlot(AbstractPlot):
         if (not show_prefit) and (not show_postfit):
             ax_impact.set_xlabel("")
             ax_impact.get_xaxis().set_visible(False)
+        self._apply_page_layout(
+            ax_pull, ax_impact, n_rows=len(data), padding=padding,
+        )
         return ax_pull, ax_impact
 
     def plot(
@@ -1061,10 +1170,10 @@ class NPRankingPlot(AbstractPlot):
                                        rank_end=end)
             )
             for fmt in page_formats:
-                fig.savefig(f'{base_name}.{fmt}', dpi=dpi, bbox_inches='tight')
+                fig.savefig(f'{base_name}.{fmt}', dpi=dpi)
                 self.stdout.info(f'Saved ranking plot as {base_name}.{fmt}')
             if write_combined_pdf:
-                pdf_pages.savefig(fig, bbox_inches='tight')
+                pdf_pages.savefig(fig)
             # detach the saved page from the pyplot registry: the returned
             # axes keep it alive and usable, and pages stop accumulating as
             # open figures

@@ -91,9 +91,6 @@ class UpperLimit2DPlot(AbstractPlot):
     # per key through the column_map option.
     COLUMN_MAP = DEFAULT_LIMIT_COLUMN_MAP
 
-    # the domain naming a dataset by its drawing position, filled with the
-    # 1-based position: the second dataset drawn resolves 'dataset_2.<key>'
-    POSITION_DOMAIN_FMT = 'dataset_{index}'
 
     STYLES = {
         'axis':{

@@ -1012,6 +1012,48 @@ class TestWildcardScopes:
         assert plot._name_roles['run2'].role == 'dataset'
 
 
+class TestDomainAliasCandidates:
+    """Candidates that are whole, undotted domains are aliases of one
+    another — a dataset and its drawing position — and resolve against the
+    full <domain>.<artist> keys, so the object guard applies to the
+    combined domain rather than the bare pair."""
+
+    ALIASES = ('run2', 'dataset_2')
+
+    def test_styles_layer_name_over_position_over_bare(self):
+        plot = AbstractPlot(styles={
+            'plot': {'linewidth': 1},
+            'dataset_2.plot': {'linewidth': 2, 'linestyle': '--'},
+            'run2.plot': {'marker': 'D'}})
+        styles = plot.get_target_styles('plot', self.ALIASES)
+        assert styles['marker'] == 'D'          # the name's own entry
+        assert styles['linestyle'] == '--'      # the position fills in
+        assert styles['linewidth'] == 2         # position over bare
+
+    def test_the_identity_color_takes_the_earlier_alias(self):
+        plot = AbstractPlot(color_map={'run2': 'green',
+                                       'dataset_2': 'gray'})
+        styles = plot.get_target_styles('plot', self.ALIASES)
+        assert styles['color'] == 'green'
+
+    def test_a_later_alias_colors_where_the_earlier_is_unmapped(self):
+        plot = AbstractPlot(color_map={'dataset_2': 'gray'})
+        styles = plot.get_target_styles('plot', self.ALIASES)
+        assert styles['color'] == 'gray'
+
+    def test_dotted_candidates_still_share_their_object(self):
+        plot = AbstractPlot()
+        with pytest.raises(PlottingError, match='name different objects'):
+            plot.get_target_styles('plot', ('a.b', 'c.d'))
+
+    def test_a_mixed_pair_is_refused(self):
+        # one candidate addresses an object, the other is a whole domain:
+        # neither reading fits both
+        plot = AbstractPlot()
+        with pytest.raises(PlottingError, match='name different objects'):
+            plot.get_target_styles('plot', ('a.b', 'c'))
+
+
 class TestCandidateTargets:
     """A target may be candidate domains in priority order: an entry
     addressing an earlier one overrides an equally specific entry

@@ -1148,8 +1148,35 @@ class AbstractPlot(AbstractObject):
     @staticmethod
     def _split_target(
         target: DomainType,
-    ) -> tuple[tuple[str, ...], Optional[tuple[str, ...]], str]:
-        """Split candidate targets into candidates, domains, and object key."""
+    ) -> tuple[tuple[str, ...], Optional[tuple[str, ...]], Optional[str]]:
+        """Split candidate targets into candidates, domains, and object key.
+
+        The last component of a dotted target is the object being
+        addressed and the rest is its domain; several candidates must then
+        address the same object. Undotted candidates have no such split —
+        each one is a whole domain naming the same thing as the others,
+        e.g. a dataset and its drawing position — and the key comes back
+        None::
+
+            'observed'                  -> (('observed',), None, 'observed')
+            'run2.observed'             -> (('run2.observed',),
+                                            ('run2',), 'observed')
+            ('run2.observed',
+             'dataset_2.observed')      -> (('run2.observed',
+                                             'dataset_2.observed'),
+                                            ('run2', 'dataset_2'),
+                                            'observed')
+            ('run2', 'dataset_2')       -> (('run2', 'dataset_2'),
+                                            None, None)
+            ('a.b', 'c.d')              -> PlottingError: different objects
+
+        Returns
+        -------
+        Tuple[Tuple[str, ...], Optional[Tuple[str, ...]], Optional[str]]
+            The candidates as given, the domain of each dotted candidate
+            (None when none is dotted), and the shared object key (None
+            for whole-domain candidates).
+        """
         candidates = as_domains(target)
         domains, keys = [], []
         for candidate in candidates:
@@ -1158,10 +1185,14 @@ class AbstractPlot(AbstractObject):
             if head:
                 domains.append(head)
         if len(set(keys)) > 1:
+            if not domains:
+                # every candidate is one whole domain: aliases, no object
+                return candidates, None, None
             raise PlottingError(
                 f'candidate targets name different objects: {sorted(set(keys))}. '
-                'Candidates address one object from several domains, so '
-                'they must share their last component.'
+                'Candidates addressing an object inside a domain must share '
+                'their last component; only whole, undotted domains may '
+                'differ, as aliases of one another.'
             )
         return candidates, tuple(domains) or None, keys[0]
 
@@ -1198,10 +1229,14 @@ class AbstractPlot(AbstractObject):
             domains in order of priority — ``('run2.observed',
             'dataset_2.observed')`` resolves what the dataset names ahead
             of what its drawing position names, while an entry both
-            address stays below. When `artist` is given, candidates must
-            share their last component because it names the object. With
-            `artist` None, each candidate is a complete style domain. An
-            empty sequence is refused; pass None for no target.
+            address stays below. Candidates that are whole, undotted
+            domains — a dataset and its drawing position,
+            ``('run2', 'dataset_2')`` — are aliases of one another and
+            resolve against the full ``<domain>.<artist>`` keys; dotted
+            candidates address an object and must share their last
+            component. With `artist` None, each candidate is a complete
+            style domain. An empty sequence is refused; pass None for no
+            target.
         merge : bool, default True
             Include the base ``styles[artist]`` entry underneath the
             target-specific entries.
@@ -1299,7 +1334,23 @@ class AbstractPlot(AbstractObject):
                 styles['cmap'] = cmap
             return
         mapped_label = None
-        if target:
+        if target and key is None:
+            # whole-domain aliases: each candidate is looked up as its own
+            # object, the first with a value winning
+            candidates, _, _ = self._split_target(target)
+            color = next(
+                (value for value in (self.get_target_color(candidate)
+                                     for candidate in candidates)
+                 if value is not None), None)
+            if color is not None:
+                for color_key in get_artist_color_keys(artist):
+                    styles[color_key] = color
+            mapped_label = next(
+                (value for value in (self.get_target_label(candidate,
+                                                           values=values)
+                                     for candidate in candidates)
+                 if value is not None), None)
+        elif target:
             color = self.get_target_color(key, domain)
             if color is not None:
                 for color_key in get_artist_color_keys(artist):

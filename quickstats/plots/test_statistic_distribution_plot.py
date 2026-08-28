@@ -291,22 +291,29 @@ class TestStatisticDistributionPlot(AbstractPlot):
             label or style option below applies to a single record when
             prefixed with its name, e.g. ``{'freq.null': 'r'}``.
         color_map : dict, optional
-            Color overrides, keyed by 'null' and 'alt' (the
-            distributions) and 'observed', 'expected', '1sigma', '2sigma'
-            (the quantile lines). Prefixing a key with a record name
-            colors that record alone ('freq.null'); prefixing it with a
-            drawing position ('dataset_2.null') colors whichever record
-            is drawn there, which is how overlaid records take their
-            distinguishing colors by default.
+            Color overrides. A key takes one of two forms: ``<key>``
+            colors that object everywhere ('null' and 'alt' for the
+            distributions; 'observed', 'expected', '1sigma', '2sigma'
+            for the quantile lines), and ``<record>.<key>`` colors it
+            for one record only, by its name (``'freq.null'``) or by
+            the order it is drawn in — ``'dataset_2.null'`` colors
+            whichever record is drawn second, which is how overlaid
+            records are told apart by default. When two entries apply
+            to the same object, the two-part key overrides the bare
+            one, and a record's name overrides its position in the
+            drawing order.
         label_map : dict, optional
-            Label overrides. The most useful keys: 'teststat' (the
-            test-statistic LaTeX string) and 'source' ('toys', 'asimov',
-            ...), which fill the ``%(teststat)s`` / ``%(source)s``
-            placeholders in every other label; 'null' / 'alt' (the
-            distribution legend labels); 'header' / 'stats_box' (a
-            record's stats-box header and body); 'quantile.observed',
-            'quantile.expected', 'quantile.m2sigma', ... (the quantile
-            legend labels).
+            Display label overrides. ``<key>`` relabels an object
+            everywhere, and ``<record>.<key>`` relabels it for one
+            record only, overriding the bare form
+            (``{'freq.null': 'Null (freq.)'}``). The keys: 'teststat'
+            (the test-statistic LaTeX string) and 'source' ('toys',
+            'asimov', ...), which fill the ``%(teststat)s`` /
+            ``%(source)s`` placeholders in every other label; 'null' /
+            'alt' (the distribution legend labels); 'header' /
+            'stats_box' (a record's stats-box header and body);
+            'quantile.observed', 'quantile.expected',
+            'quantile.m2sigma', ... (the quantile legend labels).
         styles : dict or str, optional
             Style overrides: 'quantile' for the quantile marker lines,
             which are vertical lines and so take line options

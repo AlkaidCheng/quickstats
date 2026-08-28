@@ -272,26 +272,29 @@ class UpperLimit2DPlot(AbstractPlot):
             ``(x, y, yerrlo, yerrhi)`` tuple); the accepted forms are
             documented in :meth:`set_theory_function`.
         color_map : dict, optional
-            Overrides for the standard colors, keyed by '2sigma', '1sigma',
-            'expected' and 'observed'. Prefixing a key with a dataset name
-            colors that dataset alone (``{'run2.expected': 'r'}``);
-            prefixing it with a drawing position
-            (``{'dataset_2.expected': 'r'}``) colors whichever dataset is
-            drawn there, which is how overlaid datasets are told apart by
-            default. In a comparison a standard key on its own reaches the
-            first dataset; name the dataset or the position to color the
-            others.
+            Color overrides. A key takes one of two forms: ``<key>``
+            colors that object everywhere ('2sigma', '1sigma',
+            'expected', 'observed'), and ``<dataset>.<key>`` colors it
+            for one dataset only, by its name
+            (``{'run2.expected': 'r'}``) or by the order it is drawn in
+            — ``{'dataset_2.expected': 'r'}`` colors whichever dataset
+            is drawn second, which is how overlaid datasets are told
+            apart by default. When two entries apply to the same object,
+            the two-part key overrides the bare one, and a dataset's
+            name overrides its position in the drawing order. In a
+            comparison a bare key reaches the first dataset; name the
+            dataset or the position to color the others.
         label_map : dict, optional
-            Overrides for the standard legend labels. The standard keys are
-            '2sigma', '1sigma', 'expected', 'observed', 'curve' (the theory
-            curve) and 'highlight' (the highlighted marker). A curve or
-            marker added under a custom name
-            (``add_curve(name=...)`` / ``add_highlight(name=...)``)
-            takes its label from the entry of that name instead. With
-            dict-form data, a label is
-            scoped to one dataset with ``'<dataset>.<key>'``, e.g.
-            ``{'run2.expected': 'Run 2 expected'}``; a key without a
-            dataset-scoped entry falls back to the standard label.
+            Display label overrides. ``<key>`` relabels an object's
+            legend entry ('2sigma', '1sigma', 'expected', 'observed',
+            'curve' for the theory curve, 'highlight' for the
+            highlighted marker); ``<dataset>.<key>`` relabels it for one
+            dataset only and overrides the bare form
+            (``{'run2.expected': 'Run 2 expected'}``, shown through an
+            explicit ``legend_order``). A curve or marker added under a
+            custom name (``add_curve(name=...)`` /
+            ``add_highlight(name=...)``) takes its label from the entry
+            of that name instead.
         column_map : dict, optional
             Overrides for the data column each standard key is read from,
             keyed by the standard key. A band is given as a (lower, upper)

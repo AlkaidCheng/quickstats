@@ -438,6 +438,109 @@ def handle_has_label(handle: Artist) -> bool:
         return False
 
 
+def resolve_colorbar_geometry(
+    ax: Axes,
+    styles: dict[str, Any],
+) -> tuple[str, float, float]:
+    """Resolve colorbar-strip geometry styles into inches.
+
+    Parameters
+    ----------
+    ax : matplotlib.axes.Axes
+        The axes the strip attaches to.
+    styles : dict
+        The geometry styles: ``position`` is the side the strip sits on
+        (``'right'`` by default), ``size`` its thickness (``'5%'`` by
+        default) and ``pad`` its distance from the axes (0.05 by
+        default), the latter two each a number of inches or a
+        percentage string such as ``'5%'``.
+
+    Returns
+    -------
+    (str, float, float)
+        The side the strip sits on (``'left'``, ``'right'``, ``'top'``
+        or ``'bottom'``), its thickness in inches, and the gap to the
+        axes in inches. A percentage is taken from the axes width for a
+        vertical strip and from the axes height for a horizontal one.
+    """
+    side = styles.get('position', 'right')
+    if side not in ('left', 'right', 'top', 'bottom'):
+        raise ValueError(
+            f"colorbar geometry option 'position' must be 'left', "
+            f"'right', 'top' or 'bottom'; got {side!r}"
+        )
+    figure = ax.figure
+    fig_w, fig_h = figure.get_size_inches()
+    bbox = ax.get_position()
+    along = bbox.width * fig_w if side in ('left', 'right') \
+        else bbox.height * fig_h
+
+    def to_inches(value, name):
+        if isinstance(value, str):
+            if not value.endswith('%'):
+                raise ValueError(
+                    f"colorbar geometry option {name!r} must be inches "
+                    f"or a percentage such as '5%'; got {value!r}"
+                )
+            return float(value[:-1]) / 100.0 * along
+        return float(value)
+
+    width = to_inches(styles.get('size', '5%'), 'size')
+    gap = to_inches(styles.get('pad', 0.05), 'pad')
+    return side, width, gap
+
+
+def place_colorbar_axes(
+    ax: Axes,
+    side: str,
+    width: float,
+    gap: float,
+) -> Axes:
+    """Create a colorbar axes in the margin on one side of an axes.
+
+    The strip spans the axes edge it sits along, `gap` inches away from
+    the axes and `width` inches thick — the parent axes keeps its size.
+    The margin must already hold the strip (e.g. grown with
+    :meth:`AxesLayout.grow <quickstats.plots.layout.AxesLayout.grow>`).
+
+    Parameters
+    ----------
+    ax : matplotlib.axes.Axes
+        The axes the strip attaches to.
+    side : {'left', 'right', 'top', 'bottom'}
+        The side the strip sits on.
+    width : float
+        Thickness of the strip in inches.
+    gap : float
+        Distance between the axes and the strip in inches.
+    Returns
+    -------
+    matplotlib.axes.Axes
+        The created colorbar axes.
+    """
+    figure = ax.figure
+    fig_w, fig_h = figure.get_size_inches()
+    bbox = ax.get_position()
+    if side == 'right':
+        rect = [bbox.x1 + gap / fig_w, bbox.y0, width / fig_w,
+                bbox.height]
+    elif side == 'left':
+        rect = [bbox.x0 - (gap + width) / fig_w, bbox.y0,
+                width / fig_w, bbox.height]
+    elif side == 'top':
+        rect = [bbox.x0, bbox.y1 + gap / fig_h, bbox.width,
+                width / fig_h]
+    elif side == 'bottom':
+        rect = [bbox.x0, bbox.y0 - (gap + width) / fig_h, bbox.width,
+                width / fig_h]
+    else:
+        raise ValueError(
+            f"side must be 'left', 'right', 'top' or 'bottom'; "
+            f"got {side!r}"
+        )
+    return figure.add_axes(rect)
+
+
 def suggest_markersize(nbins: int) -> float:
     """
     Calculate suggested marker size based on number of bins.

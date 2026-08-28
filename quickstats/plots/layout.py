@@ -236,6 +236,7 @@ class AxesLayout:
         right: float = 0.0,
         bottom: float = 0.0,
         top: float = 0.0,
+        anchored: Iterable[Axes] = (),
     ) -> None:
         """
         Add inches to the given margins by enlarging the figure.
@@ -247,18 +248,38 @@ class AxesLayout:
         left, right, bottom, top : float, default 0.0
             Inches to add to each margin. A non-positive amount leaves
             that side alone, so the figure only ever grows.
+        anchored : iterable of matplotlib.axes.Axes, optional
+            Further axes that keep their position in inches while the
+            figure grows — the laid-out axes always does, and every
+            other axes keeps its figure fractions instead. An anchored
+            axes may carry an axes locator: its stored (original) box
+            is the one held in place, so a locator deriving from that
+            box — a colorbar's — follows along.
 
         Raises
         ------
         ValueError
-            If an amount is not finite, or the axes is no longer
-            manually positioned (see the class description).
+            If an amount is not finite, an anchored axes lives on
+            another figure or is the laid-out axes itself, or the axes
+            is no longer manually positioned (see the class
+            description).
         """
         self._require_compatible(self.ax)
         amounts = {
             side: max(_finite(value, side), 0.0)
             for side, value in zip(_SIDES, (left, right, bottom, top))
         }
+        anchored = list(anchored)
+        for other in anchored:
+            if other is self.ax:
+                raise ValueError(
+                    'the laid-out axes is always anchored; pass only '
+                    'other axes'
+                )
+            if other.figure is not self.figure:
+                raise ValueError(
+                    'cannot anchor an axes living on another figure'
+                )
         if not any(amounts.values()):
             return
         figure = self.figure
@@ -266,6 +287,10 @@ class AxesLayout:
         bbox = self.ax.get_position()
         axes_w = bbox.width * fig_w
         axes_h = bbox.height * fig_h
+        anchored_boxes = [
+            (other, other.get_position(original=True).frozen())
+            for other in anchored
+        ]
         new_w = fig_w + amounts['left'] + amounts['right']
         new_h = fig_h + amounts['bottom'] + amounts['top']
         figure.set_size_inches(new_w, new_h)
@@ -275,6 +300,13 @@ class AxesLayout:
             axes_w / new_w,
             axes_h / new_h,
         ])
+        for other, box in anchored_boxes:
+            other.set_position([
+                (box.x0 * fig_w + amounts['left']) / new_w,
+                (box.y0 * fig_h + amounts['bottom']) / new_h,
+                box.width * fig_w / new_w,
+                box.height * fig_h / new_h,
+            ])
 
     def fit(
         self,

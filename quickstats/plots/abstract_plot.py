@@ -2932,7 +2932,11 @@ class AbstractPlot(AbstractObject):
         option, in inches."""
         return self._margin_pad_inches() + float(self.config['margin_pad'])
 
-    def fit_axis_labels(self, ax: Axes) -> None:
+    def fit_axis_labels(
+        self,
+        ax: Axes,
+        through: Optional[Axes] = None,
+    ) -> None:
         """
         Grow the figure until the axis labels sit inside it.
 
@@ -2947,20 +2951,28 @@ class AbstractPlot(AbstractObject):
         past the limits, which matplotlib keeps but never draws) is
         ignored.
 
-        Call after everything on the axes is drawn. The axes must be
+        Call after everything on the axes is drawn. The axes owning
+        the layout — `ax` itself, or `through` when given — must be
         manually positioned (see
-        :class:`~quickstats.plots.layout.AxesLayout`); only this axes'
-        own labels are fitted, so a figure holding several axes takes
-        one call per axes.
+        :class:`~quickstats.plots.layout.AxesLayout`); only `ax`'s own
+        labels are fitted, so a figure holding several axes takes one
+        call per axes.
 
         Parameters
         ----------
         ax : matplotlib.axes.Axes
             The axes whose labels must fit.
+        through : matplotlib.axes.Axes, optional
+            The axes the figure growth is applied through; `ax` is
+            then anchored, keeping its position in inches. Give this
+            when `ax` cannot own the layout because matplotlib
+            re-derives its position — a colorbar's axes, whose
+            colorbar installs an axes locator — and pass an ordinary
+            axes such as the one the colorbar attaches to.
         """
         if not self.config['autosize_labels']:
             return
-        layout = AxesLayout(ax)
+        layout = AxesLayout(ax if through is None else through)
         pad = self._label_margin_pad()
         artists: list[Artist] = [ax.title]
         for axis in (ax.xaxis, ax.yaxis):
@@ -2992,7 +3004,7 @@ class AbstractPlot(AbstractObject):
         layout.grow(**{
             side: amount for side, amount in amounts.items()
             if amount > 1e-6
-        })
+        }, anchored=() if through is None else (ax,))
 
     def set_axis_range(
         self,

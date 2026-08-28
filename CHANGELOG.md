@@ -69,6 +69,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- General2DPlot.draw selects its per-dataset elements through an elements option — a name, a sequence, or a per-dataset dictionary such as {'B': ('contour',)}. (!607)
 - UpperLimit3DPlot draws overlaid datasets in the colors of their drawing position, gives the sigma bands to the first dataset alone, and its comparison legend shows each entry once. (!605)
 - UpperLimitBenchmarkPlot fans the datasets of a comparison out horizontally within each benchmark slot, sized automatically or by the dataset_offset config option, so overlaid bands no longer paint over one another. (!604)
 - Likelihood2DPlot draws overlaid scans in the colors and dashes of their drawing position, and its comparison legend shows each entry once, from the first drawn scan. (!603)
@@ -210,6 +211,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- The draw_colormesh, draw_contour, draw_contourf and draw_scatter options of General2DPlot.draw, replaced by the elements option. (!607)
 - The draw_colormesh, draw_contour, draw_contourf, draw_scatter and draw_bestfit options of Likelihood2DPlot.draw, replaced by an elements option taking a name, a sequence, or a per-dataset dictionary. (!603)
 - The color, unc_color and label arguments of UpperLimitBenchmarkPlot.draw_theory_points; the styles and unc_styles dicts carry these settings. (!599)
 - ForestPlot's per-series mapping of DataFrames; one DataFrame holds every series, each naming its own columns. (!594)

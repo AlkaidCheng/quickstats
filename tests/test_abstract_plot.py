@@ -2495,3 +2495,79 @@ class TestAnalysisLabelArtist:
         plot.finalize()
         assert not ax.texts
         assert any(t.get_text() == 'ATLAS' for t in ax_ratio.texts)
+
+
+class TestFitAxisLabels:
+    """fit_axis_labels grows the margins until an axes' tick labels, axis
+    labels and title sit inside the figure, behind the shared
+    autosize_labels and margin_pad config options."""
+
+    LONG = 'a_rather_long_parameter_label_that_overflows'
+
+    @staticmethod
+    def _drawn_axes(plot):
+        ax = plot.draw_frame()
+        ax.set_yticks([0, 1, 2])
+        ax.set_yticklabels([TestFitAxisLabels.LONG] * 3, fontsize=20)
+        return ax
+
+    @staticmethod
+    def _min_label_x0(ax):
+        figure = ax.figure
+        figure.canvas.draw()
+        renderer = figure.canvas.get_renderer()
+        return min(
+            label.get_window_extent(renderer).x0 / figure.dpi
+            for label in ax.get_yticklabels()
+        )
+
+    def test_overflowing_labels_grow_the_figure(self):
+        plot = AbstractPlot(styles={'figure': {'figsize': (2, 2)}})
+        ax = self._drawn_axes(plot)
+        assert self._min_label_x0(ax) < 0
+        plot.fit_axis_labels(ax)
+        assert self._min_label_x0(ax) >= 0
+        assert ax.figure.get_size_inches()[0] > 2
+
+    def test_the_autosize_gate_turns_it_off(self):
+        plot = AbstractPlot(styles={'figure': {'figsize': (2, 2)}},
+                            config={'autosize_labels': False})
+        ax = self._drawn_axes(plot)
+        plot.fit_axis_labels(ax)
+        assert self._min_label_x0(ax) < 0
+
+    def test_margin_pad_adds_clearance(self):
+        plot = AbstractPlot(styles={'figure': {'figsize': (2, 2)}},
+                            config={'margin_pad': 0.5})
+        ax = self._drawn_axes(plot)
+        plot.fit_axis_labels(ax)
+        tick_pad = plot._margin_pad_inches()
+        assert self._min_label_x0(ax) == pytest.approx(0.5 + tick_pad,
+                                                       abs=1e-3)
+
+    def test_out_of_view_tick_labels_are_ignored(self):
+        # a fixed locator keeps ticks past the limits; matplotlib never
+        # draws them, so they must not grow the figure either: with and
+        # without the phantom tick, the fitted figure is the same size
+        def fitted_size(ticks, labels):
+            plot = AbstractPlot(styles={'figure': {'figsize': (3, 3)}})
+            ax = plot.draw_frame()
+            ax.set_xticks(ticks)
+            ax.set_xticklabels(labels)
+            ax.set_xlim(0, 1)
+            plot.fit_axis_labels(ax)
+            size = tuple(ax.figure.get_size_inches())
+            plt.close(ax.figure)
+            return size
+        with_phantom = fitted_size([0.5, 5.0], ['mid', self.LONG * 3])
+        without = fitted_size([0.5], ['mid'])
+        assert with_phantom == pytest.approx(without, abs=1e-6)
+
+    def test_a_hidden_axis_contributes_nothing(self):
+        plot = AbstractPlot(styles={'figure': {'figsize': (2, 2)}})
+        ax = self._drawn_axes(plot)
+        ax.yaxis.set_visible(False)
+        ax.xaxis.set_visible(False)
+        before = ax.figure.get_size_inches().copy()
+        plot.fit_axis_labels(ax)
+        assert tuple(ax.figure.get_size_inches()) == tuple(before)

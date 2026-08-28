@@ -672,7 +672,7 @@ class TestPageGeometry:
 
     def test_row_height_none_keeps_the_figure_height(self):
         plotter = NPRankingPlot(self._frame(10), config={
-            'row_height': None, 'autosize_axis_labels': False,
+            'row_height': None, 'autosize_labels': False,
         })
         ax_pull, _ = plotter.draw()
         seed = plotter.get_target_styles('figure')['figsize']
@@ -709,7 +709,7 @@ class TestPageGeometry:
     def test_autosize_off_keeps_the_seed_margins(self):
         frame = self._frame(5, label='alpha_' + 'VeryLong' * 12 + '_{i}')
         plotter = NPRankingPlot(frame, config={
-            'autosize_row_labels': False, 'autosize_axis_labels': False,
+            'autosize_row_labels': False, 'autosize_labels': False,
         })
         ax_pull, _ = plotter.draw()
         assert ax_pull.figure.get_size_inches()[0] == pytest.approx(8.0)

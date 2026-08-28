@@ -131,9 +131,10 @@ class NPRankingPlot(AbstractPlot):
         may claim up to ``row_label_max_width`` (0.0) of the figure width
         from the plotting area, leaving ``min_axes_width`` (1.0) inches
         of axes, and past that the figure grows leftward, so the default
-        keeps the axes width and grows the figure; ``autosize_axis_labels``
-        (True) grows the top and bottom margins to fit the axis titles
-        and tick labels.
+        keeps the axes width and grows the figure; the shared
+        ``autosize_labels`` option (True) grows the margins to fit the
+        axis titles and tick labels, keeping ``margin_pad`` (0.0) extra
+        inches of clearance.
     figure_index : int, optional
         Index of the matplotlib figure to draw on.
     verbosity : int or str, optional
@@ -316,7 +317,6 @@ class NPRankingPlot(AbstractPlot):
         'autosize_row_labels': True,
         'row_label_max_width': 0.0,
         'min_axes_width': 1.0,
-        'autosize_axis_labels': True,
     }
 
     LEGEND_ORDER = (
@@ -742,8 +742,8 @@ class NPRankingPlot(AbstractPlot):
         measures ``row_height`` inches — the page's y-span counting the
         data rows, the `padding` rows below and the half row of headroom
         above — then the left margin widens to hold the NP names and the
-        bottom and top margins grow to hold the axis titles and tick
-        labels. Nothing on the page is left clipped, so a save needs no
+        remaining margins grow to hold the axis titles and tick labels
+        (:meth:`~AbstractPlot.fit_axis_labels`, once per axis). Nothing on the page is left clipped, so a save needs no
         bounding-box cropping.
 
         Parameters
@@ -778,7 +778,7 @@ class NPRankingPlot(AbstractPlot):
             layout.set_row_height(
                 span, height=float(row_height), grow_only=False,
             )
-        pad = self._margin_pad_inches()
+        pad = self._label_margin_pad()
         if self.config['autosize_row_labels']:
             cap = float(self.config['row_label_max_width'])
             if not np.isfinite(cap):
@@ -794,16 +794,8 @@ class NPRankingPlot(AbstractPlot):
                 ),
                 min_axes=float(self.config['min_axes_width']),
             )
-        if self.config['autosize_axis_labels']:
-            layout.fit(
-                [ax_pull.xaxis.label, *ax_pull.get_xticklabels()],
-                side='bottom', pad=pad,
-            )
-            if ax_impact.get_xaxis().get_visible():
-                AxesLayout(ax_impact).fit(
-                    [ax_impact.xaxis.label, *ax_impact.get_xticklabels()],
-                    side='top', pad=pad,
-                )
+        self.fit_axis_labels(ax_pull)
+        self.fit_axis_labels(ax_impact)
 
     def _adapt_analysis_label(
         self,

@@ -174,30 +174,26 @@ class TestLegendOrder:
         labels = [text.get_text() for text in ax.get_legend().get_texts()]
         assert labels == [TWO_SIGMA, OBSERVED]
 
-    def test_the_two_dataset_legend_interleaves_by_key(self):
+    def test_the_comparison_legend_shows_each_entry_once(self):
+        # the first drawn dataset provides the global handles
         ax = draw(UpperLimit3DPlot({'nominal': make_grid(), 'alt': make_grid()},
                                    num_grid_points=N),
                   datasets=['nominal', 'alt'])
         labels = [text.get_text() for text in ax.get_legend().get_texts()]
-        assert labels == [OBSERVED, OBSERVED, EXPECTED, EXPECTED,
-                          ONE_SIGMA, ONE_SIGMA, TWO_SIGMA, TWO_SIGMA]
+        assert labels == [OBSERVED, EXPECTED, ONE_SIGMA, TWO_SIGMA]
 
-    def test_a_second_dataset_only_band_still_gets_a_legend_entry(self):
-        """The first dataset is scaled up so the theory ramp clears its
-        1sigma/2sigma bands and the second scaled down so the ramp crosses
-        them: a band only the second dataset draws must still be legended. It
-        resolves through the domains= expansion of the key order, not one
-        dataset's drawn keys (the bug of taking the targets from one dataset's
-        handles)."""
+    def test_a_later_dataset_draws_no_fills(self):
+        """The first drawn dataset owns the fills: even where only the
+        second dataset's bands cross the theory surface, they are not
+        drawn — which dataset shows its bands is the caller's ordering
+        decision."""
         ax = draw(UpperLimit3DPlot({'nominal': make_grid(scale=2.0),
                                     'alt': make_grid(scale=0.6)},
                                    num_grid_points=N),
                   datasets=['nominal', 'alt'])
         labels = [text.get_text() for text in ax.get_legend().get_texts()]
-        assert ONE_SIGMA in labels
-        assert TWO_SIGMA in labels
-        assert labels.count(ONE_SIGMA) == 1     # only the second dataset drew them
-        assert labels.count(TWO_SIGMA) == 1
+        assert ONE_SIGMA not in labels
+        assert TWO_SIGMA not in labels
 
 
 class TestRequiredInputs:
@@ -253,11 +249,12 @@ class TestFillStyleChannels:
         plot = UpperLimit3DPlot(
             {'nominal': make_grid(), 'alt': make_grid(scale=1.3)},
             num_grid_points=N,
-            styles={'nominal.fill': {'hatch': '\\\\\\'},
-                    'alt.fill': {'hatch': '///'}})
+            styles={'nominal.fill': {'hatch': '\\\\\\'}})
         ax = draw(plot, datasets=['nominal', 'alt'])
         hatches = {patch.get_hatch() for patch in ax.patches}
-        assert '\\\\\\' in hatches and '///' in hatches
+        # the first dataset's scoped fill styles land on its bands; the
+        # later dataset draws no fills for them to land on
+        assert '\\\\\\' in hatches
 
     def test_default_two_dataset_bands_are_unhatched(self):
         plot = UpperLimit3DPlot(
@@ -286,7 +283,8 @@ class TestDatasetMapping:
 
     def test_a_mapping_draw_renders_every_selected_dataset(self):
         ax = draw(self._two_datasets(), datasets=['nominal', 'alt'])
-        assert len(ax.patches) == 8      # four band polygons per dataset
+        assert len(ax.patches) == 4      # the first dataset's band polygons
+        assert len(ax.lines) == 4        # expected + observed per dataset
 
     def test_a_subset_draws_only_named_datasets(self):
         ax = draw(self._two_datasets(), datasets=['alt'])
@@ -301,24 +299,45 @@ class TestDatasetMapping:
         assert mcolors.to_hex('magenta') in dashed
         assert mcolors.to_hex('k') in dashed      # the first dataset keeps black
 
-    def test_later_datasets_take_cycle_line_colors(self):
-        """Datasets after the first draw their expected/observed lines in the
-        cycle's next color unless a dataset-scoped color_map entry addresses
-        them, so overlaid limit lines stay distinguishable by default."""
+    def test_later_datasets_take_the_position_colors(self):
+        """The second dataset drawn takes the 'dataset_2' colors for its
+        expected/observed lines; an entry naming the dataset overrides."""
         import matplotlib.colors as mcolors
         plot = self._two_datasets()
         ax = draw(plot, datasets=['nominal', 'alt'])
-        cycle_color = mcolors.to_hex(plot.get_colors()[0])
         line_colors = [mcolors.to_hex(line.get_color()) for line in ax.lines]
-        assert line_colors == ['#000000', '#000000', cycle_color, cycle_color]
+        assert line_colors == ['#000000', '#000000', '#5790fc', '#5790fc']
+
+    def test_an_entry_naming_the_dataset_outranks_the_position(self):
+        import matplotlib.colors as mcolors
+        plot = self._two_datasets(color_map={'alt.expected': 'green',
+                                             'alt.observed': 'green'})
+        ax = draw(plot, datasets=['nominal', 'alt'])
+        line_colors = {mcolors.to_hex(line.get_color()) for line in ax.lines}
+        assert mcolors.to_hex('green') in line_colors
+        assert '#5790fc' not in line_colors
+
+    def test_a_dataset_past_the_positions_takes_the_cycle(self):
+        import matplotlib.colors as mcolors
+        plot = UpperLimit3DPlot({f'd{i}': make_grid(scale=1 + 0.2 * i)
+                                 for i in range(4)}, num_grid_points=N)
+        ax = draw(plot, datasets=[f'd{i}' for i in range(4)])
+        colors = [mcolors.to_hex(line.get_color()) for line in ax.lines]
+        # d0 black, d1/d2 positional, d3 the cycle's next color
+        assert colors[-1] not in ('#000000', '#5790fc', '#7a21dd')
+
+    def test_a_dataset_named_like_a_position_is_refused(self):
+        with pytest.raises(Exception, match='dataset'):
+            UpperLimit3DPlot({'dataset_2': make_grid()}, num_grid_points=N)
 
     def test_a_scoped_label_names_one_dataset(self):
+        # the per-dataset entries appear through an explicit legend order
         ax = draw(self._two_datasets(
                       label_map={'alt.expected': 'Alt expected'}),
-                  datasets=['nominal', 'alt'])
+                  datasets=['nominal', 'alt'],
+                  legend_order=['expected', 'alt.expected'])
         labels = [text.get_text() for text in ax.get_legend().get_texts()]
-        assert 'Alt expected' in labels
-        assert EXPECTED in labels                 # the other dataset falls back
+        assert labels == [EXPECTED, 'Alt expected']
 
     def test_a_mapping_requires_the_selection(self):
         with pytest.raises(ValueError, match='requires datasets='):

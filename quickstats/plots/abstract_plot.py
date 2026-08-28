@@ -36,6 +36,7 @@ from quickstats.maths.histograms import HistComparisonMode
 
 from . import template_styles, template_analysis_label_options
 from .core import DataFormat, FrameType
+from .layout import AxesLayout
 from .settings import AXES_DOMAIN_FMT
 from .colors import (
     ColorType,
@@ -239,7 +240,13 @@ class AbstractPlot(AbstractObject):
         'polygon_legend_border': False,
         # how an outline-only polygon legend handle renders: 'box' or 'line'
         'polygon_legend_handle': 'box',
-        'clip_legend_patch': True
+        'clip_legend_patch': True,
+        # grow the margins until the axis labels sit inside the figure,
+        # wherever the class applies fit_axis_labels
+        'autosize_labels': True,
+        # extra clearance in inches between the fitted labels and the
+        # figure edge, on top of the rendered tick length
+        'margin_pad': 0.0,
     }
     STYLES_MAP = {}
     CONFIG_MAP = {}
@@ -2918,6 +2925,74 @@ class AbstractPlot(AbstractObject):
             y_axis_styles.get("major_length",
                               axis_styles.get("major_length", 6))
         ) / 72.0
+
+    def _label_margin_pad(self) -> float:
+        """The clearance kept between fitted labels and the figure
+        edge: the rendered y-tick length plus the ``margin_pad`` config
+        option, in inches."""
+        return self._margin_pad_inches() + float(self.config['margin_pad'])
+
+    def fit_axis_labels(self, ax: Axes) -> None:
+        """
+        Grow the figure until the axis labels sit inside it.
+
+        Fits the tick labels, the axis labels and the title of `ax`
+        against every figure edge — rotated tick labels can overhang
+        any side — growing each margin by whatever they overflow while
+        keeping ``margin_pad`` config inches of clearance (plus the
+        rendered tick length); a side where everything already sits
+        inside is untouched. Gated by the ``autosize_labels`` config
+        option. A hidden axis contributes nothing, and a tick label
+        outside the axis view interval (a locator can propose ticks
+        past the limits, which matplotlib keeps but never draws) is
+        ignored.
+
+        Call after everything on the axes is drawn. The axes must be
+        manually positioned (see
+        :class:`~quickstats.plots.layout.AxesLayout`); only this axes'
+        own labels are fitted, so a figure holding several axes takes
+        one call per axes.
+
+        Parameters
+        ----------
+        ax : matplotlib.axes.Axes
+            The axes whose labels must fit.
+        """
+        if not self.config['autosize_labels']:
+            return
+        layout = AxesLayout(ax)
+        pad = self._label_margin_pad()
+        artists: list[Artist] = [ax.title]
+        for axis in (ax.xaxis, ax.yaxis):
+            if not axis.get_visible():
+                continue
+            artists.append(axis.label)
+            lo, hi = sorted(axis.get_view_interval())
+            artists.extend(
+                label for loc, label in zip(axis.get_ticklocs(),
+                                            axis.get_ticklabels())
+                if lo <= loc <= hi
+            )
+        # one measurement decides all four margins and one growth
+        # applies them together: measuring renders the canvas, and the
+        # per-side amounts are independent (the labels keep their
+        # position against the axes when a margin grows), so fitting
+        # side by side would only repeat the render four times
+        boxes = layout.extents(artists)
+        if not len(boxes):
+            return
+        fig_w, fig_h = layout.figure.get_size_inches()
+        amounts = {
+            'left': pad - boxes[:, 0].min(),
+            'right': boxes[:, 2].max() + pad - fig_w,
+            'bottom': pad - boxes[:, 1].min(),
+            'top': boxes[:, 3].max() + pad - fig_h,
+        }
+        # sub-tolerance amounts are measurement jitter, not overflow
+        layout.grow(**{
+            side: amount for side, amount in amounts.items()
+            if amount > 1e-6
+        })
 
     def set_axis_range(
         self,

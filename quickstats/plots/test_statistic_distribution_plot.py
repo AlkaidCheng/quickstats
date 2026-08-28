@@ -142,10 +142,6 @@ class TestStatisticDistributionPlot(AbstractPlot):
         }
     }
 
-    # the domain naming a record by its drawing position, filled with the
-    # 1-based position: the second record drawn resolves 'dataset_2.<key>'
-    POSITION_DOMAIN_FMT = 'dataset_{index}'
-
     COLOR_MAP = {
         # test-statistic distributions: blue = f(q|mu), red = f(q|0)
         'null': '#3B6FB6',

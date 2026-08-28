@@ -552,6 +552,43 @@ class AbstractPlot(AbstractObject):
             return data
         return data.copy() if hasattr(data, 'copy') else deepcopy(data)
 
+    # the domain naming a dataset by its drawing position, filled with the
+    # 1-based position: the second dataset drawn resolves 'dataset_2.<key>'
+    POSITION_DOMAIN_FMT = 'dataset_{index}'
+
+    def _target_positions(
+        self,
+        names: list[Optional[str]]
+    ) -> dict[Optional[str], Optional[str]]:
+        """The drawing-position domain of each dataset in a comparison.
+
+        A dataset drawn alone keeps the standard keys; only a comparison
+        gives the datasets after the first the identity of their drawing
+        positions, and the first stays with the standard keys so a bare
+        override still reaches it.
+
+        Parameters
+        ----------
+        names : list of Optional[str]
+            The datasets being drawn, in drawing order — the resolved
+            `datasets` selection (``[None]`` for the unnamed dataset of
+            single-frame data).
+
+        Returns
+        -------
+        Dict[Optional[str], Optional[str]]
+            Per dataset, its position domain (``'dataset_2'`` for the
+            second drawn, and so on) — None for the first dataset and
+            outside a comparison.
+        """
+        if len(names) <= 1:
+            return {name: None for name in names}
+        return {
+            name: (self.POSITION_DOMAIN_FMT.format(index=index + 1)
+                   if index else None)
+            for index, name in enumerate(names)
+        }
+
     def resolve_datasets(self, datasets: Optional[list[str]] = None) -> list[Optional[str]]:
         """
         Resolve a ``datasets=`` selection against the data.

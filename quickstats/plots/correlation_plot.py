@@ -3,11 +3,19 @@ from collections.abc import Callable
 
 import numpy as np
 import pandas as pd
+from matplotlib.cm import ScalarMappable
 from matplotlib.colors import Normalize
+
+from matplotlib.axes import Axes
 
 from quickstats.plots import AbstractPlot
 from quickstats.plots.core import DataFormat, as_dataframe
-from .template import format_axis_ticks
+from .layout import AxesLayout
+from .template import (
+    format_axis_ticks,
+    place_colorbar_axes,
+    resolve_colorbar_geometry,
+)
 from .colors import get_color_brightness, inverse_brightness_color
 
 
@@ -17,7 +25,11 @@ class CorrelationPlot(AbstractPlot):
     per matrix entry, the value printed inside each cell in a color
     picked to contrast with the cell, gridlines between the cells, and
     an optional colorbar. In the typical use case the matrix holds the
-    correlation coefficients of the parameters of a fit.
+    correlation coefficients of the parameters of a fit. The figure
+    sizes itself: every cell measures the same number of inches, and
+    the margins grow until the labels sit inside the figure (the
+    ``cell_size`` and ``autosize_labels`` config options), so a plot is
+    saved exactly as drawn.
 
     Examples
     --------
@@ -70,14 +82,29 @@ class CorrelationPlot(AbstractPlot):
         - ``gridline``: options of the lines separating the cells
           (``linestyle``, ``color``); toggled by the ``draw_gridlines``
           config option.
-        - ``axis_divider``: geometry of the colorbar axes (``position``,
-          ``size``, ``pad``).
+        - ``axis_divider``: geometry of the colorbar axes: ``position``
+          is the side of the matrix it sits on (``'right'`` by
+          default), ``size`` its thickness and ``pad`` its distance
+          from the matrix, each a number of inches or a percentage of
+          the matrix size such as ``'5%'``. The colorbar occupies its
+          own margin strip — the matrix keeps its cell size.
         - ``xticklabel`` / ``yticklabel``: options of the tick labels
           (``rotation``, ``fontsize``), plus ``pad`` (tick-label
           padding) and ``position`` (the axis side the ticks sit on).
+        - ``figure``: the ``figsize`` is a seed — the layout replaces
+          both dimensions from the matrix and its labels, and the
+          seed's margins, in inches, are the floors the label fits
+          grow from.
     config : dict, optional
         Configuration overrides. ``draw_gridlines`` (default True) draws
-        the lines separating the cells.
+        the lines separating the cells; ``cell_size`` (0.75) sizes the
+        matrix so every cell measures this many inches on a side, the
+        figure following from the matrix dimensions;
+        ``autosize_labels`` (True) grows the margins until the tick
+        labels, the axis labels, the title and the colorbar labels sit
+        inside the figure — keeping ``margin_pad`` (0.1) inches of
+        clearance to the figure edge — so nothing is clipped and a save
+        needs no bounding-box cropping.
     styles_map : dict, optional
         Per-name style overrides, e.g.
         ``styles_map={'ref': {'hline': {'linestyle': ':'}}}``. Like
@@ -99,6 +126,9 @@ class CorrelationPlot(AbstractPlot):
     DATA_FORMAT = DataFormat.SINGLE
 
     STYLES = {
+        'figure': {
+            'figsize': (4, 3),
+        },
         'axis': {
             'major_length': 0,
             'minor_length': 0,
@@ -153,7 +183,9 @@ class CorrelationPlot(AbstractPlot):
     }
 
     CONFIG = {
-        'draw_gridlines': True
+        'draw_gridlines': True,
+        'cell_size': 0.75,
+        'margin_pad': 0.1,
     }
 
     def __init__(self, data:pd.DataFrame,
@@ -178,7 +210,7 @@ class CorrelationPlot(AbstractPlot):
 
     def draw(self, cmap: Optional[str] = None,
              label_size: Optional[float] = None,
-             figscale: float = 1, show_values: bool = True,
+             show_values: bool = True,
              value_color: Optional[Union[str, Callable]] = None,
              value_size: Optional[float] = None,
              value_precision: int = 2,
@@ -197,9 +229,6 @@ class CorrelationPlot(AbstractPlot):
         label_size : float, optional
             Font size of the tick labels on both axes, overriding the
             ``xticklabel`` / ``yticklabel`` styles entries.
-        figscale : float, default 1
-            Figure inches per matrix row: the figure is square, with a
-            side of ``max(nrows, ncols) * figscale`` inches.
         show_values : bool, default True
             Print each cell's value inside the cell.
         value_color : str or callable, optional
@@ -234,12 +263,7 @@ class CorrelationPlot(AbstractPlot):
         matplotlib.axes.Axes
             The plotted axes.
         """
-        size = np.max([len(self.data.columns), len(self.data.index)])
-        figsize = size * figscale
         ax = self.draw_frame()
-        # figsize scales with the matrix dimensions, so it is set per-draw on
-        # the frame rather than via the (shared) figure styles.
-        self.figure.set_size_inches(figsize, figsize)
 
         matshow_styles = self.get_target_styles('matshow')
         if cmap is not None:
@@ -256,21 +280,6 @@ class CorrelationPlot(AbstractPlot):
             matshow_styles.pop('vmin', None)
             matshow_styles.pop('vmax', None)
         handle = ax.matshow(self.data, **matshow_styles)
-
-        if draw_colorbar:
-            from mpl_toolkits.axes_grid1 import make_axes_locatable
-            divider = make_axes_locatable(ax)
-            cax = divider.append_axes(**self.get_target_styles('axis_divider'))
-            colorbar_styles = self.get_target_styles('colorbar')
-            colorbar_styles['cax'] = cax
-            cbar = self.figure.colorbar(handle, **colorbar_styles)
-            if colorbar_label is None:
-                colorbar_label = self.get_target_label('colorbar')
-            if colorbar_label:
-                colorbar_label_styles = self.get_target_styles('colorbar_label')
-                colorbar_label_styles['label'] = colorbar_label
-                cbar.set_label(**colorbar_label_styles)
-            format_axis_ticks(cax, **self.get_target_styles('colorbar_axis'))
 
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
 
@@ -347,7 +356,94 @@ class CorrelationPlot(AbstractPlot):
             title_styles['label'] = title
             ax.set_title(**title_styles)
 
+        self._apply_matrix_layout(ax)
+        if draw_colorbar:
+            self._draw_colorbar(ax, handle, colorbar_label)
+
         # render any framework-registered artists (add_hline, ...)
         self.finalize()
 
         return ax
+
+    def _apply_matrix_layout(self, ax: Axes) -> None:
+        """Size the matrix in inches and fit the labels inside the
+        figure.
+
+        Applies the layout config options, documented on the
+        constructor's `config` parameter: the axes is sized so every
+        matrix cell measures ``cell_size`` inches on a side, then each
+        margin grows until the tick labels, the axis labels and the
+        title sit inside the figure. The margins only ever grow, so
+        nothing is clipped on the drawn figure and a save needs no
+        bounding-box cropping.
+
+        Parameters
+        ----------
+        ax : matplotlib.axes.Axes
+            The matrix axes.
+        """
+        # matshow pins a unit aspect through the position box, which
+        # AxesLayout refuses; the box is sized square-celled explicitly
+        # below, so the pin is redundant
+        ax.set_aspect('auto')
+        layout = AxesLayout(ax)
+        cell = float(self.config['cell_size'])
+        if cell <= 0 or not np.isfinite(cell):
+            raise ValueError(
+                f"config option 'cell_size' must be a positive number of "
+                f"inches; got {self.config['cell_size']!r}"
+            )
+        layout.set_axes_size(width=len(self.data.columns) * cell,
+                             height=len(self.data.index) * cell)
+        self.fit_axis_labels(ax)
+
+    def _draw_colorbar(
+        self,
+        ax: Axes,
+        handle: ScalarMappable,
+        colorbar_label: Optional[str],
+    ) -> Axes:
+        """Attach and draw the colorbar without shrinking the matrix.
+
+        The figure grows by the strip the ``axis_divider`` styles
+        describe and the colorbar axes is placed in the new margin, so
+        the matrix keeps its cell size. Once the colorbar is drawn, its
+        labels are fitted like any axes' through
+        :meth:`~AbstractPlot.fit_axis_labels`, the matrix carrying the
+        growth (the colorbar installs an axes locator on its own axes,
+        so the strip cannot own the layout).
+
+        Parameters
+        ----------
+        ax : matplotlib.axes.Axes
+            The matrix axes.
+        handle : matplotlib.cm.ScalarMappable
+            The heatmap the colorbar reads its colors from.
+        colorbar_label : str, optional
+            Colorbar label; ``None`` resolves the ``'colorbar'`` entry
+            of the label map.
+
+        Returns
+        -------
+        matplotlib.axes.Axes
+            The colorbar axes.
+        """
+        side, width, gap = resolve_colorbar_geometry(
+            ax, self.get_target_styles('axis_divider'))
+        AxesLayout(ax).grow(**{side: gap + width})
+        cax = place_colorbar_axes(ax, side, width, gap)
+        colorbar_styles = self.get_target_styles('colorbar')
+        colorbar_styles['cax'] = cax
+        cbar = self.figure.colorbar(handle, **colorbar_styles)
+        if colorbar_label is None:
+            colorbar_label = self.get_target_label('colorbar')
+        if colorbar_label:
+            colorbar_label_styles = self.get_target_styles('colorbar_label')
+            colorbar_label_styles['label'] = colorbar_label
+            cbar.set_label(**colorbar_label_styles)
+        format_axis_ticks(cax, **self.get_target_styles('colorbar_axis'))
+        # the strip cannot own the fit — the colorbar installs an axes
+        # locator on its axes — so the matrix carries the growth and
+        # the strip rides along anchored
+        self.fit_axis_labels(cax, through=ax)
+        return cax

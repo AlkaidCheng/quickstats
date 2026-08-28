@@ -106,11 +106,18 @@ class TestColorbarAxesStyles:
     """The colorbar-axes geometry is a styles entry ('axis_divider'), not a
     config value, so it rides the standard styles surface."""
 
-    def test_the_default_geometry_is_unchanged(self, corr):
+    def test_the_default_geometry_in_inches(self, corr):
         ax = CorrelationPlot(corr).draw(draw_colorbar=True)
-        bounds = colorbar_axes(ax).get_position().bounds
-        assert bounds == pytest.approx(
-            (0.863889, 0.133889, 0.036111, 0.722222), abs=1e-4)
+        cax = colorbar_axes(ax)
+        width, height = ax.figure.get_size_inches()
+        matrix, strip = ax.get_position(), cax.get_position()
+        # the default strip: 0.05 in from the matrix, 5% of its width,
+        # spanning its full height
+        assert (strip.x0 - matrix.x1) * width == pytest.approx(0.05, abs=1e-6)
+        assert strip.width * width == pytest.approx(
+            0.05 * matrix.width * width, abs=1e-6)
+        assert strip.y0 == pytest.approx(matrix.y0, abs=1e-9)
+        assert strip.height == pytest.approx(matrix.height, abs=1e-9)
 
     def test_a_styles_override_reshapes_the_axes(self, corr):
         default_ax = CorrelationPlot(corr).draw(draw_colorbar=True)
@@ -140,3 +147,109 @@ class TestLabelResolution:
         ax = plot.draw(draw_colorbar=True)
         labels = [a.get_ylabel() for a in ax.figure.axes if a is not ax]
         assert 'Corr' in labels
+
+
+class TestMatrixLayout:
+    """The figure sizes itself: every cell measures cell_size inches, the
+    margins grow until the labels sit inside the figure, and the colorbar
+    occupies its own margin strip without shrinking the matrix."""
+
+    LONG_NAMES = ['ATLAS_JES_EffectiveNP_Detector1',
+                  'ATLAS_FT_EFF_extrapolation_from_charm',
+                  'ATLAS_MUON_SAGITTA_DATASTAT',
+                  'alpha_SysMET_SoftTrk_ResoPerp']
+
+    @classmethod
+    def _long_corr(cls):
+        n = len(cls.LONG_NAMES)
+        values = np.corrcoef(np.random.default_rng(1).normal(size=(n, 50)))
+        return pd.DataFrame(values, columns=cls.LONG_NAMES,
+                            index=cls.LONG_NAMES)
+
+    @staticmethod
+    def _axes_inches(ax):
+        width, height = ax.figure.get_size_inches()
+        bounds = ax.get_position()
+        return bounds.width * width, bounds.height * height
+
+    @staticmethod
+    def _label_extents(ax, extra=()):
+        figure = ax.figure
+        figure.canvas.draw()
+        renderer = figure.canvas.get_renderer()
+        artists = (ax.get_xticklabels() + ax.get_yticklabels()
+                   + [ax.xaxis.label, ax.yaxis.label, ax.title, *extra])
+        return np.array([
+            artist.get_window_extent(renderer).extents
+            for artist in artists
+            if artist.get_visible() and artist.get_text()
+        ]) / figure.dpi
+
+    def test_cells_measure_the_configured_size(self, corr):
+        ax = CorrelationPlot(corr).draw()
+        assert self._axes_inches(ax) == pytest.approx((2.25, 2.25), abs=1e-6)
+        ax = CorrelationPlot(corr, config={'cell_size': 1.2}).draw()
+        assert self._axes_inches(ax) == pytest.approx((3.6, 3.6), abs=1e-6)
+
+    def test_cells_stay_square_on_a_non_square_matrix(self, corr):
+        ax = CorrelationPlot(corr.iloc[:2, :]).draw()
+        assert self._axes_inches(ax) == pytest.approx((2.25, 1.5), abs=1e-6)
+
+    def test_long_labels_stay_inside_the_figure(self):
+        ax = CorrelationPlot(self._long_corr()).draw(
+            title='NP correlations', xlabel='Parameter', ylabel='Parameter')
+        boxes = self._label_extents(ax)
+        width, height = ax.figure.get_size_inches()
+        assert boxes[:, 0].min() >= 0.1 - 1e-6
+        assert boxes[:, 1].min() >= 0.1 - 1e-6
+        assert boxes[:, 2].max() <= width - 0.1 + 1e-6
+        assert boxes[:, 3].max() <= height - 0.1 + 1e-6
+
+    def test_the_colorbar_labels_stay_inside_the_figure(self):
+        plot = CorrelationPlot(self._long_corr(),
+                               label_map={'colorbar': 'Correlation'})
+        ax = plot.draw(draw_colorbar=True)
+        cax = colorbar_axes(ax)
+        boxes = self._label_extents(
+            ax, extra=cax.get_yticklabels() + [cax.yaxis.label])
+        width = ax.figure.get_size_inches()[0]
+        assert boxes[:, 2].max() <= width - 0.1 + 1e-6
+
+    def test_the_colorbar_does_not_shrink_the_matrix(self, corr):
+        bare = CorrelationPlot(corr).draw()
+        with_bar = CorrelationPlot(corr).draw(draw_colorbar=True)
+        assert self._axes_inches(with_bar) == pytest.approx(
+            self._axes_inches(bare), abs=1e-6)
+
+    def test_autosize_off_keeps_the_seed_margins(self):
+        plot = CorrelationPlot(self._long_corr(),
+                               config={'autosize_labels': False})
+        ax = plot.draw()
+        boxes = self._label_extents(ax)
+        # the long names overflow the seed margins when nothing fits them
+        assert boxes[:, 0].min() < 0
+
+    def test_a_non_positive_cell_size_is_refused(self, corr):
+        plot = CorrelationPlot(corr, config={'cell_size': 0})
+        with pytest.raises(ValueError, match='cell_size'):
+            plot.draw()
+
+    def test_an_unknown_divider_position_is_refused(self, corr):
+        plot = CorrelationPlot(
+            corr, styles={'axis_divider': {'position': 'diagonal'}})
+        with pytest.raises(ValueError, match='position'):
+            plot.draw(draw_colorbar=True)
+
+    def test_a_bottom_colorbar_spans_the_matrix_width(self, corr):
+        plot = CorrelationPlot(
+            corr,
+            styles={'axis_divider': {'position': 'bottom', 'pad': 0.6},
+                    'colorbar': {'orientation': 'horizontal'}},
+        )
+        ax = plot.draw(draw_colorbar=True)
+        cax = colorbar_axes(ax)
+        matrix, strip = ax.get_position(), cax.get_position()
+        height = ax.figure.get_size_inches()[1]
+        assert strip.x0 == pytest.approx(matrix.x0, abs=1e-9)
+        assert strip.width == pytest.approx(matrix.width, abs=1e-9)
+        assert (matrix.y0 - strip.y1) * height == pytest.approx(0.6, abs=1e-6)

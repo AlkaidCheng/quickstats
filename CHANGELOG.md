@@ -72,6 +72,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- CorrelationPlot sizes each matrix cell to the cell_size config option in inches and grows its margins to fit the labels, so long parameter names no longer clip. (!610)
 - NPRankingPlot lays out each page from its row count and label widths instead of cropping at save time, so pages share one row pitch and the live figure is no longer clipped. (!609)
 - AxesLayout.set_row_height accepts a fractional row count. (!609)
 - HypoTestInverterPlot takes a HypoTestInverterData container or the native RooStats result, through the data constructor parameter, previously result. (!608)
@@ -217,6 +218,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- The figscale argument of CorrelationPlot.draw; the cell_size config option sizes the matrix instead. (!610)
 - The get_expected_CLs_data and get_observed_CL_data methods of HypoTestInverterPlot; HypoTestInverterData's expected_CLs_by_poi and observed_pvalues_by_poi provide the scan views. (!608)
 - The draw_colormesh, draw_contour, draw_contourf and draw_scatter options of General2DPlot.draw, replaced by the elements option. (!607)
 - The draw_colormesh, draw_contour, draw_contourf, draw_scatter and draw_bestfit options of Likelihood2DPlot.draw, replaced by an elements option taking a name, a sequence, or a per-dataset dictionary. (!603)

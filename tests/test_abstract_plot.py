@@ -2571,3 +2571,34 @@ class TestFitAxisLabels:
         before = ax.figure.get_size_inches().copy()
         plot.fit_axis_labels(ax)
         assert tuple(ax.figure.get_size_inches()) == tuple(before)
+
+    def test_fitting_a_colorbar_axes_through_its_neighbor(self):
+        # a colorbar installs an axes locator on its own axes, so the
+        # strip cannot own the layout; fitted through the plain
+        # neighbor, its labels come inside while both axes hold their
+        # position in inches
+        import numpy as np
+        from matplotlib.cm import ScalarMappable
+
+        def inches(axes):
+            fig_w, fig_h = axes.figure.get_size_inches()
+            box = axes.get_position(original=True)
+            return np.array([box.x0 * fig_w, box.y0 * fig_h,
+                             box.width * fig_w, box.height * fig_h])
+
+        plot = AbstractPlot(styles={'figure': {'figsize': (3, 3)}})
+        ax = plot.draw_frame()
+        figure = ax.figure
+        cax = figure.add_axes([0.92, 0.11, 0.03, 0.77])
+        colorbar = figure.colorbar(ScalarMappable(), cax=cax)
+        assert cax.get_axes_locator() is not None
+        colorbar.set_label('a colorbar label past the figure edge')
+        ax_before, cax_before = inches(ax), inches(cax)
+        plot.fit_axis_labels(cax, through=ax)
+        figure.canvas.draw()
+        renderer = figure.canvas.get_renderer()
+        label_x1 = (colorbar.ax.yaxis.label.get_window_extent(renderer).x1
+                    / figure.dpi)
+        assert label_x1 <= figure.get_size_inches()[0]
+        assert inches(ax) == pytest.approx(ax_before, abs=1e-9)
+        assert inches(cax) == pytest.approx(cax_before, abs=1e-9)

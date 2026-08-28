@@ -99,6 +99,41 @@ class TestGrow:
         layout.grow(left=-3.0)
         assert np.allclose(ax.figure.get_size_inches(), before)
 
+    @staticmethod
+    def _inches(axes):
+        fig_w, fig_h = axes.figure.get_size_inches()
+        box = axes.get_position()
+        return (box.x0 * fig_w, box.y0 * fig_h,
+                box.width * fig_w, box.height * fig_h)
+
+    def test_an_anchored_axes_keeps_its_inches(self, ax, layout):
+        other = ax.figure.add_axes([0.91, 0.11, 0.03, 0.77])
+        before = self._inches(other)
+        layout.grow(left=1.0, right=2.0, top=0.5, anchored=[other])
+        # growth on the left shifts the whole content rightward by the
+        # added inch; the box itself keeps its size and every other
+        # distance
+        expected = (before[0] + 1.0, before[1], before[2], before[3])
+        assert self._inches(other) == pytest.approx(expected, abs=1e-9)
+
+    def test_an_unanchored_axes_keeps_its_fractions(self, ax, layout):
+        other = ax.figure.add_axes([0.91, 0.11, 0.03, 0.77])
+        layout.grow(right=2.0)
+        assert other.get_position().bounds == pytest.approx(
+            (0.91, 0.11, 0.03, 0.77), abs=1e-9)
+
+    def test_anchoring_the_laid_out_axes_is_refused(self, ax, layout):
+        with pytest.raises(ValueError, match='always anchored'):
+            layout.grow(right=1.0, anchored=[ax])
+
+    def test_anchoring_another_figures_axes_is_refused(self, ax, layout):
+        figure, other = plt.subplots()
+        try:
+            with pytest.raises(ValueError, match='another figure'):
+                layout.grow(right=1.0, anchored=[other])
+        finally:
+            plt.close(figure)
+
 
 class TestFit:
 

@@ -34,10 +34,12 @@ class General2DPlot(MultiDataPlot):
     raw points into a grid instead, for data already sampled on one.
 
     :meth:`draw` selects what is drawn on that grid: a colormesh
-    (``draw_colormesh``, on by default), contour lines with their inline
-    labels (``draw_contour``, ``draw_clabel``), filled contour bands
-    (``draw_contourf``) and a scatter of the input points
-    (``draw_scatter``). All datasets share one z range, so their colors
+    The drawable pieces are the plot's *elements*, each with a fixed
+    name: ``'colormesh'`` (the value surface, drawn by default),
+    ``'contour'`` (level lines, labeled inline with ``draw_clabel``),
+    ``'contourf'`` (filled level bands) and ``'scatter'`` (the input
+    points). ``draw`` selects which elements each dataset shows through
+    its `elements` option. All datasets share one z range, so their colors
     are comparable; each gets its own colorbar, and successive colorbars
     stack to the right of the axes. Pass `colorbar_targets` to draw only
     some of them, or `zmin` / `zmax` (or a `norm`) to set the range by
@@ -57,14 +59,14 @@ class General2DPlot(MultiDataPlot):
             'z': [4.0, 2.0, 3.0, 2.0, 0.0, 1.5, 3.5, 1.5, 2.5],
         })
         plot = General2DPlot(data)
-        ax = plot.draw('x', 'y', 'z', draw_contour=True,
+        ax = plot.draw('x', 'y', 'z', elements=('colormesh', 'contour'),
                        xlabel='x', ylabel='y', zlabel='z')
 
     Contour lines alone, labeled inline at chosen levels::
 
         plot = General2DPlot(data)
-        ax = plot.draw('x', 'y', 'z', draw_colormesh=False,
-                       draw_contour=True, draw_colorbar=False,
+        ax = plot.draw('x', 'y', 'z', elements='contour',
+                       draw_colorbar=False,
                        contour_levels=[1.0, 2.0, 3.0])
 
     Two datasets' contours drawn from one colormap, dataset ``A``'s
@@ -75,8 +77,8 @@ class General2DPlot(MultiDataPlot):
             color_cycle_map={'contour': 'viridis'},
             styles={'A.contour': {'linewidths': 1}},
         )
-        ax = plot.draw('x', 'y', 'z', draw_colormesh=False,
-                       draw_contour=True, draw_colorbar=False)
+        ax = plot.draw('x', 'y', 'z', elements='contour',
+                       draw_colorbar=False)
 
     Parameters
     ----------
@@ -273,6 +275,11 @@ class General2DPlot(MultiDataPlot):
         self.contour_shapes = {}
         self.axis_divider = None
         self.caxs = []
+
+    # the elements this class draws per dataset, and what a dataset draws
+    # when the elements selection does not say
+    DATASET_ELEMENTS = ('colormesh', 'contour', 'contourf', 'scatter')
+    DEFAULT_DATASET_ELEMENTS = ('colormesh',)
 
     def resolve_target_styles(
         self,
@@ -581,10 +588,8 @@ class General2DPlot(MultiDataPlot):
         logz: bool = False,
         norm: Optional[Normalize] = None,
         cmap: Optional[str] = None,
-        draw_colormesh: bool = True,
-        draw_contour: bool = False,
-        draw_contourf: bool = False,
-        draw_scatter: bool = False,
+        elements: Optional[Union[str, Sequence[str],
+                           dict[str, Union[str, Sequence[str]]]]] = None,
         draw_clabel: bool = True,
         draw_colorbar: bool = True,
         clabel_loc: Optional[Sequence[tuple[float, float]]] = None,
@@ -630,16 +635,23 @@ class General2DPlot(MultiDataPlot):
         cmap : Optional[str], default None
             Colormap name for plot. If None, the styles value applies
             ('plasma' for pcolormesh, 'GnBu' for contours)
-        draw_colormesh : bool, default True
-            Draw pcolormesh plot
-        draw_contour : bool, default False
-            Draw contour lines
-        draw_contourf : bool, default False
-            Draw filled contours
-        draw_scatter : bool, default False
-            Draw scatter plot
+        elements : str, sequence of str or dict, optional
+            The per-dataset elements to draw, out of 'colormesh',
+            'contour', 'contourf' and 'scatter'. A name or a sequence of
+            names draws those elements for every dataset::
+
+                elements='scatter'
+                elements=('colormesh', 'contour')
+
+            A dictionary keyed by dataset name selects per dataset; a
+            dataset it does not name keeps the default::
+
+                elements={'A': ('colormesh',), 'B': ('scatter',)}
+
+            The default is the class's
+            :attr:`DEFAULT_DATASET_ELEMENTS`, ``('colormesh',)``.
         draw_clabel : bool, default True
-            Add contour labels (if draw_contour is True)
+            Add contour labels (when 'contour' is drawn)
         draw_colorbar : bool, default True
             Draw colorbar
         clabel_loc : Optional[Sequence[Tuple[float, float]]], default None
@@ -667,8 +679,8 @@ class General2DPlot(MultiDataPlot):
 
         Notes
         -----
-        - clabel_loc applies only when draw_contour and draw_clabel are
-          enabled
+        - clabel_loc applies only when 'contour' is drawn and draw_clabel
+          is enabled
         - The transform is applied before any normalization
         """
         self.reset_metadata()
@@ -678,6 +690,7 @@ class General2DPlot(MultiDataPlot):
         names = self.resolve_datasets(datasets)
         if not names:
             raise RuntimeError('No datasets to draw')
+        drawn_elements = self._resolve_drawn_elements(elements, names)
 
         if colorbar_targets is None:
             colorbar_targets = list(names)
@@ -717,13 +730,14 @@ class General2DPlot(MultiDataPlot):
             if transform is not None:
                 z = transform(z)
 
+            selection = drawn_elements[name]
             self.draw_single_data(
                 ax, x, y, z,
                 zlabel=zlabel,
-                draw_colormesh=draw_colormesh,
-                draw_contour=draw_contour,
-                draw_contourf=draw_contourf,
-                draw_scatter=draw_scatter,
+                draw_colormesh='colormesh' in selection,
+                draw_contour='contour' in selection,
+                draw_contourf='contourf' in selection,
+                draw_scatter='scatter' in selection,
                 draw_clabel=draw_clabel,
                 draw_colorbar=draw_colorbar and name in colorbar_targets,
                 styles=target_styles.get(name),

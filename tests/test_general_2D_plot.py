@@ -58,20 +58,20 @@ class TestResolution:
 
     def test_color_map_colors_the_scatter(self, data):
         plot = General2DPlot(data, color_map={'A': 'red'})
-        ax = plot.draw('x', 'y', 'z', datasets=['A'], draw_colormesh=False,
-                       draw_scatter=True, draw_colorbar=False)
+        ax = plot.draw('x', 'y', 'z', datasets=['A'], elements='scatter',
+                       draw_colorbar=False)
         assert _scatter_facecolor(ax) == tuple(np.round(to_rgb('red'), 4))
 
     def test_label_map_labels_the_legend(self, data):
         plot = General2DPlot(data, label_map={'A': 'Dataset A'})
-        ax = plot.draw('x', 'y', 'z', datasets=['A'], draw_colormesh=False,
-                       draw_scatter=True, draw_colorbar=False)
+        ax = plot.draw('x', 'y', 'z', datasets=['A'], elements='scatter',
+                       draw_colorbar=False)
         assert 'Dataset A' in [t.get_text() for t in ax.get_legend().get_texts()]
 
     def test_wildcard_styles_map_reaches_the_scatter(self):
         plot = General2DPlot({'A': _frame()},
                              styles_map={'*': {'scatter': {'c': 'green'}}})
-        ax = plot.draw('x', 'y', 'z', draw_colormesh=False, draw_scatter=True,
+        ax = plot.draw('x', 'y', 'z', elements='scatter',
                        draw_colorbar=False)
         assert _scatter_facecolor(ax) == tuple(np.round(to_rgb('green'), 4))
 
@@ -86,7 +86,7 @@ class TestDrawArguments:
 
     def test_explicit_contour_levels_win_over_styles(self):
         plot = General2DPlot(_frame(), styles={'contour': {'levels': [1.0, 2.0]}})
-        plot.draw('x', 'y', 'z', draw_colormesh=False, draw_contour=True,
+        plot.draw('x', 'y', 'z', elements='contour',
                   contour_levels=[2.0, 4.0, 6.0], draw_colorbar=False)
         assert list(plot.get_handle('contour').levels) == [2.0, 4.0, 6.0]
 
@@ -152,13 +152,13 @@ class TestContourLabels:
 
     def test_clabel_loc_places_the_labels(self):
         plot = General2DPlot(_frame())
-        ax = plot.draw('x', 'y', 'z', draw_colormesh=False, draw_contour=True,
+        ax = plot.draw('x', 'y', 'z', elements='contour',
                        draw_clabel=True, clabel_loc=[(1.0, 1.0), (3.0, 3.0)])
         assert len(ax.texts) == 2
 
     def test_the_format_is_a_styles_entry(self):
         plot = General2DPlot(_frame(), styles={'clabel': {'fmt': '%1.1f'}})
-        ax = plot.draw('x', 'y', 'z', draw_colormesh=False, draw_contour=True,
+        ax = plot.draw('x', 'y', 'z', elements='contour',
                        draw_clabel=True)
         assert all(text.get_text().count('.') == 1
                    and len(text.get_text().split('.')[1]) == 1
@@ -213,6 +213,43 @@ class TestLegendRegistry:
         import copy
         before = copy.deepcopy(General2DPlot.STYLES)
         plot = General2DPlot(data, styles={'scatter': {'s': 99}})
-        plot.draw('x', 'y', 'z', draw_scatter=True)
-        plot.draw('x', 'y', 'z', draw_scatter=True)
+        plot.draw('x', 'y', 'z', elements=('colormesh', 'scatter'))
+        plot.draw('x', 'y', 'z', elements=('colormesh', 'scatter'))
         assert General2DPlot.STYLES == before
+
+
+class TestElementsSelection:
+    """draw selects the per-dataset elements through one option: a name or
+    a sequence applies to every dataset, a dictionary selects per dataset
+    with omitted datasets keeping the default."""
+
+    def test_the_default_is_the_colormesh(self, data):
+        plot = General2DPlot(data)
+        ax = plot.draw('x', 'y', 'z', datasets=['A'])
+        assert any(c.get_array() is not None for c in ax.collections)
+
+    def test_a_dict_selects_per_dataset(self, data):
+        plot = General2DPlot(data)
+        ax = plot.draw('x', 'y', 'z', datasets=['A', 'B'],
+                       elements={'A': ('scatter',), 'B': ('contour',)},
+                       draw_colorbar=False)
+        # A: one scatter collection; B: contour lines, no second scatter
+        from matplotlib.collections import PathCollection
+        from matplotlib.contour import ContourSet
+        scatters = [c for c in ax.collections
+                    if isinstance(c, PathCollection)
+                    and not isinstance(c, ContourSet)]
+        contours = [c for c in ax.collections if isinstance(c, ContourSet)]
+        assert len(scatters) == 1
+        assert len(contours) == 1
+
+    def test_an_unknown_element_is_refused(self, data):
+        plot = General2DPlot(data)
+        with pytest.raises(ValueError, match='unknown element'):
+            plot.draw('x', 'y', 'z', datasets=['A'], elements='bestfit')
+
+    def test_a_selection_naming_an_undrawn_dataset_is_refused(self, data):
+        plot = General2DPlot(data)
+        with pytest.raises(ValueError, match='not being drawn'):
+            plot.draw('x', 'y', 'z', datasets=['A'],
+                      elements={'B': ('scatter',)})

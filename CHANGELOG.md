@@ -69,6 +69,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- UpperLimitBenchmarkPlot fans the datasets of a comparison out horizontally within each benchmark slot, sized automatically or by the dataset_offset config option, so overlaid bands no longer paint over one another. (!604)
 - Likelihood2DPlot draws overlaid scans in the colors and dashes of their drawing position, and its comparison legend shows each entry once, from the first drawn scan. (!603)
 - The shaded no-value regions of Likelihood2DPlot take their label from the nan_region label_map key, previously polygon. (!603)
 - Candidate style domains that are whole, undotted names — a dataset and its drawing position, ('run2', 'dataset_2') — resolve as aliases of one another; only dotted candidates must share the object they address. (!601)

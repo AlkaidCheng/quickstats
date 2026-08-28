@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- A HypoTestInverterData container in quickstats.concepts holding a hypothesis test inversion's CLs scan, read from the RooStats result by from_result or get_hypotest_inverter_data. (!608)
 - A globalize option on update_legend_handles registers the first drawn dataset's handles under their bare names, giving a comparison's default legend one entry per name. (!600)
 - A resolve_artist_color utility reading the color a drawn matplotlib handle visibly reads as, with the attribute order defaulting per artist type. (!598)
 - NamedTreeNode resolves which of its domains address a target, from one domain or from candidate domains given in priority order. (!590)
@@ -69,6 +70,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- HypoTestInverterPlot takes a HypoTestInverterData container or the native RooStats result, through the data constructor parameter, previously result. (!608)
 - General2DPlot.draw selects its per-dataset elements through an elements option — a name, a sequence, or a per-dataset dictionary such as {'B': ('contour',)}. (!607)
 - UpperLimit3DPlot draws overlaid datasets in the colors of their drawing position, gives the sigma bands to the first dataset alone, and its comparison legend shows each entry once. (!605)
 - UpperLimitBenchmarkPlot fans the datasets of a comparison out horizontally within each benchmark slot, sized automatically or by the dataset_offset config option, so overlaid bands no longer paint over one another. (!604)
@@ -211,6 +213,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- The get_expected_CLs_data and get_observed_CL_data methods of HypoTestInverterPlot; HypoTestInverterData's expected_CLs_by_poi and observed_pvalues_by_poi provide the scan views. (!608)
 - The draw_colormesh, draw_contour, draw_contourf and draw_scatter options of General2DPlot.draw, replaced by the elements option. (!607)
 - The draw_colormesh, draw_contour, draw_contourf, draw_scatter and draw_bestfit options of Likelihood2DPlot.draw, replaced by an elements option taking a name, a sequence, or a per-dataset dictionary. (!603)
 - The color, unc_color and label arguments of UpperLimitBenchmarkPlot.draw_theory_points; the styles and unc_styles dicts carry these settings. (!599)
@@ -258,6 +261,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- HypoTestInverterPlot no longer legends expected bands whose quantiles are all NaN, as a result without stored toys produces; it draws the observed curves and warns instead. (!608)
 - ForestPlot draws the data replaced through load_data, instead of the frame the plot was built with. (!596)
 - BumpHunt1DPlot's draw honours the draw_legend config option, which it previously ignored. (!593)
 - BumpHunt1DPlot can label its significance panel with a legend of its own, off by default and turned on with the significance.draw_legend config option. (!593)

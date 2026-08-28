@@ -69,6 +69,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Candidate style domains that are whole, undotted names — a dataset and its drawing position, ('run2', 'dataset_2') — resolve as aliases of one another; only dotted candidates must share the object they address. (!602)
 - UpperLimit2DPlot's comparison legend shows each standard entry once, from the first drawn dataset. The per-dataset entries appear through an explicit legend_order such as ['expected', 'run2.expected']. (!600)
 - Histogram comparison components inherit the color of their target's drawn artist unless explicitly colored. (!599)
 - UpperLimit2DPlot draws overlaid datasets in the colors, markers and dashes of their drawing position, which an entry naming the dataset overrides. (!597)

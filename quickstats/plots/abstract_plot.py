@@ -556,6 +556,71 @@ class AbstractPlot(AbstractObject):
     # 1-based position: the second dataset drawn resolves 'dataset_2.<key>'
     POSITION_DOMAIN_FMT = 'dataset_{index}'
 
+    # the per-dataset elements a subclass draws, and what a dataset draws
+    # when the elements selection does not say; both are declared by the
+    # classes whose draw takes an elements option
+    DATASET_ELEMENTS: tuple[str, ...] = ()
+    DEFAULT_DATASET_ELEMENTS: tuple[str, ...] = ()
+
+    def _resolve_drawn_elements(
+        self,
+        elements: Union[str, Sequence[str], dict[str, Union[str, Sequence[str]]]],
+        names: list[Optional[str]]
+    ) -> dict[Optional[str], set[str]]:
+        """The elements each dataset draws, from the `elements` selection.
+
+        Parameters
+        ----------
+        elements : str, sequence of str, dict, or None
+            The selection as `draw` takes it, ``None`` meaning the class
+            default (``DEFAULT_DATASET_ELEMENTS``): a name or a sequence of
+            names applies to every dataset, while a dictionary keyed by
+            dataset name selects per dataset, a dataset it does not name
+            keeping the default selection. An element outside
+            ``DATASET_ELEMENTS``, or a dictionary key that is not a drawn
+            dataset, is refused.
+        names : list of Optional[str]
+            The datasets being drawn, in drawing order — the resolved
+            `datasets` selection of `draw` (``[None]`` for the unnamed
+            dataset of single-frame data). These are the keys of the
+            result and the names a dictionary selection may use.
+
+        Returns
+        -------
+        Dict[Optional[str], Set[str]]
+            The elements to draw, per dataset.
+        """
+        def as_set(value: Union[str, Sequence[str]], owner: str) -> set[str]:
+            selected = {value} if isinstance(value, str) else set(value)
+            unknown = selected.difference(self.DATASET_ELEMENTS)
+            if unknown:
+                raise ValueError(
+                    f"unknown element(s) {sorted(unknown)} in the elements "
+                    f"selection{owner}; the dataset elements are "
+                    f"{self.DATASET_ELEMENTS}."
+                )
+            return selected
+
+        if elements is None:
+            elements = self.DEFAULT_DATASET_ELEMENTS
+        if not isinstance(elements, dict):
+            shared = as_set(elements, '')
+            return {name: set(shared) for name in names}
+
+        unknown = set(elements).difference(names)
+        if unknown:
+            raise ValueError(
+                f"the elements selection names dataset(s) not being drawn: "
+                f"{sorted(map(str, unknown))}; drawn: "
+                f"{[str(name) for name in names]}."
+            )
+        default = as_set(self.DEFAULT_DATASET_ELEMENTS, '')
+        return {
+            name: (as_set(elements[name], f' for {name!r}')
+                   if name in elements else set(default))
+            for name in names
+        }
+
     def _target_positions(
         self,
         names: list[Optional[str]]

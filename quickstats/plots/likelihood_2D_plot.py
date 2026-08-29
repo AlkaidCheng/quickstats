@@ -953,7 +953,10 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
                 'tell them apart.'
             )
 
-        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel, title=title)
+        # a drawn colorbar leaves a divider locator on the axes (see
+        # General2DPlot.draw_colorbar); fit only the locator-free draws
+        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel, title=title,
+                                  fit_labels=ax.get_axes_locator() is None)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax)
         self.finalize()
 

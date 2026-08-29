@@ -241,9 +241,9 @@ class AbstractPlot(AbstractObject):
         # how an outline-only polygon legend handle renders: 'box' or 'line'
         'polygon_legend_handle': 'box',
         'clip_legend_patch': True,
-        # grow the margins until the axis labels sit inside the figure,
-        # wherever the class applies fit_axis_labels
-        'autosize_labels': True,
+        # grow the margins until the axis labels sit inside the figure
+        # (applied by draw_axis_components, or an explicit fit_axis_labels)
+        'autofit_labels': True,
         # extra clearance in inches between the fitted labels and the
         # figure edge, on top of the rendered tick length
         'margin_pad': 0.0,
@@ -2841,6 +2841,7 @@ class AbstractPlot(AbstractObject):
         yticklabels: Optional[list[str]] = None,
         combined_styles: Optional[dict[str, Any]] = None,
         title: Optional[str] = None,
+        fit_labels: bool = True,
     ) -> None:
         """
         Draw axis components including labels, ticks, and limits.
@@ -2869,6 +2870,14 @@ class AbstractPlot(AbstractObject):
             Combined styles for components
         title : Optional[str], default None
             Plot title
+        fit_labels : bool, default True
+            Grow the margins so the labels drawn here sit inside the
+            figure (:meth:`fit_axis_labels`; a user turns the fitting
+            off through the ``autofit_labels`` config option). Pass
+            False from a class that runs its own layout pass
+            afterwards. A class changing the axis limits after this
+            call re-fits with :meth:`fit_axis_labels`, whose
+            growth-only margins compose.
         """
         combined_styles = combined_styles or self.styles
 
@@ -2913,6 +2922,9 @@ class AbstractPlot(AbstractObject):
         if yticklabels is not None:
             ax.set_yticklabels(yticklabels, **combined_styles.get('yticklabel', {}))
 
+        if fit_labels:
+            self.fit_axis_labels(ax)
+
     def _margin_pad_inches(self) -> float:
         """Margin padding in inches, tracking the rendered y-tick length.
 
@@ -2945,11 +2957,13 @@ class AbstractPlot(AbstractObject):
         any side — growing each margin by whatever they overflow while
         keeping ``margin_pad`` config inches of clearance (plus the
         rendered tick length); a side where everything already sits
-        inside is untouched. Gated by the ``autosize_labels`` config
-        option. A hidden axis contributes nothing, and a tick label
-        outside the axis view interval (a locator can propose ticks
-        past the limits, which matplotlib keeps but never draws) is
-        ignored.
+        inside is untouched. While the ``autofit_labels`` config
+        option is off, the call does nothing, so the fitting can be
+        turned off everywhere at once. An unset label or title (an
+        empty text), a hidden axis, and a tick label outside the axis
+        view interval (a locator can propose ticks past the limits,
+        which matplotlib keeps but never draws) all contribute
+        nothing.
 
         Call after everything on the axes is drawn. The axes owning
         the layout — `ax` itself, or `through` when given — must be
@@ -2963,16 +2977,23 @@ class AbstractPlot(AbstractObject):
         ax : matplotlib.axes.Axes
             The axes whose labels must fit.
         through : matplotlib.axes.Axes, optional
-            The axes the figure growth is applied through; `ax` is
-            then anchored, keeping its position in inches. Give this
+            The axes the figure growth is applied through. Give this
             when `ax` cannot own the layout because matplotlib
             re-derives its position — a colorbar's axes, whose
             colorbar installs an axes locator — and pass an ordinary
             axes such as the one the colorbar attaches to.
+
+        Notes
+        -----
+        Every other axes of the figure is anchored through the growth:
+        panels, twins and derived axes (a colorbar's strip) are all
+        inch-designed layout products, so they hold their place in
+        inches rather than drifting with the figure fractions.
         """
-        if not self.config['autosize_labels']:
+        if not self.config['autofit_labels']:
             return
-        layout = AxesLayout(ax if through is None else through)
+        owner = ax if through is None else through
+        layout = AxesLayout(owner)
         pad = self._label_margin_pad()
         artists: list[Artist] = [ax.title]
         for axis in (ax.xaxis, ax.yaxis):
@@ -3004,7 +3025,9 @@ class AbstractPlot(AbstractObject):
         layout.grow(**{
             side: amount for side, amount in amounts.items()
             if amount > 1e-6
-        }, anchored=() if through is None else (ax,))
+        }, anchored=[
+            other for other in owner.figure.axes if other is not owner
+        ])
 
     def set_axis_range(
         self,

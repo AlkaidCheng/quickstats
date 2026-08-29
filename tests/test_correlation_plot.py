@@ -223,7 +223,7 @@ class TestMatrixLayout:
 
     def test_autosize_off_keeps_the_seed_margins(self):
         plot = CorrelationPlot(self._long_corr(),
-                               config={'autosize_labels': False})
+                               config={'autofit_labels': False})
         ax = plot.draw()
         boxes = self._label_extents(ax)
         # the long names overflow the seed margins when nothing fits them

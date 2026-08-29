@@ -301,7 +301,7 @@ class TestWidthCollision:
         _draw(plot)
 
 
-class TestXTickLabelAutosize:
+class TestLabelAutofit:
     """Long rotated x tick labels grow the figure instead of running
     off the bottom."""
 
@@ -325,12 +325,17 @@ class TestXTickLabelAutosize:
 
     def test_the_config_switch_restores_the_overflow(self):
         plot = BidirectionalBarChart(self._long_frame(),
-                                     config={'autosize_xticklabels': False})
+                                     config={'autofit_labels': False})
         ax = _draw(plot)
         assert self._label_overflow(ax) > 1.0
 
-    def test_fitting_labels_keep_the_figure_size(self):
+    def test_short_labels_leave_the_figure_nearly_untouched(self):
+        # the shared fit keeps a tick-length clearance, so a label
+        # sitting hard against the edge may grow the figure by up to
+        # that pad; short labels never grow it more
         plot = BidirectionalBarChart(_frame(['a', 'b']))
         ax = _draw(plot)
-        assert np.allclose(ax.figure.get_size_inches(),
-                           plot.get_target_styles('figure')['figsize'])
+        seed = plot.get_target_styles('figure')['figsize']
+        size = ax.figure.get_size_inches()
+        assert size[0] == pytest.approx(seed[0], abs=1e-6)
+        assert seed[1] - 1e-6 <= size[1] <= seed[1] + plot._label_margin_pad() + 1e-6

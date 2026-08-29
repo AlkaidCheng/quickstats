@@ -253,3 +253,30 @@ class TestElementsSelection:
         with pytest.raises(ValueError, match='not being drawn'):
             plot.draw('x', 'y', 'z', datasets=['A'],
                       elements={'B': ('scatter',)})
+
+
+class TestColorbarLocatorGuard:
+    """A drawn colorbar leaves a divider locator on the axes; the
+    automatic label fit skips those draws instead of refusing them,
+    until the colorbar moves to the margin-strip placement."""
+
+    LONG_MATH = (r'Reconstructed invariant mass $m_{\gamma\gamma jj}$ '
+                 r'of the selected candidates [GeV]')
+
+    def test_a_colorbar_draw_completes_without_the_fit(self, data):
+        plot = General2DPlot(data)
+        ax = plot.draw('x', 'y', 'z', ylabel=self.LONG_MATH,
+                       draw_colorbar=True)
+        assert ax.get_axes_locator() is not None
+
+    def test_a_colorbar_free_draw_fits_the_labels(self, data):
+        # draw_colorbar defaults on for this class, so the locator-free
+        # path needs it off explicitly
+        plot = General2DPlot(data)
+        ax = plot.draw('x', 'y', 'z', ylabel=self.LONG_MATH,
+                       draw_colorbar=False)
+        figure = ax.figure
+        figure.canvas.draw()
+        box = ax.yaxis.label.get_window_extent(
+            figure.canvas.get_renderer())
+        assert box.y0 >= 0

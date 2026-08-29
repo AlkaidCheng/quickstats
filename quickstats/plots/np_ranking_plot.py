@@ -132,7 +132,7 @@ class NPRankingPlot(AbstractPlot):
         from the plotting area, leaving ``min_axes_width`` (1.0) inches
         of axes, and past that the figure grows leftward, so the default
         keeps the axes width and grows the figure; the shared
-        ``autosize_labels`` option (True) grows the margins to fit the
+        ``autofit_labels`` option (True) grows the margins to fit the
         axis titles and tick labels, keeping ``margin_pad`` (0.0) extra
         inches of clearance.
     figure_index : int, optional

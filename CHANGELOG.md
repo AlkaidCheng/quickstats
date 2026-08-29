@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - AbstractPlot.fit_axis_labels takes a through axes to fit the labels of an axes that cannot own the layout, such as a colorbar's, with AxesLayout.grow keeping anchored axes in place. (!611)
-- AbstractPlot.fit_axis_labels grows the margins until an axes' tick labels, axis labels and title sit inside the figure, behind the shared autosize_labels and margin_pad config options. (!610)
+- AbstractPlot.fit_axis_labels grows the margins until an axes' tick labels, axis labels and title sit inside the figure, behind the shared autofit_labels and margin_pad config options. (!610)
 - A HypoTestInverterData container in quickstats.concepts holding a hypothesis test inversion's CLs scan, read from the RooStats result by from_result or get_hypotest_inverter_data. (!608)
 - A globalize option on update_legend_handles registers the first drawn dataset's handles under their bare names, giving a comparison's default legend one entry per name. (!600)
 - A resolve_artist_color utility reading the color a drawn matplotlib handle visibly reads as, with the attribute order defaulting per artist type. (!598)
@@ -72,6 +72,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Every plot class drawing through draw_axis_components grows its margins until the axis labels sit inside the figure, so a long mathtext label no longer runs off the canvas. (!613)
 - CorrelationPlot sizes each matrix cell to the cell_size config option in inches and grows its margins to fit the labels, so long parameter names no longer clip. (!610)
 - NPRankingPlot lays out each page from its row count and label widths instead of cropping at save time, so pages share one row pitch and the live figure is no longer clipped. (!609)
 - AxesLayout.set_row_height accepts a fractional row count. (!609)

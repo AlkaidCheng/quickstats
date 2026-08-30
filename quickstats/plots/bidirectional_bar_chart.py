@@ -5,7 +5,7 @@ import pandas as pd
 from matplotlib import lines
 
 from quickstats.core import mappings as mp
-from quickstats.plots import AbstractPlot, AxesLayout
+from quickstats.plots import AbstractPlot
 from quickstats.plots.core import as_dataframe
 
 
@@ -78,11 +78,7 @@ class BidirectionalBarChart(AbstractPlot):
         Configuration overrides. ``merge_legend`` (default True) draws
         one combined legend; with it off, the variation and dataset
         legends draw separately, placed by the ``updown.legend`` and
-        ``dataset.legend`` styles entries. ``autosize_xticklabels``
-        (default True) grows the figure when the x tick labels —
-        vertical by default — would run past its bottom edge, keeping a
-        tick-length clearance; labels that already fit leave the layout
-        untouched.
+        ``dataset.legend`` styles entries.
     template : str or dict, optional
         A template configuration applied under the other options.
     figure_index : int, optional
@@ -196,7 +192,6 @@ class BidirectionalBarChart(AbstractPlot):
 
     CONFIG = {
         'merge_legend': True,
-        'autosize_xticklabels': True,
     }
 
     def __init__(self,
@@ -423,10 +418,10 @@ class BidirectionalBarChart(AbstractPlot):
             (self.styles, {'xticklabel': xticklabel_styles}), copy=True)
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel,
                                   xlim=(0, width * (n_label + 1)),
+                                  ylim=(ymin, ymax),
                                   xticks=list(x),
                                   xticklabels=list(labels),
                                   combined_styles=combined_styles)
-        self.set_axis_range(ax, ymin=ymin, ymax=ymax)
 
         # render any framework-registered artists (add_hline, ...) before the legends
         self.finalize()
@@ -460,15 +455,6 @@ class BidirectionalBarChart(AbstractPlot):
                     # legend; re-attach the variation legend as an artist
                     ax.add_artist(legend_updown)
 
-        if self.config['autosize_xticklabels']:
-            layout = AxesLayout(ax)
-            labels = ax.get_xticklabels()
-            boxes = layout.extents(labels)
-            # labels that already fit leave the figure untouched; ones
-            # that overflow get the standard tick-length clearance
-            if len(boxes) and boxes[:, 1].min() < 0:
-                layout.fit(labels, side='bottom',
-                           pad=self._margin_pad_inches())
         return ax
 
     def _make_direction_handles(self) -> tuple[list, list]:

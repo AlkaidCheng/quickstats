@@ -28,7 +28,7 @@ class CorrelationPlot(AbstractPlot):
     correlation coefficients of the parameters of a fit. The figure
     sizes itself: every cell measures the same number of inches, and
     the margins grow until the labels sit inside the figure (the
-    ``cell_size`` and ``autosize_labels`` config options), so a plot is
+    ``cell_size`` and ``autofit_labels`` config options), so a plot is
     saved exactly as drawn.
 
     Examples
@@ -100,7 +100,7 @@ class CorrelationPlot(AbstractPlot):
         the lines separating the cells; ``cell_size`` (0.75) sizes the
         matrix so every cell measures this many inches on a side, the
         figure following from the matrix dimensions;
-        ``autosize_labels`` (True) grows the margins until the tick
+        ``autofit_labels`` (True) grows the margins until the tick
         labels, the axis labels, the title and the colorbar labels sit
         inside the figure — keeping ``margin_pad`` (0.1) inches of
         clearance to the figure edge — so nothing is clipped and a save
@@ -281,7 +281,9 @@ class CorrelationPlot(AbstractPlot):
             matshow_styles.pop('vmax', None)
         handle = ax.matshow(self.data, **matshow_styles)
 
-        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
+        # the matrix layout pass fits the labels after the cell sizing
+        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel,
+                                  fit_labels=False)
 
         xticks = np.arange(0, len(self.data.columns), 1)
         yticks = np.arange(0, len(self.data.index), 1)

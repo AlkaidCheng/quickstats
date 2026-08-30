@@ -745,11 +745,15 @@ class General2DPlot(MultiDataPlot):
             )
 
         # Finalize plot
+        # a drawn colorbar leaves a divider locator on the axes, which
+        # the label fit refuses; until the colorbar moves to the
+        # margin-strip placement, fit only the locator-free draws
         self.draw_axis_components(
             ax,
             xlabel=xlabel,
             ylabel=ylabel,
-            title=title
+            title=title,
+            fit_labels=ax.get_axes_locator() is None,
         )
 
         self.set_axis_range(

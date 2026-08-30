@@ -2500,7 +2500,7 @@ class TestAnalysisLabelArtist:
 class TestFitAxisLabels:
     """fit_axis_labels grows the margins until an axes' tick labels, axis
     labels and title sit inside the figure, behind the shared
-    autosize_labels and margin_pad config options."""
+    autofit_labels and margin_pad config options."""
 
     LONG = 'a_rather_long_parameter_label_that_overflows'
 
@@ -2531,7 +2531,7 @@ class TestFitAxisLabels:
 
     def test_the_autosize_gate_turns_it_off(self):
         plot = AbstractPlot(styles={'figure': {'figsize': (2, 2)}},
-                            config={'autosize_labels': False})
+                            config={'autofit_labels': False})
         ax = self._drawn_axes(plot)
         plot.fit_axis_labels(ax)
         assert self._min_label_x0(ax) < 0
@@ -2602,3 +2602,59 @@ class TestFitAxisLabels:
         assert label_x1 <= figure.get_size_inches()[0]
         assert inches(ax) == pytest.approx(ax_before, abs=1e-9)
         assert inches(cax) == pytest.approx(cax_before, abs=1e-9)
+
+    LONG_MATH = (r'Reconstructed invariant mass $m_{\gamma\gamma jj}$ '
+                 r'of the selected candidates [GeV]')
+
+    @staticmethod
+    def _inside(figure, artist, pad=0.0):
+        figure.canvas.draw()
+        box = artist.get_window_extent(figure.canvas.get_renderer())
+        w, h = figure.get_size_inches() * figure.dpi
+        return (box.x0 >= pad and box.y0 >= pad
+                and box.x1 <= w - pad and box.y1 <= h - pad)
+
+    def test_draw_axis_components_fits_the_labels(self):
+        # a long mathtext label cannot be wrapped, and the template
+        # anchors the ylabel at the axes top, so it used to run off the
+        # bottom of the canvas
+        plot = AbstractPlot()
+        ax = plot.draw_frame()
+        plot.draw_axis_components(ax, ylabel=self.LONG_MATH)
+        assert self._inside(ax.figure, ax.yaxis.label)
+
+    def test_draw_axis_components_fit_labels_false_skips(self):
+        plot = AbstractPlot()
+        ax = plot.draw_frame()
+        plot.draw_axis_components(ax, ylabel=self.LONG_MATH,
+                                  fit_labels=False)
+        assert not self._inside(ax.figure, ax.yaxis.label)
+
+    def test_the_config_gate_covers_the_automatic_fit(self):
+        plot = AbstractPlot(config={'autofit_labels': False})
+        ax = plot.draw_frame()
+        plot.draw_axis_components(ax, ylabel=self.LONG_MATH)
+        assert not self._inside(ax.figure, ax.yaxis.label)
+
+    def test_sibling_panels_hold_their_gap(self):
+        import numpy as np
+
+        def inches(axes):
+            fig_w, fig_h = axes.figure.get_size_inches()
+            box = axes.get_position()
+            return np.array([box.x0 * fig_w, box.y0 * fig_h,
+                             box.width * fig_w, box.height * fig_h])
+
+        plot = AbstractPlot()
+        ax, ax_ratio = plot.draw_frame(frametype='double')
+        main_before, ratio_before = inches(ax), inches(ax_ratio)
+        gap_before = main_before[1] - (ratio_before[1] + ratio_before[3])
+        plot.draw_axis_components(ax_ratio, ylabel=self.LONG_MATH)
+        assert self._inside(ax.figure, ax_ratio.yaxis.label)
+        # the sibling panel rode along anchored: both boxes keep their
+        # size, and the vertical gap between the panels is unchanged
+        main_after, ratio_after = inches(ax), inches(ax_ratio)
+        assert main_after[2:] == pytest.approx(main_before[2:], abs=1e-9)
+        assert ratio_after[2:] == pytest.approx(ratio_before[2:], abs=1e-9)
+        gap_after = main_after[1] - (ratio_after[1] + ratio_after[3])
+        assert gap_after == pytest.approx(gap_before, abs=1e-9)

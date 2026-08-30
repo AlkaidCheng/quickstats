@@ -1051,12 +1051,14 @@ class ForestPlot(AbstractPlot):
                     self.get_target_label(name) or name for name in targets
                 ]
 
+            # the class's own layout pass sizes the rows and margins
             self.draw_axis_components(
                 ax,
                 xlabel=xlabel,
                 title=title,
                 yticks=y_positions,
                 yticklabels=yticklabels,
+                fit_labels=False,
             )
 
             if use_inside_target_labels:

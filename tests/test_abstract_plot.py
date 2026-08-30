@@ -2658,3 +2658,31 @@ class TestFitAxisLabels:
         assert ratio_after[2:] == pytest.approx(ratio_before[2:], abs=1e-9)
         gap_after = main_after[1] - (ratio_after[1] + ratio_after[3])
         assert gap_after == pytest.approx(gap_before, abs=1e-9)
+
+
+class TestTickLabelComponentStyles:
+    """The 'xticklabel' / 'yticklabel' styles entries of
+    draw_axis_components may carry 'pad' and 'position' besides text
+    options; both are applied to the axis, not splatted into the text."""
+
+    def _drawn(self, styles):
+        plot = AbstractPlot()
+        ax = plot.draw_frame()
+        plot.draw_axis_components(
+            ax, xticks=[0.2, 0.8], xticklabels=['lo', 'hi'],
+            combined_styles={**plot.styles, 'xticklabel': styles},
+        )
+        return ax
+
+    def test_pad_and_position_reach_the_axis(self):
+        styles = {'rotation': 45, 'pad': 12, 'position': 'top'}
+        ax = self._drawn(styles)
+        assert ax.xaxis.get_ticks_position() == 'top'
+        assert ax.xaxis.get_major_ticks()[0].get_pad() == 12
+        assert ax.get_xticklabels()[0].get_rotation() == 45
+        # the caller's styles entry is copied, never mutated
+        assert styles == {'rotation': 45, 'pad': 12, 'position': 'top'}
+
+    def test_absent_keys_leave_the_axis_alone(self):
+        ax = self._drawn({'rotation': 30})
+        assert ax.xaxis.get_ticks_position() == 'default'

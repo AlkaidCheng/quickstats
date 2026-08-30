@@ -1312,6 +1312,7 @@ class AbstractPlot(AbstractObject):
         merge: bool = True,
         default_label: Optional[str] = None,
         values: Optional[dict] = None,
+        overrides: Optional[dict[str, Any]] = None,
     ) -> dict[str, Any]:
         """
         Get a copy of the styles for an artist, resolved for a target.
@@ -1359,6 +1360,13 @@ class AbstractPlot(AbstractObject):
             derived from the data (see :meth:`get_target_label`). Without
             them, a value-bearing template would resolve with unresolved
             placeholders (and warn).
+        overrides : Optional[dict], default None
+            Options applied last onto the returned copy — the place for
+            a draw argument that overrides a styles value. An entry
+            whose value is None is skipped, so an unset argument can be
+            passed as is: ``get_target_styles('values',
+            overrides={'fontsize': value_size})`` applies `value_size`
+            only when the caller gave one.
 
         Returns
         -------
@@ -1398,6 +1406,11 @@ class AbstractPlot(AbstractObject):
                 styles, target, artist=artist, default_label=default_label,
                 values=values,
             )
+        if overrides:
+            styles.update({
+                key: value for key, value in overrides.items()
+                if value is not None
+            })
         return styles
 
     def _resolve_target_color_label(
@@ -2842,6 +2855,7 @@ class AbstractPlot(AbstractObject):
         combined_styles: Optional[dict[str, Any]] = None,
         title: Optional[str] = None,
         fit_labels: bool = True,
+        styles_overrides: Optional[dict[str, dict[str, Any]]] = None,
     ) -> None:
         """
         Draw axis components including labels, ticks, and limits.
@@ -2884,8 +2898,25 @@ class AbstractPlot(AbstractObject):
             afterwards. A class changing the axis limits after this
             call re-fits with :meth:`fit_axis_labels`, whose
             growth-only margins compose.
+        styles_overrides : Optional[dict of dict], default None
+            Options applied over the matching `combined_styles`
+            entries — the place for a draw argument that overrides a
+            styles value, e.g. ``styles_overrides={'xticklabel':
+            {'fontsize': label_size}}``. An option whose value is None
+            is skipped, so an unset argument can be passed as is.
         """
         combined_styles = combined_styles or self.styles
+        if styles_overrides:
+            given = {
+                entry: {key: value for key, value in options.items()
+                        if value is not None}
+                for entry, options in styles_overrides.items()
+            }
+            given = {entry: options for entry, options in given.items()
+                     if options}
+            if given:
+                combined_styles = mp.concat((combined_styles, given),
+                                            copy=True)
 
         # Draw labels
         self.draw_axis_labels(

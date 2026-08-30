@@ -2686,3 +2686,54 @@ class TestTickLabelComponentStyles:
     def test_absent_keys_leave_the_axis_alone(self):
         ax = self._drawn({'rotation': 30})
         assert ax.xaxis.get_ticks_position() == 'default'
+
+
+class TestStylesOverrides:
+    """Draw arguments override resolved styles through the overrides
+    channels; a None value means the argument was not given."""
+
+    def test_overrides_apply_last_on_the_copy(self):
+        plot = AbstractPlot(styles={'plot': {'linewidth': 3}})
+        styles = plot.get_target_styles(
+            'plot', overrides={'linewidth': 5, 'marker': 'o'})
+        assert styles['linewidth'] == 5
+        assert styles['marker'] == 'o'
+
+    def test_a_none_value_keeps_the_resolved_option(self):
+        plot = AbstractPlot(styles={'plot': {'linewidth': 3}})
+        styles = plot.get_target_styles(
+            'plot', overrides={'linewidth': None})
+        assert styles['linewidth'] == 3
+
+    def test_the_class_styles_are_not_mutated(self):
+        plot = AbstractPlot()
+        before = dict(plot.styles.get('plot', {}))
+        plot.get_target_styles('plot', overrides={'linewidth': 9})
+        assert dict(plot.styles.get('plot', {})) == before
+
+    def test_component_overrides_reach_the_tick_labels(self):
+        plot = AbstractPlot()
+        ax = plot.draw_frame()
+        plot.draw_axis_components(
+            ax, xticks=[0.2, 0.8], xticklabels=['lo', 'hi'],
+            styles_overrides={'xticklabel': {'fontsize': 23,
+                                             'rotation': None}},
+        )
+        label = ax.get_xticklabels()[0]
+        assert label.get_fontsize() == 23
+        assert label.get_rotation() == 0
+
+    def test_component_overrides_compose_with_combined_styles(self):
+        plot = AbstractPlot()
+        ax = plot.draw_frame()
+        combined = {**plot.styles, 'xticklabel': {'rotation': 45}}
+        plot.draw_axis_components(
+            ax, xticks=[0.5], xticklabels=['mid'],
+            combined_styles=combined,
+            styles_overrides={'xticklabel': {'fontsize': 19}},
+        )
+        label = ax.get_xticklabels()[0]
+        assert label.get_rotation() == 45
+        assert label.get_fontsize() == 19
+        # the caller's dict is untouched
+        assert combined['xticklabel'] == {'rotation': 45}

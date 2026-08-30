@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- The xticklabel and yticklabel styles entries carry pad (tick-label padding) and position (the axis side) wherever draw_axis_components applies explicit tick labels. (!614)
 - AbstractPlot.fit_axis_labels takes a through axes to fit the labels of an axes that cannot own the layout, such as a colorbar's, with AxesLayout.grow keeping anchored axes in place. (!611)
 - AbstractPlot.fit_axis_labels grows the margins until an axes' tick labels, axis labels and title sit inside the figure, behind the shared autofit_labels and margin_pad config options. (!610)
 - A HypoTestInverterData container in quickstats.concepts holding a hypothesis test inversion's CLs scan, read from the RooStats result by from_result or get_hypotest_inverter_data. (!608)

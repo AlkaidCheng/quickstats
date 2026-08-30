@@ -8,7 +8,6 @@ from matplotlib.colors import Normalize
 
 from matplotlib.axes import Axes
 
-from quickstats.core import mappings as mp
 from quickstats.plots import AbstractPlot
 from quickstats.plots.core import DataFormat, as_dataframe
 from .layout import AxesLayout
@@ -266,15 +265,8 @@ class CorrelationPlot(AbstractPlot):
         """
         ax = self.draw_frame()
 
-        matshow_styles = self.get_target_styles('matshow')
-        if cmap is not None:
-            matshow_styles['cmap'] = cmap
-        if norm is not None:
-            matshow_styles['norm'] = norm
-        if vmin is not None:
-            matshow_styles['vmin'] = vmin
-        if vmax is not None:
-            matshow_styles['vmax'] = vmax
+        matshow_styles = self.get_target_styles('matshow', overrides={
+            'cmap': cmap, 'norm': norm, 'vmin': vmin, 'vmax': vmax})
         # a norm carries its own data range; the plain limits must not
         # accompany it
         if matshow_styles.get('norm') is not None:
@@ -282,14 +274,6 @@ class CorrelationPlot(AbstractPlot):
             matshow_styles.pop('vmax', None)
         handle = ax.matshow(self.data, **matshow_styles)
 
-        xticklabel_styles = self.get_target_styles('xticklabel')
-        yticklabel_styles = self.get_target_styles('yticklabel')
-        if label_size is not None:
-            xticklabel_styles['fontsize'] = label_size
-            yticklabel_styles['fontsize'] = label_size
-        combined_styles = mp.concat(
-            (self.styles, {'xticklabel': xticklabel_styles,
-                           'yticklabel': yticklabel_styles}), copy=True)
         # the matrix layout pass fits the labels after the cell sizing
         self.draw_axis_components(
             ax, xlabel=xlabel, ylabel=ylabel,
@@ -299,20 +283,20 @@ class CorrelationPlot(AbstractPlot):
                          for label in self.data.columns],
             yticklabels=[self.get_target_label(label) or label
                          for label in self.data.index],
-            combined_styles=combined_styles,
+            styles_overrides={'xticklabel': {'fontsize': label_size},
+                              'yticklabel': {'fontsize': label_size}},
             fit_labels=False,
         )
 
         if show_values:
             fmt_str = f'{{:0.{value_precision}f}}'
-            value_styles = self.get_target_styles('values')
+            value_styles = self.get_target_styles(
+                'values', overrides={'fontsize': value_size})
             # the value-text color is resolved per cell (auto-contrast), so it
             # never reaches the ax.text splat directly
             if value_color is None:
                 value_color = value_styles.get('color', 'auto')
             value_styles.pop('color', None)
-            if value_size is not None:
-                value_styles['fontsize'] = value_size
             for (i, j), z in np.ndenumerate(self.data.values):
                 if (value_color == "auto") or callable(value_color):
                     background_rgba = handle.cmap(handle.norm(z))

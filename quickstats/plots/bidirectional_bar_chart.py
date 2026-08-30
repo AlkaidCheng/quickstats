@@ -4,7 +4,6 @@ import numpy as np
 import pandas as pd
 from matplotlib import lines
 
-from quickstats.core import mappings as mp
 from quickstats.plots import AbstractPlot
 from quickstats.plots.core import as_dataframe
 
@@ -411,17 +410,15 @@ class BidirectionalBarChart(AbstractPlot):
                 domain=name, ax=ax)
             dataset_names.append(name)
 
-        xticklabel_styles = self.get_target_styles('xticklabel')
-        if xticklabel_rotation is not None:
-            xticklabel_styles['rotation'] = xticklabel_rotation
-        combined_styles = mp.concat(
-            (self.styles, {'xticklabel': xticklabel_styles}), copy=True)
-        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel,
-                                  xlim=(0, width * (n_label + 1)),
-                                  ylim=(ymin, ymax),
-                                  xticks=list(x),
-                                  xticklabels=list(labels),
-                                  combined_styles=combined_styles)
+        self.draw_axis_components(
+            ax, xlabel=xlabel, ylabel=ylabel,
+            xlim=(0, width * (n_label + 1)),
+            ylim=(ymin, ymax),
+            xticks=list(x),
+            xticklabels=list(labels),
+            styles_overrides={
+                'xticklabel': {'rotation': xticklabel_rotation}},
+        )
 
         # render any framework-registered artists (add_hline, ...) before the legends
         self.finalize()

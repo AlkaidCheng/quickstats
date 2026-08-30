@@ -2863,9 +2863,15 @@ class AbstractPlot(AbstractObject):
         yticks : Optional[List[float]], default None
             Y-axis tick positions
         xticklabels : Optional[List[str]], default None
-            X-axis tick labels
+            X-axis tick labels, styled by the ``xticklabel`` entry of
+            `combined_styles`. Besides text options, the entry may
+            carry ``pad`` (tick-label padding in points) and
+            ``position`` (the axis side the ticks sit on, e.g.
+            ``'top'``).
         yticklabels : Optional[List[str]], default None
-            Y-axis tick labels
+            Y-axis tick labels, styled by the ``yticklabel`` entry of
+            `combined_styles`, with the same ``pad`` and ``position``
+            keys.
         combined_styles : Optional[Dict[str, Any]], default None
             Combined styles for components
         title : Optional[str], default None
@@ -2917,10 +2923,27 @@ class AbstractPlot(AbstractObject):
             ax.set_xticks(xticks)
         if yticks is not None:
             ax.set_yticks(yticks)
+        # the 'xticklabel' / 'yticklabel' styles entries may carry two
+        # keys that are not text options: 'pad' (tick-label padding)
+        # and 'position' (the axis side the ticks sit on)
         if xticklabels is not None:
-            ax.set_xticklabels(xticklabels, **combined_styles.get('xticklabel', {}))
+            xticklabel_styles = dict(combined_styles.get('xticklabel', {}))
+            pad = xticklabel_styles.pop('pad', None)
+            position = xticklabel_styles.pop('position', None)
+            ax.set_xticklabels(xticklabels, **xticklabel_styles)
+            if pad is not None:
+                ax.tick_params(axis='x', which='major', pad=pad)
+            if position is not None:
+                ax.xaxis.set_ticks_position(position)
         if yticklabels is not None:
-            ax.set_yticklabels(yticklabels, **combined_styles.get('yticklabel', {}))
+            yticklabel_styles = dict(combined_styles.get('yticklabel', {}))
+            pad = yticklabel_styles.pop('pad', None)
+            position = yticklabel_styles.pop('position', None)
+            ax.set_yticklabels(yticklabels, **yticklabel_styles)
+            if pad is not None:
+                ax.tick_params(axis='y', which='major', pad=pad)
+            if position is not None:
+                ax.yaxis.set_ticks_position(position)
 
         if fit_labels:
             self.fit_axis_labels(ax)

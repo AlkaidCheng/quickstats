@@ -8,6 +8,7 @@ from matplotlib.colors import Normalize
 
 from matplotlib.axes import Axes
 
+from quickstats.core import mappings as mp
 from quickstats.plots import AbstractPlot
 from quickstats.plots.core import DataFormat, as_dataframe
 from .layout import AxesLayout
@@ -281,45 +282,26 @@ class CorrelationPlot(AbstractPlot):
             matshow_styles.pop('vmax', None)
         handle = ax.matshow(self.data, **matshow_styles)
 
-        # the matrix layout pass fits the labels after the cell sizing
-        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel,
-                                  fit_labels=False)
-
-        xticks = np.arange(0, len(self.data.columns), 1)
-        yticks = np.arange(0, len(self.data.index), 1)
-        ax.set_xticks(xticks)
-        ax.set_yticks(yticks)
-
-        # tick-label pad and axis-side sit off the set_xticklabels call, so pull
-        # them out of the styles copy before splatting the rest
         xticklabel_styles = self.get_target_styles('xticklabel')
-        if label_size is not None:
-            xticklabel_styles['fontsize'] = label_size
-        xlabelpad = xticklabel_styles.pop('pad', None)
-        xlabelpos = xticklabel_styles.pop('position', 'top')
-        ax.set_xticklabels(
-            [self.get_target_label(label) or label
-             for label in self.data.columns],
-            **xticklabel_styles
-        )
-        if xlabelpad is not None:
-            ax.tick_params(axis='x', which='major', pad=xlabelpad)
-
         yticklabel_styles = self.get_target_styles('yticklabel')
         if label_size is not None:
+            xticklabel_styles['fontsize'] = label_size
             yticklabel_styles['fontsize'] = label_size
-        ylabelpad = yticklabel_styles.pop('pad', None)
-        ylabelpos = yticklabel_styles.pop('position', 'left')
-        ax.set_yticklabels(
-            [self.get_target_label(label) or label
-             for label in self.data.index],
-            **yticklabel_styles
+        combined_styles = mp.concat(
+            (self.styles, {'xticklabel': xticklabel_styles,
+                           'yticklabel': yticklabel_styles}), copy=True)
+        # the matrix layout pass fits the labels after the cell sizing
+        self.draw_axis_components(
+            ax, xlabel=xlabel, ylabel=ylabel,
+            xticks=np.arange(len(self.data.columns)),
+            yticks=np.arange(len(self.data.index)),
+            xticklabels=[self.get_target_label(label) or label
+                         for label in self.data.columns],
+            yticklabels=[self.get_target_label(label) or label
+                         for label in self.data.index],
+            combined_styles=combined_styles,
+            fit_labels=False,
         )
-        if ylabelpad is not None:
-            ax.tick_params(axis='y', which='major', pad=ylabelpad)
-
-        ax.xaxis.set_ticks_position(xlabelpos)
-        ax.yaxis.set_ticks_position(ylabelpos)
 
         if show_values:
             fmt_str = f'{{:0.{value_precision}f}}'
@@ -348,9 +330,9 @@ class CorrelationPlot(AbstractPlot):
 
         if self.config['draw_gridlines']:
             gridline_styles = self.get_target_styles('gridline')
-            for i in range(len(yticks) - 1):
+            for i in range(len(self.data.index) - 1):
                 ax.axhline(i + 0.5, **gridline_styles)
-            for i in range(len(xticks) - 1):
+            for i in range(len(self.data.columns) - 1):
                 ax.axvline(i + 0.5, **gridline_styles)
 
         if title is not None:

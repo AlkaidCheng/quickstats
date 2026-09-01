@@ -223,6 +223,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- The unused top_margin config option of UpperLimit1DPlot. (!617)
 - The figscale argument of CorrelationPlot.draw; the cell_size config option sizes the matrix instead. (!610)
 - The get_expected_CLs_data and get_observed_CL_data methods of HypoTestInverterPlot; HypoTestInverterData's expected_CLs_by_poi and observed_pvalues_by_poi provide the scan views. (!608)
 - The draw_colormesh, draw_contour, draw_contourf and draw_scatter options of General2DPlot.draw, replaced by the elements option. (!607)

@@ -1604,6 +1604,89 @@ class NamedTreeNode(Generic[NodeData]):
                 new_child._parent = self
                 self._children[name] = new_child
 
+    def to_flat_dict(
+        self,
+        domain: Optional[str] = None,
+        relative: bool = False,
+        max_depth: Optional[int] = None
+    ) -> dict[Optional[str], NodeData]:
+        """
+        Flatten a subtree into a mapping of dotted domain paths to data.
+
+        Every node at or below `domain` that holds data contributes one
+        entry, in depth-first order. Keys are dotted domain paths:
+        absolute by default, or relative to `domain` with
+        ``relative=True``, where the `domain` node's own data appears
+        under the ``None`` key (the convention :meth:`from_mapping`
+        reads). Values are the stored data objects, not copies.
+
+        With no depth bound the relative form round-trips:
+        ``NamedTreeNode.from_mapping(node.to_flat_dict(relative=True))``
+        reconstructs the subtree. A depth-limited dump is a projection
+        of the subtree, not a round-trip of it.
+
+        Parameters
+        ----------
+        domain : Optional[str], default None
+            The subtree to flatten; None flattens the whole tree.
+        relative : bool, default False
+            Return keys relative to `domain` instead of full paths.
+        max_depth : Optional[int], default None
+            How many levels below `domain` to include: 0 keeps only the
+            `domain` node's own data, 1 adds its direct children, and
+            None puts no bound.
+
+        Returns
+        -------
+        Dict[Optional[str], NodeData]
+            The flattened mapping.
+
+        Raises
+        ------
+        KeyError
+            If `domain` names no node.
+        ValueError
+            If `max_depth` is negative.
+
+        Examples
+        --------
+        >>> root = NamedTreeNode[str]()
+        >>> root["a.b1.c1"] = "v1"
+        >>> root["a.b1.c2"] = "v2"
+        >>> root["a.b2.c1"] = "v3"
+        >>> root["x.b1.c1"] = "v4"
+        >>> root.to_flat_dict("a.b1")
+        {'a.b1.c1': 'v1', 'a.b1.c2': 'v2'}
+        >>> root.to_flat_dict("a.b1", relative=True)
+        {'c1': 'v1', 'c2': 'v2'}
+        >>> root.to_flat_dict("a.b1", relative=True, max_depth=0)
+        {}
+        """
+        if max_depth is not None and max_depth < 0:
+            raise ValueError(f"max_depth must be non-negative, got {max_depth}")
+        node = self if not domain else self.traverse_domain(domain)
+        if node is None:
+            raise KeyError(f"domain not found: '{domain}'")
+
+        separator = self._separator
+        # each node's key is built by one concatenation from its
+        # parent's; values are the stored objects, never copies
+        prefix = '' if relative or not domain else f'{domain}{separator}'
+        root_key = None if relative or not domain else domain
+        result: dict[Optional[str], NodeData] = {}
+
+        def visit(current: NamedTreeNode[NodeData],
+                  key: Optional[str], level: int) -> None:
+            if current._data is not NOTSET:
+                result[root_key if key is None else key] = current._data
+            if max_depth is None or level < max_depth:
+                base = prefix if key is None else key + separator
+                for name, child in current._children.items():
+                    visit(child, base + name, level + 1)
+
+        visit(node, None, 0)
+        return result
+
     def to_dict(self) -> dict[str, Any]:
         """
         Convert the tree to a dictionary representation.

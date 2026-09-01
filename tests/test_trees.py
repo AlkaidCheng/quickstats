@@ -465,5 +465,81 @@ class TestScopeResolution(unittest.TestCase):
         self.assertEqual(tree.matching_scopes('a.b', ['b']), [])
 
 
+class TestToFlatDict(unittest.TestCase):
+    """to_flat_dict flattens a subtree into dotted keys, optionally
+    relative to the filtered domain and bounded in depth."""
+
+    def setUp(self):
+        self.tree = NamedTreeNode()
+        for key, value in {'a.b1.c1': 'v1', 'a.b1.c2': 'v2',
+                           'a.b2.c1': 'v3', 'x.b1.c1': 'v4'}.items():
+            self.tree[key] = value
+
+    def test_the_whole_tree_flattens_to_its_construction_mapping(self):
+        self.assertEqual(self.tree.to_flat_dict(),
+                         {'a.b1.c1': 'v1', 'a.b1.c2': 'v2',
+                          'a.b2.c1': 'v3', 'x.b1.c1': 'v4'})
+
+    def test_a_domain_filters_to_its_subtree(self):
+        self.assertEqual(self.tree.to_flat_dict('a'),
+                         {'a.b1.c1': 'v1', 'a.b1.c2': 'v2',
+                          'a.b2.c1': 'v3'})
+        self.assertEqual(self.tree.to_flat_dict('a.b1'),
+                         {'a.b1.c1': 'v1', 'a.b1.c2': 'v2'})
+
+    def test_relative_strips_the_domain_prefix(self):
+        self.assertEqual(self.tree.to_flat_dict('a.b1', relative=True),
+                         {'c1': 'v1', 'c2': 'v2'})
+
+    def test_the_domain_nodes_own_data_keys_as_none(self):
+        self.tree['a'] = {'own': 1}
+        flat = self.tree.to_flat_dict('a', relative=True)
+        self.assertEqual(flat[None], {'own': 1})
+        self.assertEqual(self.tree.to_flat_dict('a')['a'], {'own': 1})
+
+    def test_max_depth_bounds_the_levels(self):
+        self.tree['a'] = {'own': 1}
+        self.assertEqual(
+            self.tree.to_flat_dict('a', relative=True, max_depth=0),
+            {None: {'own': 1}})
+        self.assertEqual(
+            self.tree.to_flat_dict('a', relative=True, max_depth=1),
+            {None: {'own': 1}})
+        self.tree['a.direct'] = 'd'
+        self.assertEqual(
+            self.tree.to_flat_dict('a', relative=True, max_depth=1),
+            {None: {'own': 1}, 'direct': 'd'})
+
+    def test_the_relative_form_round_trips_through_from_mapping(self):
+        self.tree['a'] = {'own': 1}
+        rebuilt = NamedTreeNode.from_mapping(
+            self.tree.to_flat_dict('a', relative=True))
+        self.assertEqual(rebuilt.to_flat_dict(relative=True),
+                         self.tree.to_flat_dict('a', relative=True))
+
+    def test_values_are_the_stored_objects(self):
+        payload = {'k': 1}
+        self.tree['a.b1.c3'] = payload
+        self.assertIs(self.tree.to_flat_dict('a.b1')['a.b1.c3'], payload)
+
+    def test_data_on_an_intermediate_node_is_included(self):
+        self.tree['a.b1'] = 'mid'
+        flat = self.tree.to_flat_dict('a')
+        self.assertEqual(flat['a.b1'], 'mid')
+        self.assertEqual(flat['a.b1.c1'], 'v1')
+
+    def test_wildcard_named_nodes_flatten_verbatim(self):
+        self.tree['s.*.fill'] = 'w'
+        self.assertEqual(self.tree.to_flat_dict('s'), {'s.*.fill': 'w'})
+
+    def test_a_missing_domain_raises(self):
+        with self.assertRaises(KeyError):
+            self.tree.to_flat_dict('nope')
+
+    def test_a_negative_max_depth_is_refused(self):
+        with self.assertRaises(ValueError):
+            self.tree.to_flat_dict(max_depth=-1)
+
+
 if __name__ == '__main__':
     unittest.main()

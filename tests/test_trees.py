@@ -579,6 +579,30 @@ class TestMappingProtocol(unittest.TestCase):
         del self.tree['run2.plot']
         self.assertNotIn('run2.plot', self.tree)
 
+    def test_delitem_keeps_entries_beneath_the_deleted_one(self):
+        self.tree['plot.plot'] = {'lw': 9}
+        del self.tree['plot']
+        self.assertNotIn('plot', list(self.tree.keys()))
+        self.assertEqual(self.tree.get('plot.plot'), {'lw': 9})
+
+    def test_update_takes_an_entry_mapping(self):
+        self.tree.update({'text': {'size': 10}, 'run3.plot': {'ms': 2},
+                          None: 'own-data'})
+        self.assertEqual(self.tree.get('text'), {'size': 10})
+        self.assertEqual(self.tree.get('run3.plot'), {'ms': 2})
+        self.assertEqual(self.tree.data, 'own-data')
+
+    def test_ior_keeps_the_structured_form(self):
+        node = NamedTreeNode('x')
+        node |= {'name': 'x', 'data': 'new',
+                 'children': {'c': {'name': 'c', 'data': 'cd'}}}
+        self.assertEqual(node.data, 'new')
+        self.assertEqual(node.get('c'), 'cd')
+
+    def test_view_update_writes_through(self):
+        self.tree.view(max_depth=1).update({'text': {'size': 8}})
+        self.assertEqual(self.tree.get('text'), {'size': 8})
+
     def test_delitem_removes_a_first_level_entry(self):
         del self.tree['legend']
         self.assertNotIn('legend', list(self.tree.keys()))

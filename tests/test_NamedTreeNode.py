@@ -164,17 +164,13 @@ class TestNamedTreeNodeUpdate(unittest.TestCase):
         self.node["a"] = "a_data"
         self.node["b.c"] = "bc_data"
 
-    def test_update_from_dict(self) -> None:
-        """Test updating from dictionary."""
-        update_dict = {
-            "name": "root",
-            "data": "new_data",
-            "children": {
-                "a": {"name": "a", "data": "new_a_data"},
-                "d": {"name": "d", "data": "d_data"}
-            }
-        }
-        self.node.update(update_dict)
+    def test_update_from_mapping(self) -> None:
+        """Test updating from a mapping of entries."""
+        self.node.update({
+            None: "new_data",
+            "a": "new_a_data",
+            "d": "d_data",
+        })
 
         self.assertEqual(self.node.data, "new_data")
         self.assertEqual(self.node["a"], "new_a_data")

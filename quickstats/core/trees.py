@@ -496,6 +496,8 @@ class NamedTreeNode(Generic[NodeData]):
         >>> print(node.data)
         'new_data'
         """
+        if isinstance(other, dict):
+            other = self.from_dict(other)
         self.update(other)
         return self
 
@@ -607,17 +609,22 @@ class NamedTreeNode(Generic[NodeData]):
 
     def __delitem__(self, domain: str) -> None:
         """
-        Remove the node at a domain, along with its subtree.
+        Remove the entry at a domain.
+
+        The node's data is cleared and the node pruned when no deeper
+        domains hang off it, so deleting an entry never removes another
+        entry's scope; a whole subtree is removed with
+        :meth:`remove_child`.
 
         Parameters
         ----------
         domain : str
-            Domain path of the node to remove
+            Domain path of the entry to remove
 
         Raises
         ------
         KeyError
-            If the domain doesn't exist
+            If the domain holds no entry
 
         Examples
         --------
@@ -627,10 +634,19 @@ class NamedTreeNode(Generic[NodeData]):
         >>> print("a.b" in root)
         False
         """
-        scope, _, name = domain.rpartition(self._separator)
-        parent = self.traverse_domain(scope) if scope else self
-        if parent is None or parent.remove_child(name) is None:
+        try:
+            node = self.traverse_domain(domain, create=False)
+        except DomainError:
+            node = None
+        if node is None or node is self or node._data is NOTSET:
             raise KeyError(domain)
+        node._data = NOTSET
+        current = node
+        while (current._parent is not None and not current._children
+               and current._data is NOTSET):
+            parent = current._parent
+            parent.remove_child(current.name)
+            current = parent
 
     def keys(self) -> Iterator[str]:
         """
@@ -1642,29 +1658,35 @@ class NamedTreeNode(Generic[NodeData]):
         other: Union[NamedTreeNode[NodeData], dict[str, Any]]
     ) -> None:
         """
-        Update the tree with another tree or dictionary.
+        Update the tree with another tree, or with a mapping of entries.
+
+        A mapping updates entry by entry, like ``dict.update``: each key
+        is a domain path whose entry is set to the value, and a ``None``
+        key sets this node's own data (the :meth:`from_mapping`
+        convention). Another tree merges structurally, children included.
 
         Parameters
         ----------
-        other : Union[NamedTreeNode[NodeData], Dict[str, Any]]
+        other : Union[NamedTreeNode[NodeData], Mapping[str, Any]]
             The source to update from
 
         Examples
         --------
         >>> root = NamedTreeNode[str]("root")
-        >>> root.update({
-        ...     "name": "root",
-        ...     "data": "new_data",
-        ...     "children": {
-        ...         "child": {"name": "child", "data": "child_data"}
-        ...     }
-        ... })
+        >>> root.update({"child": "child_data", "a.b": "nested"})
+        >>> root.get("a.b")
+        'nested'
         """
-        if isinstance(other, dict):
-            other = self.from_dict(other)
-        elif not isinstance(other, NamedTreeNode):
+        if isinstance(other, Mapping):
+            for key, value in other.items():
+                if key is None:
+                    self.set(value)
+                else:
+                    self[key] = value
+            return
+        if not isinstance(other, NamedTreeNode):
             raise TypeError(
-                "Expected NamedTreeNode or dict, "
+                "Expected NamedTreeNode or Mapping, "
                 f"got {type(other).__name__}"
             )
 
@@ -1983,6 +2005,10 @@ class NodeView(Generic[NodeData]):
             return self[key]
         except KeyError:
             return default
+
+    def update(self, *args, **kwargs) -> None:
+        for key, value in dict(*args, **kwargs).items():
+            self[key] = value
 
     def keys(self) -> Iterator[str]:
         yield from self._entries()

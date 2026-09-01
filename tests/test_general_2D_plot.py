@@ -255,23 +255,55 @@ class TestElementsSelection:
                       elements={'B': ('scatter',)})
 
 
-class TestColorbarLocatorGuard:
-    """A drawn colorbar leaves a divider locator on the axes; the
-    automatic label fit skips those draws instead of refusing them,
-    until the colorbar moves to the margin-strip placement."""
+class TestColorbarStrips:
+    """Colorbars occupy margin strips: the plot keeps its size, no axes
+    locator is installed, labels are fitted like any axes', and stacked
+    strips clear one another's labels."""
 
     LONG_MATH = (r'Reconstructed invariant mass $m_{\gamma\gamma jj}$ '
                  r'of the selected candidates [GeV]')
 
-    def test_a_colorbar_draw_completes_without_the_fit(self, data):
+    @staticmethod
+    def _inches(ax):
+        width, height = ax.figure.get_size_inches()
+        box = ax.get_position()
+        return (box.x0 * width, box.y0 * height,
+                box.width * width, box.height * height)
+
+    def test_no_locator_and_the_long_label_fits(self, data):
         plot = General2DPlot(data)
         ax = plot.draw('x', 'y', 'z', ylabel=self.LONG_MATH,
                        draw_colorbar=True)
-        assert ax.get_axes_locator() is not None
+        assert ax.get_axes_locator() is None
+        figure = ax.figure
+        figure.canvas.draw()
+        box = ax.yaxis.label.get_window_extent(
+            figure.canvas.get_renderer())
+        assert box.y0 >= 0
+
+    def test_the_plot_keeps_its_size(self, data):
+        bare = General2DPlot(data).draw('x', 'y', 'z',
+                                        draw_colorbar=False)
+        with_bars = General2DPlot(data).draw('x', 'y', 'z',
+                                             draw_colorbar=True)
+        assert self._inches(with_bars) == pytest.approx(
+            self._inches(bare), abs=1e-9)
+
+    def test_stacked_strips_clear_the_previous_labels(self, data):
+        plot = General2DPlot(data)
+        ax = plot.draw('x', 'y', 'z', draw_colorbar=True)
+        assert len(plot.caxs) == 2
+        figure = ax.figure
+        figure.canvas.draw()
+        renderer = figure.canvas.get_renderer()
+        first, second = plot.caxs
+        first_right = max(
+            artist.get_window_extent(renderer).x1
+            for artist in [first, *first.get_yticklabels()]
+        )
+        assert second.get_window_extent(renderer).x0 >= first_right - 1e-6
 
     def test_a_colorbar_free_draw_fits_the_labels(self, data):
-        # draw_colorbar defaults on for this class, so the locator-free
-        # path needs it off explicitly
         plot = General2DPlot(data)
         ax = plot.draw('x', 'y', 'z', ylabel=self.LONG_MATH,
                        draw_colorbar=False)

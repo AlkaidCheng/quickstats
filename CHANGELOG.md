@@ -74,6 +74,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- General2DPlot and Likelihood2DPlot draw each colorbar in its own margin strip, so the plot keeps its size, stacked colorbars clear one another's labels, and colorbar draws fit their labels like any axes. (!616)
+- The np_correlation command saves its figure as drawn, without the bounding-box crop. (!616)
 - Every plot class drawing through draw_axis_components grows its margins until the axis labels sit inside the figure, so a long mathtext label no longer runs off the canvas. (!613)
 - CorrelationPlot sizes each matrix cell to the cell_size config option in inches and grows its margins to fit the labels, so long parameter names no longer clip. (!610)
 - NPRankingPlot lays out each page from its row count and label widths instead of cropping at save time, so pages share one row pitch and the live figure is no longer clipped. (!609)

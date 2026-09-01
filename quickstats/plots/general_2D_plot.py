@@ -8,16 +8,17 @@ import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.colors import Normalize, LogNorm
-from mpl_toolkits.axes_grid1 import make_axes_locatable
 
 from quickstats.core import mappings as mp
 from quickstats.maths.interpolation import interpolate_2d
 from quickstats.maths.numerics import pivot_table
+from .layout import AxesLayout
 from .multi_data_plot import MultiDataPlot
 from .template import (
     format_axis_ticks,
-    convert_size,
-    contour_to_shapes
+    contour_to_shapes,
+    place_colorbar_axes,
+    resolve_colorbar_geometry,
 )
 from .colors import ColorType, ColormapType
 
@@ -40,8 +41,8 @@ class General2DPlot(MultiDataPlot):
     ``'contourf'`` (filled level bands) and ``'scatter'`` (the input
     points). ``draw`` selects which elements each dataset shows through
     its `elements` option. All datasets share one z range, so their colors
-    are comparable; each gets its own colorbar, and successive colorbars
-    stack to the right of the axes. Pass `colorbar_targets` to draw only
+    are comparable; each gets its own colorbar in its own margin strip,
+    successive colorbars stacking outward past one another's labels. Pass `colorbar_targets` to draw only
     some of them, or `zmin` / `zmax` (or a `norm`) to set the range by
     hand.
 
@@ -252,7 +253,6 @@ class General2DPlot(MultiDataPlot):
             Logging verbosity.
         """
         self.Z_interp: dict[Optional[str], np.ndarray] = {}
-        self.axis_divider: Optional[Any] = None
         self.caxs: list[Axes] = []
         super().__init__(
             data=data,
@@ -273,7 +273,6 @@ class General2DPlot(MultiDataPlot):
         super().reset_metadata()
         self.Z_interp = {}
         self.contour_shapes = {}
-        self.axis_divider = None
         self.caxs = []
 
     # the elements this class draws per dataset, and what a dataset draws
@@ -466,30 +465,40 @@ class General2DPlot(MultiDataPlot):
         mappable: Any,
         styles: dict[str, Any]
     ) -> Any:
-        """Append a colorbar for `mappable` beside `ax` and return it.
+        """Draw a colorbar for `mappable` in its own margin strip and
+        return it.
 
-        Successive colorbars stack to the right of the axis, their padding
-        widening for the tick labels of the ones already drawn.
+        The strip's geometry comes from the ``axis_divider`` styles
+        entry; the figure grows to hold it, so the plot keeps its size.
+        Successive colorbars stack outward, each strip placed its
+        ``pad`` beyond the previous colorbar's rendered labels, and the
+        stack holds its place in inches through any later growth.
         """
-        if self.axis_divider is None:
-            self.axis_divider = make_axes_locatable(ax)
-
-        pad = styles['axis_divider'].get('pad', 0.05)
-        if isinstance(pad, str):
-            pad = convert_size(pad)
-
-        orig_pad = pad
-        for cax_i in self.caxs[-1:]:
-            # Adjust padding based on existing colorbars
-            axis_width = cax_i.get_tightbbox().width
-            cbar_width = cax_i.get_window_extent().width
-            ticks_width = axis_width - cbar_width
-            pad_width = self.caxs[0].get_tightbbox().xmin - ax.get_tightbbox().xmax
-            width_ratio = ticks_width / pad_width
-            pad += orig_pad * width_ratio
-
-        axis_divider_styles = mp.concat((styles['axis_divider'], {'pad': pad}))
-        cax = self.axis_divider.append_axes(**axis_divider_styles)
+        side, width, gap = resolve_colorbar_geometry(
+            ax, styles['axis_divider'])
+        layout = AxesLayout(ax)
+        if self.caxs:
+            # the next strip starts past the previous colorbar's
+            # rendered labels, measured rather than estimated
+            prev = self.caxs[-1]
+            boxes = layout.extents([
+                prev, *prev.get_yticklabels(), *prev.get_xticklabels(),
+                prev.yaxis.label, prev.xaxis.label,
+            ])
+            fig_w, fig_h = layout.figure.get_size_inches()
+            bbox = ax.get_position()
+            if side == 'right':
+                gap += boxes[:, 2].max() - bbox.x1 * fig_w
+            elif side == 'left':
+                gap += bbox.x0 * fig_w - boxes[:, 0].min()
+            elif side == 'top':
+                gap += boxes[:, 3].max() - bbox.y1 * fig_h
+            else:
+                gap += bbox.y0 * fig_h - boxes[:, 1].min()
+        shortfall = gap + width - layout.margins()[side]
+        if shortfall > 0:
+            layout.grow(**{side: shortfall}, anchored=self.caxs)
+        cax = place_colorbar_axes(ax, side, width, gap)
 
         cbar = ax.figure.colorbar(mappable, cax=cax, **styles['colorbar'])
         if styles['colorbar_label'].get('label'):
@@ -497,6 +506,7 @@ class General2DPlot(MultiDataPlot):
 
         format_axis_ticks(cax, **styles['colorbar_axis'])
         self.caxs.append(cax)
+        self.fit_axis_labels(cax, through=ax)
 
         return cbar
 
@@ -745,15 +755,11 @@ class General2DPlot(MultiDataPlot):
             )
 
         # Finalize plot
-        # a drawn colorbar leaves a divider locator on the axes, which
-        # the label fit refuses; until the colorbar moves to the
-        # margin-strip placement, fit only the locator-free draws
         self.draw_axis_components(
             ax,
             xlabel=xlabel,
             ylabel=ylabel,
             title=title,
-            fit_labels=ax.get_axes_locator() is None,
         )
 
         self.set_axis_range(

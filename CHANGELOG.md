@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- NamedTreeNode.to_flat_dict flattens a subtree into a mapping of dotted domain paths to data, optionally relative to the filtered domain and bounded in depth. (!618)
 - get_target_styles takes overrides and draw_axis_components takes styles_overrides, applying a draw argument onto the resolved styles with None meaning not given. (!615)
 - The xticklabel and yticklabel styles entries carry pad (tick-label padding) and position (the axis side) wherever draw_axis_components applies explicit tick labels. (!614)
 - AbstractPlot.fit_axis_labels takes a through axes to fit the labels of an axes that cannot own the layout, such as a colorbar's, with AxesLayout.grow keeping anchored axes in place. (!611)

@@ -541,5 +541,114 @@ class TestToFlatDict(unittest.TestCase):
             self.tree.to_flat_dict(max_depth=-1)
 
 
+
+class TestMappingProtocol(unittest.TestCase):
+    """keys/items/values cover the first-level entries, dict() casts to
+    them, and del removes a node by its domain path."""
+
+    def setUp(self):
+        self.tree = NamedTreeNode()
+        self.tree['plot'] = {'marker': 'o'}
+        self.tree['legend'] = {'loc': 'best'}
+        self.tree['run2.plot'] = {'marker': 's'}
+
+    def test_keys_lists_first_level_entries_only(self):
+        # 'run2' is an intermediate node without data and is skipped
+        self.assertEqual(sorted(self.tree.keys()), ['legend', 'plot'])
+
+    def test_items_and_values_pair_with_keys(self):
+        entries = dict(self.tree.items())
+        self.assertEqual(entries['plot'], {'marker': 'o'})
+        self.assertEqual(sorted(entries), sorted(self.tree.keys()))
+        self.assertEqual(list(self.tree.values()),
+                         [entries[key] for key in self.tree.keys()])
+
+    def test_dict_cast(self):
+        self.assertEqual(dict(self.tree),
+                         {'plot': {'marker': 'o'}, 'legend': {'loc': 'best'}})
+
+    def test_values_are_the_stored_objects(self):
+        self.assertIs(dict(self.tree)['plot'], self.tree.get('plot'))
+
+    def test_an_explicit_none_is_an_entry(self):
+        self.tree['empty'] = None
+        self.assertIn('empty', list(self.tree.keys()))
+        self.assertIsNone(dict(self.tree)['empty'])
+
+    def test_delitem_removes_a_nested_node(self):
+        del self.tree['run2.plot']
+        self.assertNotIn('run2.plot', self.tree)
+
+    def test_delitem_removes_a_first_level_entry(self):
+        del self.tree['legend']
+        self.assertNotIn('legend', list(self.tree.keys()))
+
+    def test_delitem_missing_domain_raises(self):
+        with self.assertRaises(KeyError):
+            del self.tree['run3.plot']
+
+    def test_concat_takes_a_node_as_component(self):
+        from quickstats.core import mappings as mp
+        merged = mp.concat((self.tree, {'plot': {'lw': 2}}), copy=True)
+        # first-level entries only, deep-merged with the plain dict
+        self.assertEqual(merged, {'plot': {'marker': 'o', 'lw': 2},
+                                  'legend': {'loc': 'best'}})
+        # copy=True detaches the result from the stored entries
+        self.assertIsNot(merged['legend'], self.tree.get('legend'))
+
+
+class TestNodeView(unittest.TestCase):
+    """A view is a live, filtered mapping over the tree: reads reflect
+    the tree, writes go to it, and keys outside the filter are refused."""
+
+    def setUp(self):
+        self.tree = NamedTreeNode()
+        self.tree['plot'] = {'marker': 'o'}
+        self.tree['legend'] = {'loc': 'best'}
+        self.tree['run2.plot'] = {'marker': 's'}
+        self.base = self.tree.view(max_depth=1)
+
+    def test_the_view_lists_only_the_filtered_entries(self):
+        self.assertEqual(sorted(self.base), ['legend', 'plot'])
+        self.assertEqual(len(self.base), 2)
+        self.assertNotIn('run2.plot', self.base)
+
+    def test_reads_are_live(self):
+        self.tree['text'] = {'fontsize': 10}
+        self.assertEqual(self.base['text'], {'fontsize': 10})
+
+    def test_writes_go_to_the_tree(self):
+        self.base['hline'] = {'ls': ':'}
+        self.assertEqual(self.tree.get('hline'), {'ls': ':'})
+        del self.base['hline']
+        self.assertNotIn('hline', self.tree)
+
+    def test_a_key_outside_the_filter_is_refused(self):
+        with self.assertRaises(KeyError):
+            self.base['run3.plot'] = {}
+        with self.assertRaises(KeyError):
+            self.base['run2.plot']
+
+    def test_dict_cast(self):
+        self.assertEqual(dict(self.base),
+                         {'plot': {'marker': 'o'}, 'legend': {'loc': 'best'}})
+
+    def test_repr_shows_the_filtered_entries(self):
+        self.assertEqual(
+            repr(self.base),
+            "NodeView({'plot': {'marker': 'o'}, 'legend': {'loc': 'best'}})")
+
+    def test_a_domain_anchored_view(self):
+        view = self.tree.view(domain='run2')
+        self.assertEqual(dict(view), {'plot': {'marker': 's'}})
+        view['fill'] = {'alpha': 0.5}
+        self.assertEqual(self.tree.get('run2.fill'), {'alpha': 0.5})
+
+    def test_a_missing_anchor_reads_empty(self):
+        view = self.tree.view(domain='run3')
+        self.assertEqual(dict(view), {})
+
+
+
 if __name__ == '__main__':
     unittest.main()

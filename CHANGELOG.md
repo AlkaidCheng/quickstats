@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- NamedTreeNode supports the mapping protocol over its first-level entries: keys/items/values, casting with dict(), and deletion by domain path. (!619)
+- NamedTreeNode.view creates a live, filtered mapping view of a node's entries. (!619)
 - NamedTreeNode.to_flat_dict flattens a subtree into a mapping of dotted domain paths to data, optionally relative to the filtered domain and bounded in depth. (!618)
 - get_target_styles takes overrides and draw_axis_components takes styles_overrides, applying a draw argument onto the resolved styles with None meaning not given. (!615)
 - The xticklabel and yticklabel styles entries carry pad (tick-label padding) and position (the axis side) wherever draw_axis_components applies explicit tick labels. (!614)

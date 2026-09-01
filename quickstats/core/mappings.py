@@ -97,6 +97,10 @@ def concatenate(
     for mapping in mappings:
         if not mapping:
             continue
+        if not isinstance(mapping, Mapping):
+            # a mapping-like object (e.g. a NamedTreeNode): take the dict
+            # of its first-level entries
+            mapping = dict(mapping)
         source = deepcopy(mapping) if copy else mapping
         recursive_update(result, source)
     return result

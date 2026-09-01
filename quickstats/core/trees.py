@@ -605,6 +605,83 @@ class NamedTreeNode(Generic[NodeData]):
         """Return number of direct children."""
         return len(self._children)
 
+    def __delitem__(self, domain: str) -> None:
+        """
+        Remove the node at a domain, along with its subtree.
+
+        Parameters
+        ----------
+        domain : str
+            Domain path of the node to remove
+
+        Raises
+        ------
+        KeyError
+            If the domain doesn't exist
+
+        Examples
+        --------
+        >>> root = NamedTreeNode[str]("root")
+        >>> root["a.b"] = "data"
+        >>> del root["a.b"]
+        >>> print("a.b" in root)
+        False
+        """
+        scope, _, name = domain.rpartition(self._separator)
+        parent = self.traverse_domain(scope) if scope else self
+        if parent is None or parent.remove_child(name) is None:
+            raise KeyError(domain)
+
+    def keys(self) -> Iterator[str]:
+        """
+        Iterate over the names of the direct data-bearing children.
+
+        Together with :meth:`items` and :meth:`values`, this gives a node
+        the mapping protocol over its first-level entries, so
+        ``dict(node)`` builds the ``{name: data}`` dict of them. Children
+        without data (intermediate nodes of deeper domains) are skipped.
+
+        Yields
+        ------
+        str
+            Each data-bearing child's name
+
+        Examples
+        --------
+        >>> root = NamedTreeNode[str]("root")
+        >>> root["a"] = "data"
+        >>> root["b.c"] = "nested"
+        >>> print(dict(root))
+        {'a': 'data'}
+        """
+        for name, child in self._children.items():
+            if child._data is not NOTSET:
+                yield name
+
+    def values(self) -> Iterator[NodeData]:
+        """
+        Iterate over the data of the direct data-bearing children.
+
+        Yields
+        ------
+        NodeData
+            Each data-bearing child's data
+        """
+        for name in self.keys():
+            yield self._children[name].data
+
+    def items(self) -> Iterator[tuple[str, NodeData]]:
+        """
+        Iterate over the direct data-bearing children as (name, data) pairs.
+
+        Yields
+        ------
+        tuple[str, NodeData]
+            Each data-bearing child's name and data
+        """
+        for name in self.keys():
+            yield name, self._children[name].data
+
     @classmethod
     def from_dict(
         cls,
@@ -1687,6 +1764,50 @@ class NamedTreeNode(Generic[NodeData]):
         visit(node, None, 0)
         return result
 
+    def view(
+        self,
+        domain: Optional[str] = None,
+        max_depth: Optional[int] = None
+    ) -> NodeView[NodeData]:
+        """
+        Create a live, filtered mapping view of the tree's entries.
+
+        The view references this node — never a copy — and exposes the
+        data-bearing domains within `max_depth` of `domain` as a mapping
+        keyed by relative path: reads reflect the tree's current state,
+        and writes go to the tree, so ``view[key] = value`` is the same
+        write as ``self['<domain>.<key>'] = value``. A key outside the
+        view's filter is refused.
+
+        Parameters
+        ----------
+        domain : Optional[str], default None
+            Domain to anchor the view on; None anchors it here.
+        max_depth : Optional[int], default None
+            Include only domains within this many levels of the anchor;
+            None includes every level.
+
+        Returns
+        -------
+        NodeView
+            The view.
+
+        Examples
+        --------
+        >>> root = NamedTreeNode()
+        >>> root['plot'] = {'marker': 'o'}
+        >>> root['run2.plot'] = {'marker': 's'}
+        >>> base = root.view(max_depth=1)
+        >>> base
+        NodeView({'plot': {'marker': 'o'}})
+        >>> base['legend'] = {'loc': 1}
+        >>> root.get('legend')
+        {'loc': 1}
+        """
+        if max_depth is not None and max_depth < 0:
+            raise ValueError(f"max_depth must be non-negative, got {max_depth}")
+        return NodeView(self, domain=domain, max_depth=max_depth)
+
     def to_dict(self) -> dict[str, Any]:
         """
         Convert the tree to a dictionary representation.
@@ -1775,3 +1896,110 @@ class NamedTreeNode(Generic[NodeData]):
                 new_child = other_child.copy(deep=True)
                 new_child._parent = self
                 self._children[name] = new_child
+
+
+class NodeView(Generic[NodeData]):
+    """
+    A live, filtered mapping view of a :class:`NamedTreeNode`'s entries.
+
+    Created by :meth:`NamedTreeNode.view`. The view holds a reference to
+    the tree, so reads always reflect its current state and writes go to
+    it; nothing is copied. Keys are paths relative to the view's anchor
+    domain, restricted to `max_depth` levels; a key outside that filter
+    is refused rather than silently passed through.
+
+    Examples
+    --------
+    >>> root = NamedTreeNode()
+    >>> root['plot'] = {'marker': 'o'}
+    >>> root['run2.plot'] = {'marker': 's'}
+    >>> base = root.view(max_depth=1)
+    >>> 'plot' in base, 'run2.plot' in base
+    (True, False)
+    >>> dict(base)
+    {'plot': {'marker': 'o'}}
+    """
+
+    def __init__(
+        self,
+        node: NamedTreeNode[NodeData],
+        domain: Optional[str] = None,
+        max_depth: Optional[int] = None
+    ) -> None:
+        self._node = node
+        self._domain = domain or None
+        self._max_depth = max_depth
+
+    def _check_key(self, key: str) -> None:
+        if not isinstance(key, str) or not key:
+            raise KeyError(key)
+        if (self._max_depth is not None
+                and key.count(self._node.separator) >= self._max_depth):
+            raise KeyError(
+                f'{key!r} is outside this view (max_depth='
+                f'{self._max_depth}); address it through the tree node'
+            )
+
+    def _path(self, key: str) -> str:
+        return self._node.format(self._domain, key) if self._domain else key
+
+    def _entries(self) -> dict[str, NodeData]:
+        try:
+            entries = self._node.to_flat_dict(
+                self._domain, relative=True, max_depth=self._max_depth
+            )
+        except KeyError:
+            return {}
+        entries.pop(None, None)
+        return entries
+
+    def __getitem__(self, key: str) -> NodeData:
+        self._check_key(key)
+        value = self._node.get(self._path(key), NOTSET)
+        if value is NOTSET:
+            raise KeyError(key)
+        return value
+
+    def __setitem__(self, key: str, value: NodeData) -> None:
+        self._check_key(key)
+        self._node[self._path(key)] = value
+
+    def __delitem__(self, key: str) -> None:
+        self._check_key(key)
+        try:
+            del self._node[self._path(key)]
+        except KeyError:
+            raise KeyError(key) from None
+
+    def __contains__(self, key: object) -> bool:
+        try:
+            self._check_key(key)  # type: ignore[arg-type]
+        except KeyError:
+            return False
+        return self._node.get(self._path(key), NOTSET) is not NOTSET
+
+    def get(self, key: str, default: Any = None) -> Any:
+        try:
+            return self[key]
+        except KeyError:
+            return default
+
+    def keys(self) -> Iterator[str]:
+        yield from self._entries()
+
+    def values(self) -> Iterator[NodeData]:
+        yield from self._entries().values()
+
+    def items(self) -> Iterator[tuple[str, NodeData]]:
+        yield from self._entries().items()
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._entries())
+
+    def __len__(self) -> int:
+        return len(self._entries())
+
+    def __repr__(self) -> str:
+        entries = ', '.join(f'{key!r}: {value!r}'
+                            for key, value in self._entries().items())
+        return f'{type(self).__name__}({{{entries}}})'

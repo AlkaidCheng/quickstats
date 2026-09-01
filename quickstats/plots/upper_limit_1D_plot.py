@@ -162,7 +162,6 @@ class UpperLimit1DPlot(AbstractPlot):
     LEGEND_ORDER = ('observed', 'expected', '1sigma', '2sigma')
 
     CONFIG = {
-        'top_margin': 2.2,
         'polygon_legend_border': True
     }
 

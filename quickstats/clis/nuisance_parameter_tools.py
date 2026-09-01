@@ -362,5 +362,5 @@ def np_correlation(**kwargs):
             plotter = CorrelationPlot(df)
             plotter.draw(cmap=_kwargs['cmap'])
             outname = basename + ".pdf"
-            plt.savefig(outname, bbox_inches="tight")
+            plt.savefig(outname)
             print(f"INFO: Saved correlation plot to `{outname}`")

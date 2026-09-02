@@ -1,4 +1,16 @@
-"""Scope-keyed mappings and domain resolution."""
+"""Store scoped values and resolve them for concrete domains.
+
+A domain is a concrete, separator-delimited name that describes a lookup
+context, such as ``'run2.expected'``. A scope is a selector that describes
+which domains a value applies to, such as ``'expected'`` or
+``'*.expected'``. A scope applies to a domain when its components match the
+same-length suffix of the domain. Domains cannot contain wildcards; ``'*'``
+in a scope matches characters only within one component.
+
+For example, the scopes ``'run2.expected'``, ``'*.expected'``, and
+``'expected'`` all apply to the domain ``'run2.expected'``. The first is an
+exact match, while the latter two provide progressively broader fallbacks.
+"""
 
 from __future__ import annotations
 
@@ -290,11 +302,13 @@ def rank_matching_scopes(
 class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
     """Map scope selectors to values and resolve them against domains.
 
-    The mapping surface follows normal mutable-mapping semantics. Structural
-    prefixes are not keys, explicit ``None`` values are retained, and iteration
-    follows insertion order. Batch updates are all-or-nothing if validation
-    fails. Stored values are not copied, and the mapping is not thread-safe.
-    The ``'*'`` wildcard matches characters within one scope component.
+    Scopes are selectors stored as mapping keys. Domains are concrete lookup
+    names passed to the resolution methods. The mapping surface follows normal
+    mutable-mapping semantics. Structural prefixes are not keys, explicit
+    ``None`` values are retained, and iteration follows insertion order. Batch
+    updates are all-or-nothing if validation fails. Stored values are not
+    copied, and the mapping is not thread-safe. The ``'*'`` wildcard matches
+    characters within one scope component.
 
     Parameters
     ----------

@@ -32,7 +32,7 @@ from typing import (
     Any, Optional, Union, TypeVar, Generic, ClassVar
 )
 from collections.abc import (
-    Iterable, Iterator, Mapping, MutableMapping, Sequence
+    Iterable, Iterator, Mapping
 )
 from dataclasses import dataclass, replace
 from functools import lru_cache
@@ -40,6 +40,12 @@ import copy
 import re
 
 from .enums import DescriptiveEnum
+from .scopes import (
+    DomainCandidates,
+    normalize_domains,
+    rank_matching_scopes,
+    scope_applies_to,
+)
 from .typing import NOTSET, generic_args
 from .type_validation import check_type
 
@@ -47,61 +53,7 @@ from .type_validation import check_type
 T = TypeVar('T')
 DomainType = Optional[str]
 # a resolution target: one domain, or candidate domains in order of priority
-ScopeTarget = Union[Sequence[str], str]
-
-
-@lru_cache(maxsize=512)
-def _parse_scope(
-    scope: str,
-    separator: str,
-    wildcard: str,
-) -> tuple[tuple[tuple[str, ...], ...], tuple[int, int, int, str]]:
-    """Parse a scope into component patterns and its specificity."""
-    components = scope.split(separator)
-    patterns = tuple(tuple(component.split(wildcard))
-                     for component in components)
-    wildcard_count = sum(wildcard in component for component in components)
-    pinned = sum(len(component.replace(wildcard, '')) for component in components
-                 if wildcard in component)
-    specificity = (
-        -len(components),
-        wildcard_count,
-        -pinned,
-        scope,
-    )
-    return patterns, specificity
-
-
-def _wildcard_matches(value: str, pattern: tuple[str, ...]) -> bool:
-    """Match one component against a split wildcard pattern."""
-    assert len(pattern) > 1, 'pattern must contain a wildcard'
-    if not value.startswith(pattern[0]):
-        return False
-    position = len(pattern[0])
-    for literal in pattern[1:-1]:
-        position = value.find(literal, position)
-        if position < 0:
-            return False
-        position += len(literal)
-    return value.endswith(pattern[-1], position)
-
-
-def _parsed_scope_matches(
-    domain: tuple[str, ...],
-    scope: tuple[tuple[str, ...], ...],
-) -> bool:
-    """Match a parsed scope against an equal-length domain suffix."""
-    if len(scope) > len(domain):
-        return False
-    offset = len(domain) - len(scope)
-    for index, pattern in enumerate(scope):
-        value = domain[offset + index]
-        if len(pattern) == 1:
-            if value != pattern[0]:
-                return False
-        elif not _wildcard_matches(value, pattern):
-            return False
-    return True
+ScopeTarget = DomainCandidates
 
 
 def as_domains(domain: Optional[ScopeTarget]) -> tuple[str, ...]:
@@ -135,26 +87,10 @@ def as_domains(domain: Optional[ScopeTarget]) -> tuple[str, ...]:
     """
     if domain is None:
         return ()
-    if isinstance(domain, str):
-        return (domain,)
-    if not isinstance(domain, Sequence):
-        raise ValidationError(
-            'candidate domains must be a string or ordered sequence of '
-            f'strings, got {type(domain).__name__}'
-        )
-    candidates = tuple(domain)
-    if not candidates:
-        raise ValidationError(
-            'a resolution target names no domain; pass None to resolve '
-            'without one'
-        )
-    invalid = [candidate for candidate in candidates
-               if not isinstance(candidate, str)]
-    if invalid:
-        raise ValidationError(
-            f'candidate domains must be strings, got {invalid!r}'
-        )
-    return candidates
+    try:
+        return normalize_domains(domain)
+    except (TypeError, ValueError) as error:
+        raise ValidationError(str(error)) from error
 
 
 NodeData = TypeVar('NodeData')
@@ -1039,45 +975,12 @@ class NamedTreeNode(Generic[NodeData]):
         >>> root.scope_matches("a.b.c", "a.b")
         False
         """
-        scope_pattern, _ = _parse_scope(scope, self.separator, self.WILDCARD)
-        return _parsed_scope_matches(
-            tuple(domain.split(self.separator)),
-            scope_pattern,
+        return scope_applies_to(
+            scope,
+            domain,
+            separator=self.separator,
+            wildcard=self.WILDCARD,
         )
-
-    def _scope_specificity(self, scope: str) -> tuple[int, int, int, str]:
-        """
-        The sort key ordering scopes most-specific first.
-
-        Specificity is structural, compared in order:
-
-        1. more components, so a deeper scope wins before any comparison of
-           its spelling;
-        2. then fewer **wildcard** components, so an exact scope beats a
-           wildcard at the same depth (``'a.b.c'`` over ``'a.*.c'``);
-        3. then more literal characters *inside* the wildcard components, so
-           a partial wildcard pins more than a bare one (``'obs_*'`` over
-           ``'*'``);
-        4. then the scope itself, so the order is total.
-
-        A wildcard-free scope set therefore orders as a plain suffix cascade
-        (``'a.b.c'`` before ``'b.c'`` before ``'c'``), and a wildcard pinning
-        more components beats a bare leaf (``'a.*.c'`` over ``'c'``). Only
-        whole-component structure and the literals within a wildcard
-        component enter the key, so two scopes order by their shape rather
-        than by the particular names filling their exact components.
-
-        Parameters
-        ----------
-        scope : str
-            The scope to score.
-
-        Returns
-        -------
-        tuple
-            A sort key ordering scopes most-specific first.
-        """
-        return _parse_scope(scope, self.separator, self.WILDCARD)[1]
 
     def matching_scopes(
         self,
@@ -1125,26 +1028,17 @@ class NamedTreeNode(Generic[NodeData]):
         >>> root.matching_scopes(("b.name", "a.name"))
         ['b.name', 'a.name', 'name']
         """
-        candidates = as_domains(domain)
         if scopes is None:
             scopes = self.domains
-        # one scope may be given on its own, as one domain may
-        scopes = [scopes] if isinstance(scopes, str) else list(scopes)
-        parsed_scopes = {
-            scope: _parse_scope(scope, self.separator, self.WILDCARD)
-            for scope in scopes
-        }
-        ranked: dict[str, tuple[int, int, int, int, str]] = {}
-        for priority, candidate in enumerate(candidates):
-            components = tuple(candidate.split(self.separator))
-            for scope, (scope_pattern, specificity) in parsed_scopes.items():
-                if scope in ranked or not _parsed_scope_matches(
-                    components,
-                    scope_pattern,
-                ):
-                    continue
-                ranked[scope] = (*specificity[:-1], priority, specificity[-1])
-        return sorted(ranked, key=ranked.__getitem__)
+        try:
+            return list(rank_matching_scopes(
+                domain,
+                scopes,
+                separator=self.separator,
+                wildcard=self.WILDCARD,
+            ))
+        except (TypeError, ValueError) as error:
+            raise ValidationError(str(error)) from error
 
     def iter_target_items(
         self,
@@ -2032,269 +1926,3 @@ class NodeView(Generic[NodeData]):
         entries = ', '.join(f'{key!r}: {value!r}'
                             for key, value in self._entries().items())
         return f'{type(self).__name__}({{{entries}}})'
-
-
-class DomainStore(MutableMapping[str, NodeData], Generic[NodeData]):
-    """A mutable mapping of domain paths backed by a private named tree.
-
-    The mapping surface contains every data-bearing path, including scoped
-    entries such as ``'run2.plot'``. Intermediate tree nodes are an internal
-    implementation detail and never appear as keys. Batch updates are
-    transactional: all entries are validated and written to a candidate tree
-    before that tree replaces the current state.
-
-    Parameters
-    ----------
-    data : Mapping[str, NodeData], optional
-        Initial domain entries.
-    separator : str, default '.'
-        Separator between domain components.
-
-    Examples
-    --------
-    >>> store = DomainStore({'plot': {'marker': 'o'},
-    ...                      'run2.plot': {'marker': 's'}})
-    >>> dict(store)
-    {'plot': {'marker': 'o'}, 'run2.plot': {'marker': 's'}}
-    >>> 'run2' in store
-    False
-    >>> dict(store.view(max_depth=1))
-    {'plot': {'marker': 'o'}}
-    """
-
-    def __init__(
-        self,
-        data: Optional[Mapping[str, NodeData]] = None,
-        separator: str = '.',
-    ) -> None:
-        self._tree: NamedTreeNode[NodeData] = NamedTreeNode(
-            separator=separator
-        )
-        if data:
-            self.update(data)
-
-    @property
-    def separator(self) -> str:
-        """The separator between domain components."""
-        return self._tree.separator
-
-    @property
-    def domains(self) -> list[str]:
-        """All stored domain paths, in tree traversal order."""
-        return self._tree.domains
-
-    def format(self, *components: Optional[str]) -> str:
-        """Join non-empty domain components with the store separator."""
-        return self._tree.format(*components)
-
-    def _check_key(self, key: object) -> None:
-        if not isinstance(key, str):
-            raise TypeError(
-                f'domain keys must be strings, got {type(key).__name__}'
-            )
-        if not key:
-            raise ValueError('domain keys must not be empty')
-        if any(not component for component in key.split(self.separator)):
-            raise ValueError(f'domain components must not be empty: {key!r}')
-
-    def _validate_updates(self, entries: Mapping[str, NodeData]) -> None:
-        """Validate a complete update before a candidate tree is built.
-
-        Subclasses may override this hook to enforce store-specific rules.
-        """
-        pass
-
-    @staticmethod
-    def _coerce_updates(
-        *args: Any,
-        **kwargs: NodeData,
-    ) -> dict[str, NodeData]:
-        if len(args) == 1 and isinstance(args[0], NamedTreeNode):
-            entries = args[0].to_flat_dict()
-            entries.update(kwargs)
-            return entries
-        return dict(*args, **kwargs)
-
-    def _commit(
-        self,
-        updates: Optional[Mapping[str, NodeData]] = None,
-        deletions: Iterable[str] = (),
-    ) -> None:
-        pending = dict(updates or {})
-        for key in pending:
-            self._check_key(key)
-        if any(value is NOTSET for value in pending.values()):
-            raise ValueError('NOTSET is reserved for missing store entries')
-        removed = tuple(deletions)
-        for key in removed:
-            self._check_key(key)
-
-        self._validate_updates(pending)
-        entries = self._tree.to_flat_dict()
-        for key in removed:
-            if key not in entries:
-                raise KeyError(key)
-            del entries[key]
-        entries.update(pending)
-
-        candidate: NamedTreeNode[NodeData] = NamedTreeNode(
-            separator=self.separator,
-            config=self._tree.config,
-        )
-        candidate.update(entries)
-        self._tree = candidate
-
-    def __getitem__(self, key: str) -> NodeData:
-        self._check_key(key)
-        value = self._tree.get(key, NOTSET)
-        if value is NOTSET:
-            raise KeyError(key)
-        return value
-
-    def __setitem__(self, key: str, value: NodeData) -> None:
-        self._commit({key: value})
-
-    def __delitem__(self, key: str) -> None:
-        self._commit(deletions=(key,))
-
-    def __iter__(self) -> Iterator[str]:
-        return iter(self.domains)
-
-    def __len__(self) -> int:
-        return len(self.domains)
-
-    def update(self, *args: Any, **kwargs: NodeData) -> None:
-        """Atomically update entries using standard mapping semantics."""
-        self._commit(self._coerce_updates(*args, **kwargs))
-
-    def clear(self) -> None:
-        """Remove every entry from the store."""
-        self._commit(deletions=tuple(self))
-
-    def copy(self) -> dict[str, NodeData]:
-        """Return a shallow plain-dict copy of every stored entry."""
-        return dict(self)
-
-    def matching_scopes(
-        self,
-        domain: ScopeTarget,
-        scopes: Optional[Iterable[str]] = None,
-    ) -> list[str]:
-        """Return matching scopes ordered from most to least specific."""
-        return self._tree.matching_scopes(domain, scopes=scopes)
-
-    def scope_matches(self, domain: str, scope: str) -> bool:
-        """Return whether `scope` addresses `domain`."""
-        return self._tree.scope_matches(domain, scope)
-
-    def iter_target_items(
-        self,
-        name: str,
-        target: Optional[ScopeTarget] = None,
-        fallback: bool = True,
-    ) -> Iterator[tuple[str, NodeData]]:
-        """Yield matching scope-value pairs in resolution order."""
-        yield from self._tree.iter_target_items(name, target, fallback)
-
-    def view(
-        self,
-        domain: Optional[str] = None,
-        max_depth: Optional[int] = None,
-    ) -> DomainStoreView[NodeData]:
-        """Return a live, filtered mapping view of this store."""
-        if max_depth is not None and max_depth < 0:
-            raise ValueError(f'max_depth must be non-negative, got {max_depth}')
-        if domain:
-            self._check_key(domain)
-        return DomainStoreView(self, domain=domain, max_depth=max_depth)
-
-    def __repr__(self) -> str:
-        return f'{type(self).__name__}({dict(self)!r})'
-
-
-class DomainStoreView(MutableMapping[str, NodeData], Generic[NodeData]):
-    """A live mapping view over a filtered region of a :class:`DomainStore`.
-
-    Keys are relative to `domain` and limited to `max_depth`. All writes are
-    delegated to the owning store, including its validation and atomic update
-    behavior.
-    """
-
-    def __init__(
-        self,
-        store: DomainStore[NodeData],
-        domain: Optional[str] = None,
-        max_depth: Optional[int] = None,
-    ) -> None:
-        self._store = store
-        self._domain = domain or None
-        self._max_depth = max_depth
-
-    def _check_key(self, key: object) -> None:
-        self._store._check_key(key)
-        if (self._max_depth is not None
-                and key.count(self._store.separator) >= self._max_depth):
-            raise KeyError(
-                f'{key!r} is outside this view '
-                f'(max_depth={self._max_depth})'
-            )
-
-    def _path(self, key: str) -> str:
-        if self._domain:
-            return self._store.format(self._domain, key)
-        return key
-
-    def _entries(self) -> dict[str, NodeData]:
-        prefix = (
-            f'{self._domain}{self._store.separator}'
-            if self._domain else ''
-        )
-        entries: dict[str, NodeData] = {}
-        for path, value in self._store.items():
-            if prefix:
-                if not path.startswith(prefix):
-                    continue
-                relative = path[len(prefix):]
-            else:
-                relative = path
-            if (self._max_depth is not None
-                    and relative.count(self._store.separator)
-                    >= self._max_depth):
-                continue
-            entries[relative] = value
-        return entries
-
-    def __getitem__(self, key: str) -> NodeData:
-        self._check_key(key)
-        return self._store[self._path(key)]
-
-    def __setitem__(self, key: str, value: NodeData) -> None:
-        self._check_key(key)
-        self._store[self._path(key)] = value
-
-    def __delitem__(self, key: str) -> None:
-        self._check_key(key)
-        del self._store[self._path(key)]
-
-    def __iter__(self) -> Iterator[str]:
-        return iter(self._entries())
-
-    def __len__(self) -> int:
-        return len(self._entries())
-
-    def update(self, *args: Any, **kwargs: NodeData) -> None:
-        """Atomically update entries after checking every view-relative key."""
-        entries = self._store._coerce_updates(*args, **kwargs)
-        for key in entries:
-            self._check_key(key)
-        self._store.update({self._path(key): value
-                            for key, value in entries.items()})
-
-    def clear(self) -> None:
-        """Atomically remove every entry visible through the view."""
-        self._store._commit(
-            deletions=(self._path(key) for key in tuple(self))
-        )
-
-    def __repr__(self) -> str:
-        return f'{type(self).__name__}({dict(self)!r})'

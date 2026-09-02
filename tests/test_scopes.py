@@ -1,0 +1,379 @@
+"""Tests for scope mappings and domain resolution."""
+
+import copy
+import pickle
+import unittest
+from typing import get_type_hints
+
+from quickstats.core import ScopeMap as ExportedScopeMap
+from quickstats.core.scopes import (
+    ScopeMap,
+    ScopeMapView,
+    normalize_domains,
+    rank_matching_scopes,
+    scope_applies_to,
+)
+
+
+class TestDomainNormalization(unittest.TestCase):
+
+    def test_one_domain_and_ordered_candidates_are_normalized(self):
+        self.assertEqual(normalize_domains('a.b'), ('a.b',))
+        self.assertEqual(
+            normalize_domains(['b.name', 'a.name']),
+            ('b.name', 'a.name'),
+        )
+
+    def test_domains_are_concrete_and_well_formed(self):
+        for domains in ([], (), ['a', None], {'a', 'b'}, iter(['a'])):
+            with self.subTest(domains=domains):
+                with self.assertRaises((TypeError, ValueError)):
+                    normalize_domains(domains)
+        for domain in ('', 'a..b', 'a.*'):
+            with self.subTest(domain=domain):
+                with self.assertRaises(ValueError):
+                    normalize_domains(domain)
+
+    def test_custom_syntax_is_validated(self):
+        self.assertEqual(
+            normalize_domains('a/b', separator='/', wildcard='?'),
+            ('a/b',),
+        )
+        for separator, wildcard in [('', '*'), ('.', ''), ('.*', '*')]:
+            with self.subTest(separator=separator, wildcard=wildcard):
+                with self.assertRaises(ValueError):
+                    normalize_domains(
+                        'a',
+                        separator=separator,
+                        wildcard=wildcard,
+                    )
+
+
+class TestScopeMatching(unittest.TestCase):
+
+    def test_a_scope_matches_a_domain_suffix(self):
+        self.assertTrue(scope_applies_to('b.c', 'a.b.c'))
+        self.assertTrue(scope_applies_to('c', 'a.b.c'))
+        self.assertFalse(scope_applies_to('a.b', 'a.b.c'))
+
+    def test_a_wildcard_stays_within_one_component(self):
+        self.assertTrue(scope_applies_to('a.*', 'a.b'))
+        self.assertFalse(scope_applies_to('a.*', 'a.b.c'))
+        self.assertTrue(scope_applies_to('a.*.*', 'a.b.c'))
+        self.assertTrue(scope_applies_to('obs_*', 'obs_data'))
+        self.assertFalse(scope_applies_to('obs_*', 'data_obs'))
+
+    def test_only_the_wildcard_is_a_metacharacter(self):
+        self.assertTrue(scope_applies_to('a[x]', 'a[x]'))
+        self.assertFalse(scope_applies_to('a[x]', 'ax'))
+
+    def test_custom_syntax_is_used_for_matching(self):
+        self.assertTrue(
+            scope_applies_to(
+                'left/?/right',
+                'left/middle/right',
+                separator='/',
+                wildcard='?',
+            )
+        )
+
+    def test_matching_scopes_rank_by_structure(self):
+        scopes = (
+            'alt.BM1.expected',
+            'alt.*.expected',
+            'BM1.expected',
+            'expected',
+            '*.expected',
+            'alt.*',
+            '*',
+        )
+        self.assertEqual(
+            rank_matching_scopes('alt.BM1.expected', scopes),
+            (
+                'alt.BM1.expected',
+                'alt.*.expected',
+                'BM1.expected',
+                '*.expected',
+                'expected',
+                '*',
+            ),
+        )
+
+    def test_candidate_order_breaks_a_specificity_tie(self):
+        scopes = ('name', 'b.name', 'a.name')
+        self.assertEqual(
+            rank_matching_scopes(('b.name', 'a.name'), scopes),
+            ('b.name', 'a.name', 'name'),
+        )
+        self.assertEqual(
+            rank_matching_scopes(('a.name', 'b.name'), scopes),
+            ('a.name', 'b.name', 'name'),
+        )
+
+    def test_scopes_must_be_strings_with_nonempty_components(self):
+        for scopes in [('a', None), ('a..b',)]:
+            with self.subTest(scopes=scopes):
+                with self.assertRaises((TypeError, ValueError)):
+                    rank_matching_scopes('a.b', scopes)
+
+
+class LimitedScopeMap(ScopeMap[int]):
+
+    def _validate_item(self, scope: str, value: int) -> None:
+        if not isinstance(value, int):
+            raise TypeError(f'{scope!r} must hold an integer')
+
+    def _validate_state(self, values_by_scope) -> None:
+        if sum(values_by_scope.values()) > 10:
+            raise ValueError('scope values must sum to at most 10')
+
+
+class TestScopeMap(unittest.TestCase):
+
+    def setUp(self):
+        self.scopes = ScopeMap({
+            'plot': {'marker': 'o'},
+            'run2.plot': {'marker': 's'},
+            '*.text': None,
+        })
+
+    def test_mapping_methods_describe_the_same_items(self):
+        self.assertEqual(
+            dict(self.scopes),
+            {
+                'plot': {'marker': 'o'},
+                'run2.plot': {'marker': 's'},
+                '*.text': None,
+            },
+        )
+        self.assertEqual(len(self.scopes), 3)
+        self.assertIn('run2.plot', self.scopes)
+        self.assertNotIn('run2', self.scopes)
+        self.assertIsNone(self.scopes['*.text'])
+        with self.assertRaises(KeyError):
+            self.scopes['run2']
+
+    def test_membership_is_false_for_values_outside_the_key_grammar(self):
+        for scope in (None, 1, '', 'a..b'):
+            with self.subTest(scope=scope):
+                self.assertNotIn(scope, self.scopes)
+
+    def test_lookup_reports_wrong_types_and_malformed_scopes(self):
+        with self.assertRaises(TypeError):
+            self.scopes[1]
+        with self.assertRaises(ValueError):
+            self.scopes['a..b']
+
+    def test_deleting_one_scope_preserves_qualified_scopes(self):
+        del self.scopes['plot']
+        self.assertNotIn('plot', self.scopes)
+        self.assertEqual(self.scopes['run2.plot'], {'marker': 's'})
+
+    def test_iteration_preserves_insertion_order(self):
+        scopes = ScopeMap({'b': 1, 'a.x': 2, 'a': 3, 'c': 4})
+        self.assertEqual(list(scopes), ['b', 'a.x', 'a', 'c'])
+        scopes['a.x'] = 5
+        self.assertEqual(list(scopes), ['b', 'a.x', 'a', 'c'])
+        del scopes['a.x']
+        scopes['a.x'] = 6
+        self.assertEqual(list(scopes), ['b', 'a', 'c', 'a.x'])
+        self.assertEqual(list(reversed(scopes)), ['a.x', 'c', 'a', 'b'])
+
+    def test_update_accepts_mapping_iterable_and_keyword_forms(self):
+        scopes = ScopeMap({'a': 1})
+        scopes.update({'b': 2})
+        scopes.update([('c', 3)])
+        scopes.update(d=4)
+        self.assertEqual(dict(scopes), {'a': 1, 'b': 2, 'c': 3, 'd': 4})
+
+    def test_invalid_batch_update_leaves_the_mapping_unchanged(self):
+        before = dict(self.scopes)
+        with self.assertRaises(ValueError):
+            self.scopes.update({'new': 1, 'invalid..scope': 2})
+        self.assertEqual(dict(self.scopes), before)
+
+    def test_item_and_state_hooks_validate_before_writing(self):
+        scopes = LimitedScopeMap({'a': 3})
+        with self.assertRaises(TypeError):
+            scopes.update({'b': 2, 'c': 'invalid'})
+        self.assertEqual(dict(scopes), {'a': 3})
+        with self.assertRaises(ValueError):
+            scopes.update({'b': 4, 'c': 5})
+        self.assertEqual(dict(scopes), {'a': 3})
+        scopes.update({'b': 4})
+        self.assertEqual(dict(scopes), {'a': 3, 'b': 4})
+
+    def test_copy_preserves_type_configuration_and_value_identity(self):
+        value = self.scopes['plot']
+        copied = self.scopes.copy()
+        self.assertIsInstance(copied, ScopeMap)
+        self.assertEqual(copied.separator, self.scopes.separator)
+        self.assertEqual(copied.wildcard, self.scopes.wildcard)
+        self.assertIs(copied['plot'], value)
+        copied['other'] = {}
+        self.assertNotIn('other', self.scopes)
+
+    def test_copy_protocols_preserve_mapping_independence(self):
+        shallow = copy.copy(self.scopes)
+        deep = copy.deepcopy(self.scopes)
+        shallow['shallow'] = {}
+        deep['deep'] = {}
+        self.assertNotIn('shallow', self.scopes)
+        self.assertNotIn('deep', self.scopes)
+        self.assertIs(shallow['plot'], self.scopes['plot'])
+        self.assertIsNot(deep['plot'], self.scopes['plot'])
+
+    def test_mapping_equality_uses_scope_value_items(self):
+        self.assertEqual(self.scopes, dict(self.scopes))
+
+    def test_pickle_round_trip_preserves_items_and_configuration(self):
+        scopes = ScopeMap({'a/b': {'value': 1}}, separator='/', wildcard='?')
+        restored = pickle.loads(pickle.dumps(scopes))
+        self.assertIsInstance(restored, ScopeMap)
+        self.assertEqual(restored, scopes)
+        self.assertEqual(restored.separator, '/')
+        self.assertEqual(restored.wildcard, '?')
+
+    def test_scope_map_is_exported_from_the_core_package(self):
+        self.assertIs(ExportedScopeMap, ScopeMap)
+
+    def test_popitem_is_last_in_first_out(self):
+        scope, value = self.scopes.popitem()
+        self.assertEqual((scope, value), ('*.text', None))
+        self.assertNotIn('*.text', self.scopes)
+
+    def test_resolution_returns_scopes_and_values_in_order(self):
+        scopes = ScopeMap({
+            'expected': 'default',
+            'run2.*': 'run2 objects',
+            'run2.expected': 'exact',
+        })
+        self.assertEqual(
+            list(scopes.iter_resolved_items('run2.expected')),
+            [
+                ('run2.expected', 'exact'),
+                ('run2.*', 'run2 objects'),
+                ('expected', 'default'),
+            ],
+        )
+        self.assertEqual(
+            list(scopes.iter_resolved_items(
+                ('missing', 'expected'),
+                fallback=False,
+            )),
+            [('expected', 'default')],
+        )
+
+    def test_repr_records_nondefault_syntax(self):
+        scopes = ScopeMap({'a/b': 1}, separator='/', wildcard='?')
+        self.assertEqual(
+            repr(scopes),
+            "ScopeMap({'a/b': 1}, separator='/', wildcard='?')",
+        )
+
+    def test_public_type_hints_resolve(self):
+        for method in (
+            ScopeMap.__init__,
+            ScopeMap.matching_scopes,
+            ScopeMap.iter_resolved_items,
+            ScopeMap.view,
+            ScopeMapView.__init__,
+        ):
+            with self.subTest(method=method.__qualname__):
+                self.assertTrue(get_type_hints(method))
+
+
+class TestScopeMapView(unittest.TestCase):
+
+    def setUp(self):
+        self.scopes = ScopeMap({
+            'plot': 'base plot',
+            'text': 'base text',
+            'run2': 'run2 item',
+            'run2.plot': 'run2 plot',
+            'run2.panel.plot': 'run2 panel plot',
+            'run3.plot': 'run3 plot',
+        })
+
+    def test_depth_view_contains_only_direct_scopes(self):
+        base = self.scopes.view(max_depth=1)
+        self.assertEqual(
+            dict(base),
+            {
+                'plot': 'base plot',
+                'text': 'base text',
+                'run2': 'run2 item',
+            },
+        )
+
+    def test_prefix_view_uses_relative_keys_and_excludes_the_prefix_item(self):
+        run2 = self.scopes.view('run2')
+        self.assertEqual(
+            dict(run2),
+            {
+                'plot': 'run2 plot',
+                'panel.plot': 'run2 panel plot',
+            },
+        )
+        self.assertNotIn('', run2)
+
+    def test_prefix_view_is_live_and_writes_through(self):
+        run2 = self.scopes.view('run2')
+        self.scopes['run2.fill'] = 'fill'
+        self.assertEqual(run2['fill'], 'fill')
+        run2['line'] = 'line'
+        self.assertEqual(self.scopes['run2.line'], 'line')
+        del run2['line']
+        self.assertNotIn('run2.line', self.scopes)
+
+    def test_missing_prefix_starts_empty_and_accepts_descendants(self):
+        run4 = self.scopes.view('run4')
+        self.assertEqual(dict(run4), {})
+        run4['plot'] = 'run4 plot'
+        self.assertEqual(self.scopes['run4.plot'], 'run4 plot')
+
+    def test_max_depth_is_positive_and_keyword_only(self):
+        for max_depth in (0, -1):
+            with self.subTest(max_depth=max_depth):
+                with self.assertRaises(ValueError):
+                    self.scopes.view(max_depth=max_depth)
+        for max_depth in (True, 1.5):
+            with self.subTest(max_depth=max_depth):
+                with self.assertRaises(TypeError):
+                    self.scopes.view(max_depth=max_depth)
+        with self.assertRaises(TypeError):
+            self.scopes.view('run2', 1)
+
+    def test_view_update_validates_every_relative_key_before_writing(self):
+        base = self.scopes.view(max_depth=1)
+        with self.assertRaises(KeyError):
+            base.update({'legend': 'legend', 'run4.plot': 'run4 plot'})
+        self.assertNotIn('legend', self.scopes)
+
+    def test_clear_removes_visible_items_only(self):
+        run2 = self.scopes.view('run2', max_depth=1)
+        run2.clear()
+        self.assertIn('run2', self.scopes)
+        self.assertNotIn('run2.plot', self.scopes)
+        self.assertIn('run2.panel.plot', self.scopes)
+        self.assertIn('run3.plot', self.scopes)
+
+    def test_iteration_detects_size_changes_in_the_owner(self):
+        run2 = self.scopes.view('run2')
+        iterator = iter(run2)
+        next(iterator)
+        self.scopes['run2.fill'] = 'fill'
+        with self.assertRaises(RuntimeError):
+            next(iterator)
+
+    def test_repr_shows_the_visible_items(self):
+        base = self.scopes.view(max_depth=1)
+        self.assertEqual(
+            repr(base),
+            "ScopeMapView({'plot': 'base plot', 'text': 'base text', "
+            "'run2': 'run2 item'})",
+        )
+
+
+if __name__ == '__main__':
+    unittest.main()

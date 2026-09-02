@@ -933,8 +933,11 @@ class TestAtomLifecycle:
 
 
 class TestWildcardScopes:
-    """A scope may use '*' within one component; specificity is how much of
-    the domain the scope spells out, counted in non-wildcard characters."""
+    """A scope may use ``*`` within one component.
+
+    Resolution first prefers the scope that addresses more domain components,
+    then uses wildcard and literal specificity to break same-depth ties.
+    """
 
     @pytest.fixture
     def plot(self):
@@ -962,10 +965,8 @@ class TestWildcardScopes:
     def test_labels_reach_a_wildcard_scope(self, plot):
         assert plot.get_target_label('expected', 'primary') == 'L-primary-any'
 
-    def test_an_exact_leaf_beats_a_same_depth_wildcard(self, plot):
-        # '1sigma' and 'primary.*' each pin one literal component; the exact
-        # leaf wins over the wildcard (structural specificity, not char count)
-        assert plot.get_target_label('1sigma', 'primary') == 'L-1sigma'
+    def test_a_deeper_wildcard_beats_a_shallower_exact_scope(self, plot):
+        assert plot.get_target_label('1sigma', 'primary') == 'L-primary-any'
         assert plot.get_target_label('1sigma', 'secondary') == 'L-1sigma'
 
     def test_colors_reach_a_wildcard_scope(self, plot):

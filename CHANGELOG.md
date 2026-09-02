@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - NamedTreeNode supports the mapping protocol over its first-level entries: keys/items/values, casting with dict(), and deletion by domain path. (!619)
 - NamedTreeNode.view creates a live, filtered mapping view of a node's entries. (!619)
-- DomainStore provides an atomic mutable mapping over every data-bearing dotted path, with live filtered views. (!620)
+- ScopeMap provides an insertion-ordered mutable mapping from scopes to values, with domain resolution and live prefix views. (!620)
 - NamedTreeNode.to_flat_dict flattens a subtree into a mapping of dotted domain paths to data, optionally relative to the filtered domain and bounded in depth. (!618)
 - get_target_styles takes overrides and draw_axis_components takes styles_overrides, applying a draw argument onto the resolved styles with None meaning not given. (!615)
 - The xticklabel and yticklabel styles entries carry pad (tick-label padding) and position (the axis side) wherever draw_axis_components applies explicit tick labels. (!614)
@@ -278,10 +278,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- NamedTreeNode ranks matching scopes by addressed depth before wildcard specificity, so deeper scopes no longer lose to shallower entries. (!620)
+- Scope resolution ranks matching scopes by addressed depth before wildcard specificity, so deeper scopes no longer lose to shallower scopes. (!620)
 - Deleting a NamedTreeNode entry clears only that value, preserving data-bearing descendants under the same path. (!620)
-- DomainStore validates and builds complete batch updates before replacing its state, so a rejected entry leaves no partial writes. (!620)
-- DomainStore membership, iteration, length and dict conversion now describe the same data-bearing domain entries. (!620)
+- ScopeMap validates complete batch updates before changing its state, so a rejected item leaves no partial writes. (!620)
 - HypoTestInverterPlot no longer legends expected bands whose quantiles are all NaN, as a result without stored toys produces; it draws the observed curves and warns instead. (!608)
 - ForestPlot draws the data replaced through load_data, instead of the frame the plot was built with. (!596)
 - BumpHunt1DPlot's draw honours the draw_legend config option, which it previously ignored. (!593)

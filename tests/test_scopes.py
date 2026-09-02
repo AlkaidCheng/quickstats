@@ -17,22 +17,28 @@ from quickstats.core.scopes import (
 
 class TestDomainNormalization(unittest.TestCase):
 
-    def test_one_domain_and_ordered_candidates_are_normalized(self):
+    def test_primary_domain_and_ordered_aliases_are_normalized(self):
         self.assertEqual(normalize_domains('a.b'), ('a.b',))
         self.assertEqual(
-            normalize_domains(['b.name', 'a.name']),
+            normalize_domains('b.name', aliases=('a.name',)),
             ('b.name', 'a.name'),
         )
 
     def test_domains_are_concrete_and_well_formed(self):
-        for domains in ([], (), ['a', None], {'a', 'b'}, iter(['a'])):
-            with self.subTest(domains=domains):
-                with self.assertRaises((TypeError, ValueError)):
-                    normalize_domains(domains)
-        for domain in ('', 'a..b', 'a.*'):
+        for domain in (None, [], (), '', 'a..b', 'a.*'):
             with self.subTest(domain=domain):
-                with self.assertRaises(ValueError):
+                with self.assertRaises((TypeError, ValueError)):
                     normalize_domains(domain)
+
+    def test_aliases_are_an_ordered_sequence_of_concrete_domains(self):
+        for aliases in (None, 'a', {'a', 'b'}, iter(['a']), ('a', None)):
+            with self.subTest(aliases=aliases):
+                with self.assertRaises(TypeError):
+                    normalize_domains('primary', aliases=aliases)
+        for alias in ('', 'a..b', 'a.*'):
+            with self.subTest(alias=alias):
+                with self.assertRaises(ValueError):
+                    normalize_domains('primary', aliases=(alias,))
 
     def test_separator_is_validated(self):
         self.assertEqual(
@@ -98,16 +104,31 @@ class TestScopeMatching(unittest.TestCase):
             ),
         )
 
-    def test_candidate_order_breaks_a_specificity_tie(self):
-        scopes = ('name', 'b.name', 'a.name')
+    def test_alias_order_breaks_a_specificity_tie(self):
+        scopes = ('contour', 'dataset_2.contour', 'run2.contour')
         self.assertEqual(
-            rank_matching_scopes(('b.name', 'a.name'), scopes),
-            ('b.name', 'a.name', 'name'),
+            rank_matching_scopes(
+                'run2.contour',
+                scopes,
+                aliases=('dataset_2.contour',),
+            ),
+            ('run2.contour', 'dataset_2.contour', 'contour'),
         )
         self.assertEqual(
-            rank_matching_scopes(('a.name', 'b.name'), scopes),
-            ('a.name', 'b.name', 'name'),
+            rank_matching_scopes(
+                'dataset_2.contour',
+                scopes,
+                aliases=('run2.contour',),
+            ),
+            ('dataset_2.contour', 'run2.contour', 'contour'),
         )
+
+    def test_domain_is_one_concrete_name(self):
+        with self.assertRaisesRegex(TypeError, 'domain must be a string'):
+            rank_matching_scopes(
+                ('run2.contour', 'dataset_2.contour'),
+                ('run2.contour', 'dataset_2.contour'),
+            )
 
     def test_scopes_must_be_strings_with_nonempty_components(self):
         for scopes in [('a', None), ('a..b',)]:
@@ -255,10 +276,36 @@ class TestScopeMap(unittest.TestCase):
         )
         self.assertEqual(
             list(scopes.iter_resolved_items(
-                ('missing', 'expected'),
+                'missing',
+                aliases=('expected',),
                 fallback=False,
             )),
             [('expected', 'default')],
+        )
+
+    def test_resolution_merges_primary_domain_and_alias_matches(self):
+        scopes = ScopeMap({
+            'contour': 'default',
+            'dataset_2.contour': 'position',
+            'run2.contour': 'dataset',
+        })
+        self.assertEqual(
+            scopes.matching_scopes(
+                'run2.contour',
+                aliases=('dataset_2.contour',),
+            ),
+            ('run2.contour', 'dataset_2.contour', 'contour'),
+        )
+        self.assertEqual(
+            list(scopes.iter_resolved_items(
+                'run2.contour',
+                aliases=('dataset_2.contour',),
+            )),
+            [
+                ('run2.contour', 'dataset'),
+                ('dataset_2.contour', 'position'),
+                ('contour', 'default'),
+            ],
         )
 
     def test_repr_records_nondefault_syntax(self):
@@ -269,15 +316,17 @@ class TestScopeMap(unittest.TestCase):
         )
 
     def test_public_type_hints_resolve(self):
-        for method in (
+        for public_callable in (
+            normalize_domains,
+            rank_matching_scopes,
             ScopeMap.__init__,
             ScopeMap.matching_scopes,
             ScopeMap.iter_resolved_items,
             ScopeMap.view,
             ScopeMapView.__init__,
         ):
-            with self.subTest(method=method.__qualname__):
-                self.assertTrue(get_type_hints(method))
+            with self.subTest(name=public_callable.__qualname__):
+                self.assertTrue(get_type_hints(public_callable))
 
 
 class TestScopeMapView(unittest.TestCase):

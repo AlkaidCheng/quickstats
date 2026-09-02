@@ -32,7 +32,7 @@ from typing import (
     Any, Optional, Union, TypeVar, Generic, ClassVar
 )
 from collections.abc import (
-    Iterable, Iterator, Mapping
+    Iterable, Iterator, Mapping, Sequence
 )
 from dataclasses import dataclass, replace
 from functools import lru_cache
@@ -41,7 +41,6 @@ import re
 
 from .enums import DescriptiveEnum
 from .scopes import (
-    DomainCandidates,
     normalize_domains,
     rank_matching_scopes,
     scope_applies_to,
@@ -52,23 +51,23 @@ from .type_validation import check_type
 # Type variables and aliases
 T = TypeVar('T')
 DomainType = Optional[str]
-# a resolution target: one domain, or candidate domains in order of priority
-ScopeTarget = DomainCandidates
+# A resolution target: one domain, or a primary domain followed by aliases.
+ScopeTarget = Union[Sequence[str], str]
 
 
 def as_domains(domain: Optional[ScopeTarget]) -> tuple[str, ...]:
-    """Return the candidate domains of a resolution target in priority order.
+    """Return a resolution target's primary domain and aliases.
 
     Parameters
     ----------
     domain : Optional[str or sequence of str]
-        One domain, or candidate domains in order of priority. None means
-        no target was given.
+        One domain, or a nonempty sequence containing the primary domain
+        followed by its aliases. None means no target was given.
 
     Returns
     -------
     Tuple[str, ...]
-        The candidates in priority order; empty for None.
+        The primary domain followed by its aliases; empty for None.
 
     Raises
     ------
@@ -80,15 +79,28 @@ def as_domains(domain: Optional[ScopeTarget]) -> tuple[str, ...]:
     --------
     >>> as_domains("a")
     ('a',)
-    >>> as_domains(["b.name", "a.name"])
-    ('b.name', 'a.name')
+    >>> as_domains(["run2.contour", "dataset_2.contour"])
+    ('run2.contour', 'dataset_2.contour')
     >>> as_domains(None)
     ()
     """
     if domain is None:
         return ()
     try:
-        return normalize_domains(domain)
+        if isinstance(domain, str):
+            return normalize_domains(domain)
+        if not isinstance(domain, Sequence):
+            raise TypeError(
+                'domain must be a string or ordered sequence of strings, '
+                f'got {type(domain).__name__}'
+            )
+        lookup_domains = tuple(domain)
+        if not lookup_domains:
+            raise ValueError('domain sequence must contain a primary domain')
+        return normalize_domains(
+            lookup_domains[0],
+            aliases=lookup_domains[1:],
+        )
     except (TypeError, ValueError) as error:
         raise ValidationError(str(error)) from error
 
@@ -989,20 +1001,18 @@ class NamedTreeNode(Generic[NodeData]):
         """
         Those scopes that address `domain`, most specific first.
 
-        `domain` may be several candidate domains rather than one, given in
-        order of priority. A scope ranks by its specificity first and by the
-        earliest candidate it addresses second, so candidates
-        ``('b.name', 'a.name')`` order ``'b.name'`` above ``'a.name'`` — the
-        two are equally specific, and the first candidate outranks the
-        second — while the less specific ``'name'``, which both candidates
-        address, stays below them. Priority separates equals; it never lifts
-        a less specific scope over a more specific one.
+        A sequence represents alternative identities for one lookup: the
+        primary domain followed by its aliases. Matching scopes from every
+        identity form one result. A scope ranks by specificity first and by
+        the earliest identity it matches second. Identity order separates
+        equally specific scopes; it never lifts a less specific scope over a
+        more specific one.
 
         Parameters
         ----------
         domain : str or sequence of str
-            The domain being addressed, or candidate domains in order of
-            priority.
+            The domain being addressed, or a sequence containing the primary
+            domain followed by aliases for the same lookup.
         scopes : str or Iterable[str], optional
             The scopes to consider, one scope or many; the tree's own
             domains by default.
@@ -1010,8 +1020,8 @@ class NamedTreeNode(Generic[NodeData]):
         Raises
         ------
         ValidationError
-            If `domain` is not one domain or an ordered, non-empty
-            sequence of domains (see :func:`as_domains`).
+            If `domain` is not one domain or an ordered, nonempty sequence of
+            domains (see :func:`as_domains`).
 
         Returns
         -------
@@ -1021,18 +1031,22 @@ class NamedTreeNode(Generic[NodeData]):
         Examples
         --------
         >>> root = NamedTreeNode[str]("root")
-        >>> root["a.name"] = "1"
-        >>> root["b.name"] = "2"
-        >>> root["name"] = "3"
-        >>> root.matching_scopes(("b.name", "a.name"))
-        ['b.name', 'a.name', 'name']
+        >>> root["run2.contour"] = "dataset"
+        >>> root["dataset_2.contour"] = "position"
+        >>> root["contour"] = "default"
+        >>> root.matching_scopes(("run2.contour", "dataset_2.contour"))
+        ['run2.contour', 'dataset_2.contour', 'contour']
         """
         if scopes is None:
             scopes = self.domains
         try:
+            lookup_domains = as_domains(domain)
+            if not lookup_domains:
+                raise ValueError('domain must not be None')
             return list(rank_matching_scopes(
-                domain,
+                lookup_domains[0],
                 scopes,
+                aliases=lookup_domains[1:],
                 separator=self.separator,
             ))
         except (TypeError, ValueError) as error:
@@ -1046,17 +1060,18 @@ class NamedTreeNode(Generic[NodeData]):
     ) -> Iterator[tuple[str, NodeData]]:
         """Yield value-bearing scopes for an object, most specific first.
 
-        `name` is appended to each candidate target before matching. With no
-        target, only the bare `name` is consulted. Each result carries its
-        scope as well as its value so callers that depend on where a value came
-        from do not need to repeat the tree lookup.
+        `name` is appended to the primary target and each alias before
+        matching. With no target, only the bare `name` is consulted. Each
+        result carries its scope as well as its value so callers that depend
+        on where a value came from do not need to repeat the tree lookup.
 
         Parameters
         ----------
         name : str
             The object name stored at the rightmost end of a domain.
         target : str or sequence of str, optional
-            One target domain, or candidate domains in priority order.
+            One target domain, or a sequence containing the primary target
+            followed by aliases for the same lookup.
         fallback : bool, default True
             Whether to include matching suffix and wildcard scopes.
 
@@ -1069,10 +1084,14 @@ class NamedTreeNode(Generic[NodeData]):
         if target is None:
             scopes = (name,)
         else:
-            candidates = tuple(
+            lookup_domains = tuple(
                 self.format(domain, name) for domain in as_domains(target)
             )
-            scopes = self.matching_scopes(candidates) if fallback else candidates
+            scopes = (
+                self.matching_scopes(lookup_domains)
+                if fallback
+                else lookup_domains
+            )
         for scope in scopes:
             value = self.get(scope, NOTSET)
             if value is not NOTSET:

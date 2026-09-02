@@ -10,6 +10,9 @@ in a scope matches characters only within one component.
 For example, the scopes ``'run2.expected'``, ``'*.expected'``, and
 ``'expected'`` all apply to the domain ``'run2.expected'``. The first is an
 exact match, while the latter two provide progressively broader fallbacks.
+A lookup may supply aliases when the same context has alternative domain
+names. The primary domain and aliases contribute one merged scope order;
+their order breaks ties only between equally specific scopes.
 """
 
 from __future__ import annotations
@@ -23,13 +26,11 @@ from typing import Any, Generic, TypeAlias, TypeVar
 
 Domain: TypeAlias = str
 Scope: TypeAlias = str
-DomainCandidates: TypeAlias = Domain | Sequence[Domain]
 ValueT = TypeVar('ValueT')
 _WILDCARD = '*'
 
 __all__ = [
     'Domain',
-    'DomainCandidates',
     'Scope',
     'ScopeMap',
     'ScopeMapView',
@@ -75,52 +76,66 @@ def _validate_path(
 
 
 def normalize_domains(
-    domains: DomainCandidates,
+    domain: Domain,
     *,
+    aliases: Sequence[Domain] = (),
     separator: str = '.',
 ) -> tuple[Domain, ...]:
-    """Normalize one domain or an ordered sequence of domains.
+    """Validate a primary domain and its ordered aliases.
 
     Parameters
     ----------
-    domains : str or sequence of str
-        One concrete domain or candidate domains in priority order.
+    domain : str
+        Primary concrete domain for a lookup.
+    aliases : sequence of str, optional
+        Alternative concrete domains for the same lookup, in priority order
+        after `domain`.
     separator : str, default='.'
         Separator between domain components.
 
     Returns
     -------
     tuple[str, ...]
-        Validated domains in priority order.
+        The validated primary domain followed by its aliases.
 
     Raises
     ------
     TypeError
-        If the input is not a string or ordered sequence of strings.
+        If `domain` is not a string or `aliases` is not an ordered sequence
+        of strings.
     ValueError
-        If no domain is supplied or a domain is malformed.
+        If a domain is malformed.
+
+    Examples
+    --------
+    >>> normalize_domains(
+    ...     'run2.contour',
+    ...     aliases=('dataset_2.contour',),
+    ... )
+    ('run2.contour', 'dataset_2.contour')
     """
     _validate_separator(separator)
-    if isinstance(domains, str):
-        candidates = (domains,)
-    elif isinstance(domains, Sequence):
-        candidates = tuple(domains)
-    else:
+    validated_domain = _validate_path(
+        domain,
+        kind='domain',
+        separator=separator,
+        allow_wildcard=False,
+    )
+    if isinstance(aliases, str) or not isinstance(aliases, Sequence):
         raise TypeError(
-            'domains must be a string or ordered sequence of strings, '
-            f'got {type(domains).__name__}'
+            'aliases must be an ordered sequence of strings, '
+            f'got {type(aliases).__name__}'
         )
-    if not candidates:
-        raise ValueError('domains must contain at least one domain')
-    return tuple(
+    validated_aliases = tuple(
         _validate_path(
-            domain,
-            kind='domain',
+            alias,
+            kind='domain alias',
             separator=separator,
             allow_wildcard=False,
         )
-        for domain in candidates
+        for alias in aliases
     )
+    return (validated_domain, *validated_aliases)
 
 
 @lru_cache(maxsize=512)
@@ -231,24 +246,30 @@ def scope_applies_to(
 
 
 def rank_matching_scopes(
-    domains: DomainCandidates,
+    domain: Domain,
     scopes: Iterable[Scope],
     *,
+    aliases: Sequence[Domain] = (),
     separator: str = '.',
 ) -> tuple[Scope, ...]:
-    """Return matching scopes from most to least specific.
+    """Return scopes matching a domain or its aliases in precedence order.
 
     Scope specificity is determined by component depth, the number of
     wildcard-bearing components, and the number of literal characters in
-    wildcard components, in that order. Candidate-domain priority and then
-    lexical scope order resolve otherwise equal matches.
+    wildcard components, in that order. Each matching scope appears once.
+    For scopes with equal specificity, the domain matched earliest in
+    ``(domain, *aliases)`` ranks first. Lexical scope order breaks any
+    remaining tie.
 
     Parameters
     ----------
-    domains : str or sequence of str
-        One concrete domain or candidate domains in priority order.
+    domain : str
+        Primary concrete domain for the lookup.
     scopes : iterable of str
         Scopes to rank.
+    aliases : sequence of str, optional
+        Alternative concrete domains for the same lookup, in priority order
+        after `domain`.
     separator : str, default='.'
         Separator between components.
 
@@ -267,15 +288,23 @@ def rank_matching_scopes(
     >>> rank_matching_scopes('alt.BM1.expected', scopes)
     ('alt.*.expected', 'BM1.expected', '*.expected', 'expected')
 
-    Candidate-domain order resolves matches with equal specificity:
+    Aliases let one lookup use alternative identities. Here a dataset name is
+    preferred to its drawing position, while ``'contour'`` is a shared
+    fallback:
 
+    >>> scopes = ('contour', 'dataset_2.contour', 'run2.contour')
     >>> rank_matching_scopes(
-    ...     ('b.expected', 'a.expected'),
-    ...     ('a.expected', 'b.expected'),
+    ...     'run2.contour',
+    ...     scopes,
+    ...     aliases=('dataset_2.contour',),
     ... )
-    ('b.expected', 'a.expected')
+    ('run2.contour', 'dataset_2.contour', 'contour')
     """
-    candidates = normalize_domains(domains, separator=separator)
+    lookup_domains = normalize_domains(
+        domain,
+        aliases=aliases,
+        separator=separator,
+    )
     available_scopes = (scopes,) if isinstance(scopes, str) else tuple(scopes)
     parsed_scopes = {}
     for scope in available_scopes:
@@ -288,8 +317,8 @@ def rank_matching_scopes(
         parsed_scopes[validated_scope] = _parse_scope(validated_scope, separator)
 
     ranked: dict[Scope, tuple[int, int, int, int, str]] = {}
-    for priority, candidate in enumerate(candidates):
-        domain_components = tuple(candidate.split(separator))
+    for priority, lookup_domain in enumerate(lookup_domains):
+        domain_components = tuple(lookup_domain.split(separator))
         for scope, (scope_pattern, specificity) in parsed_scopes.items():
             if scope in ranked:
                 continue
@@ -302,13 +331,13 @@ def rank_matching_scopes(
 class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
     """Map scope selectors to values and resolve them against domains.
 
-    Scopes are selectors stored as mapping keys. Domains are concrete lookup
-    names passed to the resolution methods. The mapping surface follows normal
-    mutable-mapping semantics. Structural prefixes are not keys, explicit
-    ``None`` values are retained, and iteration follows insertion order. Batch
-    updates are all-or-nothing if validation fails. Stored values are not
-    copied, and the mapping is not thread-safe. The ``'*'`` wildcard matches
-    characters within one scope component.
+    Scopes are selectors stored as mapping keys. A resolution supplies one
+    primary domain and may supply ordered aliases for the same lookup. The
+    mapping surface follows normal mutable-mapping semantics. Structural
+    prefixes are not keys, explicit ``None`` values are retained, and iteration
+    follows insertion order. Batch updates are all-or-nothing if validation
+    fails. Stored values are not copied, and the mapping is not thread-safe.
+    The ``'*'`` wildcard matches characters within one scope component.
 
     Parameters
     ----------
@@ -456,46 +485,76 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
 
     def matching_scopes(
         self,
-        domains: DomainCandidates,
+        domain: Domain,
         scopes: Iterable[Scope] | None = None,
+        *,
+        aliases: Sequence[Domain] = (),
     ) -> tuple[Scope, ...]:
-        """Return matching scopes from most to least specific."""
+        """Return scopes matching a domain or its aliases.
+
+        Matches across all supplied domain identities are merged into one
+        precedence order, with each scope returned once.
+
+        Parameters
+        ----------
+        domain : str
+            Primary concrete domain for the lookup.
+        scopes : iterable of str, optional
+            Scopes to rank. The mapping's keys are used by default.
+        aliases : sequence of str, optional
+            Alternative concrete domains for the same lookup, in priority
+            order after `domain`.
+
+        Returns
+        -------
+        tuple[str, ...]
+            Matching scopes in precedence order.
+        """
         available_scopes = self if scopes is None else scopes
         return rank_matching_scopes(
-            domains,
+            domain,
             available_scopes,
+            aliases=aliases,
             separator=self.separator,
         )
 
     def iter_resolved_items(
         self,
-        domains: DomainCandidates,
+        domain: Domain,
         *,
+        aliases: Sequence[Domain] = (),
         fallback: bool = True,
     ) -> Iterator[tuple[Scope, ValueT]]:
         """Yield matching scope-value items in resolution order.
 
         Parameters
         ----------
-        domains : str or sequence of str
-            One concrete domain or candidate domains in priority order.
+        domain : str
+            Primary concrete domain for the lookup.
+        aliases : sequence of str, optional
+            Alternative concrete domains for the same lookup, in priority
+            order after `domain`.
         fallback : bool, default=True
             Resolve suffix and wildcard scopes. If false, yield only exact
-            candidate-domain keys.
+            keys for `domain` and its aliases.
 
         Yields
         ------
         tuple[str, ValueT]
             Matching scope and stored value in resolution order.
         """
-        candidates = normalize_domains(
-            domains,
-            separator=self.separator,
-        )
         if fallback:
-            resolved_scopes = self.matching_scopes(candidates)
+            resolved_scopes = self.matching_scopes(
+                domain,
+                aliases=aliases,
+            )
         else:
-            resolved_scopes = tuple(dict.fromkeys(candidates))
+            lookup_domains = normalize_domains(
+                domain,
+                aliases=aliases,
+                separator=self.separator,
+            )
+            resolved_scopes = tuple(dict.fromkeys(lookup_domains))
         for scope in resolved_scopes:
             if scope in self._values_by_scope:
                 yield scope, self._values_by_scope[scope]

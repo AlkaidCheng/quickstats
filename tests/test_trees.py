@@ -344,39 +344,64 @@ class TestScopeResolution(unittest.TestCase):
     def test_the_order_is_total_for_equal_length_scopes(self):
         self.assertEqual(self.order('ab', ['*b', 'a*']), ['*b', 'a*'])
 
-    # --- candidate domains ---
+    # --- domain aliases ---
 
-    def test_candidate_domains_break_a_specificity_tie(self):
-        # equally specific scopes are separated by the order their domains
-        # are given, so the first candidate outranks the second
-        scopes = ['name', 'b.name', 'a.name']
-        self.assertEqual(self.order(('b.name', 'a.name'), scopes),
-                         ['b.name', 'a.name', 'name'])
-        self.assertEqual(self.order(('a.name', 'b.name'), scopes),
-                         ['a.name', 'b.name', 'name'])
+    def test_alias_order_breaks_a_specificity_tie(self):
+        scopes = ['contour', 'dataset_2.contour', 'run2.contour']
+        self.assertEqual(
+            self.order(('run2.contour', 'dataset_2.contour'), scopes),
+            ['run2.contour', 'dataset_2.contour', 'contour'],
+        )
+        self.assertEqual(
+            self.order(('dataset_2.contour', 'run2.contour'), scopes),
+            ['dataset_2.contour', 'run2.contour', 'contour'],
+        )
 
-    def test_candidate_priority_does_not_beat_specificity(self):
-        # priority separates equals; it never lifts a less specific scope
-        self.assertEqual(self.order(('name', 'a.name'), ['name', 'a.name']),
-                         ['a.name', 'name'])
+    def test_alias_priority_does_not_beat_specificity(self):
+        self.assertEqual(
+            self.order(
+                ('run2.contour', 'dataset_2.contour'),
+                ['contour', 'dataset_2.contour'],
+            ),
+            ['dataset_2.contour', 'contour'],
+        )
 
-    def test_equal_scopes_order_by_the_earlier_candidate(self):
-        self.assertEqual(self.order(('b.name', 'a.name'), ['name', 'b.*', 'a.*']),
-                         ['b.*', 'a.*', 'name'])
+    def test_equal_scopes_order_by_the_earlier_identity(self):
+        self.assertEqual(
+            self.order(
+                ('run2.contour', 'dataset_2.contour'),
+                ['contour', 'dataset_2.*', 'run2.*'],
+            ),
+            ['run2.*', 'dataset_2.*', 'contour'],
+        )
 
     def test_the_tree_domains_are_the_default_scopes(self):
-        for domain in ('a.name', 'b.name', 'name'):
+        for domain in ('run2.contour', 'dataset_2.contour', 'contour'):
             self.tree[domain] = domain
-        self.assertEqual(self.tree.matching_scopes(('b.name', 'a.name')),
-                         ['b.name', 'a.name', 'name'])
+        self.assertEqual(
+            self.tree.matching_scopes(
+                ('run2.contour', 'dataset_2.contour')
+            ),
+            ['run2.contour', 'dataset_2.contour', 'contour'],
+        )
 
     def test_target_items_include_the_scope_and_stored_value(self):
-        for domain, value in [('a.name', 'A'), ('b.name', 'B'),
-                              ('name', 'default')]:
+        for domain, value in [
+            ('run2.contour', 'dataset'),
+            ('dataset_2.contour', 'position'),
+            ('contour', 'default'),
+        ]:
             self.tree[domain] = value
         self.assertEqual(
-            list(self.tree.iter_target_items('name', ('b', 'a'))),
-            [('b.name', 'B'), ('a.name', 'A'), ('name', 'default')],
+            list(self.tree.iter_target_items(
+                'contour',
+                ('run2', 'dataset_2'),
+            )),
+            [
+                ('run2.contour', 'dataset'),
+                ('dataset_2.contour', 'position'),
+                ('contour', 'default'),
+            ],
         )
 
     def test_target_items_preserve_none_and_skip_dataless_nodes(self):
@@ -441,7 +466,7 @@ class TestScopeResolution(unittest.TestCase):
         # against is an ordinary outcome of filtering
         self.assertEqual(self.tree.matching_scopes('a.b', scopes=[]), [])
 
-    def test_candidates_must_carry_an_order(self):
+    def test_aliases_must_carry_an_order(self):
         # priority is positional, so a container with no order cannot
         # express one
         for unordered in ({'a.name', 'b.name'}, iter(['a.name'])):
@@ -451,7 +476,7 @@ class TestScopeResolution(unittest.TestCase):
             ):
                 as_domains(unordered)
 
-    def test_candidates_must_be_strings(self):
+    def test_domain_and_aliases_must_be_strings(self):
         with self.assertRaises(ValidationError):
             as_domains([1])
         with self.assertRaises(ValidationError):

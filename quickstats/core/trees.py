@@ -62,7 +62,7 @@ def _parse_scope(
     pinned = sum(len(component.replace(wildcard, '')) for component in components
                  if wildcard in component)
     specificity = (
-        -(len(components) - wildcard_count),
+        -len(components),
         wildcard_count,
         -pinned,
         scope,

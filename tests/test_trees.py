@@ -344,9 +344,9 @@ class TestScopeResolution(unittest.TestCase):
     def test_the_order_is_total_for_equal_length_scopes(self):
         self.assertEqual(self.order('ab', ['*b', 'a*']), ['*b', 'a*'])
 
-    # --- domain aliases ---
+    # --- candidate domains ---
 
-    def test_alias_order_breaks_a_specificity_tie(self):
+    def test_candidate_order_breaks_a_specificity_tie(self):
         scopes = ['contour', 'dataset_2.contour', 'run2.contour']
         self.assertEqual(
             self.order(('run2.contour', 'dataset_2.contour'), scopes),
@@ -357,7 +357,7 @@ class TestScopeResolution(unittest.TestCase):
             ['dataset_2.contour', 'run2.contour', 'contour'],
         )
 
-    def test_alias_priority_does_not_beat_specificity(self):
+    def test_candidate_priority_does_not_beat_specificity(self):
         self.assertEqual(
             self.order(
                 ('run2.contour', 'dataset_2.contour'),
@@ -366,7 +366,7 @@ class TestScopeResolution(unittest.TestCase):
             ['dataset_2.contour', 'contour'],
         )
 
-    def test_equal_scopes_order_by_the_earlier_identity(self):
+    def test_equal_scopes_order_by_the_earlier_candidate(self):
         self.assertEqual(
             self.order(
                 ('run2.contour', 'dataset_2.contour'),
@@ -466,7 +466,7 @@ class TestScopeResolution(unittest.TestCase):
         # against is an ordinary outcome of filtering
         self.assertEqual(self.tree.matching_scopes('a.b', scopes=[]), [])
 
-    def test_aliases_must_carry_an_order(self):
+    def test_candidates_must_carry_an_order(self):
         # priority is positional, so a container with no order cannot
         # express one
         for unordered in ({'a.name', 'b.name'}, iter(['a.name'])):
@@ -476,11 +476,17 @@ class TestScopeResolution(unittest.TestCase):
             ):
                 as_domains(unordered)
 
-    def test_domain_and_aliases_must_be_strings(self):
+    def test_candidate_domains_must_be_strings(self):
         with self.assertRaises(ValidationError):
             as_domains([1])
         with self.assertRaises(ValidationError):
             as_domains(['a.name', None])
+
+    def test_candidate_domains_need_not_be_aliases(self):
+        self.assertEqual(
+            as_domains(['2sigma', 'dataset_1.2sigma']),
+            ('2sigma', 'dataset_1.2sigma'),
+        )
 
     def test_a_separator_carrying_the_wildcard_is_refused(self):
         # the two would be indistinguishable in a scope: a stored domain

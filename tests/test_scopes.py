@@ -40,10 +40,42 @@ class TestDomainNormalization(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     normalize_domains('primary', aliases=(alias,))
 
+    def test_aliases_have_the_same_depth_as_the_primary_domain(self):
+        for alias in ('contour', 'region.dataset_2.contour'):
+            with self.subTest(alias=alias):
+                with self.assertRaisesRegex(
+                    ValueError,
+                    'must have depth 2.*got depth',
+                ):
+                    normalize_domains(
+                        'run2.contour',
+                        aliases=(alias,),
+                    )
+
+    def test_multicomponent_aliases_share_the_final_component(self):
+        with self.assertRaisesRegex(
+            ValueError,
+            "must have final component 'contour'",
+        ):
+            normalize_domains(
+                'run2.contour',
+                aliases=('dataset_2.expected',),
+            )
+
+    def test_single_component_aliases_may_have_different_names(self):
+        self.assertEqual(
+            normalize_domains('run2', aliases=('dataset_2',)),
+            ('run2', 'dataset_2'),
+        )
+
     def test_separator_is_validated(self):
         self.assertEqual(
-            normalize_domains('a/b', separator='/'),
-            ('a/b',),
+            normalize_domains(
+                'run2/contour',
+                aliases=('dataset_2/contour',),
+                separator='/',
+            ),
+            ('run2/contour', 'dataset_2/contour'),
         )
         for separator in ('', '*', '.*'):
             with self.subTest(separator=separator):
@@ -307,6 +339,19 @@ class TestScopeMap(unittest.TestCase):
                 ('contour', 'default'),
             ],
         )
+
+    def test_resolution_rejects_structurally_incompatible_aliases(self):
+        with self.assertRaisesRegex(ValueError, 'must have depth 2'):
+            self.scopes.matching_scopes(
+                'run2.plot',
+                aliases=('plot',),
+            )
+        with self.assertRaisesRegex(ValueError, 'final component'):
+            list(self.scopes.iter_resolved_items(
+                'run2.plot',
+                aliases=('dataset_2.text',),
+                fallback=False,
+            ))
 
     def test_repr_records_nondefault_syntax(self):
         scopes = ScopeMap({'a/b': 1}, separator='/')

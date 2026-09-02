@@ -11,8 +11,11 @@ For example, the scopes ``'run2.expected'``, ``'*.expected'``, and
 ``'expected'`` all apply to the domain ``'run2.expected'``. The first is an
 exact match, while the latter two provide progressively broader fallbacks.
 A lookup may supply aliases when the same context has alternative domain
-names. The primary domain and aliases contribute one merged scope order;
-their order breaks ties only between equally specific scopes.
+names. Every alias has the same component depth as the primary domain. For a
+multi-component domain, every alias also has the same final component, so all
+identities address the same object. The primary domain and aliases contribute
+one merged scope order; their order breaks ties only between equally specific
+scopes.
 """
 
 from __future__ import annotations
@@ -89,7 +92,9 @@ def normalize_domains(
         Primary concrete domain for a lookup.
     aliases : sequence of str, optional
         Alternative concrete domains for the same lookup, in priority order
-        after `domain`.
+        after `domain`. Each alias must have the same component depth as
+        `domain`. If `domain` has multiple components, each alias must also
+        have the same final component.
     separator : str, default='.'
         Separator between domain components.
 
@@ -104,7 +109,8 @@ def normalize_domains(
         If `domain` is not a string or `aliases` is not an ordered sequence
         of strings.
     ValueError
-        If a domain is malformed.
+        If a domain is malformed or an alias does not preserve the required
+        depth or final component.
 
     Examples
     --------
@@ -126,15 +132,35 @@ def normalize_domains(
             'aliases must be an ordered sequence of strings, '
             f'got {type(aliases).__name__}'
         )
-    validated_aliases = tuple(
-        _validate_path(
+    domain_components = tuple(validated_domain.split(separator))
+    domain_depth = len(domain_components)
+    final_component = domain_components[-1]
+    validated_aliases = []
+    for alias in aliases:
+        validated_alias = _validate_path(
             alias,
             kind='domain alias',
             separator=separator,
             allow_wildcard=False,
         )
-        for alias in aliases
-    )
+        alias_components = tuple(validated_alias.split(separator))
+        alias_depth = len(alias_components)
+        if alias_depth != domain_depth:
+            raise ValueError(
+                f'domain alias {validated_alias!r} must have depth '
+                f'{domain_depth} to match domain {validated_domain!r}; '
+                f'got depth {alias_depth}'
+            )
+        if (
+            domain_depth > 1
+            and alias_components[-1] != final_component
+        ):
+            raise ValueError(
+                f'domain alias {validated_alias!r} must have final component '
+                f'{final_component!r} to match domain '
+                f'{validated_domain!r}'
+            )
+        validated_aliases.append(validated_alias)
     return (validated_domain, *validated_aliases)
 
 
@@ -245,6 +271,46 @@ def scope_applies_to(
     )
 
 
+def _rank_scopes_for_domains(
+    domains: Sequence[Domain],
+    scopes: Iterable[Scope],
+    *,
+    separator: str = '.',
+) -> tuple[Scope, ...]:
+    """Rank scopes across preordered domains without alias constraints."""
+    _validate_separator(separator)
+    lookup_domains = tuple(
+        _validate_path(
+            domain,
+            kind='domain',
+            separator=separator,
+            allow_wildcard=False,
+        )
+        for domain in domains
+    )
+    available_scopes = (scopes,) if isinstance(scopes, str) else tuple(scopes)
+    parsed_scopes = {}
+    for scope in available_scopes:
+        validated_scope = _validate_path(
+            scope,
+            kind='scope',
+            separator=separator,
+            allow_wildcard=True,
+        )
+        parsed_scopes[validated_scope] = _parse_scope(validated_scope, separator)
+
+    ranked: dict[Scope, tuple[int, int, int, int, str]] = {}
+    for priority, lookup_domain in enumerate(lookup_domains):
+        domain_components = tuple(lookup_domain.split(separator))
+        for scope, (scope_pattern, specificity) in parsed_scopes.items():
+            if scope in ranked:
+                continue
+            if not _parsed_scope_applies_to(domain_components, scope_pattern):
+                continue
+            ranked[scope] = (*specificity[:-1], priority, specificity[-1])
+    return tuple(sorted(ranked, key=ranked.__getitem__))
+
+
 def rank_matching_scopes(
     domain: Domain,
     scopes: Iterable[Scope],
@@ -269,7 +335,9 @@ def rank_matching_scopes(
         Scopes to rank.
     aliases : sequence of str, optional
         Alternative concrete domains for the same lookup, in priority order
-        after `domain`.
+        after `domain`. Each alias must have the same component depth as
+        `domain`. Multi-component aliases must also have the same final
+        component.
     separator : str, default='.'
         Separator between components.
 
@@ -305,39 +373,25 @@ def rank_matching_scopes(
         aliases=aliases,
         separator=separator,
     )
-    available_scopes = (scopes,) if isinstance(scopes, str) else tuple(scopes)
-    parsed_scopes = {}
-    for scope in available_scopes:
-        validated_scope = _validate_path(
-            scope,
-            kind='scope',
-            separator=separator,
-            allow_wildcard=True,
-        )
-        parsed_scopes[validated_scope] = _parse_scope(validated_scope, separator)
-
-    ranked: dict[Scope, tuple[int, int, int, int, str]] = {}
-    for priority, lookup_domain in enumerate(lookup_domains):
-        domain_components = tuple(lookup_domain.split(separator))
-        for scope, (scope_pattern, specificity) in parsed_scopes.items():
-            if scope in ranked:
-                continue
-            if not _parsed_scope_applies_to(domain_components, scope_pattern):
-                continue
-            ranked[scope] = (*specificity[:-1], priority, specificity[-1])
-    return tuple(sorted(ranked, key=ranked.__getitem__))
+    return _rank_scopes_for_domains(
+        lookup_domains,
+        scopes,
+        separator=separator,
+    )
 
 
 class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
     """Map scope selectors to values and resolve them against domains.
 
     Scopes are selectors stored as mapping keys. A resolution supplies one
-    primary domain and may supply ordered aliases for the same lookup. The
-    mapping surface follows normal mutable-mapping semantics. Structural
-    prefixes are not keys, explicit ``None`` values are retained, and iteration
-    follows insertion order. Batch updates are all-or-nothing if validation
-    fails. Stored values are not copied, and the mapping is not thread-safe.
-    The ``'*'`` wildcard matches characters within one scope component.
+    primary domain and may supply ordered aliases for the same lookup. Aliases
+    preserve the domain depth and, for multi-component domains, the final
+    component. The mapping surface follows normal mutable-mapping semantics.
+    Structural prefixes are not keys, explicit ``None`` values are retained,
+    and iteration follows insertion order. Batch updates are all-or-nothing if
+    validation fails. Stored values are not copied, and the mapping is not
+    thread-safe. The ``'*'`` wildcard matches characters within one scope
+    component.
 
     Parameters
     ----------
@@ -503,7 +557,9 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
             Scopes to rank. The mapping's keys are used by default.
         aliases : sequence of str, optional
             Alternative concrete domains for the same lookup, in priority
-            order after `domain`.
+            order after `domain`. Each alias must have the same component
+            depth as `domain`. Multi-component aliases must also have the same
+            final component.
 
         Returns
         -------
@@ -533,7 +589,9 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
             Primary concrete domain for the lookup.
         aliases : sequence of str, optional
             Alternative concrete domains for the same lookup, in priority
-            order after `domain`.
+            order after `domain`. Each alias must have the same component
+            depth as `domain`. Multi-component aliases must also have the same
+            final component.
         fallback : bool, default=True
             Resolve suffix and wildcard scopes. If false, yield only exact
             keys for `domain` and its aliases.

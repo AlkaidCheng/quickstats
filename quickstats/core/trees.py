@@ -41,8 +41,8 @@ import re
 
 from .enums import DescriptiveEnum
 from .scopes import (
+    _rank_scopes_for_domains,
     normalize_domains,
-    rank_matching_scopes,
     scope_applies_to,
 )
 from .typing import NOTSET, generic_args
@@ -51,23 +51,24 @@ from .type_validation import check_type
 # Type variables and aliases
 T = TypeVar('T')
 DomainType = Optional[str]
-# A resolution target: one domain, or a primary domain followed by aliases.
+# A legacy resolution target: one domain, or ordered candidate domains.
 ScopeTarget = Union[Sequence[str], str]
 
 
 def as_domains(domain: Optional[ScopeTarget]) -> tuple[str, ...]:
-    """Return a resolution target's primary domain and aliases.
+    """Return a resolution target's candidate domains in priority order.
 
     Parameters
     ----------
     domain : Optional[str or sequence of str]
-        One domain, or a nonempty sequence containing the primary domain
-        followed by its aliases. None means no target was given.
+        One domain, or a nonempty sequence of candidate domains in priority
+        order. Candidates are independent lookup paths and need not be aliases.
+        None means no target was given.
 
     Returns
     -------
     Tuple[str, ...]
-        The primary domain followed by its aliases; empty for None.
+        The candidate domains in priority order; empty for None.
 
     Raises
     ------
@@ -79,8 +80,8 @@ def as_domains(domain: Optional[ScopeTarget]) -> tuple[str, ...]:
     --------
     >>> as_domains("a")
     ('a',)
-    >>> as_domains(["run2.contour", "dataset_2.contour"])
-    ('run2.contour', 'dataset_2.contour')
+    >>> as_domains(["2sigma", "dataset_1.2sigma"])
+    ('2sigma', 'dataset_1.2sigma')
     >>> as_domains(None)
     ()
     """
@@ -88,18 +89,19 @@ def as_domains(domain: Optional[ScopeTarget]) -> tuple[str, ...]:
         return ()
     try:
         if isinstance(domain, str):
-            return normalize_domains(domain)
-        if not isinstance(domain, Sequence):
+            lookup_domains = (domain,)
+        elif isinstance(domain, Sequence):
+            lookup_domains = tuple(domain)
+        else:
             raise TypeError(
                 'domain must be a string or ordered sequence of strings, '
                 f'got {type(domain).__name__}'
             )
-        lookup_domains = tuple(domain)
         if not lookup_domains:
-            raise ValueError('domain sequence must contain a primary domain')
-        return normalize_domains(
-            lookup_domains[0],
-            aliases=lookup_domains[1:],
+            raise ValueError('domain sequence must contain a candidate domain')
+        return tuple(
+            normalize_domains(candidate)[0]
+            for candidate in lookup_domains
         )
     except (TypeError, ValueError) as error:
         raise ValidationError(str(error)) from error
@@ -1001,18 +1003,17 @@ class NamedTreeNode(Generic[NodeData]):
         """
         Those scopes that address `domain`, most specific first.
 
-        A sequence represents alternative identities for one lookup: the
-        primary domain followed by its aliases. Matching scopes from every
-        identity form one result. A scope ranks by specificity first and by
-        the earliest identity it matches second. Identity order separates
-        equally specific scopes; it never lifts a less specific scope over a
-        more specific one.
+        A sequence represents independent candidate domains for one lookup.
+        Matching scopes from every candidate form one result. A scope ranks by
+        specificity first and by the earliest candidate it matches second.
+        Candidate order separates equally specific scopes; it never lifts a
+        less specific scope over a more specific one. Candidate domains need
+        not have the same depth or final component.
 
         Parameters
         ----------
         domain : str or sequence of str
-            The domain being addressed, or a sequence containing the primary
-            domain followed by aliases for the same lookup.
+            The domain being addressed, or candidate domains in priority order.
         scopes : str or Iterable[str], optional
             The scopes to consider, one scope or many; the tree's own
             domains by default.
@@ -1043,10 +1044,9 @@ class NamedTreeNode(Generic[NodeData]):
             lookup_domains = as_domains(domain)
             if not lookup_domains:
                 raise ValueError('domain must not be None')
-            return list(rank_matching_scopes(
-                lookup_domains[0],
+            return list(_rank_scopes_for_domains(
+                lookup_domains,
                 scopes,
-                aliases=lookup_domains[1:],
                 separator=self.separator,
             ))
         except (TypeError, ValueError) as error:
@@ -1060,18 +1060,17 @@ class NamedTreeNode(Generic[NodeData]):
     ) -> Iterator[tuple[str, NodeData]]:
         """Yield value-bearing scopes for an object, most specific first.
 
-        `name` is appended to the primary target and each alias before
-        matching. With no target, only the bare `name` is consulted. Each
-        result carries its scope as well as its value so callers that depend
-        on where a value came from do not need to repeat the tree lookup.
+        `name` is appended to each candidate target before matching. With no
+        target, only the bare `name` is consulted. Each result carries its
+        scope as well as its value so callers that depend on where a value came
+        from do not need to repeat the tree lookup.
 
         Parameters
         ----------
         name : str
             The object name stored at the rightmost end of a domain.
         target : str or sequence of str, optional
-            One target domain, or a sequence containing the primary target
-            followed by aliases for the same lookup.
+            One target domain, or candidate target domains in priority order.
         fallback : bool, default True
             Whether to include matching suffix and wildcard scopes.
 

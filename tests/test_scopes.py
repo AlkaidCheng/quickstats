@@ -180,6 +180,13 @@ class LimitedScopeMap(ScopeMap[int]):
             raise ValueError('scope values must sum to at most 10')
 
 
+class RequiredScopeMap(ScopeMap[int]):
+
+    def _validate_state(self, values_by_scope) -> None:
+        if 'required' not in values_by_scope:
+            raise ValueError("scope 'required' must be retained")
+
+
 class TestScopeMap(unittest.TestCase):
 
     def setUp(self):
@@ -254,6 +261,12 @@ class TestScopeMap(unittest.TestCase):
         self.assertEqual(dict(scopes), {'a': 3})
         scopes.update({'b': 4})
         self.assertEqual(dict(scopes), {'a': 3, 'b': 4})
+
+    def test_state_hook_validates_removals_before_writing(self):
+        scopes = RequiredScopeMap({'required': 1, 'other': 2})
+        with self.assertRaisesRegex(ValueError, "'required' must be retained"):
+            del scopes['required']
+        self.assertEqual(dict(scopes), {'required': 1, 'other': 2})
 
     def test_copy_preserves_type_configuration_and_value_identity(self):
         value = self.scopes['plot']

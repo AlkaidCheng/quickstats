@@ -440,7 +440,7 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
         """Validate one pending scope-value item."""
 
     def _validate_state(self, values_by_scope: Mapping[Scope, ValueT]) -> None:
-        """Validate the complete candidate state."""
+        """Validate the complete proposed state."""
 
     @staticmethod
     def _coerce_updates(
@@ -449,30 +449,31 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
     ) -> dict[Scope, ValueT]:
         return dict(*args, **kwargs)
 
-    def _validate_candidate(
+    def _validate_proposed_change(
         self,
         updates: Mapping[Scope, ValueT],
         removals: Iterable[Scope] = (),
     ) -> tuple[Scope, ...]:
+        """Validate a proposed mutation and return materialized removals."""
         for scope, value in updates.items():
             self._validate_scope(scope)
             self._validate_item(scope, value)
-        removed_scopes = tuple(removals)
-        for scope in removed_scopes:
+        validated_removals = tuple(removals)
+        for scope in validated_removals:
             self._validate_scope(scope)
             if scope not in self._values_by_scope:
                 raise KeyError(scope)
 
-        candidate = self._values_by_scope.copy()
-        for scope in removed_scopes:
-            del candidate[scope]
-        candidate.update(updates)
-        self._validate_state(MappingProxyType(candidate))
-        return removed_scopes
+        proposed_values_by_scope = self._values_by_scope.copy()
+        for scope in validated_removals:
+            del proposed_values_by_scope[scope]
+        proposed_values_by_scope.update(updates)
+        self._validate_state(MappingProxyType(proposed_values_by_scope))
+        return validated_removals
 
     def _remove_scopes(self, scopes: Iterable[Scope]) -> None:
-        removed_scopes = self._validate_candidate({}, scopes)
-        for scope in removed_scopes:
+        validated_removals = self._validate_proposed_change({}, scopes)
+        for scope in validated_removals:
             del self._values_by_scope[scope]
 
     def __getitem__(self, scope: Scope) -> ValueT:
@@ -504,7 +505,7 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
     def update(self, *args: Any, **kwargs: ValueT) -> None:
         """Update scope-value items after validating the complete result."""
         updates = self._coerce_updates(*args, **kwargs)
-        self._validate_candidate(updates)
+        self._validate_proposed_change(updates)
         self._values_by_scope.update(updates)
 
     def clear(self) -> None:
@@ -565,6 +566,19 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
         -------
         tuple[str, ...]
             Matching scopes in precedence order.
+
+        Examples
+        --------
+        >>> scopes = ScopeMap({
+        ...     'contour': 'default',
+        ...     'dataset_2.contour': 'position',
+        ...     'run2.contour': 'dataset',
+        ... })
+        >>> scopes.matching_scopes(
+        ...     'run2.contour',
+        ...     aliases=('dataset_2.contour',),
+        ... )
+        ('run2.contour', 'dataset_2.contour', 'contour')
         """
         available_scopes = self if scopes is None else scopes
         return rank_matching_scopes(
@@ -600,6 +614,15 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
         ------
         tuple[str, ValueT]
             Matching scope and stored value in resolution order.
+
+        Examples
+        --------
+        >>> scopes = ScopeMap({
+        ...     'plot': 'default',
+        ...     'run2.plot': 'run2',
+        ... })
+        >>> list(scopes.iter_resolved_items('run2.plot'))
+        [('run2.plot', 'run2'), ('plot', 'default')]
         """
         if fallback:
             resolved_scopes = self.matching_scopes(

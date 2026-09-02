@@ -188,6 +188,15 @@ def scope_applies_to(
     -------
     bool
         Whether the scope applies to the domain.
+
+    Examples
+    --------
+    A scope matches a suffix, while ``'*'`` stays within one component:
+
+    >>> scope_applies_to('primary.*', 'run2.primary.expected')
+    True
+    >>> scope_applies_to('primary.*', 'run2.primary.band.expected')
+    False
     """
     _validate_separator(separator)
     validated_scope = _validate_path(

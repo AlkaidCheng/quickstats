@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - NamedTreeNode supports the mapping protocol over its first-level entries: keys/items/values, casting with dict(), and deletion by domain path. (!619)
 - NamedTreeNode.view creates a live, filtered mapping view of a node's entries. (!619)
+- ScopeMap provides an insertion-ordered mutable mapping from scopes to values, with atomic batch updates, live prefix views, and deterministic resolution that prioritizes addressed depth. (!620)
 - NamedTreeNode.to_flat_dict flattens a subtree into a mapping of dotted domain paths to data, optionally relative to the filtered domain and bounded in depth. (!618)
 - get_target_styles takes overrides and draw_axis_components takes styles_overrides, applying a draw argument onto the resolved styles with None meaning not given. (!615)
 - The xticklabel and yticklabel styles entries carry pad (tick-label padding) and position (the axis side) wherever draw_axis_components applies explicit tick labels. (!614)
@@ -77,6 +78,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- NamedTreeNode.update with a plain mapping updates entries by their domain paths, while merging another tree keeps the structured behavior. (!620)
 - General2DPlot and Likelihood2DPlot draw each colorbar in its own margin strip, so the plot keeps its size, stacked colorbars clear one another's labels, and colorbar draws fit their labels like any axes. (!616)
 - The np_correlation command saves its figure as drawn, without the bounding-box crop. (!616)
 - Every plot class drawing through draw_axis_components grows its margins until the axis labels sit inside the figure, so a long mathtext label no longer runs off the canvas. (!613)
@@ -276,6 +278,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Deleting a NamedTreeNode entry clears only that value, preserving data-bearing descendants under the same path. (!620)
 - HypoTestInverterPlot no longer legends expected bands whose quantiles are all NaN, as a result without stored toys produces; it draws the observed curves and warns instead. (!608)
 - ForestPlot draws the data replaced through load_data, instead of the frame the plot was built with. (!596)
 - BumpHunt1DPlot's draw honours the draw_legend config option, which it previously ignored. (!593)

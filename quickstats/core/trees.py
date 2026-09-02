@@ -31,90 +31,44 @@ from __future__ import annotations
 from typing import (
     Any, Optional, Union, TypeVar, Generic, ClassVar
 )
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import (
+    Iterable, Iterator, Mapping, Sequence
+)
 from dataclasses import dataclass, replace
 from functools import lru_cache
 import copy
 import re
 
 from .enums import DescriptiveEnum
+from .scopes import (
+    _rank_scopes_for_domains,
+    normalize_domains,
+    scope_applies_to,
+)
 from .typing import NOTSET, generic_args
 from .type_validation import check_type
 
 # Type variables and aliases
 T = TypeVar('T')
 DomainType = Optional[str]
-# a resolution target: one domain, or candidate domains in order of priority
+# A legacy resolution target: one domain, or ordered candidate domains.
 ScopeTarget = Union[Sequence[str], str]
 
 
-@lru_cache(maxsize=512)
-def _parse_scope(
-    scope: str,
-    separator: str,
-    wildcard: str,
-) -> tuple[tuple[tuple[str, ...], ...], tuple[int, int, int, str]]:
-    """Parse a scope into component patterns and its specificity."""
-    components = scope.split(separator)
-    patterns = tuple(tuple(component.split(wildcard))
-                     for component in components)
-    wildcard_count = sum(wildcard in component for component in components)
-    pinned = sum(len(component.replace(wildcard, '')) for component in components
-                 if wildcard in component)
-    specificity = (
-        -(len(components) - wildcard_count),
-        wildcard_count,
-        -pinned,
-        scope,
-    )
-    return patterns, specificity
-
-
-def _wildcard_matches(value: str, pattern: tuple[str, ...]) -> bool:
-    """Match one component against a split wildcard pattern."""
-    assert len(pattern) > 1, 'pattern must contain a wildcard'
-    if not value.startswith(pattern[0]):
-        return False
-    position = len(pattern[0])
-    for literal in pattern[1:-1]:
-        position = value.find(literal, position)
-        if position < 0:
-            return False
-        position += len(literal)
-    return value.endswith(pattern[-1], position)
-
-
-def _parsed_scope_matches(
-    domain: tuple[str, ...],
-    scope: tuple[tuple[str, ...], ...],
-) -> bool:
-    """Match a parsed scope against an equal-length domain suffix."""
-    if len(scope) > len(domain):
-        return False
-    offset = len(domain) - len(scope)
-    for index, pattern in enumerate(scope):
-        value = domain[offset + index]
-        if len(pattern) == 1:
-            if value != pattern[0]:
-                return False
-        elif not _wildcard_matches(value, pattern):
-            return False
-    return True
-
-
 def as_domains(domain: Optional[ScopeTarget]) -> tuple[str, ...]:
-    """Return the candidate domains of a resolution target in priority order.
+    """Return a resolution target's candidate domains in priority order.
 
     Parameters
     ----------
     domain : Optional[str or sequence of str]
-        One domain, or candidate domains in order of priority. None means
-        no target was given.
+        One domain, or a nonempty sequence of candidate domains in priority
+        order. Candidates are independent lookup paths and need not be aliases.
+        None means no target was given.
 
     Returns
     -------
     Tuple[str, ...]
-        The candidates in priority order; empty for None.
+        The candidate domains in priority order; empty for None.
 
     Raises
     ------
@@ -126,33 +80,31 @@ def as_domains(domain: Optional[ScopeTarget]) -> tuple[str, ...]:
     --------
     >>> as_domains("a")
     ('a',)
-    >>> as_domains(["b.name", "a.name"])
-    ('b.name', 'a.name')
+    >>> as_domains(["2sigma", "dataset_1.2sigma"])
+    ('2sigma', 'dataset_1.2sigma')
     >>> as_domains(None)
     ()
     """
     if domain is None:
         return ()
-    if isinstance(domain, str):
-        return (domain,)
-    if not isinstance(domain, Sequence):
-        raise ValidationError(
-            'candidate domains must be a string or ordered sequence of '
-            f'strings, got {type(domain).__name__}'
+    try:
+        if isinstance(domain, str):
+            lookup_domains = (domain,)
+        elif isinstance(domain, Sequence):
+            lookup_domains = tuple(domain)
+        else:
+            raise TypeError(
+                'domain must be a string or ordered sequence of strings, '
+                f'got {type(domain).__name__}'
+            )
+        if not lookup_domains:
+            raise ValueError('domain sequence must contain a candidate domain')
+        return tuple(
+            normalize_domains(candidate)[0]
+            for candidate in lookup_domains
         )
-    candidates = tuple(domain)
-    if not candidates:
-        raise ValidationError(
-            'a resolution target names no domain; pass None to resolve '
-            'without one'
-        )
-    invalid = [candidate for candidate in candidates
-               if not isinstance(candidate, str)]
-    if invalid:
-        raise ValidationError(
-            f'candidate domains must be strings, got {invalid!r}'
-        )
-    return candidates
+    except (TypeError, ValueError) as error:
+        raise ValidationError(str(error)) from error
 
 
 NodeData = TypeVar('NodeData')
@@ -496,6 +448,8 @@ class NamedTreeNode(Generic[NodeData]):
         >>> print(node.data)
         'new_data'
         """
+        if isinstance(other, dict):
+            other = self.from_dict(other)
         self.update(other)
         return self
 
@@ -607,17 +561,22 @@ class NamedTreeNode(Generic[NodeData]):
 
     def __delitem__(self, domain: str) -> None:
         """
-        Remove the node at a domain, along with its subtree.
+        Remove the entry at a domain.
+
+        The node's data is cleared and the node pruned when no deeper
+        domains hang off it, so deleting an entry never removes another
+        entry's scope; a whole subtree is removed with
+        :meth:`remove_child`.
 
         Parameters
         ----------
         domain : str
-            Domain path of the node to remove
+            Domain path of the entry to remove
 
         Raises
         ------
         KeyError
-            If the domain doesn't exist
+            If the domain holds no entry
 
         Examples
         --------
@@ -627,10 +586,19 @@ class NamedTreeNode(Generic[NodeData]):
         >>> print("a.b" in root)
         False
         """
-        scope, _, name = domain.rpartition(self._separator)
-        parent = self.traverse_domain(scope) if scope else self
-        if parent is None or parent.remove_child(name) is None:
+        try:
+            node = self.traverse_domain(domain, create=False)
+        except DomainError:
+            node = None
+        if node is None or node is self or node._data is NOTSET:
             raise KeyError(domain)
+        node._data = NOTSET
+        current = node
+        while (current._parent is not None and not current._children
+               and current._data is NOTSET):
+            parent = current._parent
+            parent.remove_child(current.name)
+            current = parent
 
     def keys(self) -> Iterator[str]:
         """
@@ -1021,44 +989,11 @@ class NamedTreeNode(Generic[NodeData]):
         >>> root.scope_matches("a.b.c", "a.b")
         False
         """
-        scope_pattern, _ = _parse_scope(scope, self.separator, self.WILDCARD)
-        return _parsed_scope_matches(
-            tuple(domain.split(self.separator)),
-            scope_pattern,
+        return scope_applies_to(
+            scope,
+            domain,
+            separator=self.separator,
         )
-
-    def _scope_specificity(self, scope: str) -> tuple[int, int, int, str]:
-        """
-        The sort key ordering scopes most-specific first.
-
-        Specificity is structural, compared in order:
-
-        1. more **exact** components (whole levels spelled out);
-        2. then fewer **wildcard** components, so an exact scope beats a
-           same-depth wildcard (``'b.c'`` over ``'a.*.c'``);
-        3. then more literal characters *inside* the wildcard components, so
-           a partial wildcard pins more than a bare one (``'obs_*'`` over
-           ``'*'``);
-        4. then the scope itself, so the order is total.
-
-        A wildcard-free scope set orders as a plain suffix cascade
-        (``'a.b.c'`` before ``'b.c'`` before ``'c'``), and a wildcard pinning
-        more components beats a bare leaf (``'a.*.c'`` over ``'c'``). Only
-        whole-component structure and the literals within a wildcard
-        component enter the key, so two scopes order by their shape rather
-        than by the particular names filling their exact components.
-
-        Parameters
-        ----------
-        scope : str
-            The scope to score.
-
-        Returns
-        -------
-        tuple
-            A sort key ordering scopes most-specific first.
-        """
-        return _parse_scope(scope, self.separator, self.WILDCARD)[1]
 
     def matching_scopes(
         self,
@@ -1068,20 +1003,17 @@ class NamedTreeNode(Generic[NodeData]):
         """
         Those scopes that address `domain`, most specific first.
 
-        `domain` may be several candidate domains rather than one, given in
-        order of priority. A scope ranks by its specificity first and by the
-        earliest candidate it addresses second, so candidates
-        ``('b.name', 'a.name')`` order ``'b.name'`` above ``'a.name'`` — the
-        two are equally specific, and the first candidate outranks the
-        second — while the less specific ``'name'``, which both candidates
-        address, stays below them. Priority separates equals; it never lifts
-        a less specific scope over a more specific one.
+        A sequence represents independent candidate domains for one lookup.
+        Matching scopes from every candidate form one result. A scope ranks by
+        specificity first and by the earliest candidate it matches second.
+        Candidate order separates equally specific scopes; it never lifts a
+        less specific scope over a more specific one. Candidate domains need
+        not have the same depth or final component.
 
         Parameters
         ----------
         domain : str or sequence of str
-            The domain being addressed, or candidate domains in order of
-            priority.
+            The domain being addressed, or candidate domains in priority order.
         scopes : str or Iterable[str], optional
             The scopes to consider, one scope or many; the tree's own
             domains by default.
@@ -1089,8 +1021,8 @@ class NamedTreeNode(Generic[NodeData]):
         Raises
         ------
         ValidationError
-            If `domain` is not one domain or an ordered, non-empty
-            sequence of domains (see :func:`as_domains`).
+            If `domain` is not one domain or an ordered, nonempty sequence of
+            domains (see :func:`as_domains`).
 
         Returns
         -------
@@ -1100,32 +1032,25 @@ class NamedTreeNode(Generic[NodeData]):
         Examples
         --------
         >>> root = NamedTreeNode[str]("root")
-        >>> root["a.name"] = "1"
-        >>> root["b.name"] = "2"
-        >>> root["name"] = "3"
-        >>> root.matching_scopes(("b.name", "a.name"))
-        ['b.name', 'a.name', 'name']
+        >>> root["run2.contour"] = "dataset"
+        >>> root["dataset_2.contour"] = "position"
+        >>> root["contour"] = "default"
+        >>> root.matching_scopes(("run2.contour", "dataset_2.contour"))
+        ['run2.contour', 'dataset_2.contour', 'contour']
         """
-        candidates = as_domains(domain)
         if scopes is None:
             scopes = self.domains
-        # one scope may be given on its own, as one domain may
-        scopes = [scopes] if isinstance(scopes, str) else list(scopes)
-        parsed_scopes = {
-            scope: _parse_scope(scope, self.separator, self.WILDCARD)
-            for scope in scopes
-        }
-        ranked: dict[str, tuple[int, int, int, int, str]] = {}
-        for priority, candidate in enumerate(candidates):
-            components = tuple(candidate.split(self.separator))
-            for scope, (scope_pattern, specificity) in parsed_scopes.items():
-                if scope in ranked or not _parsed_scope_matches(
-                    components,
-                    scope_pattern,
-                ):
-                    continue
-                ranked[scope] = (*specificity[:-1], priority, specificity[-1])
-        return sorted(ranked, key=ranked.__getitem__)
+        try:
+            lookup_domains = as_domains(domain)
+            if not lookup_domains:
+                raise ValueError('domain must not be None')
+            return list(_rank_scopes_for_domains(
+                lookup_domains,
+                scopes,
+                separator=self.separator,
+            ))
+        except (TypeError, ValueError) as error:
+            raise ValidationError(str(error)) from error
 
     def iter_target_items(
         self,
@@ -1145,7 +1070,7 @@ class NamedTreeNode(Generic[NodeData]):
         name : str
             The object name stored at the rightmost end of a domain.
         target : str or sequence of str, optional
-            One target domain, or candidate domains in priority order.
+            One target domain, or candidate target domains in priority order.
         fallback : bool, default True
             Whether to include matching suffix and wildcard scopes.
 
@@ -1158,10 +1083,14 @@ class NamedTreeNode(Generic[NodeData]):
         if target is None:
             scopes = (name,)
         else:
-            candidates = tuple(
+            lookup_domains = tuple(
                 self.format(domain, name) for domain in as_domains(target)
             )
-            scopes = self.matching_scopes(candidates) if fallback else candidates
+            scopes = (
+                self.matching_scopes(lookup_domains)
+                if fallback
+                else lookup_domains
+            )
         for scope in scopes:
             value = self.get(scope, NOTSET)
             if value is not NOTSET:
@@ -1639,32 +1568,38 @@ class NamedTreeNode(Generic[NodeData]):
 
     def update(
         self,
-        other: Union[NamedTreeNode[NodeData], dict[str, Any]]
+        other: Union[NamedTreeNode[NodeData], Mapping[str, Any]]
     ) -> None:
         """
-        Update the tree with another tree or dictionary.
+        Update the tree with another tree, or with a mapping of entries.
+
+        A mapping updates entry by entry, like ``dict.update``: each key
+        is a domain path whose entry is set to the value, and a ``None``
+        key sets this node's own data (the :meth:`from_mapping`
+        convention). Another tree merges structurally, children included.
 
         Parameters
         ----------
-        other : Union[NamedTreeNode[NodeData], Dict[str, Any]]
+        other : Union[NamedTreeNode[NodeData], Mapping[str, Any]]
             The source to update from
 
         Examples
         --------
         >>> root = NamedTreeNode[str]("root")
-        >>> root.update({
-        ...     "name": "root",
-        ...     "data": "new_data",
-        ...     "children": {
-        ...         "child": {"name": "child", "data": "child_data"}
-        ...     }
-        ... })
+        >>> root.update({"child": "child_data", "a.b": "nested"})
+        >>> root.get("a.b")
+        'nested'
         """
-        if isinstance(other, dict):
-            other = self.from_dict(other)
-        elif not isinstance(other, NamedTreeNode):
+        if isinstance(other, Mapping):
+            for key, value in other.items():
+                if key is None:
+                    self.set(value)
+                else:
+                    self[key] = value
+            return
+        if not isinstance(other, NamedTreeNode):
             raise TypeError(
-                "Expected NamedTreeNode or dict, "
+                "Expected NamedTreeNode or Mapping, "
                 f"got {type(other).__name__}"
             )
 
@@ -1983,6 +1918,10 @@ class NodeView(Generic[NodeData]):
             return self[key]
         except KeyError:
             return default
+
+    def update(self, *args, **kwargs) -> None:
+        for key, value in dict(*args, **kwargs).items():
+            self[key] = value
 
     def keys(self) -> Iterator[str]:
         yield from self._entries()

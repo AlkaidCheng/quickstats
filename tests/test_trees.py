@@ -12,7 +12,6 @@ from quickstats.core.trees import (
     DomainError,
     as_domains
 )
-
 class TestNodeConfig(unittest.TestCase):
     """Test NodeConfig functionality."""
 
@@ -238,7 +237,7 @@ class TestTreeDataTypes(unittest.TestCase):
 class TestScopeResolution(unittest.TestCase):
     """A scope addresses a domain when it matches any suffix of it, with the
     wildcard matching characters within one component; specificity is how
-    much of the domain the scope spells out."""
+    much of the domain the scope addresses."""
 
     def setUp(self):
         self.tree = NamedTreeNode[str]("root")
@@ -249,24 +248,32 @@ class TestScopeResolution(unittest.TestCase):
     # --- the ordering rule ---
 
     def test_scopes_order_by_structural_specificity(self):
-        # exact full wins; then the bare exact leaf '1sigma' (1 literal
-        # component, no wildcard) beats the same-depth wildcards
+        # the exact full scope wins; the same-depth wildcards follow, by
+        # pinned literals; the bare leaf '1sigma' addresses least and
+        # comes last
         scopes = ['1sigma', 'primary.*', 'primary.*sigma', 'primary.1sigma']
         self.assertEqual(
             self.order('primary.1sigma', scopes),
-            ['primary.1sigma', '1sigma', 'primary.*sigma', 'primary.*'])
+            ['primary.1sigma', 'primary.*sigma', 'primary.*', '1sigma'])
 
     def test_an_exact_scope_beats_a_same_depth_wildcard(self):
         self.assertEqual(
+            self.order('alt.BM1.1sigma', ['alt.*.1sigma', 'alt.BM1.1sigma']),
+            ['alt.BM1.1sigma', 'alt.*.1sigma'])
+
+    def test_a_deeper_wildcard_beats_a_shallower_exact_scope(self):
+        # addressing more components of the domain outranks exactness at
+        # lesser depth
+        self.assertEqual(
             self.order('alt.BM1.1sigma', ['alt.*.1sigma', 'BM1.1sigma']),
-            ['BM1.1sigma', 'alt.*.1sigma'])
+            ['alt.*.1sigma', 'BM1.1sigma'])
 
     def test_the_winning_scope_is_name_length_independent(self):
         # the winner must not flip on how long the middle component is named
         for name in ['BM1', 'kl1p0kt1p0', 'x', 'longbenchmarkname', 'k2v0']:
             order = self.order(f'alt.{name}.expected',
                                ['alt.*.expected', f'{name}.expected'])
-            self.assertEqual(order[0], f'{name}.expected')
+            self.assertEqual(order[0], 'alt.*.expected')
 
     def test_a_wildcard_pinning_more_components_beats_a_bare_leaf(self):
         self.assertEqual(
@@ -278,8 +285,8 @@ class TestScopeResolution(unittest.TestCase):
                   'expected', '*.expected', 'alt.*', '*']
         self.assertEqual(
             self.order('alt.BM1.expected', scopes),
-            ['alt.BM1.expected', 'BM1.expected', 'alt.*.expected',
-             'expected', '*.expected', '*'])
+            ['alt.BM1.expected', 'alt.*.expected', 'BM1.expected',
+             '*.expected', 'expected', '*'])
 
     def test_a_partial_wildcard_pins_more_than_a_bare_one(self):
         # within a component, the literal characters count: 'obs_*' pins the
@@ -339,37 +346,62 @@ class TestScopeResolution(unittest.TestCase):
 
     # --- candidate domains ---
 
-    def test_candidate_domains_break_a_specificity_tie(self):
-        # equally specific scopes are separated by the order their domains
-        # are given, so the first candidate outranks the second
-        scopes = ['name', 'b.name', 'a.name']
-        self.assertEqual(self.order(('b.name', 'a.name'), scopes),
-                         ['b.name', 'a.name', 'name'])
-        self.assertEqual(self.order(('a.name', 'b.name'), scopes),
-                         ['a.name', 'b.name', 'name'])
+    def test_candidate_order_breaks_a_specificity_tie(self):
+        scopes = ['contour', 'dataset_2.contour', 'run2.contour']
+        self.assertEqual(
+            self.order(('run2.contour', 'dataset_2.contour'), scopes),
+            ['run2.contour', 'dataset_2.contour', 'contour'],
+        )
+        self.assertEqual(
+            self.order(('dataset_2.contour', 'run2.contour'), scopes),
+            ['dataset_2.contour', 'run2.contour', 'contour'],
+        )
 
     def test_candidate_priority_does_not_beat_specificity(self):
-        # priority separates equals; it never lifts a less specific scope
-        self.assertEqual(self.order(('name', 'a.name'), ['name', 'a.name']),
-                         ['a.name', 'name'])
+        self.assertEqual(
+            self.order(
+                ('run2.contour', 'dataset_2.contour'),
+                ['contour', 'dataset_2.contour'],
+            ),
+            ['dataset_2.contour', 'contour'],
+        )
 
-    def test_a_scope_both_candidates_address_takes_the_earlier(self):
-        self.assertEqual(self.order(('b.name', 'a.name'), ['name', 'b.*', 'a.*']),
-                         ['name', 'b.*', 'a.*'])
+    def test_equal_scopes_order_by_the_earlier_candidate(self):
+        self.assertEqual(
+            self.order(
+                ('run2.contour', 'dataset_2.contour'),
+                ['contour', 'dataset_2.*', 'run2.*'],
+            ),
+            ['run2.*', 'dataset_2.*', 'contour'],
+        )
 
     def test_the_tree_domains_are_the_default_scopes(self):
-        for domain in ('a.name', 'b.name', 'name'):
+        for domain in ('run2.contour', 'dataset_2.contour', 'contour'):
             self.tree[domain] = domain
-        self.assertEqual(self.tree.matching_scopes(('b.name', 'a.name')),
-                         ['b.name', 'a.name', 'name'])
+        self.assertEqual(
+            self.tree.matching_scopes(
+                ('run2.contour', 'dataset_2.contour')
+            ),
+            ['run2.contour', 'dataset_2.contour', 'contour'],
+        )
 
     def test_target_items_include_the_scope_and_stored_value(self):
-        for domain, value in [('a.name', 'A'), ('b.name', 'B'),
-                              ('name', 'default')]:
+        for domain, value in [
+            ('run2.contour', 'dataset'),
+            ('dataset_2.contour', 'position'),
+            ('contour', 'default'),
+        ]:
             self.tree[domain] = value
         self.assertEqual(
-            list(self.tree.iter_target_items('name', ('b', 'a'))),
-            [('b.name', 'B'), ('a.name', 'A'), ('name', 'default')],
+            list(self.tree.iter_target_items(
+                'contour',
+                ('run2', 'dataset_2'),
+            )),
+            [
+                ('run2.contour', 'dataset'),
+                ('dataset_2.contour', 'position'),
+                ('contour', 'default'),
+            ],
         )
 
     def test_target_items_preserve_none_and_skip_dataless_nodes(self):
@@ -407,7 +439,7 @@ class TestScopeResolution(unittest.TestCase):
         self.assertTrue(tree.scope_matches('a/b', 'b'))
         self.assertEqual(
             tree.matching_scopes('a/b/c', ['c', 'b/c', 'a/*', 'a/*/*']),
-            ['b/c', 'c', 'a/*/*'])
+            ['a/*/*', 'b/c', 'c'])
 
     def test_matching_supports_a_multicharacter_separator(self):
         tree = NamedTreeNode[str]("root", separator='::')
@@ -444,11 +476,17 @@ class TestScopeResolution(unittest.TestCase):
             ):
                 as_domains(unordered)
 
-    def test_candidates_must_be_strings(self):
+    def test_candidate_domains_must_be_strings(self):
         with self.assertRaises(ValidationError):
             as_domains([1])
         with self.assertRaises(ValidationError):
             as_domains(['a.name', None])
+
+    def test_candidate_domains_need_not_be_aliases(self):
+        self.assertEqual(
+            as_domains(['2sigma', 'dataset_1.2sigma']),
+            ('2sigma', 'dataset_1.2sigma'),
+        )
 
     def test_a_separator_carrying_the_wildcard_is_refused(self):
         # the two would be indistinguishable in a scope: a stored domain
@@ -579,6 +617,30 @@ class TestMappingProtocol(unittest.TestCase):
         del self.tree['run2.plot']
         self.assertNotIn('run2.plot', self.tree)
 
+    def test_delitem_keeps_entries_beneath_the_deleted_one(self):
+        self.tree['plot.plot'] = {'lw': 9}
+        del self.tree['plot']
+        self.assertNotIn('plot', list(self.tree.keys()))
+        self.assertEqual(self.tree.get('plot.plot'), {'lw': 9})
+
+    def test_update_takes_an_entry_mapping(self):
+        self.tree.update({'text': {'size': 10}, 'run3.plot': {'ms': 2},
+                          None: 'own-data'})
+        self.assertEqual(self.tree.get('text'), {'size': 10})
+        self.assertEqual(self.tree.get('run3.plot'), {'ms': 2})
+        self.assertEqual(self.tree.data, 'own-data')
+
+    def test_ior_keeps_the_structured_form(self):
+        node = NamedTreeNode('x')
+        node |= {'name': 'x', 'data': 'new',
+                 'children': {'c': {'name': 'c', 'data': 'cd'}}}
+        self.assertEqual(node.data, 'new')
+        self.assertEqual(node.get('c'), 'cd')
+
+    def test_view_update_writes_through(self):
+        self.tree.view(max_depth=1).update({'text': {'size': 8}})
+        self.assertEqual(self.tree.get('text'), {'size': 8})
+
     def test_delitem_removes_a_first_level_entry(self):
         del self.tree['legend']
         self.assertNotIn('legend', list(self.tree.keys()))
@@ -647,7 +709,6 @@ class TestNodeView(unittest.TestCase):
     def test_a_missing_anchor_reads_empty(self):
         view = self.tree.view(domain='run3')
         self.assertEqual(dict(view), {})
-
 
 
 if __name__ == '__main__':

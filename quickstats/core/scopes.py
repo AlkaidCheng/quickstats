@@ -244,6 +244,24 @@ def rank_matching_scopes(
     -------
     tuple[str, ...]
         Matching scopes from most to least specific.
+
+    Examples
+    --------
+    Deeper scopes rank ahead of shallower scopes. At equal depth, scopes with
+    fewer wildcard-bearing components rank first:
+
+    >>> scopes = ('expected', '*.expected', 'BM1.expected',
+    ...           'alt.*.expected')
+    >>> rank_matching_scopes('alt.BM1.expected', scopes)
+    ('alt.*.expected', 'BM1.expected', '*.expected', 'expected')
+
+    Candidate-domain order resolves matches with equal specificity:
+
+    >>> rank_matching_scopes(
+    ...     ('b.expected', 'a.expected'),
+    ...     ('a.expected', 'b.expected'),
+    ... )
+    ('b.expected', 'a.expected')
     """
     candidates = normalize_domains(domains, separator=separator)
     available_scopes = (scopes,) if isinstance(scopes, str) else tuple(scopes)

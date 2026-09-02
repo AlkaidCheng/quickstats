@@ -979,7 +979,6 @@ class NamedTreeNode(Generic[NodeData]):
             scope,
             domain,
             separator=self.separator,
-            wildcard=self.WILDCARD,
         )
 
     def matching_scopes(
@@ -1035,7 +1034,6 @@ class NamedTreeNode(Generic[NodeData]):
                 domain,
                 scopes,
                 separator=self.separator,
-                wildcard=self.WILDCARD,
             ))
         except (TypeError, ValueError) as error:
             raise ValidationError(str(error)) from error

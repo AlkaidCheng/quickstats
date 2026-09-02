@@ -34,19 +34,17 @@ class TestDomainNormalization(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     normalize_domains(domain)
 
-    def test_custom_syntax_is_validated(self):
+    def test_separator_is_validated(self):
         self.assertEqual(
-            normalize_domains('a/b', separator='/', wildcard='?'),
+            normalize_domains('a/b', separator='/'),
             ('a/b',),
         )
-        for separator, wildcard in [('', '*'), ('.', ''), ('.*', '*')]:
-            with self.subTest(separator=separator, wildcard=wildcard):
+        for separator in ('', '*', '.*'):
+            with self.subTest(separator=separator):
                 with self.assertRaises(ValueError):
-                    normalize_domains(
-                        'a',
-                        separator=separator,
-                        wildcard=wildcard,
-                    )
+                    normalize_domains('a', separator=separator)
+        with self.assertRaises(TypeError):
+            normalize_domains('a', separator=None)
 
 
 class TestScopeMatching(unittest.TestCase):
@@ -66,14 +64,15 @@ class TestScopeMatching(unittest.TestCase):
     def test_only_the_wildcard_is_a_metacharacter(self):
         self.assertTrue(scope_applies_to('a[x]', 'a[x]'))
         self.assertFalse(scope_applies_to('a[x]', 'ax'))
+        self.assertTrue(scope_applies_to('a?', 'a?'))
+        self.assertFalse(scope_applies_to('a?', 'ab'))
 
-    def test_custom_syntax_is_used_for_matching(self):
+    def test_custom_separator_is_used_for_matching(self):
         self.assertTrue(
             scope_applies_to(
-                'left/?/right',
+                'left/*/right',
                 'left/middle/right',
                 separator='/',
-                wildcard='?',
             )
         )
 
@@ -208,7 +207,6 @@ class TestScopeMap(unittest.TestCase):
         copied = self.scopes.copy()
         self.assertIsInstance(copied, ScopeMap)
         self.assertEqual(copied.separator, self.scopes.separator)
-        self.assertEqual(copied.wildcard, self.scopes.wildcard)
         self.assertIs(copied['plot'], value)
         copied['other'] = {}
         self.assertNotIn('other', self.scopes)
@@ -227,12 +225,11 @@ class TestScopeMap(unittest.TestCase):
         self.assertEqual(self.scopes, dict(self.scopes))
 
     def test_pickle_round_trip_preserves_items_and_configuration(self):
-        scopes = ScopeMap({'a/b': {'value': 1}}, separator='/', wildcard='?')
+        scopes = ScopeMap({'a/b': {'value': 1}}, separator='/')
         restored = pickle.loads(pickle.dumps(scopes))
         self.assertIsInstance(restored, ScopeMap)
         self.assertEqual(restored, scopes)
         self.assertEqual(restored.separator, '/')
-        self.assertEqual(restored.wildcard, '?')
 
     def test_scope_map_is_exported_from_the_core_package(self):
         self.assertIs(ExportedScopeMap, ScopeMap)
@@ -265,10 +262,10 @@ class TestScopeMap(unittest.TestCase):
         )
 
     def test_repr_records_nondefault_syntax(self):
-        scopes = ScopeMap({'a/b': 1}, separator='/', wildcard='?')
+        scopes = ScopeMap({'a/b': 1}, separator='/')
         self.assertEqual(
             repr(scopes),
-            "ScopeMap({'a/b': 1}, separator='/', wildcard='?')",
+            "ScopeMap({'a/b': 1}, separator='/')",
         )
 
     def test_public_type_hints_resolve(self):

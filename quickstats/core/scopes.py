@@ -13,6 +13,7 @@ Domain: TypeAlias = str
 Scope: TypeAlias = str
 DomainCandidates: TypeAlias = Domain | Sequence[Domain]
 ValueT = TypeVar('ValueT')
+_WILDCARD = '*'
 
 __all__ = [
     'Domain',
@@ -26,47 +27,45 @@ __all__ = [
 ]
 
 
-def _validate_syntax(separator: str, wildcard: str) -> None:
+def _validate_separator(separator: str) -> None:
     if not isinstance(separator, str):
         raise TypeError(
             f'separator must be a string, got {type(separator).__name__}'
         )
     if not separator:
         raise ValueError('separator must not be empty')
-    if not isinstance(wildcard, str):
-        raise TypeError(
-            f'wildcard must be a string, got {type(wildcard).__name__}'
-        )
-    if not wildcard:
-        raise ValueError('wildcard must not be empty')
-    if separator in wildcard or wildcard in separator:
-        raise ValueError('separator and wildcard must not contain one another')
+    if _WILDCARD in separator:
+        raise ValueError(f'separator must not contain {_WILDCARD!r}')
 
 
 def _validate_path(
-    path: object,
+    candidate: object,
     *,
     kind: str,
     separator: str,
-    wildcard: str,
     allow_wildcard: bool,
 ) -> str:
-    if not isinstance(path, str):
-        raise TypeError(f'{kind} must be a string, got {type(path).__name__}')
-    if not path:
+    if not isinstance(candidate, str):
+        raise TypeError(
+            f'{kind} must be a string, got {type(candidate).__name__}'
+        )
+    if not candidate:
         raise ValueError(f'{kind} must not be empty')
-    if any(not component for component in path.split(separator)):
-        raise ValueError(f'{kind} components must not be empty: {path!r}')
-    if not allow_wildcard and wildcard in path:
-        raise ValueError(f'{kind} must not contain the wildcard {wildcard!r}')
-    return path
+    if any(not component for component in candidate.split(separator)):
+        raise ValueError(
+            f'{kind} components must not be empty: {candidate!r}'
+        )
+    if not allow_wildcard and _WILDCARD in candidate:
+        raise ValueError(
+            f'{kind} must not contain the wildcard {_WILDCARD!r}'
+        )
+    return candidate
 
 
 def normalize_domains(
     domains: DomainCandidates,
     *,
     separator: str = '.',
-    wildcard: str = '*',
 ) -> tuple[Domain, ...]:
     """Normalize one domain or an ordered sequence of domains.
 
@@ -76,8 +75,6 @@ def normalize_domains(
         One concrete domain or candidate domains in priority order.
     separator : str, default='.'
         Separator between domain components.
-    wildcard : str, default='*'
-        Token reserved for wildcard matching in scopes.
 
     Returns
     -------
@@ -91,7 +88,7 @@ def normalize_domains(
     ValueError
         If no domain is supplied or a domain is malformed.
     """
-    _validate_syntax(separator, wildcard)
+    _validate_separator(separator)
     if isinstance(domains, str):
         candidates = (domains,)
     elif isinstance(domains, Sequence):
@@ -108,7 +105,6 @@ def normalize_domains(
             domain,
             kind='domain',
             separator=separator,
-            wildcard=wildcard,
             allow_wildcard=False,
         )
         for domain in candidates
@@ -119,17 +115,16 @@ def normalize_domains(
 def _parse_scope(
     scope: Scope,
     separator: str,
-    wildcard: str,
 ) -> tuple[tuple[tuple[str, ...], ...], tuple[int, int, int, str]]:
     components = scope.split(separator)
     patterns = tuple(
-        tuple(component.split(wildcard)) for component in components
+        tuple(component.split(_WILDCARD)) for component in components
     )
-    wildcard_count = sum(wildcard in component for component in components)
+    wildcard_count = sum(_WILDCARD in component for component in components)
     pinned_count = sum(
-        len(component.replace(wildcard, ''))
+        len(component.replace(_WILDCARD, ''))
         for component in components
-        if wildcard in component
+        if _WILDCARD in component
     )
     specificity = (
         -len(components),
@@ -174,45 +169,40 @@ def scope_applies_to(
     domain: Domain,
     *,
     separator: str = '.',
-    wildcard: str = '*',
 ) -> bool:
     """Return whether a scope applies to a concrete domain.
 
-    A scope matches an equal-length suffix of the domain. The wildcard matches
+    A scope matches an equal-length suffix of the domain. ``'*'`` matches
     characters within one component and never consumes the separator.
 
     Parameters
     ----------
     scope : str
-        Scope to test. A scope may contain the wildcard token.
+        Scope to test. A scope may contain ``'*'`` wildcards.
     domain : str
         Concrete domain being addressed. Domains cannot contain wildcards.
     separator : str, default='.'
         Separator between components.
-    wildcard : str, default='*'
-        Wildcard token used in scopes.
 
     Returns
     -------
     bool
         Whether the scope applies to the domain.
     """
-    _validate_syntax(separator, wildcard)
+    _validate_separator(separator)
     validated_scope = _validate_path(
         scope,
         kind='scope',
         separator=separator,
-        wildcard=wildcard,
         allow_wildcard=True,
     )
     validated_domain = _validate_path(
         domain,
         kind='domain',
         separator=separator,
-        wildcard=wildcard,
         allow_wildcard=False,
     )
-    scope_pattern, _ = _parse_scope(validated_scope, separator, wildcard)
+    scope_pattern, _ = _parse_scope(validated_scope, separator)
     return _parsed_scope_applies_to(
         tuple(validated_domain.split(separator)),
         scope_pattern,
@@ -224,7 +214,6 @@ def rank_matching_scopes(
     scopes: Iterable[Scope],
     *,
     separator: str = '.',
-    wildcard: str = '*',
 ) -> tuple[Scope, ...]:
     """Return matching scopes from most to least specific.
 
@@ -241,19 +230,13 @@ def rank_matching_scopes(
         Scopes to rank.
     separator : str, default='.'
         Separator between components.
-    wildcard : str, default='*'
-        Wildcard token used in scopes.
 
     Returns
     -------
     tuple[str, ...]
         Matching scopes from most to least specific.
     """
-    candidates = normalize_domains(
-        domains,
-        separator=separator,
-        wildcard=wildcard,
-    )
+    candidates = normalize_domains(domains, separator=separator)
     available_scopes = (scopes,) if isinstance(scopes, str) else tuple(scopes)
     parsed_scopes = {}
     for scope in available_scopes:
@@ -261,14 +244,9 @@ def rank_matching_scopes(
             scope,
             kind='scope',
             separator=separator,
-            wildcard=wildcard,
             allow_wildcard=True,
         )
-        parsed_scopes[validated_scope] = _parse_scope(
-            validated_scope,
-            separator,
-            wildcard,
-        )
+        parsed_scopes[validated_scope] = _parse_scope(validated_scope, separator)
 
     ranked: dict[Scope, tuple[int, int, int, int, str]] = {}
     for priority, candidate in enumerate(candidates):
@@ -289,6 +267,7 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
     prefixes are not keys, explicit ``None`` values are retained, and iteration
     follows insertion order. Batch updates are all-or-nothing if validation
     fails. Stored values are not copied, and the mapping is not thread-safe.
+    The ``'*'`` wildcard matches characters within one scope component.
 
     Parameters
     ----------
@@ -296,8 +275,6 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
         Initial scope-value items.
     separator : str, default='.'
         Separator between scope and domain components.
-    wildcard : str, default='*'
-        Wildcard token used in scopes.
 
     Examples
     --------
@@ -315,11 +292,9 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
         | None = None,
         *,
         separator: str = '.',
-        wildcard: str = '*',
     ) -> None:
-        _validate_syntax(separator, wildcard)
+        _validate_separator(separator)
         self._separator = separator
-        self._wildcard = wildcard
         self._values_by_scope: dict[Scope, ValueT] = {}
         if initial is not None:
             self.update(initial)
@@ -329,17 +304,11 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
         """Separator between scope and domain components."""
         return self._separator
 
-    @property
-    def wildcard(self) -> str:
-        """Wildcard token used in scopes."""
-        return self._wildcard
-
     def _validate_scope(self, scope: object) -> str:
         return _validate_path(
             scope,
             kind='scope',
             separator=self.separator,
-            wildcard=self.wildcard,
             allow_wildcard=True,
         )
 
@@ -455,7 +424,6 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
             domains,
             available_scopes,
             separator=self.separator,
-            wildcard=self.wildcard,
         )
 
     def iter_resolved_items(
@@ -482,7 +450,6 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
         candidates = normalize_domains(
             domains,
             separator=self.separator,
-            wildcard=self.wildcard,
         )
         if fallback:
             resolved_scopes = self.matching_scopes(candidates)
@@ -503,10 +470,8 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
 
     def __repr__(self) -> str:
         options = ''
-        if self.separator != '.' or self.wildcard != '*':
-            options = (
-                f', separator={self.separator!r}, wildcard={self.wildcard!r}'
-            )
+        if self.separator != '.':
+            options = f', separator={self.separator!r}'
         return f'{type(self).__name__}({self._values_by_scope!r}{options})'
 
 

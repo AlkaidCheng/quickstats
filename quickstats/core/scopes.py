@@ -1,15 +1,16 @@
 """Store scoped values and resolve them for concrete domains.
 
 A domain is a concrete, separator-delimited name that describes a lookup
-context, such as ``'run2.expected'``. A scope is a selector that describes
-which domains a value applies to, such as ``'expected'`` or
-``'*.expected'``. A scope applies to a domain when its components match the
-same-length suffix of the domain. Domains cannot contain wildcards; ``'*'``
-in a scope matches characters only within one component.
+context, such as ``'bootstrap.standard_error'``. A scope is a selector that
+describes which domains a value applies to, such as ``'standard_error'`` or
+``'*.standard_error'``. A scope applies to a domain when its components match
+the same-length suffix of the domain. Domains cannot contain wildcards;
+``'*'`` in a scope matches characters only within one component.
 
-For example, the scopes ``'run2.expected'``, ``'*.expected'``, and
-``'expected'`` all apply to the domain ``'run2.expected'``. The first is an
-exact match, while the latter two provide progressively broader fallbacks.
+For example, the scopes ``'bootstrap.standard_error'``,
+``'*.standard_error'``, and ``'standard_error'`` all apply to the domain
+``'bootstrap.standard_error'``. The first is an exact match, while the latter
+two provide progressively broader fallbacks.
 A lookup may supply aliases when the same context has alternative domain
 names. Every alias has the same component depth as the primary domain. For a
 multi-component domain, every alias also has the same final component, so all
@@ -115,10 +116,10 @@ def normalize_domains(
     Examples
     --------
     >>> normalize_domains(
-    ...     'run2.contour',
-    ...     aliases=('dataset_2.contour',),
+    ...     'maximum_likelihood.estimate',
+    ...     aliases=('mle.estimate',),
     ... )
-    ('run2.contour', 'dataset_2.contour')
+    ('maximum_likelihood.estimate', 'mle.estimate')
     """
     _validate_separator(separator)
     validated_domain = _validate_path(
@@ -246,9 +247,12 @@ def scope_applies_to(
     --------
     A scope matches a suffix, while ``'*'`` stays within one component:
 
-    >>> scope_applies_to('primary.*', 'run2.primary.expected')
+    >>> scope_applies_to('bootstrap.*', 'study.bootstrap.standard_error')
     True
-    >>> scope_applies_to('primary.*', 'run2.primary.band.expected')
+    >>> scope_applies_to(
+    ...     'bootstrap.*',
+    ...     'study.bootstrap.bias.standard_error',
+    ... )
     False
     """
     _validate_separator(separator)
@@ -351,22 +355,23 @@ def rank_matching_scopes(
     Deeper scopes rank ahead of shallower scopes. At equal depth, scopes with
     fewer wildcard-bearing components rank first:
 
-    >>> scopes = ('expected', '*.expected', 'BM1.expected',
-    ...           'alt.*.expected')
-    >>> rank_matching_scopes('alt.BM1.expected', scopes)
-    ('alt.*.expected', 'BM1.expected', '*.expected', 'expected')
+    >>> scopes = ('variance', '*.variance', 'median.variance',
+    ...           'bootstrap.*.variance')
+    >>> rank_matching_scopes('bootstrap.median.variance', scopes)
+    ('bootstrap.*.variance', 'median.variance', '*.variance', 'variance')
 
-    Aliases let one lookup use alternative identities. Here a dataset name is
-    preferred to its drawing position, while ``'contour'`` is a shared
-    fallback:
+    Aliases let one lookup use alternative identities. Here the descriptive
+    estimator name is preferred to its abbreviation, while ``'estimate'`` is
+    a shared fallback:
 
-    >>> scopes = ('contour', 'dataset_2.contour', 'run2.contour')
+    >>> scopes = ('estimate', 'mle.estimate',
+    ...           'maximum_likelihood.estimate')
     >>> rank_matching_scopes(
-    ...     'run2.contour',
+    ...     'maximum_likelihood.estimate',
     ...     scopes,
-    ...     aliases=('dataset_2.contour',),
+    ...     aliases=('mle.estimate',),
     ... )
-    ('run2.contour', 'dataset_2.contour', 'contour')
+    ('maximum_likelihood.estimate', 'mle.estimate', 'estimate')
     """
     lookup_domains = normalize_domains(
         domain,
@@ -402,11 +407,14 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
 
     Examples
     --------
-    >>> scopes = ScopeMap({'expected': 'black', 'run2.expected': 'blue'})
+    >>> scopes = ScopeMap({
+    ...     'estimator': 'mean',
+    ...     'robust.estimator': 'median',
+    ... })
     >>> dict(scopes)
-    {'expected': 'black', 'run2.expected': 'blue'}
-    >>> scopes.matching_scopes('run2.expected')
-    ('run2.expected', 'expected')
+    {'estimator': 'mean', 'robust.estimator': 'median'}
+    >>> scopes.matching_scopes('robust.estimator')
+    ('robust.estimator', 'estimator')
     """
 
     def __init__(
@@ -570,15 +578,15 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
         Examples
         --------
         >>> scopes = ScopeMap({
-        ...     'contour': 'default',
-        ...     'dataset_2.contour': 'position',
-        ...     'run2.contour': 'dataset',
+        ...     'estimate': 'generic',
+        ...     'mle.estimate': 'abbreviation',
+        ...     'maximum_likelihood.estimate': 'descriptive name',
         ... })
         >>> scopes.matching_scopes(
-        ...     'run2.contour',
-        ...     aliases=('dataset_2.contour',),
+        ...     'maximum_likelihood.estimate',
+        ...     aliases=('mle.estimate',),
         ... )
-        ('run2.contour', 'dataset_2.contour', 'contour')
+        ('maximum_likelihood.estimate', 'mle.estimate', 'estimate')
         """
         available_scopes = self if scopes is None else scopes
         return rank_matching_scopes(
@@ -618,11 +626,11 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
         Examples
         --------
         >>> scopes = ScopeMap({
-        ...     'plot': 'default',
-        ...     'run2.plot': 'run2',
+        ...     'critical_value': 1.960,
+        ...     'one_sided.critical_value': 1.645,
         ... })
-        >>> list(scopes.iter_resolved_items('run2.plot'))
-        [('run2.plot', 'run2'), ('plot', 'default')]
+        >>> list(scopes.iter_resolved_items('one_sided.critical_value'))
+        [('one_sided.critical_value', 1.645), ('critical_value', 1.96)]
         """
         if fallback:
             resolved_scopes = self.matching_scopes(

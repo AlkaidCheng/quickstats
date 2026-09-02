@@ -6,12 +6,14 @@ from dataclasses import FrozenInstanceError, replace
 from typing import Optional, Any
 
 from quickstats.core.trees import (
+    DomainStore,
     NodeConfig,
     NamedTreeNode,
     ValidationError,
     DomainError,
     as_domains
 )
+from quickstats.core.typing import NOTSET
 
 class TestNodeConfig(unittest.TestCase):
     """Test NodeConfig functionality."""
@@ -681,6 +683,80 @@ class TestNodeView(unittest.TestCase):
         self.assertEqual(dict(view), {})
 
 
+class TestDomainStore(unittest.TestCase):
+    """A domain store is a conventional mapping over every stored entry."""
+
+    def setUp(self):
+        self.store = DomainStore({
+            'plot': {'marker': 'o'},
+            'legend': {'loc': 'best'},
+            'run2.plot': {'marker': 's'},
+        })
+
+    def test_mapping_surface_contains_every_entry_but_no_intermediate_node(self):
+        self.assertEqual(
+            dict(self.store),
+            {
+                'plot': {'marker': 'o'},
+                'legend': {'loc': 'best'},
+                'run2.plot': {'marker': 's'},
+            },
+        )
+        self.assertEqual(len(self.store), 3)
+        self.assertNotIn('run2', self.store)
+        with self.assertRaises(KeyError):
+            self.store['run2']
+
+    def test_deleting_a_base_entry_preserves_its_scoped_descendant(self):
+        self.store['plot.plot'] = {'marker': 'scoped'}
+        del self.store['plot']
+        self.assertNotIn('plot', self.store)
+        self.assertEqual(
+            self.store['plot.plot'],
+            {'marker': 'scoped'},
+        )
+
+    def test_batch_update_is_atomic_when_a_domain_is_invalid(self):
+        before = dict(self.store)
+        with self.assertRaises(ValueError):
+            self.store.update({
+                'plot': {'marker': 'changed'},
+                'invalid..plot': {'marker': 'x'},
+            })
+        self.assertEqual(dict(self.store), before)
+
+    def test_a_write_preserves_existing_value_identity(self):
+        plot_styles = self.store['plot']
+        self.store['text'] = {'fontsize': 10}
+        self.assertIs(self.store['plot'], plot_styles)
+
+    def test_the_tree_missing_value_sentinel_cannot_be_stored(self):
+        before = dict(self.store)
+        with self.assertRaises(ValueError):
+            self.store.update({'text': {'fontsize': 10}, 'missing': NOTSET})
+        self.assertEqual(dict(self.store), before)
+
+    def test_filtered_view_is_live_and_updates_atomically(self):
+        base = self.store.view(max_depth=1)
+        self.assertEqual(
+            dict(base),
+            {'plot': {'marker': 'o'}, 'legend': {'loc': 'best'}},
+        )
+        with self.assertRaises(KeyError):
+            base.update({
+                'text': {'fontsize': 10},
+                'run3.plot': {'marker': 'x'},
+            })
+        self.assertNotIn('text', self.store)
+
+        base['text'] = {'fontsize': 10}
+        self.assertEqual(self.store['text'], {'fontsize': 10})
+
+    def test_domain_view_uses_relative_keys(self):
+        run2 = self.store.view('run2')
+        self.assertEqual(dict(run2), {'plot': {'marker': 's'}})
+        run2['fill'] = {'alpha': 0.5}
+        self.assertEqual(self.store['run2.fill'], {'alpha': 0.5})
 
 if __name__ == '__main__':
     unittest.main()

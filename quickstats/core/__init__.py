@@ -30,7 +30,7 @@ from . import mappings
 from .path_manager import PathManager
 from .flexible_dumper import FlexibleDumper
 from .mappings import NestedDict
-from .trees import NamedTreeNode
+from .trees import DomainStore, DomainStoreView, NamedTreeNode
 from .virtual_trees import TVirtualNode, TVirtualTree
 from .abstract_object import AbstractObject
 from .named_object import NamedObject

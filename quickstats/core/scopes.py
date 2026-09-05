@@ -436,6 +436,126 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
         """Separator between scope and domain components."""
         return self._separator
 
+    def join(self, *parts: str) -> Scope:
+        """Join scope fragments with this map's separator.
+
+        Leading and trailing separators are removed from each fragment.
+        Empty fragments are ignored, while empty components inside a fragment
+        remain invalid.
+
+        Parameters
+        ----------
+        *parts : str
+            Scope fragments to join.
+
+        Returns
+        -------
+        str
+            The joined, validated scope.
+
+        Raises
+        ------
+        TypeError
+            If a fragment is not a string.
+        ValueError
+            If no nonempty scope remains or an interior component is empty.
+
+        Examples
+        --------
+        >>> scopes = ScopeMap(separator='/')
+        >>> scopes.join('/bootstrap/', '/standard_error/')
+        'bootstrap/standard_error'
+        """
+        normalized_parts = []
+        for part in parts:
+            if not isinstance(part, str):
+                raise TypeError(
+                    'scope fragments must be strings, got '
+                    f'{type(part).__name__}'
+                )
+            while part.startswith(self.separator):
+                part = part[len(self.separator):]
+            while part.endswith(self.separator):
+                part = part[:-len(self.separator)]
+            if part:
+                normalized_parts.append(part)
+        return self._validate_scope(self.separator.join(normalized_parts))
+
+    def split(self, scope: Scope) -> tuple[Scope | None, str]:
+        """Split a scope into its parent path and final component.
+
+        A first-level scope has no parent and returns ``None`` for its first
+        element.
+
+        Examples
+        --------
+        >>> ScopeMap().split('bootstrap.standard_error')
+        ('bootstrap', 'standard_error')
+        >>> ScopeMap().split('standard_error')
+        (None, 'standard_error')
+        """
+        validated_scope = self._validate_scope(scope)
+        parent, separator, component = validated_scope.rpartition(
+            self.separator
+        )
+        return (parent if separator else None), component
+
+    def split_domain(
+        self,
+        domain: Domain,
+        *,
+        aliases: Sequence[Domain] = (),
+    ) -> tuple[tuple[Domain, ...] | None, str | None]:
+        """Split compatible domain identities at their final component.
+
+        Multi-component identities are split at their final component. For
+        one-component identities, a common name is returned only when every
+        identity is identical; different names represent whole-domain aliases.
+
+        Parameters
+        ----------
+        domain : str
+            Primary concrete domain.
+        aliases : sequence of str, optional
+            Alternative identities for the same lookup.
+
+        Returns
+        -------
+        tuple[tuple[str, ...] or None, str or None]
+            Parent domains and the common final component. Parent domains are
+            ``None`` for one-component identities; the final component is
+            also ``None`` when those whole-domain identities have different
+            names.
+
+        Examples
+        --------
+        >>> scopes = ScopeMap()
+        >>> scopes.split_domain(
+        ...     'bootstrap.standard_error',
+        ...     aliases=('resampling.standard_error',),
+        ... )
+        (('bootstrap', 'resampling'), 'standard_error')
+        >>> scopes.split_domain('bootstrap', aliases=('resampling',))
+        (None, None)
+        """
+        domains = normalize_domains(
+            domain,
+            aliases=aliases,
+            separator=self.separator,
+        )
+        split_domains = tuple(self.split(candidate) for candidate in domains)
+        parents = tuple(parent for parent, _ in split_domains)
+        components = tuple(component for _, component in split_domains)
+        if parents[0] is None:
+            component = (
+                components[0] if len(set(components)) == 1 else None
+            )
+            return None, component
+        parent_domains = tuple(
+            parent for parent in parents if parent is not None
+        )
+        return parent_domains, components[0]
+
     def _validate_scope(self, scope: object) -> str:
         return _validate_path(
             scope,
@@ -516,6 +636,37 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
         self._validate_proposed_change(updates)
         self._values_by_scope.update(updates)
 
+    def _compose_lookup_domains(
+        self,
+        domain: Domain,
+        *,
+        aliases: Sequence[Domain],
+        domain_suffix: str | None,
+    ) -> tuple[Domain, ...]:
+        """Compose validated lookup domains with an optional path suffix."""
+        base_domains = normalize_domains(
+            domain,
+            aliases=aliases,
+            separator=self.separator,
+        )
+        if domain_suffix is None:
+            return base_domains
+        validated_domain_suffix = _validate_path(
+            self.join(domain_suffix),
+            kind='domain suffix',
+            separator=self.separator,
+            allow_wildcard=False,
+        )
+        lookup_domains = tuple(
+            self.join(candidate, validated_domain_suffix)
+            for candidate in base_domains
+        )
+        return normalize_domains(
+            lookup_domains[0],
+            aliases=lookup_domains[1:],
+            separator=self.separator,
+        )
+
     def clear(self) -> None:
         """Remove every scope-value item after validating the empty state."""
         self._validate_state(MappingProxyType({}))
@@ -552,6 +703,7 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
         scopes: Iterable[Scope] | None = None,
         *,
         aliases: Sequence[Domain] = (),
+        domain_suffix: str | None = None,
     ) -> tuple[Scope, ...]:
         """Return scopes matching a domain or its aliases.
 
@@ -569,6 +721,9 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
             order after `domain`. Each alias must have the same component
             depth as `domain`. Multi-component aliases must also have the same
             final component.
+        domain_suffix : str, optional
+            Concrete path fragment appended to the domain and every alias
+            before matching.
 
         Returns
         -------
@@ -587,12 +742,22 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
         ...     aliases=('mle.estimate',),
         ... )
         ('maximum_likelihood.estimate', 'mle.estimate', 'estimate')
+        >>> scopes.matching_scopes(
+        ...     'maximum_likelihood',
+        ...     aliases=('mle',),
+        ...     domain_suffix='estimate',
+        ... )
+        ('maximum_likelihood.estimate', 'mle.estimate', 'estimate')
         """
         available_scopes = self if scopes is None else scopes
-        return rank_matching_scopes(
+        lookup_domains = self._compose_lookup_domains(
             domain,
-            available_scopes,
             aliases=aliases,
+            domain_suffix=domain_suffix,
+        )
+        return _rank_scopes_for_domains(
+            lookup_domains,
+            available_scopes,
             separator=self.separator,
         )
 
@@ -601,6 +766,7 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
         domain: Domain,
         *,
         aliases: Sequence[Domain] = (),
+        domain_suffix: str | None = None,
         fallback: bool = True,
     ) -> Iterator[tuple[Scope, ValueT]]:
         """Yield matching scope-value items in resolution order.
@@ -614,6 +780,9 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
             order after `domain`. Each alias must have the same component
             depth as `domain`. Multi-component aliases must also have the same
             final component.
+        domain_suffix : str, optional
+            Concrete path fragment appended to the domain and every alias
+            before resolution.
         fallback : bool, default=True
             Resolve suffix and wildcard scopes. If false, yield only exact
             keys for `domain` and its aliases.
@@ -631,18 +800,23 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
         ... })
         >>> list(scopes.iter_resolved_items('one_sided.critical_value'))
         [('one_sided.critical_value', 1.645), ('critical_value', 1.96)]
+        >>> list(scopes.iter_resolved_items(
+        ...     'one_sided',
+        ...     domain_suffix='critical_value',
+        ... ))
+        [('one_sided.critical_value', 1.645), ('critical_value', 1.96)]
         """
+        lookup_domains = self._compose_lookup_domains(
+            domain,
+            aliases=aliases,
+            domain_suffix=domain_suffix,
+        )
         if fallback:
             resolved_scopes = self.matching_scopes(
-                domain,
-                aliases=aliases,
+                lookup_domains[0],
+                aliases=lookup_domains[1:],
             )
         else:
-            lookup_domains = normalize_domains(
-                domain,
-                aliases=aliases,
-                separator=self.separator,
-            )
             resolved_scopes = tuple(dict.fromkeys(lookup_domains))
         for scope in resolved_scopes:
             if scope in self._values_by_scope:
@@ -732,7 +906,7 @@ class ScopeMapView(MutableMapping[Scope, ValueT], Generic[ValueT]):
     def _qualify(self, relative_scope: Scope) -> Scope:
         if self.prefix is None:
             return relative_scope
-        return f'{self.prefix}{self._owner.separator}{relative_scope}'
+        return self._owner.join(self.prefix, relative_scope)
 
     def _relative_scopes(self) -> Iterator[Scope]:
         prefix = (

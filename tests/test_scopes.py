@@ -245,6 +245,43 @@ class TestScopeMap(unittest.TestCase):
         scopes.update(d=4)
         self.assertEqual(dict(scopes), {'a': 1, 'b': 2, 'c': 3, 'd': 4})
 
+    def test_join_uses_the_configured_separator_and_trims_boundaries(self):
+        scopes = ScopeMap(separator='::')
+        self.assertEqual(
+            scopes.join('::bootstrap::', '::standard_error::'),
+            'bootstrap::standard_error',
+        )
+        self.assertEqual(scopes.join('', 'bootstrap'), 'bootstrap')
+        with self.assertRaises(ValueError):
+            scopes.join('', '::')
+        with self.assertRaises(TypeError):
+            scopes.join('bootstrap', None)
+
+    def test_split_returns_the_parent_and_final_component(self):
+        scopes = ScopeMap(separator='/')
+        self.assertEqual(
+            scopes.split('bootstrap/standard_error'),
+            ('bootstrap', 'standard_error'),
+        )
+        self.assertEqual(scopes.split('standard_error'), (None, 'standard_error'))
+
+    def test_split_domain_preserves_alias_identity(self):
+        self.assertEqual(
+            self.scopes.split_domain(
+                'bootstrap.standard_error',
+                aliases=('resampling.standard_error',),
+            ),
+            (('bootstrap', 'resampling'), 'standard_error'),
+        )
+        self.assertEqual(
+            self.scopes.split_domain('bootstrap', aliases=('resampling',)),
+            (None, None),
+        )
+        self.assertEqual(
+            self.scopes.split_domain('bootstrap'),
+            (None, 'bootstrap'),
+        )
+
     def test_invalid_batch_update_leaves_the_mapping_unchanged(self):
         before = dict(self.scopes)
         with self.assertRaises(ValueError):
@@ -353,6 +390,24 @@ class TestScopeMap(unittest.TestCase):
             ],
         )
 
+    def test_resolution_can_append_a_separator_aware_domain_suffix(self):
+        scopes = ScopeMap({
+            'estimate': 'default',
+            'bootstrap/estimate': 'bootstrap',
+            'study/bootstrap/estimate': 'study',
+        }, separator='/')
+        self.assertEqual(
+            list(scopes.iter_resolved_items(
+                'study/bootstrap',
+                domain_suffix='/estimate/',
+            )),
+            [
+                ('study/bootstrap/estimate', 'study'),
+                ('bootstrap/estimate', 'bootstrap'),
+                ('estimate', 'default'),
+            ],
+        )
+
     def test_resolution_rejects_structurally_incompatible_aliases(self):
         with self.assertRaisesRegex(ValueError, 'must have depth 2'):
             self.scopes.matching_scopes(
@@ -378,6 +433,9 @@ class TestScopeMap(unittest.TestCase):
             normalize_domains,
             rank_matching_scopes,
             ScopeMap.__init__,
+            ScopeMap.join,
+            ScopeMap.split,
+            ScopeMap.split_domain,
             ScopeMap.matching_scopes,
             ScopeMap.iter_resolved_items,
             ScopeMap.view,

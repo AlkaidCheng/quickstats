@@ -3,6 +3,7 @@
 import copy
 import pickle
 import unittest
+from operator import add
 from typing import get_type_hints
 
 from quickstats.core import ScopeMap as ExportedScopeMap
@@ -282,6 +283,149 @@ class TestScopeMap(unittest.TestCase):
             (None, 'bootstrap'),
         )
 
+    def test_merge_combines_existing_values_and_inserts_new_values(self):
+        def merge_strategy(current, incoming):
+            return {**current, **incoming}
+
+        scopes = ScopeMap(
+            {'mean': {'value': 2.0}},
+            merge_strategy=merge_strategy,
+        )
+        median = {'value': 1.8}
+        scopes.merge(
+            {
+                'mean': {'standard_error': 0.2},
+                'median': median,
+            },
+        )
+        self.assertIs(scopes.merge_strategy, merge_strategy)
+        self.assertEqual(
+            scopes['mean'],
+            {'value': 2.0, 'standard_error': 0.2},
+        )
+        self.assertIs(scopes['median'], median)
+
+    def test_merge_validates_before_calling_the_strategy_or_writing(self):
+        calls = []
+
+        def merge_strategy(current, incoming):
+            calls.append((current, incoming))
+            return current + incoming
+
+        scopes = ScopeMap({'mean': 2.0}, merge_strategy=merge_strategy)
+        with self.assertRaises(ValueError):
+            scopes.merge(
+                [('mean', 0.2), ('invalid..scope', 1.0)],
+            )
+
+        self.assertEqual(calls, [])
+        self.assertEqual(dict(scopes), {'mean': 2.0})
+
+    def test_merge_validates_the_complete_result_before_writing(self):
+        scopes = LimitedScopeMap({'a': 3}, merge_strategy=add)
+        scopes.merge({'a': 2, 'b': 1})
+        self.assertEqual(dict(scopes), {'a': 5, 'b': 1})
+
+        with self.assertRaises(ValueError):
+            scopes.merge({'a': 6, 'c': 1})
+        self.assertEqual(dict(scopes), {'a': 5, 'b': 1})
+
+    def test_default_merge_strategy_replaces_existing_values(self):
+        scopes = ScopeMap({'mean': {'value': 2.0}})
+        mean_replacement = {'value': 2.1}
+        scopes.merge({'mean': mean_replacement})
+        self.assertIs(scopes['mean'], mean_replacement)
+
+        scopes.merge_nested({
+            'bootstrap': {'standard_error': {'method': 'basic'}},
+        })
+        nested_replacement = {'method': 'percentile'}
+        scopes.merge_nested({
+            'bootstrap': {'standard_error': nested_replacement},
+        })
+        self.assertIs(
+            scopes['bootstrap.standard_error'],
+            nested_replacement,
+        )
+
+    def test_merge_strategy_is_validated(self):
+        with self.assertRaisesRegex(TypeError, 'must be callable or None'):
+            ScopeMap(merge_strategy='replace')
+
+    def test_update_nested_replaces_values_at_the_requested_depth(self):
+        scopes = ScopeMap()
+        standard_error = {'method': 'percentile'}
+        scopes.update_nested({
+            'bootstrap': {'standard_error': standard_error},
+        })
+        self.assertIs(scopes['bootstrap.standard_error'], standard_error)
+
+        scopes.update_nested({
+            'bootstrap': {'standard_error': {'confidence_level': 0.95}},
+        })
+        self.assertEqual(
+            scopes['bootstrap.standard_error'],
+            {'confidence_level': 0.95},
+        )
+
+        scopes.update_nested({
+            'study': {'bootstrap': {'bias': 0.1}},
+        }, depth=2)
+        self.assertEqual(scopes['study.bootstrap.bias'], 0.1)
+
+    def test_merge_nested_uses_the_strategy_at_the_requested_depth(self):
+        merge_scopes = ScopeMap(
+            {'bootstrap.standard_error': {'method': 'percentile'}},
+            merge_strategy=lambda current, incoming: {
+                **current, **incoming,
+            },
+        )
+        merge_scopes.merge_nested(
+            {'bootstrap': {'standard_error': {'confidence_level': 0.95}}},
+        )
+        self.assertEqual(
+            merge_scopes['bootstrap.standard_error'],
+            {'method': 'percentile', 'confidence_level': 0.95},
+        )
+
+    def test_update_nested_depth_zero_preserves_top_level_values(self):
+        scopes = ScopeMap()
+        summary = {'value': 2.0, 'standard_error': 0.2}
+        scopes.update_nested({'mean': summary}, depth=0)
+        self.assertIs(scopes['mean'], summary)
+
+    def test_update_nested_uses_the_configured_separator(self):
+        scopes = ScopeMap(separator='/')
+        scopes.update_nested({
+            '/bootstrap/': {'/standard_error/': 0.2},
+        })
+        self.assertEqual(scopes['bootstrap/standard_error'], 0.2)
+
+    def test_update_nested_validates_before_writing(self):
+        before = dict(self.scopes)
+        with self.assertRaises(ValueError):
+            self.scopes.update_nested({
+                'run3': {
+                    'plot': {'marker': 'D'},
+                    'invalid..scope': {'marker': 'x'},
+                },
+            })
+        self.assertEqual(dict(self.scopes), before)
+
+        with self.assertRaises(TypeError):
+            self.scopes.update_nested({'run3': 'not a mapping'})
+        self.assertEqual(dict(self.scopes), before)
+
+    def test_update_nested_rejects_invalid_arguments(self):
+        for depth in (True, 1.5):
+            with self.subTest(depth=depth):
+                with self.assertRaisesRegex(TypeError, 'must be an integer'):
+                    self.scopes.update_nested({}, depth=depth)
+        with self.assertRaisesRegex(ValueError, 'must be non-negative'):
+            self.scopes.update_nested({}, depth=-1)
+        with self.assertRaisesRegex(TypeError, 'nested must be a mapping'):
+            self.scopes.update_nested([], depth=0)
+
     def test_invalid_batch_update_leaves_the_mapping_unchanged(self):
         before = dict(self.scopes)
         with self.assertRaises(ValueError):
@@ -328,11 +472,23 @@ class TestScopeMap(unittest.TestCase):
         self.assertEqual(self.scopes, dict(self.scopes))
 
     def test_pickle_round_trip_preserves_items_and_configuration(self):
-        scopes = ScopeMap({'a/b': {'value': 1}}, separator='/')
+        default_scopes = ScopeMap({'a': 1})
+        default_restored = pickle.loads(pickle.dumps(default_scopes))
+        default_restored.merge({'a': 2})
+        self.assertEqual(default_restored['a'], 2)
+
+        scopes = ScopeMap(
+            {'a/b': 1},
+            separator='/',
+            merge_strategy=add,
+        )
         restored = pickle.loads(pickle.dumps(scopes))
         self.assertIsInstance(restored, ScopeMap)
         self.assertEqual(restored, scopes)
         self.assertEqual(restored.separator, '/')
+        self.assertIs(restored.merge_strategy, add)
+        restored.merge({'a/b': 2})
+        self.assertEqual(restored['a/b'], 3)
 
     def test_scope_map_is_exported_from_the_core_package(self):
         self.assertIs(ExportedScopeMap, ScopeMap)
@@ -422,10 +578,17 @@ class TestScopeMap(unittest.TestCase):
             ))
 
     def test_repr_records_nondefault_syntax(self):
-        scopes = ScopeMap({'a/b': 1}, separator='/')
+        self.assertEqual(repr(ScopeMap({'a': 1})), "ScopeMap({'a': 1})")
+
+        scopes = ScopeMap(
+            {'a/b': 1},
+            separator='/',
+            merge_strategy=add,
+        )
         self.assertEqual(
             repr(scopes),
-            "ScopeMap({'a/b': 1}, separator='/')",
+            "ScopeMap({'a/b': 1}, separator='/', "
+            'merge_strategy=<built-in function add>)',
         )
 
     def test_public_type_hints_resolve(self):
@@ -436,6 +599,9 @@ class TestScopeMap(unittest.TestCase):
             ScopeMap.join,
             ScopeMap.split,
             ScopeMap.split_domain,
+            ScopeMap.merge,
+            ScopeMap.update_nested,
+            ScopeMap.merge_nested,
             ScopeMap.matching_scopes,
             ScopeMap.iter_resolved_items,
             ScopeMap.view,

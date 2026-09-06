@@ -80,6 +80,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- concat and concatenate recursively combine mappings without mutating their inputs, preserving non-mapping values by reference unless copy=True. (!624)
 - ScopeMap.join accepts an absent parent returned by ScopeMap.split, so every valid scope can be split and joined without special handling. (!623)
 - NamedTreeNode.update with a plain mapping updates entries by their domain paths, while merging another tree keeps the structured behavior. (!620)
 - General2DPlot and Likelihood2DPlot draw each colorbar in its own margin strip, so the plot keeps its size, stacked colorbars clear one another's labels, and colorbar draws fit their labels like any axes. (!616)

@@ -76,6 +76,20 @@ class TestAbstractPlot:
         p.reset_color_cycle()
         assert is_color_like(next(p.color_cycle))
 
+    def test_color_iterator_accepts_every_colormap_source(self):
+        import numpy as np
+
+        from quickstats.plots.colors import get_color_iterator
+
+        listed = get_color_iterator(['red', 'blue'])
+        assert [next(listed) for _ in range(3)] == ['red', 'blue', 'red']
+
+        for source in ('coolwarm', plt.get_cmap('coolwarm')):
+            sampled = get_color_iterator(source, size=3)
+            colors = [next(sampled) for _ in range(4)]
+            assert all(is_color_like(color) for color in colors)
+            assert np.allclose(colors[0], colors[3])
+
     def test_legend_handling(self, plot, ax):
         """Test legend handling."""
         # Create test handle

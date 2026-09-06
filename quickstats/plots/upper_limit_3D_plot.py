@@ -366,13 +366,20 @@ class UpperLimit3DPlot(AbstractPlot):
         positions the class colors; without it the standard cascade
         applies.
         """
-        target = (domain, position) if (domain and position) else (domain or position)
+        target = domain or position
+        aliases = (position,) if (domain and position) else ()
         if cycle_color is None:
-            return self.get_target_color(key, target)
-        for scope, color in self._iter_target_items(
-            self.color_map,
-            key,
+            return self.get_target_color(
+                key,
+                target,
+                aliases=aliases,
+            )
+        if target is None:
+            return cycle_color
+        for scope, color in self.color_map.iter_resolved_items(
             target,
+            aliases=aliases,
+            domain_suffix=key,
         ):
             if scope_applies_to(
                 scope,

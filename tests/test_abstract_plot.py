@@ -10,7 +10,6 @@ from matplotlib.patches import Rectangle
 
 from quickstats import AbstractObject, ScopeMap
 from quickstats.plots import AbstractPlot, LegendEntry, PlottingError
-from quickstats.core.trees import ValidationError
 from quickstats.plots.core import (
     DataFormat, as_array, as_dataframe, as_instance_of,
 )
@@ -1052,20 +1051,19 @@ class TestWildcardScopes:
         assert plot._name_roles['run2'].role == 'dataset'
 
 
-class TestDomainAliasCandidates:
-    """Candidates that are whole, undotted domains are aliases of one
-    another — a dataset and its drawing position — and resolve against the
-    full <domain>.<artist> keys, so the object guard applies to the
-    combined domain rather than the bare pair."""
+class TestDomainAliases:
+    """Whole-domain aliases resolve one object under alternative names."""
 
-    ALIASES = ('run2', 'dataset_2')
+    TARGET = 'run2'
+    ALIASES = ('dataset_2',)
 
     def test_styles_layer_name_over_position_over_bare(self):
         plot = AbstractPlot(styles={
             'plot': {'linewidth': 1},
             'dataset_2.plot': {'linewidth': 2, 'linestyle': '--'},
             'run2.plot': {'marker': 'D'}})
-        styles = plot.get_target_styles('plot', self.ALIASES)
+        styles = plot.get_target_styles(
+            'plot', self.TARGET, aliases=self.ALIASES)
         assert styles['marker'] == 'D'          # the name's own entry
         assert styles['linestyle'] == '--'      # the position fills in
         assert styles['linewidth'] == 2         # position over bare
@@ -1073,12 +1071,14 @@ class TestDomainAliasCandidates:
     def test_the_identity_color_takes_the_earlier_alias(self):
         plot = AbstractPlot(color_map={'run2': 'green',
                                        'dataset_2': 'gray'})
-        styles = plot.get_target_styles('plot', self.ALIASES)
+        styles = plot.get_target_styles(
+            'plot', self.TARGET, aliases=self.ALIASES)
         assert styles['color'] == 'green'
 
     def test_a_later_alias_colors_where_the_earlier_is_unmapped(self):
         plot = AbstractPlot(color_map={'dataset_2': 'gray'})
-        styles = plot.get_target_styles('plot', self.ALIASES)
+        styles = plot.get_target_styles(
+            'plot', self.TARGET, aliases=self.ALIASES)
         assert styles['color'] == 'gray'
 
     def test_an_explicit_none_suppresses_later_aliases(self):
@@ -1086,54 +1086,55 @@ class TestDomainAliasCandidates:
             color_map={'run2': None, 'dataset_2': 'gray'},
             label_map={'run2': None, 'dataset_2': 'Second'},
         )
-        styles = plot.get_target_styles('plot', self.ALIASES)
+        styles = plot.get_target_styles(
+            'plot', self.TARGET, aliases=self.ALIASES)
         assert 'color' not in styles
         assert 'label' not in styles
 
-    def test_dotted_candidates_still_share_their_object(self):
+    def test_dotted_aliases_share_their_final_component(self):
         plot = AbstractPlot()
-        with pytest.raises(PlottingError, match='name different objects'):
-            plot.get_target_styles('plot', ('a.b', 'c.d'))
+        with pytest.raises(ValueError, match='must have final component'):
+            plot.get_target_styles('plot', 'a.b', aliases=('c.d',))
 
     def test_a_mixed_pair_is_refused(self):
-        # one candidate addresses an object, the other is a whole domain:
-        # neither reading fits both
         plot = AbstractPlot()
-        with pytest.raises(PlottingError, match='name different objects'):
-            plot.get_target_styles('plot', ('a.b', 'c'))
+        with pytest.raises(ValueError, match='must have depth'):
+            plot.get_target_styles('plot', 'a.b', aliases=('c',))
 
     def test_aliases_with_different_depths_are_refused(self):
         plot = AbstractPlot()
-        with pytest.raises(PlottingError, match='must have depth'):
+        with pytest.raises(ValueError, match='must have depth'):
             plot.get_target_styles(
                 'plot',
-                ('run2.observed', 'archive.run2.observed'),
+                'run2.observed',
+                aliases=('archive.run2.observed',),
             )
 
 
-class TestCandidateTargets:
-    """A target may be candidate domains in priority order: an entry
-    addressing an earlier one overrides an equally specific entry
-    addressing a later one, and an entry both address stays below."""
+class TestTargetAliases:
+    """Aliases contribute to one precedence order after the primary target."""
 
-    CANDIDATES = ('run2.observed', 'dataset_2.observed')
+    TARGET = 'run2.observed'
+    ALIASES = ('dataset_2.observed',)
 
-    def test_styles_take_the_earlier_candidate(self):
+    def test_styles_take_the_primary_target(self):
         plot = AbstractPlot(styles={
             'plot': {'linewidth': 1},
             'observed.plot': {'linewidth': 2, 'marker': 'o'},
             'dataset_2.observed.plot': {'marker': 's'},
             'run2.observed.plot': {'marker': 'D'}})
-        styles = plot.get_target_styles('plot', self.CANDIDATES)
+        styles = plot.get_target_styles(
+            'plot', self.TARGET, aliases=self.ALIASES)
         assert styles['marker'] == 'D'
         assert styles['linewidth'] == 2
 
-    def test_a_later_candidate_applies_where_the_earlier_is_silent(self):
+    def test_an_alias_applies_where_the_primary_target_is_silent(self):
         plot = AbstractPlot(styles={
             'observed.plot': {'marker': 'o'},
             'dataset_2.observed.plot': {'marker': 's'},
             'run2.observed.plot': {'linewidth': 9}})
-        styles = plot.get_target_styles('plot', self.CANDIDATES)
+        styles = plot.get_target_styles(
+            'plot', self.TARGET, aliases=self.ALIASES)
         assert styles['linewidth'] == 9
         assert styles['marker'] == 's'
 
@@ -1144,14 +1145,16 @@ class TestCandidateTargets:
                        'run2.observed': 'red'},
             label_map={'observed': 'Obs', 'dataset_2.observed': 'Second',
                        'run2.observed': 'Run 2'})
-        styles = plot.get_target_styles('plot', self.CANDIDATES)
+        styles = plot.get_target_styles(
+            'plot', self.TARGET, aliases=self.ALIASES)
         assert styles['color'] == 'red'
         assert styles['label'] == 'Run 2'
 
-    def test_a_later_candidate_colors_what_the_earlier_does_not(self):
+    def test_an_alias_colors_what_the_primary_target_does_not(self):
         plot = AbstractPlot(color_map={'observed': 'k',
                                        'dataset_2.observed': 'blue'})
-        styles = plot.get_target_styles('plot', self.CANDIDATES)
+        styles = plot.get_target_styles(
+            'plot', self.TARGET, aliases=self.ALIASES)
         assert styles['color'] == 'blue'
 
     def test_an_entry_restating_the_base_value_still_ranks(self):
@@ -1160,39 +1163,54 @@ class TestCandidateTargets:
         plot = AbstractPlot(color_map={'observed': 'k',
                                        'dataset_2.observed': 'blue',
                                        'run2.observed': 'k'})
-        assert plot.get_target_color('observed', ('run2', 'dataset_2')) == 'k'
+        assert plot.get_target_color(
+            'observed', 'run2', aliases=('dataset_2',)) == 'k'
 
-    def test_colors_labels_and_config_take_candidates(self):
+    def test_lookup_methods_accept_explicit_aliases(self):
         plot = AbstractPlot(
             color_map={'observed': 'k', 'dataset_2.observed': 'blue'},
             label_map={'observed': 'Obs', 'run2.observed': 'Run 2'},
             config_map={'dataset_2': {'wide': True}})
-        assert plot.get_target_color('observed', ('run2', 'dataset_2')) == 'blue'
-        assert plot.get_target_label('observed', ('run2', 'dataset_2')) == 'Run 2'
-        assert plot.get_target_config('wide', ('run2', 'dataset_2')) is True
+        plot.cmap_map['dataset_2.observed'] = 'viridis'
+        aliases = ('dataset_2',)
+        assert plot.get_target_color(
+            'observed', 'run2', aliases=aliases) == 'blue'
+        assert plot.get_target_label(
+            'observed', 'run2', aliases=aliases) == 'Run 2'
+        assert plot.get_target_cmap(
+            'observed', 'run2', aliases=aliases) == 'viridis'
+        assert plot.get_target_config(
+            'wide', 'run2', aliases=aliases) is True
 
-    def test_candidates_naming_different_objects_are_refused(self):
-        # otherwise the styles would resolve for one object while the
-        # mapped color and label resolved for another
+    def test_label_placeholders_use_the_same_aliases(self):
+        plot = AbstractPlot(label_map={
+            'dataset_2.observed': 'Estimate (%(units)s)',
+            'dataset_2.units': 'standard deviations',
+        })
+        assert plot.get_target_label(
+            'observed',
+            'run2',
+            aliases=('dataset_2',),
+        ) == 'Estimate (standard deviations)'
+
+    def test_aliases_naming_different_objects_are_refused(self):
         plot = AbstractPlot(styles={'named.foo.plot': {'marker': 'x'}},
                             color_map={'role.bar': 'blue'})
-        with pytest.raises(PlottingError, match='name different objects'):
-            plot.get_target_styles('plot', ('named.foo', 'role.bar'))
+        with pytest.raises(ValueError, match='must have final component'):
+            plot.get_target_styles(
+                'plot', 'named.foo', aliases=('role.bar',))
 
-    def test_whole_styles_take_complete_candidate_domains(self):
+    def test_whole_styles_accept_domain_aliases(self):
         plot = AbstractPlot(styles={
             'run2.plot': {'marker': 'x'},
             'dataset_2.plot': {'marker': 'o', 'linewidth': 9},
         })
-        styles = plot.get_target_styles(None, ('run2', 'dataset_2'))
+        styles = plot.get_target_styles(
+            None, 'run2', aliases=('dataset_2',))
         assert styles['plot']['marker'] == 'x'
         assert styles['plot']['linewidth'] == 9
 
-    @pytest.mark.parametrize('empty', [[], ()])
-    def test_a_target_naming_no_domain_is_refused(self, empty):
-        # unlike None, an empty sequence was deliberately built: it asks to
-        # resolve against no domain at all, which says nothing a caller
-        # could have meant, so it is refused rather than read as None
+    def test_target_must_be_a_string(self):
         plot = AbstractPlot(color_map={'thing': 'k'},
                             label_map={'thing': 'Thing'},
                             config_map={'other': {'opt': 1}},
@@ -1204,16 +1222,32 @@ class TestCandidateTargets:
                         lambda t: plot.get_target_cmap('thing', t, default=None),
                         lambda t: plot.get_target_config('opt', t),
                         lambda t: plot.get_target_styles('plot', t)):
-            with pytest.raises(ValidationError):
-                resolve(empty)
-            # while None keeps resolving without a domain
-            assert resolve(None) is not None
+            with pytest.raises(TypeError, match='must be a string'):
+                resolve(('run2',))
 
-    def test_one_domain_resolves_as_before(self):
+    def test_aliases_require_a_target(self):
+        plot = AbstractPlot(config={'opt': 0})
+        resolvers = (
+            lambda: plot.get_target_color('thing', aliases=('run2',)),
+            lambda: plot.get_target_label('thing', aliases=('run2',)),
+            lambda: plot.get_target_cmap(
+                'thing', default=None, aliases=('run2',)),
+            lambda: plot.get_target_config('opt', aliases=('run2',)),
+            lambda: plot.get_target_styles('plot', aliases=('run2',)),
+        )
+        for resolve in resolvers:
+            with pytest.raises(ValueError, match='aliases require a target'):
+                resolve()
+
+    def test_aliases_must_be_an_ordered_sequence(self):
+        plot = AbstractPlot()
+        with pytest.raises(TypeError, match='ordered sequence'):
+            plot.get_target_color('thing', 'run2', aliases='dataset_2')
+
+    def test_one_target_needs_no_aliases(self):
         plot = AbstractPlot(styles={'plot': {'linewidth': 1},
                                     'a.b.plot': {'linewidth': 5}})
         assert plot.get_target_styles('plot', 'a.b')['linewidth'] == 5
-        assert plot.get_target_styles('plot', ['a.b'])['linewidth'] == 5
 
 
 class TestLegendLabelOverrides:

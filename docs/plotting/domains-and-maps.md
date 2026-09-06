@@ -144,6 +144,26 @@ the *argument* names so a bare `key` is never passed:
   get_target_config(name, target)
   ```
 
+`target` is always one primary domain. When the same object also has another
+domain identity, pass it through the keyword-only `aliases` argument:
+
+```python
+get_target_styles(
+    'plot',
+    'run2.observed',
+    aliases=('dataset_2.observed',),
+)
+get_target_color(
+    'observed',
+    'run2',
+    aliases=('dataset_2',),
+)
+```
+
+The primary domain has priority over its aliases when equally specific scopes
+match. Every alias has the same component depth as `target`; when the domain
+has more than one component, its aliases also have the same final component.
+
 `key` appears in the domain notation and in prose, but the argument you pass is
 either `name` (color / label / config) or folded into `target` (styles / legend
 handles).

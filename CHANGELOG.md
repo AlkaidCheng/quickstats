@@ -81,6 +81,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- AbstractPlot target lookup methods accept alternative domains through an explicit aliases keyword instead of a sequence-valued target. (!627)
 - AbstractPlot exposes color, label, colormap, and color-cycle overrides as flat ScopeMap mappings, while its base colormap and cycle remain direct properties. (!626)
 - concat and concatenate recursively combine mappings without mutating their inputs, preserving non-mapping values by reference unless copy=True. (!624)
 - ScopeMap.join accepts an absent parent returned by ScopeMap.split, so every valid scope can be split and joined without special handling. (!623)

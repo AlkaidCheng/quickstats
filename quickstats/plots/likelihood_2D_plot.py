@@ -330,10 +330,9 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             recycle with a warning.
         position : Optional[str], default None
             The drawing-position domain ('dataset_2') of a dataset after
-            the first of a comparison. The dataset is then the first
-            candidate and its position the second, so an entry naming the
-            dataset outranks the position's, which in turn outranks the
-            bare key.
+            the first of a comparison. The dataset is the primary domain and
+            its position is an alias, so an entry naming the dataset outranks
+            the position's, which in turn outranks the bare key.
 
         Returns
         -------
@@ -343,12 +342,14 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         """
         distinct_colors = self.config['distinct_colors']
         domain = self.color_map.join(target, artist)
-        if position is not None:
-            domain = (domain, self.color_map.join(position, artist))
-        for _, color in self._iter_target_items(
-            self.color_map,
-            key,
+        aliases = (
+            (self.color_map.join(position, artist),)
+            if position is not None else ()
+        )
+        for _, color in self.color_map.iter_resolved_items(
             domain,
+            aliases=aliases,
+            domain_suffix=key,
         ):
             if (color not in used_colors) or (not distinct_colors):
                 return color, color_index
@@ -411,17 +412,16 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         ``color_map={'d.contour.1_sigma': 'green'}`` the second call
         above returns True.
         """
-        candidates = tuple(
-            self.color_map.join(domain, 'contour')
-            for domain in (name, position) if domain
+        domain = self.color_map.join(name or position, 'contour')
+        aliases = (
+            (self.color_map.join(position, 'contour'),)
+            if name is not None else ()
         )
-        if not candidates:
-            return False
         base = self.color_map.join('contour', key)
-        for scope, _ in self._iter_target_items(
-            self.color_map,
-            key,
-            candidates,
+        for scope, _ in self.color_map.iter_resolved_items(
+            domain,
+            aliases=aliases,
+            domain_suffix=key,
         ):
             return not scope_applies_to(
                 scope,
@@ -446,8 +446,8 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         positions = self._target_positions(names)
         target_styles = super().resolve_target_styles(contour_levels=contour_levels, **kwargs)
         # a dataset after the first resolves its contour styles against its
-        # own name and its drawing position as alias candidates: name over
-        # position over bare
+        # own name as the primary domain and its drawing position as an alias:
+        # name over position over bare
         for name, position in positions.items():
             if not position:
                 continue
@@ -455,7 +455,10 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
                 if artist not in target_styles.get(name, {}):
                     continue
                 target_styles[name][artist] = self.get_target_styles(
-                    artist, (name, position))
+                    artist,
+                    name,
+                    aliases=(position,),
+                )
         # without level specifications there are no level contours to color
         if not level_specs:
             return target_styles
@@ -683,12 +686,26 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
     ) -> None:
         """Draw best fit point (minimum likelihood).
 
-        The dataset is the first candidate and its drawing position the
-        second, so an entry naming the dataset outranks the position's."""
-        target = (domain, position) if position else domain
+        The dataset is the primary domain and its drawing position is an
+        alias, so an entry naming the dataset outranks the position's."""
+        target = domain or position
+        aliases = (position,) if (domain and position) else ()
         styles = mp.concat(
-            (self.get_target_styles('bestfit', target), styles), copy=True)
-        color = self.get_target_color('bestfit', target)
+            (
+                self.get_target_styles(
+                    'bestfit',
+                    target,
+                    aliases=aliases,
+                ),
+                styles,
+            ),
+            copy=True,
+        )
+        color = self.get_target_color(
+            'bestfit',
+            target,
+            aliases=aliases,
+        )
         if color is not None:
             styles['color'] = color
         bestfit_x, bestfit_y, bestfit_z = self.get_bestfit(x, y, z)

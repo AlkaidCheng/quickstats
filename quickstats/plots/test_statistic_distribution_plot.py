@@ -610,10 +610,9 @@ class TestStatisticDistributionPlot(AbstractPlot):
         after the first takes its positional color instead."""
         if dataset is None:
             return False
-        for scope, _ in self._iter_target_items(
-            self.color_map,
-            key,
+        for scope, _ in self.color_map.iter_resolved_items(
             dataset,
+            domain_suffix=key,
         ):
             return not scope_applies_to(
                 scope,

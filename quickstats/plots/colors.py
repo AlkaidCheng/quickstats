@@ -3,8 +3,10 @@ Color and colormap utilities for matplotlib: validation, registration,
 conversion, and visualization.
 """
 
-from typing import Optional, Union
 import math
+from collections.abc import Iterator
+from itertools import cycle
+from typing import Optional, Union
 
 import numpy as np
 import matplotlib as mpl
@@ -416,9 +418,11 @@ def inverse_brightness_color(bg_brightness: float, min_contrast: float = 0.0) ->
     # Return hex color string
     return f"#{rgb_value:02X}{rgb_value:02X}{rgb_value:02X}"
 
-def get_color_cycle(source: ColormapType) -> cycler:
-    """
-    Convert a color source to a Matplotlib cycler object.
+def get_color_cycle(
+    source: ColormapType,
+    size: Optional[int] = None,
+) -> cycler:
+    """Convert a color source to a Matplotlib cycler object.
 
     Parameters
     ----------
@@ -427,11 +431,19 @@ def get_color_cycle(source: ColormapType) -> cycler:
         - A list of color specifications
         - A string name of a colormap
         - A Colormap instance
+    size : Optional[int], default None
+        Number of colors in the cycle. If omitted, listed colormaps retain
+        their own colors and continuous colormaps use their lookup-table size.
 
     Returns
     -------
     cycler
         A cycler object containing colors from the source.
+
+    Raises
+    ------
+    ColormapError
+        If `source` is invalid or `size` is not positive.
 
     Examples
     --------
@@ -443,9 +455,47 @@ def get_color_cycle(source: ColormapType) -> cycler:
     >>> cycle2 = get_color_cycle('viridis')
     >>> plt.rc('axes', prop_cycle=cycle2)
     """
-    cmap = get_cmap(source)
-    colors = cmap.colors if hasattr(cmap, "colors") else cmap(np.linspace(0, 1, cmap.N))
+    cmap = get_cmap(source, size=size)
+    colors = (
+        cmap.colors
+        if hasattr(cmap, "colors")
+        else cmap(np.linspace(0, 1, cmap.N))
+    )
     return cycler(color=colors)
+
+
+def get_color_iterator(
+    source: ColormapType,
+    size: Optional[int] = None,
+) -> Iterator[ColorType | np.ndarray]:
+    """Return an infinite iterator over colors from a colormap source.
+
+    Parameters
+    ----------
+    source : ColormapType
+        A colormap name, Matplotlib colormap, or list of colors.
+    size : Optional[int], default None
+        Number of colors sampled before the iterator repeats. If omitted,
+        listed colormaps retain their own colors and continuous colormaps use
+        their lookup-table size.
+
+    Returns
+    -------
+    Iterator[ColorType or numpy.ndarray]
+        An infinite, repeating color iterator.
+
+    Raises
+    ------
+    ColormapError
+        If `source` is invalid or `size` is not positive.
+
+    Examples
+    --------
+    >>> colors = get_color_iterator(['tab:blue', 'tab:orange'])
+    >>> [next(colors) for _ in range(3)]
+    ['tab:blue', 'tab:orange', 'tab:blue']
+    """
+    return cycle(get_color_cycle(source, size=size).by_key()['color'])
 
 
 def plot_color_gradients(

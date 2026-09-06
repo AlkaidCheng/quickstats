@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- ScopeMap adds atomic nested updates and merge operations with a configurable strategy that defaults to replacing existing values. (!622)
 - ScopeMap provides separator-aware path composition and decomposition through join, split, and split_domain, and its resolution methods accept a domain_suffix path fragment. (!621)
 - NamedTreeNode supports the mapping protocol over its first-level entries: keys/items/values, casting with dict(), and deletion by domain path. (!619)
 - NamedTreeNode.view creates a live, filtered mapping view of a node's entries. (!619)

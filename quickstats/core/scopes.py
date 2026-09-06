@@ -22,7 +22,14 @@ scopes.
 from __future__ import annotations
 
 import copy
-from collections.abc import Iterable, Iterator, Mapping, MutableMapping, Sequence
+from collections.abc import (
+    Callable,
+    Iterable,
+    Iterator,
+    Mapping,
+    MutableMapping,
+    Sequence,
+)
 from functools import lru_cache
 from types import MappingProxyType
 from typing import Any, Generic, TypeAlias, TypeVar
@@ -42,6 +49,11 @@ __all__ = [
     'rank_matching_scopes',
     'scope_applies_to',
 ]
+
+
+def _replace_existing_value(_existing: ValueT, incoming: ValueT) -> ValueT:
+    """Return the incoming value for a merge collision."""
+    return incoming
 
 
 def _validate_separator(separator: str) -> None:
@@ -398,12 +410,22 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
     thread-safe. The ``'*'`` wildcard matches characters within one scope
     component.
 
+    `update` and `update_nested` replace values at existing scopes and never
+    invoke the merge strategy. `merge` and `merge_nested` apply the merge
+    strategy when an incoming scope already exists. The default strategy
+    selects the incoming value, so both method families produce the same
+    contents unless a custom strategy is configured.
+
     Parameters
     ----------
     initial : mapping or iterable of tuple[str, ValueT], optional
         Initial scope-value items.
     separator : str, default='.'
         Separator between scope and domain components.
+    merge_strategy : callable, optional
+        Function receiving the existing and incoming values for a shared
+        scope and returning the value stored by `merge` and `merge_nested`.
+        By default, the incoming value replaces the existing value.
 
     Examples
     --------
@@ -424,9 +446,20 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
         | None = None,
         *,
         separator: str = '.',
+        merge_strategy: Callable[[ValueT, ValueT], ValueT] | None = None,
     ) -> None:
         _validate_separator(separator)
+        if merge_strategy is not None and not callable(merge_strategy):
+            raise TypeError(
+                'merge_strategy must be callable or None, got '
+                f'{type(merge_strategy).__name__}'
+            )
         self._separator = separator
+        self._merge_strategy = (
+            _replace_existing_value
+            if merge_strategy is None
+            else merge_strategy
+        )
         self._values_by_scope: dict[Scope, ValueT] = {}
         if initial is not None:
             self.update(initial)
@@ -435,6 +468,11 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
     def separator(self) -> str:
         """Separator between scope and domain components."""
         return self._separator
+
+    @property
+    def merge_strategy(self) -> Callable[[ValueT, ValueT], ValueT]:
+        """Function used when a merge encounters an existing scope."""
+        return self._merge_strategy
 
     def join(self, *parts: str) -> Scope:
         """Join scope fragments with this map's separator.
@@ -631,10 +669,220 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
         return len(self._values_by_scope)
 
     def update(self, *args: Any, **kwargs: ValueT) -> None:
-        """Update scope-value items after validating the complete result."""
+        """Replace existing scope values and insert new ones atomically.
+
+        This method follows normal mutable-mapping semantics and never invokes
+        `merge_strategy`. Use `merge` to apply the configured strategy when an
+        incoming scope already exists.
+        """
         updates = self._coerce_updates(*args, **kwargs)
         self._validate_proposed_change(updates)
         self._values_by_scope.update(updates)
+
+    def merge(
+        self,
+        other: Mapping[Scope, ValueT] | Iterable[tuple[Scope, ValueT]],
+        /,
+    ) -> None:
+        """Insert new scope values and merge values at existing scopes.
+
+        Incoming values at new scopes are stored directly. For a scope that
+        already exists, ``merge_strategy(existing, incoming)`` returns the
+        value to store. With the default replacement strategy, the resulting
+        contents are the same as calling `update` with the same input. All
+        incoming scopes are validated before the strategy is invoked, and the
+        complete result is validated before internal storage is updated.
+
+        Parameters
+        ----------
+        other : mapping or iterable of tuple[str, ValueT]
+            Incoming scope-value items.
+
+        Notes
+        -----
+        Side effects performed by the merge strategy cannot be rolled back. To
+        preserve all-or-nothing behavior for mutable values, the strategy must
+        return a new value instead of modifying either argument.
+
+        Examples
+        --------
+        The default strategy replaces values at matching scopes:
+
+        >>> estimates = ScopeMap({'mean': 2.1})
+        >>> estimates.merge({'mean': 2.2})
+        >>> estimates['mean']
+        2.2
+
+        A custom strategy can combine the existing and incoming values:
+
+        >>> summaries = ScopeMap(
+        ...     {'estimate': {'value': 2.1}},
+        ...     merge_strategy=lambda current, incoming: {
+        ...         **current, **incoming,
+        ...     },
+        ... )
+        >>> summaries.merge({'estimate': {'standard_error': 0.3}})
+        >>> summaries['estimate']
+        {'value': 2.1, 'standard_error': 0.3}
+        """
+        merge_strategy = self.merge_strategy
+        incoming = self._coerce_updates(other)
+        for scope in incoming:
+            self._validate_scope(scope)
+        updates = {
+            scope: (
+                merge_strategy(self._values_by_scope[scope], value)
+                if scope in self._values_by_scope
+                else value
+            )
+            for scope, value in incoming.items()
+        }
+        self.update(updates)
+
+    def update_nested(
+        self,
+        nested: Mapping[str, Any],
+        /,
+        *,
+        depth: int = 1,
+    ) -> None:
+        """Flatten nested items and replace existing scope values atomically.
+
+        Each top-level key is the first scope component. `depth` gives the
+        number of additional mapping levels whose keys become scope
+        components. Values reached at exactly that depth are stored unchanged,
+        including values that are themselves mappings. After flattening,
+        new scopes are inserted directly and incoming values replace existing
+        values without invoking `merge_strategy`.
+
+        Parameters
+        ----------
+        nested : mapping
+            Nested scope fragments and values.
+        depth : int, default=1
+            Number of mapping levels after each top-level key to flatten.
+
+        Raises
+        ------
+        TypeError
+            If `nested` is not a mapping, `depth` is not an integer, a mapping
+            is missing before the requested depth.
+        ValueError
+            If `depth` is negative or a flattened scope is malformed.
+
+        Examples
+        --------
+        With the default ``depth=1``, two key levels form each scope:
+
+        >>> scopes = ScopeMap()
+        >>> scopes.update_nested({
+        ...     'bootstrap': {'standard_error': {'method': 'percentile'}},
+        ... })
+        >>> scopes['bootstrap.standard_error']
+        {'method': 'percentile'}
+
+        Increasing the depth includes another key level:
+
+        >>> scopes.update_nested({
+        ...     'study': {'bootstrap': {'bias': 0.1}},
+        ... }, depth=2)
+        >>> scopes['study.bootstrap.bias']
+        0.1
+        """
+        self.update(self._flatten_nested_items(nested, depth=depth))
+
+    def merge_nested(
+        self,
+        nested: Mapping[str, Any],
+        /,
+        *,
+        depth: int = 1,
+    ) -> None:
+        """Flatten nested items and merge values at existing scopes atomically.
+
+        Flattening follows the same depth rules as `update_nested`. After
+        flattening, new scopes are inserted directly and values at existing
+        scopes are combined through `merge_strategy`. With the default
+        replacement strategy, the resulting contents are the same as calling
+        `update_nested` with the same input and depth.
+
+        Parameters
+        ----------
+        nested : mapping
+            Nested scope fragments and values.
+        depth : int, default=1
+            Number of mapping levels after each top-level key to flatten.
+
+        Raises
+        ------
+        TypeError
+            If `nested` is not a mapping, `depth` is not an integer, or a
+            mapping is missing before the requested depth.
+        ValueError
+            If `depth` is negative or a flattened scope is malformed.
+
+        Notes
+        -----
+        Side effects performed by the merge strategy cannot be rolled back. To
+        preserve all-or-nothing behavior for mutable values, the strategy must
+        return a new value instead of modifying either argument.
+
+        Examples
+        --------
+        >>> summaries = ScopeMap(
+        ...     {'bootstrap.standard_error': {'method': 'basic'}},
+        ...     merge_strategy=lambda current, incoming: {
+        ...         **current, **incoming,
+        ...     },
+        ... )
+        >>> summaries.merge_nested({
+        ...     'bootstrap': {'standard_error': {'confidence_level': 0.95}},
+        ... })
+        >>> summaries['bootstrap.standard_error']
+        {'method': 'basic', 'confidence_level': 0.95}
+        """
+        self.merge(self._flatten_nested_items(nested, depth=depth))
+
+    def _flatten_nested_items(
+        self,
+        nested: Mapping[str, Any],
+        *,
+        depth: int,
+    ) -> dict[Scope, ValueT]:
+        """Return scope-value items flattened from nested mapping levels."""
+        if not isinstance(nested, Mapping):
+            raise TypeError(
+                f'nested must be a mapping, got {type(nested).__name__}'
+            )
+        if not isinstance(depth, int) or isinstance(depth, bool):
+            raise TypeError(
+                f'depth must be an integer, got {type(depth).__name__}'
+            )
+        if depth < 0:
+            raise ValueError(f'depth must be non-negative, got {depth}')
+
+        flattened_items: dict[Scope, ValueT] = {}
+
+        def collect(
+            mapping: Mapping[str, Any],
+            remaining_depth: int,
+            prefix: tuple[str, ...] = (),
+        ) -> None:
+            for fragment, value in mapping.items():
+                path = (*prefix, fragment)
+                scope = self.join(*path)
+                if remaining_depth == 0:
+                    flattened_items[scope] = value
+                    continue
+                if not isinstance(value, Mapping):
+                    raise TypeError(
+                        f'nested value at {scope!r} must be a mapping '
+                        f'for depth {depth}'
+                    )
+                collect(value, remaining_depth - 1, path)
+
+        collect(nested, depth)
+        return flattened_items
 
     def _compose_lookup_domains(
         self,
@@ -832,10 +1080,12 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
         return ScopeMapView(self, prefix=prefix, max_depth=max_depth)
 
     def __repr__(self) -> str:
-        options = ''
+        parameters = [repr(self._values_by_scope)]
         if self.separator != '.':
-            options = f', separator={self.separator!r}'
-        return f'{type(self).__name__}({self._values_by_scope!r}{options})'
+            parameters.append(f'separator={self.separator!r}')
+        if self.merge_strategy is not _replace_existing_value:
+            parameters.append(f'merge_strategy={self.merge_strategy!r}')
+        return f'{type(self).__name__}({", ".join(parameters)})'
 
 
 class ScopeMapView(MutableMapping[Scope, ValueT], Generic[ValueT]):

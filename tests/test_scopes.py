@@ -266,6 +266,12 @@ class TestScopeMap(unittest.TestCase):
         )
         self.assertEqual(scopes.split('standard_error'), (None, 'standard_error'))
 
+    def test_join_reconstructs_scopes_returned_by_split(self):
+        scopes = ScopeMap(separator='/')
+        for scope in ('standard_error', 'bootstrap/standard_error'):
+            with self.subTest(scope=scope):
+                self.assertEqual(scopes.join(*scopes.split(scope)), scope)
+
     def test_split_domain_preserves_alias_identity(self):
         self.assertEqual(
             self.scopes.split_domain(

@@ -4,12 +4,15 @@ import unittest
 from copy import deepcopy
 from typing import Any
 
+import numpy as np
+
 from quickstats.core.mappings import (
-    recursive_update,
+    NestedDict,
     concatenate,
     merge_classattr,
-    NestedDict
+    recursive_update,
 )
+
 
 class TestRecursiveUpdate(unittest.TestCase):
     """Test recursive_update functionality."""
@@ -68,6 +71,7 @@ class TestRecursiveUpdate(unittest.TestCase):
 
         self.assertEqual(result['new']['nested']['value'], 42)
 
+
 class TestConcatenate(unittest.TestCase):
     """Test concatenate functionality."""
 
@@ -86,15 +90,43 @@ class TestConcatenate(unittest.TestCase):
 
     def test_copy_option(self):
         """Test copy parameter behavior."""
-        # Without copy
-        result1 = concatenate([self.dict1, self.dict2], copy=False)
-        self.dict1['a'] = 100
-        self.assertEqual(result1['a'], 1)  # Should not be affected
+        values = np.arange(4)
+        self.dict1['b']['values'] = values
+        self.dict1['b']['settings'] = {'location': 0.0}
+        self.dict2['b']['settings'] = {'scale': 1.0}
 
-        # With copy
-        result2 = concatenate([self.dict1, self.dict2], copy=True)
-        self.dict1['a'] = 200
-        self.assertEqual(result2['a'], 1)  # Should not be affected
+        structural = concatenate([self.dict1, self.dict2], copy=False)
+        self.assertNotIn('d', self.dict1['b'])
+        self.assertNotIn('scale', self.dict1['b']['settings'])
+        self.assertIsNot(structural['b'], self.dict1['b'])
+        self.assertIsNot(structural['b'], self.dict2['b'])
+        self.assertIsNot(
+            structural['b']['settings'],
+            self.dict1['b']['settings'],
+        )
+        self.assertIsNot(
+            structural['b']['settings'],
+            self.dict2['b']['settings'],
+        )
+        self.assertEqual(
+            structural['b']['settings'],
+            {'location': 0.0, 'scale': 1.0},
+        )
+        self.assertIs(structural['b']['values'], values)
+
+        deep = concatenate([self.dict1, self.dict2], copy=True)
+        self.assertIsNot(deep['b']['values'], values)
+
+    def test_later_value_replaces_value_of_a_different_kind(self):
+        result = concatenate([
+            {'scalar': {'value': 1}, 'mapping': 2},
+            {'scalar': 3, 'mapping': {'value': 4}},
+        ])
+
+        self.assertEqual(
+            result,
+            {'scalar': 3, 'mapping': {'value': 4}},
+        )
 
     def test_none_handling(self):
         """Test handling of None values in input sequence."""
@@ -107,6 +139,17 @@ class TestConcatenate(unittest.TestCase):
         """Test concatenation with empty input."""
         result = concatenate([])
         self.assertEqual(result, {})
+
+    def test_rejects_cyclic_mapping_structure(self):
+        cyclic = {}
+        cyclic['self'] = cyclic
+
+        with self.assertRaisesRegex(
+            ValueError,
+            'cyclic mappings cannot be merged recursively',
+        ):
+            concatenate([cyclic])
+
 
 class TestNestedDict(unittest.TestCase):
     """Test NestedDict class functionality."""
@@ -131,11 +174,15 @@ class TestNestedDict(unittest.TestCase):
 
     def test_and_operator(self):
         """Test & operator."""
-        result = self.nested & {'b': {'e': 4}}
+        other = {'b': {'e': 4}}
+        result = self.nested & other
 
         self.assertEqual(result['b']['c'], 2)
         self.assertEqual(result['b']['e'], 4)
         self.assertIsInstance(result, NestedDict)
+        self.assertNotIn('e', self.nested['b'])
+        self.assertIsNot(result['b'], self.nested['b'])
+        self.assertIsNot(result['b'], other['b'])
 
     def test_iand_operator(self):
         """Test &= operator."""
@@ -144,13 +191,12 @@ class TestNestedDict(unittest.TestCase):
         self.assertEqual(self.nested['b']['c'], 2)
         self.assertEqual(self.nested['b']['e'], 4)
 
-    def test_ror_operator(self):
-        """Test reverse or operator."""
+    def test_reverse_or_operator_uses_dict_union_semantics(self):
+        """Test inherited dict union semantics."""
         result = {'b': {'e': 4}} | self.nested
 
-        self.assertEqual(result['b']['c'], 2)
-        self.assertEqual(result['b']['e'], 4)
-        self.assertIsInstance(result, NestedDict)
+        self.assertEqual(result['b'], {'c': 2, 'd': 3})
+        self.assertIs(type(result), dict)
 
     def test_copy(self):
         """Test copy method."""
@@ -165,6 +211,7 @@ class TestNestedDict(unittest.TestCase):
         deep = self.nested.copy(deep=True)
         deep['b']['c'] = 300
         self.assertEqual(self.nested['b']['c'], 200)  # Nested dict is separate
+
 
 class TestMergeClassAttr(unittest.TestCase):
     """Test merge_classattr functionality."""
@@ -204,6 +251,28 @@ class TestMergeClassAttr(unittest.TestCase):
         self.Base.data['a'] = 100
 
         self.assertEqual(result['a'], 1)  # Should not be affected
+
+    def test_default_merge_owns_mapping_structure(self):
+        values = np.arange(4)
+
+        class Base:
+            data = {'summary': {'values': values, 'location': 0.0}}
+
+        class Child(Base):
+            data = {'summary': {'scale': 1.0}}
+
+        result = merge_classattr(Child, 'data')
+
+        self.assertEqual(
+            set(result['summary']),
+            {'values', 'location', 'scale'},
+        )
+        self.assertEqual(result['summary']['location'], 0.0)
+        self.assertEqual(result['summary']['scale'], 1.0)
+        self.assertNotIn('scale', Base.data['summary'])
+        self.assertIsNot(result['summary'], Base.data['summary'])
+        self.assertIsNot(result['summary'], Child.data['summary'])
+        self.assertIs(result['summary']['values'], values)
 
     def test_missing_attribute(self):
         """Test handling of missing attributes."""

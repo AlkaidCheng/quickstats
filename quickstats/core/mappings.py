@@ -19,6 +19,36 @@ from .typing import Mapping, MutableMapping
 
 T = TypeVar('T', bound=Mapping[str, Any])
 
+
+def _merge_into_owned_mapping(
+    target: MutableMapping[str, Any],
+    source: Mapping[str, Any],
+    /,
+    ancestors: set[int] | None = None,
+) -> None:
+    """Merge `source` into mapping containers owned by `target`."""
+    if ancestors is None:
+        ancestors = set()
+    source_id = id(source)
+    if source_id in ancestors:
+        raise ValueError('cyclic mappings cannot be merged recursively')
+
+    ancestors.add(source_id)
+    try:
+        for key, value in source.items():
+            if not isinstance(value, Mapping):
+                target[key] = value
+                continue
+
+            current = target.get(key)
+            if not isinstance(current, MutableMapping):
+                current = {}
+                target[key] = current
+            _merge_into_owned_mapping(current, value, ancestors)
+    finally:
+        ancestors.remove(source_id)
+
+
 def recursive_update(
     target: MutableMapping[str, Any],
     source: Mapping[str, Any],
@@ -72,19 +102,31 @@ def concatenate(
     copy: bool = False
 ) -> NestedDict:
     """
-    Concatenate multiple dictionaries recursively.
+    Concatenate multiple mappings recursively without mutating the inputs.
+
+    The result owns every mapping container in its nested structure.
+    Non-mapping values are retained by reference unless `copy` is true.
+    Values from later mappings replace values from earlier mappings unless
+    both values are mappings, in which case they are combined recursively.
 
     Parameters
     ----------
     mappings : Iterable[Optional[Mapping[str, Any]]]
         An iterable of dictionaries to concatenate. None values are skipped.
     copy : bool, optional
-        If True, create a deep copy of each dictionary before updating, by default False.
+        If false, build independent nested mapping containers while retaining
+        non-mapping values by reference. If true, deep-copy all values.
+        Defaults to false.
 
     Returns
     -------
     NestedDict
         A new NestedDict containing the concatenated result.
+
+    Raises
+    ------
+    ValueError
+        If an input contains a cycle and `copy` is false.
 
     Examples
     --------
@@ -101,12 +143,14 @@ def concatenate(
             # a mapping-like object (e.g. a NamedTreeNode): take the dict
             # of its first-level entries
             mapping = dict(mapping)
-        source = deepcopy(mapping) if copy else mapping
-        recursive_update(result, source)
+        if copy:
+            recursive_update(result, deepcopy(mapping))
+        else:
+            _merge_into_owned_mapping(result, mapping)
     return result
 
 
-# Alias for convenience, keeping the same name for backward compatibility
+# Concise public spelling used throughout the package.
 concat = concatenate
 
 
@@ -127,7 +171,9 @@ def merge_classattr(
     attribute : str
         The name of the dictionary attribute to be updated.
     copy : bool, optional
-        If True, create a deep copy of each attribute before updating, by default False.
+        If false, build independent nested mapping containers while retaining
+        non-mapping values by reference. If true, deep-copy all values.
+        Defaults to false.
     parse : Callable[[Any], Mapping[str, Any]], optional
         Function to transform the class attribute before merging.
         Must return a Mapping. If None, no transformation is applied.
@@ -141,8 +187,9 @@ def merge_classattr(
     ------
     TypeError
         If the parsed attribute is not a Mapping.
-    AttributeError
-        If the specified attribute doesn't exist and parse function is None.
+    ValueError
+        If parsing fails, or an attribute contains a cycle and `copy` is
+        false.
 
     Examples
     --------
@@ -176,9 +223,9 @@ def merge_classattr(
             )
 
         if copy:
-            base_data = deepcopy(base_data)
-
-        recursive_update(result, base_data)
+            recursive_update(result, deepcopy(base_data))
+        else:
+            _merge_into_owned_mapping(result, base_data)
 
     return result
 
@@ -242,14 +289,15 @@ class NestedDict(dict):
         Returns
         -------
         NestedDict
-            A new dictionary containing the merged result.
+            A new dictionary containing the merged result. Its mapping
+            containers are independent, while non-mapping values are shared.
 
         Raises
         ------
         TypeError
             If other is not None and not a Mapping instance.
         """
-        return concatenate([self, other], copy=True)
+        return concatenate([self, other])
 
     def __iand__(self, other: Optional[Mapping[str, Any]]) -> NestedDict:
         """

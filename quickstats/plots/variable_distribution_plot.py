@@ -500,7 +500,7 @@ class VariableDistributionPlot(HistogramPlot):
             # merged underneath at the draw sites; injecting them here would trip
             # the cross-target consistency check for stacked targets
             error_styles = mp.concat(({}, options.get('error_styles', {})), copy=True)
-            error_target = self.label_map.format(target, 'error')
+            error_target = self.label_map.join(target, 'error')
             error_styles.setdefault(
                 'label', self.get_target_label('error', target) or error_target)
 
@@ -591,7 +591,9 @@ class VariableDistributionPlot(HistogramPlot):
                 # rather than to any target within it and is named by the stack
                 # (config['stacked_object_id'])
                 error_styles['label'] = (
-                    self.get_target_label('error', target) or f'{target}.error')
+                    self.get_target_label('error', target)
+                    or self.label_map.join(target, 'error')
+                )
             options.update({
                 'styles': styles,
                 'error_styles': error_styles

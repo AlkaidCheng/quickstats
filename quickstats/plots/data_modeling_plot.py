@@ -379,7 +379,7 @@ class DataModelingPlot(HistogramPlot):
                                                       merge=False)
                 isolate_error_legend = self.get_target_config('isolate_error_legend', target)
                 if isolate_error_legend:
-                    error_target = self.label_map.format(target, 'error')
+                    error_target = self.label_map.join(target, 'error')
                     error_styles.setdefault(
                         'label',
                         self.get_target_label('error', target) or error_target)

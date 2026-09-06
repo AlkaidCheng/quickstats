@@ -8,7 +8,7 @@ from matplotlib.colors import is_color_like
 from matplotlib.lines import Line2D
 from matplotlib.patches import Rectangle
 
-from quickstats import AbstractObject
+from quickstats import AbstractObject, ScopeMap
 from quickstats.plots import AbstractPlot, LegendEntry, PlottingError
 from quickstats.core.trees import ValidationError
 from quickstats.plots.core import (
@@ -89,6 +89,32 @@ class TestAbstractPlot:
             colors = [next(sampled) for _ in range(4)]
             assert all(is_color_like(color) for color in colors)
             assert np.allclose(colors[0], colors[3])
+
+    def test_color_cycle_map_caller_values_override_class_defaults(self):
+        class ScopedCyclePlot(TestPlot):
+            COLOR_CYCLE_MAP = {
+                'estimate': 'viridis',
+                'interval': 'cividis',
+            }
+
+        plot = ScopedCyclePlot(color_cycle_map={'estimate': 'magma'})
+
+        assert plot.cmap_map['estimate'].name == 'magma'
+        assert plot.cmap_map['interval'].name == 'cividis'
+
+    def test_color_cycle_map_update_is_atomic(self):
+        plot = TestPlot(color_cycle_map={'estimate': 'viridis'})
+        cmap_before = dict(plot.cmap_map)
+        cycle_before = dict(plot.color_cycle_map)
+
+        with pytest.raises(PlottingError, match='Failed to update'):
+            plot.update_color_cycle_map({
+                'interval': 'magma',
+                'invalid': 'not-a-colormap',
+            })
+
+        assert dict(plot.cmap_map) == cmap_before
+        assert dict(plot.color_cycle_map) == cycle_before
 
     def test_legend_handling(self, plot, ax):
         """Test legend handling."""
@@ -469,10 +495,9 @@ class TestDomainSuffixCascade:
         via_styles = plot.get_target_styles('plot', 'other.nope.obs')['label']
         assert direct == via_styles == 'L-obs-bare'
 
-    def test_dataless_node_no_longer_shadows(self, plot):
-        # a deeper key ('deep.mid.leaf') creates a dataless 'deep.mid' node;
-        # the lookup must fall through it to the bare entry instead of
-        # returning None
+    def test_an_unrelated_deeper_scope_does_not_shadow_a_fallback(self, plot):
+        # A stored key is a complete scope, so its structural prefix is not an
+        # entry and cannot shadow the broader 'mid' fallback.
         plot.label_map['deep.mid.leaf'] = 'L-deep'
         plot.label_map['mid'] = 'L-mid-bare'
         assert plot.get_target_label('mid', 'deep') == 'L-mid-bare'
@@ -1056,6 +1081,15 @@ class TestDomainAliasCandidates:
         styles = plot.get_target_styles('plot', self.ALIASES)
         assert styles['color'] == 'gray'
 
+    def test_an_explicit_none_suppresses_later_aliases(self):
+        plot = AbstractPlot(
+            color_map={'run2': None, 'dataset_2': 'gray'},
+            label_map={'run2': None, 'dataset_2': 'Second'},
+        )
+        styles = plot.get_target_styles('plot', self.ALIASES)
+        assert 'color' not in styles
+        assert 'label' not in styles
+
     def test_dotted_candidates_still_share_their_object(self):
         plot = AbstractPlot()
         with pytest.raises(PlottingError, match='name different objects'):
@@ -1067,6 +1101,14 @@ class TestDomainAliasCandidates:
         plot = AbstractPlot()
         with pytest.raises(PlottingError, match='name different objects'):
             plot.get_target_styles('plot', ('a.b', 'c'))
+
+    def test_aliases_with_different_depths_are_refused(self):
+        plot = AbstractPlot()
+        with pytest.raises(PlottingError, match='must have depth'):
+            plot.get_target_styles(
+                'plot',
+                ('run2.observed', 'archive.run2.observed'),
+            )
 
 
 class TestCandidateTargets:
@@ -1745,6 +1787,57 @@ class ConfigPlot(AbstractPlot):
     CONFIG_MAP = {'d': {'a': 1}}
 
 
+class TestLookupScopeMaps:
+    """Scalar plotting lookups use flat, scope-aware mappings."""
+
+    def test_lookup_maps_expose_the_scope_api(self):
+        plot = AbstractPlot(color_cycle_map={'run3': 'viridis'})
+
+        for scope_map in (
+            plot.color_map,
+            plot.label_map,
+            plot.cmap_map,
+            plot.color_cycle_map,
+        ):
+            assert isinstance(scope_map, ScopeMap)
+            assert scope_map.separator == plot.SCOPE_SEPARATOR
+        assert plot.legend_data.separator == plot.SCOPE_SEPARATOR
+
+    def test_color_and_label_maps_expose_all_scoped_values(self):
+        plot = AbstractPlot(
+            color_map={
+                'estimate': 'black',
+                'robust.estimate': 'tab:blue',
+            },
+            label_map={
+                'estimate': 'Estimate',
+                'robust.estimate': 'Robust estimate',
+            },
+        )
+
+        assert dict(plot.color_map) == {
+            'estimate': 'black',
+            'robust.estimate': 'tab:blue',
+        }
+        assert dict(plot.label_map) == {
+            'estimate': 'Estimate',
+            'robust.estimate': 'Robust estimate',
+        }
+        assert plot.get_target_color('estimate', 'robust') == 'tab:blue'
+        assert plot.get_target_label('estimate', 'robust') == 'Robust estimate'
+
+    def test_base_cycle_values_are_separate_from_scoped_overrides(self):
+        plot = AbstractPlot(
+            color_cycle='plasma',
+            color_cycle_map={'robust': 'viridis'},
+        )
+
+        assert plot.cmap.name == 'plasma'
+        assert set(plot.cmap_map) == {'robust'}
+        assert plot.cmap_map['robust'].name == 'viridis'
+        assert set(plot.color_cycle_map) == {'robust'}
+
+
 class TestConfigStore:
     """config and config_map mirror styles and styles_map: a dotted config key
     is config_map shorthand, and a class CONFIG_MAP merges with a caller's
@@ -1861,6 +1954,17 @@ class TestTemplateConfiguration:
         assert plot.styles['plot']['linestyle'] == '-'
         assert plot.get_target_styles('plot', 'signal')['marker'] == 's'
         assert plot.get_target_styles('plot', 'signal')['zorder'] == 2
+
+    @pytest.mark.parametrize('map_name', ('color_map', 'label_map'))
+    def test_template_lookup_map_updates_are_atomic(self, map_name):
+        plot = TemplatePlot()
+        scope_map = getattr(plot, map_name)
+        before = dict(scope_map)
+
+        with pytest.raises(TypeError, match='scope must be a string'):
+            plot.use_template({map_name: {'valid': 'value', 1: 'invalid'}})
+
+        assert dict(scope_map) == before
 
     def test_template_leaves_class_state_untouched(self):
         import copy

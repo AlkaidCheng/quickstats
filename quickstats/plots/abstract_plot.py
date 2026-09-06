@@ -15,7 +15,7 @@ from typing import (
     Optional, Union, Any,
     TypeVar, cast, NamedTuple
 )
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from collections import defaultdict
 
@@ -24,10 +24,10 @@ from matplotlib.artist import Artist
 from matplotlib.axes import Axes
 from matplotlib.legend import Legend
 
-from quickstats import AbstractObject, NamedTreeNode
+from quickstats import AbstractObject, NamedTreeNode, ScopeMap
 from quickstats.core.trees import ScopeTarget, as_domains
 from quickstats.core import mappings as mp
-from quickstats.core.typing import ArrayLike
+from quickstats.core.typing import NOTSET, ArrayLike
 from quickstats.utils.serialization_utils import load_data_file
 from quickstats.utils.string_utils import unique_string, PartialPercentFormatter, wrap_text
 from quickstats.maths.histograms import HistComparisonMode
@@ -75,11 +75,6 @@ from .artists import (
 
 # Type variables for better type hints
 T = TypeVar('T')
-
-# distinguishes a map node that carries no value (cascade continues) from an
-# explicit stored None (suppression: terminates the cascade with no result)
-_NO_VALUE = object()
-
 
 class _NameEntry(NamedTuple):
     """A naming atom's ledger entry: the role it carries, and whether it is
@@ -175,6 +170,8 @@ class AbstractPlot(AbstractObject):
 
     Attributes
     ----------
+    SCOPE_SEPARATOR : str
+        Separator shared by the plot's scoped lookup stores and legend tree.
     DATA_FORMAT : DataFormat
         The form the input may take: one dataset, a mapping of named datasets,
         or either (the default)
@@ -209,6 +206,7 @@ class AbstractPlot(AbstractObject):
     >>> plot.draw_axis_labels(ax_main, xlabel='X', ylabel='Y')
     """
 
+    SCOPE_SEPARATOR: str = '.'
     # the form the input may take: one dataset, a mapping of named datasets,
     # or either. How one dataset is read is parse_dataset.
     DATA_FORMAT: DataFormat = DataFormat.ANY
@@ -218,9 +216,9 @@ class AbstractPlot(AbstractObject):
     # use is a single dataset — extra datasets are opt-in comparisons, so a
     # draw of dict-form data must name what it wants. See resolve_datasets.
     DATASETS_REQUIRED: bool = False
-    COLOR_MAP: dict[str, ColorType] = {}
+    COLOR_MAP: dict[str, Optional[ColorType]] = {}
     COLOR_CYCLE: str = "default"
-    LABEL_MAP: dict[str, str] = {}
+    LABEL_MAP: dict[str, Optional[str]] = {}
     STYLES: dict[str, Any] = {
         "reference_line": {
             "color": "gray",
@@ -281,9 +279,11 @@ class AbstractPlot(AbstractObject):
     # class: a naming atom (see _register_name) may not carry any of them, and
     # a subclass replacing RESERVED_NAMES cannot drop them
     _RESERVED_CHARS: dict[str, str] = {
-        '.': ("the scope separator. Use a separator-free name and put the "
-              "display string (dots, LaTeX and all) in a label_map value, "
-              "e.g. label_map={'mH': '$m_H = 125.09$'}."),
+        SCOPE_SEPARATOR: (
+            "the scope separator. Use a separator-free name and put the "
+            "display string (dots, LaTeX and all) in a label_map value, "
+            "e.g. label_map={'mH': '$m_H = 125.09$'}."
+        ),
         '*': ("the wildcard for characters within one component. The name "
               "would address scopes of unrelated targets (e.g. the "
               "styles key 'primary.*.fill_between')."),
@@ -298,10 +298,10 @@ class AbstractPlot(AbstractObject):
     def __init__(
         self,
         data: Optional[Any] = None,
-        color_map: Optional[dict[str, ColorType]] = None,
+        color_map: Optional[dict[str, Optional[ColorType]]] = None,
         color_cycle: Optional[ColormapType] = None,
         color_cycle_map: Optional[dict[str, ColormapType]] = None,
-        label_map: Optional[dict[str, str]] = None,
+        label_map: Optional[dict[str, Optional[str]]] = None,
         styles: Optional[StylesType] = None,
         config: Optional[dict[str, Any]] = None,
         styles_map: Optional[dict[str, StylesType]] = None,
@@ -741,13 +741,16 @@ class AbstractPlot(AbstractObject):
 
     def _init_color_map(
         self,
-        color_map: Optional[dict[str, ColorType]]
+        color_map: Optional[dict[str, Optional[ColorType]]]
     ) -> None:
         """Initialize color map with validation."""
         try:
-            data = mp.merge_classattr(type(self), 'COLOR_MAP', copy=True)
+            data = mp.merge_classattr(type(self), 'COLOR_MAP')
             data &= color_map
-            self._color_map = NamedTreeNode.from_mapping(data)
+            self._color_map = ScopeMap(
+                data,
+                separator=self.SCOPE_SEPARATOR,
+            )
         except Exception as e:
             raise PlottingError(f"Failed to initialize color map: {str(e)}") from e
 
@@ -767,30 +770,36 @@ class AbstractPlot(AbstractObject):
         """Initialize color cycle map with validation."""
         try:
             cmap, color_cycle = self._parse_color_cycle(color_cycle)
-            self._cmap_map = NamedTreeNode(data=cmap)
-            self._color_cycle_map = NamedTreeNode(data=color_cycle)
+            self._cmap = cmap
+            self._color_cycle = color_cycle
+            self._cmap_map = ScopeMap(separator=self.SCOPE_SEPARATOR)
+            self._color_cycle_map = ScopeMap(
+                separator=self.SCOPE_SEPARATOR,
+            )
             # domain-specific color cycles
             domain_data = mp.merge_classattr(
                 type(self),
                 'COLOR_CYCLE_MAP',
-                copy=True,
             )
+            domain_data &= color_cycle_map
             self.update_color_cycle_map(domain_data)
-            self.update_color_cycle_map(color_cycle_map)
             self.reset_color_index()
         except Exception as e:
             raise PlottingError(f"Failed to set color cycle: {str(e)}") from e
 
     def _init_label_map(
         self,
-        label_map: Optional[dict[str, str]] = None
+        label_map: Optional[dict[str, Optional[str]]] = None
     ) -> None:
         """Initialize label map with validation."""
         try:
-            data = mp.merge_classattr(type(self), 'LABEL_MAP', copy=True)
+            data = mp.merge_classattr(type(self), 'LABEL_MAP')
             if label_map is not None:
                 data &= label_map
-            self._label_map = NamedTreeNode.from_mapping(data)
+            self._label_map = ScopeMap(
+                data,
+                separator=self.SCOPE_SEPARATOR,
+            )
         except Exception as e:
             raise PlottingError(f"Failed to initialize label map: {str(e)}") from e
 
@@ -895,27 +904,31 @@ class AbstractPlot(AbstractObject):
             raise PlottingError(f"Failed to initialize config map: {str(e)}") from e
 
     @property
-    def color_map(self) -> NamedTreeNode:
+    def color_map(self) -> ScopeMap[Optional[ColorType]]:
+        """Colors keyed by scopes selecting plotted objects."""
         return self._color_map
 
     @property
     def cmap(self):
-        return self._cmap_map.data
+        return self._cmap
 
     @property
     def color_cycle(self):
-        return self._color_cycle_map.data
+        return self._color_cycle
 
     @property
-    def cmap_map(self) -> NamedTreeNode:
+    def cmap_map(self) -> ScopeMap[Any]:
+        """Colormaps keyed by scopes selecting plotted objects."""
         return self._cmap_map
 
     @property
-    def color_cycle_map(self) -> NamedTreeNode:
+    def color_cycle_map(self) -> ScopeMap[Iterator[Any]]:
+        """Color iterators keyed by scopes selecting plotted objects."""
         return self._color_cycle_map
 
     @property
-    def label_map(self) -> NamedTreeNode:
+    def label_map(self) -> ScopeMap[Optional[str]]:
+        """Display labels keyed by scopes selecting plotted objects."""
         return self._label_map
 
     @property
@@ -993,10 +1006,18 @@ class AbstractPlot(AbstractObject):
             return
 
         try:
-            for domain, domain_data in data.items():
-                domain_cmap, domain_color_cycle = self._parse_color_cycle(domain_data)
-                self._cmap_map[domain] = domain_cmap
-                self._color_cycle_map[domain] = domain_color_cycle
+            parsed = {
+                scope: self._parse_color_cycle(color_cycle)
+                for scope, color_cycle in data.items()
+            }
+            self._cmap_map.update({
+                scope: cmap_and_cycle[0]
+                for scope, cmap_and_cycle in parsed.items()
+            })
+            self._color_cycle_map.update({
+                scope: cmap_and_cycle[1]
+                for scope, cmap_and_cycle in parsed.items()
+            })
         except Exception as e:
             raise PlottingError(
                 f"Failed to update color cycle map: {str(e)}"
@@ -1155,10 +1176,8 @@ class AbstractPlot(AbstractObject):
         for domain, entries in domain_styles.items():
             current = self.styles_map.get(domain) or {}
             self.update_styles_map({domain: mp.concat((current, entries), copy=True)})
-        for key, value in (fragment.get('color_map') or {}).items():
-            self._color_map[key] = value
-        for key, value in (fragment.get('label_map') or {}).items():
-            self._label_map[key] = value
+        self.color_map.update(fragment.get('color_map') or {})
+        self.label_map.update(fragment.get('label_map') or {})
         for key, value in (fragment.get('config') or {}).items():
             domain, sep, option = key.rpartition('.')
             if sep:
@@ -1246,55 +1265,36 @@ class AbstractPlot(AbstractObject):
                     )
 
     @staticmethod
-    def _split_target(
-        target: DomainType,
-    ) -> tuple[tuple[str, ...], Optional[tuple[str, ...]], Optional[str]]:
-        """Split candidate targets into candidates, domains, and object key.
+    def _iter_target_items(
+        scope_map: ScopeMap[T],
+        name: str,
+        target: Optional[DomainType] = None,
+        fallback: bool = True,
+    ) -> Iterator[tuple[str, T]]:
+        """Yield values for a named object in scope-resolution order.
 
-        The last component of a dotted target is the object being
-        addressed and the rest is its domain; several candidates must then
-        address the same object. Undotted candidates have no such split —
-        each one is a whole domain naming the same thing as the others,
-        e.g. a dataset and its drawing position — and the key comes back
-        None::
-
-            'observed'                  -> (('observed',), None, 'observed')
-            'run2.observed'             -> (('run2.observed',),
-                                            ('run2',), 'observed')
-            ('run2.observed',
-             'dataset_2.observed')      -> (('run2.observed',
-                                             'dataset_2.observed'),
-                                            ('run2', 'dataset_2'),
-                                            'observed')
-            ('run2', 'dataset_2')       -> (('run2', 'dataset_2'),
-                                            None, None)
-            ('a.b', 'c.d')              -> PlottingError: different objects
-
-        Returns
-        -------
-        Tuple[Tuple[str, ...], Optional[Tuple[str, ...]], Optional[str]]
-            The candidates as given, the domain of each dotted candidate
-            (None when none is dotted), and the shared object key (None
-            for whole-domain candidates).
+        This adapts the plot API's ordered target candidates to
+        :class:`ScopeMap`'s primary-domain and aliases contract.
         """
+        if target is None:
+            try:
+                yield name, scope_map[name]
+            except KeyError:
+                return
+            return
         candidates = as_domains(target)
-        domains, keys = [], []
-        for candidate in candidates:
-            head, _, tail = candidate.rpartition('.')
-            keys.append(tail)
-            if head:
-                domains.append(head)
-        if len(set(keys)) > 1:
-            if not domains:
-                # every candidate is one whole domain: aliases, no object
-                return candidates, None, None
-            raise PlottingError(
-                f'candidate targets name different objects: {sorted(set(keys))}. '
-                'Candidates addressing an object inside a domain must share '
-                'their last component; only whole, undotted domains may '
-                'differ, as aliases of one another.'
+        try:
+            yield from scope_map.iter_resolved_items(
+                candidates[0],
+                aliases=candidates[1:],
+                domain_suffix=name,
+                fallback=fallback,
             )
-        return candidates, tuple(domains) or None, keys[0]
+        except (TypeError, ValueError) as error:
+            raise PlottingError(
+                'candidate targets name different objects or use '
+                f'incompatible aliases: {error}'
+            ) from error
 
     def get_target_styles(
         self,
@@ -1426,15 +1426,26 @@ class AbstractPlot(AbstractObject):
         ``'cmap'`` (an unmapped object keeps the artist's own) and takes no mapped
         color or label.
 
-        The last ``'.'``-separated component of `target` is the object key and the
-        rest is the domain, so ``'alt.expected'`` resolves
+        The final component of `target` is the object key and the preceding
+        path is the domain, so ``'alt.expected'`` resolves
         ``color_map['alt.expected']`` falling back to ``color_map['expected']``
         (see :meth:`get_target_color`). `default_label` fills ``'label'`` only
         when neither ``label_map`` nor the resolved styles supply one.
         """
+        candidates: tuple[str, ...] = ()
         domain = key = None
-        if target:
-            _, domain, key = self._split_target(target)
+        if target is not None:
+            candidates = as_domains(target)
+            try:
+                domain, key = self.color_map.split_domain(
+                    candidates[0],
+                    aliases=candidates[1:],
+                )
+            except (TypeError, ValueError) as error:
+                raise PlottingError(
+                    'candidate targets name different objects or use '
+                    f'incompatible aliases: {error}'
+                ) from error
         if is_field_artist(artist):
             # the colormap mapped to the object, where a discrete artist
             # takes the color; an unmapped object keeps the artist's own. No
@@ -1447,23 +1458,36 @@ class AbstractPlot(AbstractObject):
                 styles['cmap'] = cmap
             return
         mapped_label = None
-        if target and key is None:
-            # whole-domain aliases: each candidate is looked up as its own
-            # object, the first with a value winning
-            candidates, _, _ = self._split_target(target)
-            color = next(
-                (value for value in (self.get_target_color(candidate)
-                                     for candidate in candidates)
-                 if value is not None), None)
-            if color is not None:
+        if target is not None and key is None:
+            # Whole-domain aliases name the object itself, rather than a
+            # context to prepend to an object key. Resolve them together so
+            # an explicitly stored None also terminates the cascade.
+            color_item = next(
+                self.color_map.iter_resolved_items(
+                    candidates[0],
+                    aliases=candidates[1:],
+                    fallback=False,
+                ),
+                None,
+            )
+            if color_item is not None and color_item[1] is not None:
                 for color_key in get_artist_color_keys(artist):
-                    styles[color_key] = color
-            mapped_label = next(
-                (value for value in (self.get_target_label(candidate,
-                                                           values=values)
-                                     for candidate in candidates)
-                 if value is not None), None)
-        elif target:
+                    styles[color_key] = color_item[1]
+            label_item = next(
+                self.label_map.iter_resolved_items(
+                    candidates[0],
+                    aliases=candidates[1:],
+                    fallback=False,
+                ),
+                None,
+            )
+            if label_item is not None:
+                mapped_label = self.get_target_label(
+                    label_item[0],
+                    fallback=False,
+                    values=values,
+                )
+        elif target is not None:
             color = self.get_target_color(key, domain)
             if color is not None:
                 for color_key in get_artist_color_keys(artist):
@@ -1623,7 +1647,7 @@ class AbstractPlot(AbstractObject):
         name: str,
         target: Optional[DomainType] = None,
         fallback: bool = True
-    ) -> Optional[str]:
+    ) -> Optional[ColorType]:
         """
         Get color for a domain.
 
@@ -1631,7 +1655,7 @@ class AbstractPlot(AbstractObject):
         through every scope of the domain down to the bare
         ``color_map['<name>']``: a target ``'a.b'`` tries ``'a.b.<name>'``,
         ``'b.<name>'``, ``'a.b.*'``, ``'<name>'``, then ``'*'`` (see
-        :meth:`~quickstats.core.trees.NamedTreeNode.scope_matches`). The first
+        :func:`~quickstats.core.scopes.scope_applies_to`). The first
         key that carries a value terminates
         the cascade, including an explicit ``None`` (suppression); only keys
         with no value fall through.
@@ -1649,7 +1673,7 @@ class AbstractPlot(AbstractObject):
 
         Returns
         -------
-        Optional[str]
+        Optional[ColorType]
             The target color if found
 
         Raises
@@ -1658,7 +1682,12 @@ class AbstractPlot(AbstractObject):
             If `target` is neither one domain nor an ordered, non-empty
             sequence of candidate domains.
         """
-        for _, color in self.color_map.iter_target_items(name, target, fallback):
+        for _, color in self._iter_target_items(
+            self.color_map,
+            name,
+            target,
+            fallback,
+        ):
             return color
         return None
 
@@ -1667,7 +1696,7 @@ class AbstractPlot(AbstractObject):
         name: str,
         target: Optional[DomainType] = None,
         fallback: bool = True,
-        default: Any = _NO_VALUE
+        default: Any = NOTSET
     ) -> Optional[Any]:
         """
         Get the colormap mapped to an object, resolved exactly as
@@ -1706,9 +1735,14 @@ class AbstractPlot(AbstractObject):
             If `target` is neither one domain nor an ordered, non-empty
             sequence of candidate domains.
         """
-        if default is _NO_VALUE:
+        if default is NOTSET:
             default = self.cmap
-        for _, cmap in self.cmap_map.iter_target_items(name, target, fallback):
+        for _, cmap in self._iter_target_items(
+            self.cmap_map,
+            name,
+            target,
+            fallback,
+        ):
             return cmap
         return default
 
@@ -1722,11 +1756,16 @@ class AbstractPlot(AbstractObject):
         cascading (with `fallback`) through every scope of the domain down to
         the bare ``label_map['<name>']``: a target ``'a.b'`` tries
         ``'a.b.<name>'``, ``'b.<name>'``, ``'a.b.*'``, ``'<name>'``, then
-        ``'*'`` (see :meth:`~quickstats.core.trees.NamedTreeNode.scope_matches`).
+        ``'*'`` (see :func:`~quickstats.core.scopes.scope_applies_to`).
         The first key that carries a
         value terminates the cascade, including an explicit ``None``
         (suppression); only keys with no value fall through."""
-        for _, label in self.label_map.iter_target_items(name, target, fallback):
+        for _, label in self._iter_target_items(
+            self.label_map,
+            name,
+            target,
+            fallback,
+        ):
             return label
         return None
 
@@ -2235,7 +2274,7 @@ class AbstractPlot(AbstractObject):
             If colormap creation fails
         """
         try:
-            self.update_color_cycle_map({None: color_cycle})
+            self._cmap, self._color_cycle = self._parse_color_cycle(color_cycle)
             self.reset_color_index()
         except Exception as e:
             raise PlottingError(f"Failed to set color cycle: {str(e)}") from e
@@ -2292,7 +2331,7 @@ class AbstractPlot(AbstractObject):
 
     def reset_legend_data(self) -> None:
         """Reset legend data and order."""
-        self.legend_data = NamedTreeNode()
+        self.legend_data = NamedTreeNode(separator=self.SCOPE_SEPARATOR)
         self.legend_order = self.get_default_legend_order()
         self._global_legend_aliases: set[str] = set()
 
@@ -3197,7 +3236,7 @@ class AbstractPlot(AbstractObject):
 
     def reset_color_cycle(self) -> None:
         """Restart the color cycle from the beginning of the colormap."""
-        self._color_cycle_map.data = get_color_iterator(self.cmap)
+        self._color_cycle = get_color_iterator(self.cmap)
         self.reset_color_index()
 
     def reset_metadata(self) -> None:

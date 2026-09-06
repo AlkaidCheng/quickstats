@@ -474,17 +474,25 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
         """Function used when a merge encounters an existing scope."""
         return self._merge_strategy
 
-    def join(self, *parts: str) -> Scope:
+    def join(
+        self,
+        first: str | None,
+        /,
+        *parts: str,
+    ) -> Scope:
         """Join scope fragments with this map's separator.
 
         Leading and trailing separators are removed from each fragment.
         Empty fragments are ignored, while empty components inside a fragment
-        remain invalid.
+        remain invalid. A first fragment of ``None`` represents an absent
+        parent, as returned by :meth:`split` for a first-level scope.
 
         Parameters
         ----------
+        first : str or None
+            First scope fragment. ``None`` represents an absent parent.
         *parts : str
-            Scope fragments to join.
+            Remaining scope fragments to join.
 
         Returns
         -------
@@ -494,7 +502,8 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
         Raises
         ------
         TypeError
-            If a fragment is not a string.
+            If `first` is neither a string nor ``None``, or a remaining
+            fragment is not a string.
         ValueError
             If no nonempty scope remains or an interior component is empty.
 
@@ -503,9 +512,12 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
         >>> scopes = ScopeMap(separator='/')
         >>> scopes.join('/bootstrap/', '/standard_error/')
         'bootstrap/standard_error'
+        >>> scopes.join(*scopes.split('standard_error'))
+        'standard_error'
         """
         normalized_parts = []
-        for part in parts:
+        fragments = parts if first is None else (first, *parts)
+        for part in fragments:
             if not isinstance(part, str):
                 raise TypeError(
                     'scope fragments must be strings, got '

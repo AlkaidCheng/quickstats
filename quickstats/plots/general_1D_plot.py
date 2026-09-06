@@ -307,7 +307,7 @@ class General1DPlot(MultiDataPlot):
             error_format = ErrorDisplayFormat.parse(error_format)
             # the error is its own sub-domain: styles, color and label resolve
             # from '<name>.error', with the raw domain as the label fallback
-            error_target = self.label_map.format(identity, 'error')
+            error_target = self.label_map.join(identity, 'error')
             error_scope = (error_target if domain is None
                            else f'{domain}.{error_target}')
             error_styles = self.get_target_styles(error_format.artist, error_scope,

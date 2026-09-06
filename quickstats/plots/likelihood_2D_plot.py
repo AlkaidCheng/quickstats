@@ -11,6 +11,7 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import Polygon, Rectangle
 
 from quickstats.core import mappings as mp
+from quickstats.core.scopes import scope_applies_to
 from quickstats.core.typing import ARRAY_TYPES
 from quickstats.maths.numerics import get_nan_shapes
 from quickstats.utils.string_utils import remove_neg_zero
@@ -341,10 +342,14 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             call.
         """
         distinct_colors = self.config['distinct_colors']
-        domain = self.color_map.format(target, artist)
+        domain = self.color_map.join(target, artist)
         if position is not None:
-            domain = (domain, self.color_map.format(position, artist))
-        for _, color in self.color_map.iter_target_items(key, domain):
+            domain = (domain, self.color_map.join(position, artist))
+        for _, color in self._iter_target_items(
+            self.color_map,
+            key,
+            domain,
+        ):
             if (color not in used_colors) or (not distinct_colors):
                 return color, color_index
 
@@ -407,14 +412,22 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         above returns True.
         """
         candidates = tuple(
-            self.color_map.format(domain, 'contour')
+            self.color_map.join(domain, 'contour')
             for domain in (name, position) if domain
         )
         if not candidates:
             return False
-        base = self.color_map.format('contour', key)
-        for scope, _ in self.color_map.iter_target_items(key, candidates):
-            return not self.color_map.scope_matches(base, scope)
+        base = self.color_map.join('contour', key)
+        for scope, _ in self._iter_target_items(
+            self.color_map,
+            key,
+            candidates,
+        ):
+            return not scope_applies_to(
+                scope,
+                base,
+                separator=self.color_map.separator,
+            )
         return False
 
     def resolve_target_styles(self, **kwargs) -> dict[str, dict[str, Any]]:

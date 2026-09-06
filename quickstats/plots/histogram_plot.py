@@ -421,7 +421,7 @@ class HistogramPlot(MultiDataPlot):
             error_styles = self.get_target_styles(error_format.artist, name, merge=False)
             isolate_error_legend = self.get_target_config('isolate_error_legend', name)
             if isolate_error_legend:
-                error_target = self.label_map.format(name, 'error')
+                error_target = self.label_map.join(name, 'error')
                 # assigned, not defaulted: the styles resolution injected the
                 # dataset's own label, which the isolated entry replaces
                 error_styles['label'] = (

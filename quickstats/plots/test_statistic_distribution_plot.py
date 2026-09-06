@@ -5,6 +5,7 @@ import math
 import numpy as np
 from matplotlib.lines import Line2D
 
+from quickstats.core.scopes import scope_applies_to
 from quickstats.plots import AbstractPlot
 from quickstats.plots.core import DataFormat
 from quickstats.plots.artists import get_artist_color_keys
@@ -609,8 +610,16 @@ class TestStatisticDistributionPlot(AbstractPlot):
         after the first takes its positional color instead."""
         if dataset is None:
             return False
-        for scope, _ in self.color_map.iter_target_items(key, dataset):
-            return not self.color_map.scope_matches(key, scope)
+        for scope, _ in self._iter_target_items(
+            self.color_map,
+            key,
+            dataset,
+        ):
+            return not scope_applies_to(
+                scope,
+                key,
+                separator=self.color_map.separator,
+            )
         return False
 
     def _can_merge_quantile_legend(self, datasets:list[Optional[str]]) -> bool:
@@ -769,10 +778,15 @@ class TestStatisticDistributionPlot(AbstractPlot):
                             unmapped_positions.append(position)
                     color = self.get_target_color(key, position)
                 teststats, weights = record.distribution(key)
-                self.draw_distribution(ax, teststats, weights,
-                                       target=self.color_map.format(name, key),
-                                       nbins=nbins, xmax=xmax,
-                                       color=color)
+                self.draw_distribution(
+                    ax,
+                    teststats,
+                    weights,
+                    target=self.color_map.join(name, key),
+                    nbins=nbins,
+                    xmax=xmax,
+                    color=color,
+                )
             self.draw_quantiles(ax, record, target=name, index=index)
             if draw_annotation:
                 self._draw_stat_annotation(ax, record, dataset=name,

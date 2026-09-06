@@ -7,6 +7,7 @@ import pandas as pd
 from matplotlib.axes import Axes
 
 from quickstats import mappings as mp
+from quickstats.core.scopes import scope_applies_to
 from quickstats.plots import AbstractPlot
 from quickstats.plots.core import DataFormat, as_dataframe
 from quickstats.plots.artists import ErrorBand, Point
@@ -548,8 +549,16 @@ class UpperLimit2DPlot(AbstractPlot):
         bare key does not count as scoped."""
         if domain is None:
             return False
-        for scope, _ in self.color_map.iter_target_items(key, domain):
-            return not self.color_map.scope_matches(key, scope)
+        for scope, _ in self._iter_target_items(
+            self.color_map,
+            key,
+            domain,
+        ):
+            return not scope_applies_to(
+                scope,
+                key,
+                separator=self.color_map.separator,
+            )
         return False
 
     def draw_single_data(self, ax:Axes, data:pd.DataFrame,
@@ -573,9 +582,14 @@ class UpperLimit2DPlot(AbstractPlot):
             the second, so an entry naming the dataset outranks the
             position's, which in turn outranks the bare key.
             """
+            candidates = tuple(
+                self.color_map.join(scope, key)
+                for scope in (target, position) if scope is not None
+            )
             return self.get_target_styles(
-                artist, (self.color_map.format(target, key),
-                         self.color_map.format(position, key)))
+                artist,
+                candidates if len(candidates) > 1 else candidates[0],
+            )
 
         if (not scale_theory) or (self.theory_func is None):
             scale_factor = 1.0

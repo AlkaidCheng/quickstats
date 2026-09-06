@@ -5,6 +5,7 @@ import pandas as pd
 from matplotlib.path import Path
 
 from quickstats import mappings as mp
+from quickstats.core.scopes import scope_applies_to
 from quickstats.plots import AbstractPlot
 from quickstats.plots.artists import Point
 from quickstats.plots.core import DataFormat, as_dataframe
@@ -368,8 +369,16 @@ class UpperLimit3DPlot(AbstractPlot):
         target = (domain, position) if (domain and position) else (domain or position)
         if cycle_color is None:
             return self.get_target_color(key, target)
-        for scope, color in self.color_map.iter_target_items(key, target):
-            if self.color_map.scope_matches(key, scope):
+        for scope, color in self._iter_target_items(
+            self.color_map,
+            key,
+            target,
+        ):
+            if scope_applies_to(
+                scope,
+                key,
+                separator=self.color_map.separator,
+            ):
                 # a dataset-independent entry: the cycle differentiates
                 break
             return color

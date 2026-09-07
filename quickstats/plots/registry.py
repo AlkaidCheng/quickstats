@@ -1,7 +1,9 @@
-from typing import Optional, Union
 import copy
+from typing import Optional, Union
 
 from quickstats import NamedTreeNode, NestedDict
+from quickstats.core import mappings as mp
+
 
 class Registry(NamedTreeNode[NestedDict]):
 
@@ -28,7 +30,7 @@ class Registry(NamedTreeNode[NestedDict]):
                 return self.get(source, strict=True)
             except KeyError:
                 raise KeyError(f'template does not exist: {source}')
-        return NestedDict(copy.deepcopy(source))
+        return mp.concat((source,))
 
     def chain(self, *sources) -> NestedDict:
         result = self.data

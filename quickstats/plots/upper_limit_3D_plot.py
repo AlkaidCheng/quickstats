@@ -338,17 +338,14 @@ class UpperLimit3DPlot(AbstractPlot):
         '2sigma' or 'excluded'), for the dataset `domain` names when
         several are loaded. Style entries naming the band, the dataset,
         or both win over the general ``'fill'`` entry, in that order."""
-        # dotted styles keys live in the styles_map store, keyed by their
-        # domain; reading them off self.styles (the null-domain data) finds
-        # nothing and silently deadens every override channel
         def domain_entry(scope: str) -> dict:
-            return self.styles_map.get(scope, {}).get('fill', {})
+            return self.styles.get(self.styles.join(scope, 'fill'), {})
 
         styles = self.get_target_styles('fill')
         styles.update(domain_entry(band))
         if domain is not None:
             styles.update(domain_entry(domain))
-            styles.update(domain_entry(f'{domain}.{band}'))
+            styles.update(domain_entry(self.styles.join(domain, band)))
         return styles
 
     def _resolve_line_color(self, key:str, domain:Optional[str]=None,

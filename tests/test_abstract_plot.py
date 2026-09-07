@@ -1,4 +1,5 @@
 import pathlib
+import pickle
 
 import pytest
 import pandas as pd
@@ -8,7 +9,7 @@ from matplotlib.colors import is_color_like
 from matplotlib.lines import Line2D
 from matplotlib.patches import Rectangle
 
-from quickstats import AbstractObject, ScopeMap
+from quickstats import AbstractObject, ScopeMap, ScopeMapView
 from quickstats.plots import AbstractPlot, LegendEntry, PlottingError
 from quickstats.plots.core import (
     DataFormat, as_array, as_dataframe, as_instance_of,
@@ -1709,17 +1710,85 @@ class TestStylesPriorityContract:
 
     # --- the store is one thing ---
 
-    def test_a_dotted_styles_key_is_a_styles_map_entry(self):
-        """STYLES['expected.errorbar'] is stored as styles_map['expected']['errorbar']."""
+    def test_styles_exposes_complete_flat_scopes(self):
         plot = StylesPriorityPlot()
-        assert 'expected' in plot.styles_map.domains
-        assert plot.styles_map.get('expected')['errorbar']['marker'] == 'class-dotted'
+        assert isinstance(plot.styles, ScopeMap)
+        assert plot.styles.separator == plot.SCOPE_SEPARATOR
+        assert plot.styles['expected.errorbar']['marker'] == 'class-dotted'
+        assert 'expected' not in plot.styles
 
-    def test_the_root_holds_only_base_artists(self):
-        """A dotted key does not linger flat in the null domain."""
+    def test_base_styles_is_a_live_first_level_view(self):
         plot = StylesPriorityPlot()
-        assert 'errorbar' in plot.styles           # base artist stays
-        assert 'expected.errorbar' not in plot.styles  # dotted is nested away
+        assert isinstance(plot.base_styles, ScopeMapView)
+        assert 'errorbar' in plot.base_styles
+        assert 'expected.errorbar' not in plot.base_styles
+
+        plot.base_styles['errorbar'] = {'marker': 'updated'}
+        assert plot.styles['errorbar'] == {'marker': 'updated'}
+        with pytest.raises(KeyError, match='outside this view'):
+            plot.base_styles['expected.errorbar'] = {'marker': 'invalid'}
+
+    def test_runtime_scoped_assignment_resolves_immediately(self):
+        plot = StylesPriorityPlot()
+        plot.styles['expected.errorbar'] = {'marker': 'runtime'}
+        assert self._marker(plot) == 'runtime'
+
+    def test_nested_constructor_form_flattens_to_the_same_store(self):
+        flat = StylesPriorityPlot(
+            styles={'expected.errorbar': {'marker': 'user'}},
+        )
+        nested = StylesPriorityPlot(
+            styles_map={'expected': {'errorbar': {'marker': 'user'}}},
+        )
+        assert dict(flat.styles) == dict(nested.styles)
+
+    def test_initialization_owns_mappings_but_shares_non_mapping_values(self):
+        import numpy as np
+
+        payload = np.arange(1000)
+        incoming = {
+            'metadata': {'alpha': 0.4},
+            'payload': payload,
+        }
+        plot = StylesPriorityPlot(styles={'errorbar': incoming})
+
+        merged = plot.styles['errorbar']
+        assert merged['metadata'] == {'alpha': 0.4}
+        assert merged['metadata'] is not incoming['metadata']
+        assert merged['payload'] is payload
+        incoming['metadata']['alpha'] = 0.9
+        assert merged['metadata']['alpha'] == 0.4
+
+    def test_styles_store_preserves_its_merge_behavior_when_pickled(self):
+        restored = pickle.loads(pickle.dumps(StylesPriorityPlot().styles))
+
+        restored.merge({'errorbar': {'linewidth': 4}})
+        assert restored['errorbar']['marker'] == 'base'
+        assert restored['errorbar']['capsize'] == 3
+        assert restored['errorbar']['linewidth'] == 4
+
+    def test_nested_update_replaces_only_addressed_entries(self):
+        plot = StylesPriorityPlot()
+        plot.update_styles_map({
+            'expected': {'errorbar': {'marker': 'replacement'}},
+        })
+
+        assert plot.styles['expected.errorbar'] == {
+            'marker': 'replacement',
+        }
+        assert plot.styles['observed.errorbar'] == {'color': 'k'}
+
+    def test_nested_update_is_atomic(self):
+        plot = StylesPriorityPlot()
+        before = dict(plot.styles)
+
+        with pytest.raises(PlottingError, match='Failed to update styles map'):
+            plot.update_styles_map({
+                'expected': {'errorbar': {'marker': 'replacement'}},
+                'invalid..scope': {'errorbar': {'marker': 'invalid'}},
+            })
+
+        assert dict(plot.styles) == before
 
     def test_styles_beats_styles_map_within_the_class(self):
         """At the same key, the STYLES (dotted) form wins over the STYLES_MAP form."""
@@ -1758,6 +1827,17 @@ class TestStylesPriorityContract:
         assert styles['capsize'] == 3               # base artist
         assert styles['ms'] == 8                     # from the STYLES_MAP form
         assert styles['ls'] == '-'                   # from the STYLES dotted form
+
+    def test_merge_false_omits_only_the_base_artist(self):
+        styles = StylesPriorityPlot().get_target_styles(
+            'errorbar',
+            target='run2.expected',
+            merge=False,
+        )
+
+        assert styles['marker'] == 'class-dotted'
+        assert styles['ms'] == 8
+        assert 'capsize' not in styles
 
     def test_a_non_colliding_key_survives_from_each_writer(self):
         plot = StylesPriorityPlot(styles={'expected.errorbar': {'marker': 'user'}})
@@ -1828,6 +1908,7 @@ class TestLookupScopeMaps:
         plot = AbstractPlot(color_cycle_map={'run3': 'viridis'})
 
         for scope_map in (
+            plot.styles,
             plot.color_map,
             plot.label_map,
             plot.cmap_map,
@@ -1835,6 +1916,7 @@ class TestLookupScopeMaps:
         ):
             assert isinstance(scope_map, ScopeMap)
             assert scope_map.separator == plot.SCOPE_SEPARATOR
+        assert isinstance(plot.base_styles, ScopeMapView)
         assert plot.legend_data.separator == plot.SCOPE_SEPARATOR
 
     def test_color_and_label_maps_expose_all_scoped_values(self):
@@ -2823,7 +2905,7 @@ class TestTickLabelComponentStyles:
         ax = plot.draw_frame()
         plot.draw_axis_components(
             ax, xticks=[0.2, 0.8], xticklabels=['lo', 'hi'],
-            combined_styles={**plot.styles, 'xticklabel': styles},
+            combined_styles={**plot.base_styles, 'xticklabel': styles},
         )
         return ax
 
@@ -2879,7 +2961,7 @@ class TestStylesOverrides:
     def test_component_overrides_compose_with_combined_styles(self):
         plot = AbstractPlot()
         ax = plot.draw_frame()
-        combined = {**plot.styles, 'xticklabel': {'rotation': 45}}
+        combined = {**plot.base_styles, 'xticklabel': {'rotation': 45}}
         plot.draw_axis_components(
             ax, xticks=[0.5], xticklabels=['mid'],
             combined_styles=combined,

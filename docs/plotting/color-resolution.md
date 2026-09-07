@@ -148,14 +148,14 @@ Anything added with `add_artist` / `add_errorband` / `add_fill_between` /
 ```python
 domain = None if name.startswith('_') else name       # anonymous artists carry no domain
 color  = None if domain is None else self.get_target_color(domain)   # color_map[name]
-handle = artist.draw(ax, self.styles_map, domain=domain, label=label, color=color)
+handle = artist.draw(ax, self.styles, domain=domain, label=label, color=color)
 ```
 
 `draw` resolves its styles through `resolve_styles`, which applies the threaded
 color to the resolved keys via `merge_styles`:
 
 ```python
-# resolve_styles(base_styles_map, keys, domain, label, color)
+# resolve_styles(style_map, keys, domain, label, color)
 return self.merge_styles(*base_components, self.styles,
                          label=label, color=color,
                          color_keys=self._color_keys_for(keys))

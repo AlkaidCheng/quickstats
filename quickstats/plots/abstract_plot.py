@@ -24,7 +24,7 @@ from matplotlib.artist import Artist
 from matplotlib.axes import Axes
 from matplotlib.legend import Legend
 
-from quickstats import AbstractObject, NamedTreeNode, ScopeMap
+from quickstats import AbstractObject, NamedTreeNode, ScopeMap, ScopeMapView
 from quickstats.core import mappings as mp
 from quickstats.core.scopes import normalize_domains
 from quickstats.core.typing import NOTSET, ArrayLike
@@ -78,7 +78,18 @@ class _NameEntry(NamedTuple):
     transient (bound by one draw) rather than persistent."""
     role: str
     transient: bool
-StylesType = Union[dict[str, Any], str]
+
+
+StyleSource = Union[dict[str, Any], str]
+
+
+def _merge_style_options(
+    current: dict[str, Any],
+    incoming: dict[str, Any],
+) -> dict[str, Any]:
+    """Recursively merge style options without mutating either input."""
+    return mp.concat((current, incoming))
+
 
 def _wrap_axis_label(label: str, limit: Optional[int]) -> str:
     """
@@ -145,12 +156,15 @@ class AbstractPlot(AbstractObject):
         targets they address
     label_map : Optional[Dict[str, str]], default None
         Mapping of internal labels to display labels
-    styles : Optional[StylesType], default None
-        Global styles for plot elements
+    styles : Optional[StyleSource], default None
+        Artist options keyed by complete scope. A first-level key such as
+        ``'plot'`` is a base entry; ``'expected.plot'`` is target-specific.
     config : Optional[Dict[str, Any]], default None
         Plot configuration parameters
-    styles_map : Optional[Dict[str, StylesType]], default None
-        Target-specific style updates
+    styles_map : Optional[Dict[str, StyleSource]], default None
+        Target-specific artist options in nested
+        ``{scope: {artist: options}}`` form. Entries are stored in `styles`
+        under complete ``'<scope>.<artist>'`` keys.
     config_map : Optional[Dict[str, Dict[str, Any]]], default None
         Target-specific configuration updates
     template : Optional[Union[str, Dict[str, Any]]], default None
@@ -179,6 +193,10 @@ class AbstractPlot(AbstractObject):
         Default label mapping
     STYLES : Dict[str, Any]
         Default styles
+    styles : ScopeMap[Dict[str, Any]]
+        Complete map of base and target-specific artist options.
+    base_styles : ScopeMapView[Dict[str, Any]]
+        Live view of the first-level entries in `styles`.
     CONFIG : Dict[str, Any]
         Default configuration
     TEMPLATES : Dict[str, Dict[str, Any]]
@@ -298,9 +316,9 @@ class AbstractPlot(AbstractObject):
         color_cycle: Optional[ColormapType] = None,
         color_cycle_map: Optional[dict[str, ColormapType]] = None,
         label_map: Optional[dict[str, Optional[str]]] = None,
-        styles: Optional[StylesType] = None,
+        styles: Optional[StyleSource] = None,
         config: Optional[dict[str, Any]] = None,
-        styles_map: Optional[dict[str, StylesType]] = None,
+        styles_map: Optional[dict[str, StyleSource]] = None,
         config_map: Optional[dict[str, dict[str, Any]]] = None,
         template: Optional[Union[str, dict[str, Any]]] = None,
         figure_index: Optional[int] = None,
@@ -330,7 +348,7 @@ class AbstractPlot(AbstractObject):
         self._init_color_map(color_map)
         self._init_color_cycle_map(color_cycle, color_cycle_map)
         self._init_label_map(label_map)
-        self._init_styles_map(styles, styles_map)
+        self._init_styles(styles, styles_map)
         self._init_config_map(config, config_map)
         self.figure_index = figure_index
 
@@ -805,11 +823,9 @@ class AbstractPlot(AbstractObject):
     ) -> dict[str, Any]:
         """Spell a per-domain map as dotted ``'<domain>.<key>'`` keys.
 
-        ``{'expected': {'errorbar': {...}}}`` becomes
-        ``{'expected.errorbar': {...}}``, so a map and its dotted keys merge
-        in one namespace. Shared by the styles store (``STYLES_MAP`` /
-        ``styles_map``) and the config store (``CONFIG_MAP`` / ``config_map``),
-        where the two-level map and the dotted keys state the same thing.
+        ``{'expected': {'show_values': True}}`` becomes
+        ``{'expected.show_values': True}``, so ``CONFIG_MAP`` / ``config_map``
+        and dotted ``CONFIG`` / ``config`` keys merge in one namespace.
         """
         return {
             f'{domain}.{key}': value
@@ -817,10 +833,10 @@ class AbstractPlot(AbstractObject):
             for key, value in entries.items()
         }
 
-    def _init_styles_map(
+    def _init_styles(
         self,
-        styles: Optional[StylesType] = None,
-        styles_map: Optional[dict[str, StylesType]] = None
+        styles: Optional[StyleSource] = None,
+        styles_map: Optional[dict[str, StyleSource]] = None
     ) -> None:
         """Initialize the styles store.
 
@@ -829,34 +845,36 @@ class AbstractPlot(AbstractObject):
         ``STYLES_MAP['<domain>']['<artist>']`` entry, and both mean the same
         thing, so both are merged here in increasing precedence: a class's
         defaults under the caller's, and the map form under the styles form.
-        The dotted keys are then nested, so the store holds base artists at the
-        null domain and every scoped style under its domain.
+        Every entry is stored under its complete scope: a base artist under
+        ``'<artist>'`` and a scoped style under ``'<domain>.<artist>'``.
         """
         try:
-            data = template_styles.get()
-            data &= self._flatten_domain_map(
-                mp.merge_classattr(type(self), 'STYLES_MAP', copy=True)
+            style_values: ScopeMap[dict[str, Any]] = ScopeMap(
+                template_styles.get(),
+                separator=self.SCOPE_SEPARATOR,
+                merge_strategy=_merge_style_options,
             )
-            data &= mp.merge_classattr(
-                type(self), 'STYLES', copy=True, parse=template_styles.parse
+            class_styles_map = mp.merge_classattr(
+                type(self), 'STYLES_MAP'
             )
-            data &= self._flatten_domain_map(styles_map)
-            data &= template_styles.parse(styles)
-            # nest the merged keys: a base artist stays at the null domain, a
-            # '<domain>.<artist>' key becomes styles_map[domain][artist]
-            root_styles: dict[str, Any] = {}
-            domain_styles: dict[str, dict[str, Any]] = {}
-            for key, entry in data.items():
-                domain, sep, artist = key.rpartition('.')
-                if sep:
-                    domain_styles.setdefault(domain, {})[artist] = entry
-                else:
-                    root_styles[key] = entry
-            self._styles_map = NamedTreeNode(data=root_styles, separator='.')
-            for domain, entry in domain_styles.items():
-                self._styles_map[domain] = entry
+            style_values.merge_nested({
+                scope: template_styles.parse(scoped_styles)
+                for scope, scoped_styles in class_styles_map.items()
+            }, depth=1)
+            style_values.merge(mp.merge_classattr(
+                type(self),
+                'STYLES',
+                parse=template_styles.parse,
+            ))
+            if styles_map is not None:
+                style_values.merge_nested({
+                    scope: template_styles.parse(scoped_styles)
+                    for scope, scoped_styles in styles_map.items()
+                }, depth=1)
+            style_values.merge(template_styles.parse(styles))
+            self._styles = style_values
         except Exception as e:
-            raise PlottingError(f"Failed to initialize styles map: {str(e)}") from e
+            raise PlottingError(f"Failed to initialize styles: {str(e)}") from e
 
     def _init_config_map(
         self,
@@ -933,17 +951,24 @@ class AbstractPlot(AbstractObject):
         return self._config_map.data
 
     @property
-    def styles(self) -> dict[str, Any]:
-        """Get the styles dictionary."""
-        return self._styles_map.data
+    def styles(self) -> ScopeMap[dict[str, Any]]:
+        """Complete map of artist options keyed by scope.
+
+        Base artist entries use first-level scopes such as ``'errorbar'``.
+        Target-specific entries append the artist name, such as
+        ``'run2.expected.errorbar'``. Use :attr:`base_styles` for a live view
+        containing only the base entries.
+        """
+        return self._styles
+
+    @property
+    def base_styles(self) -> ScopeMapView[dict[str, Any]]:
+        """Live view of the first-level, target-independent style entries."""
+        return self._styles.view(max_depth=1)
 
     @property
     def config_map(self) -> NamedTreeNode:
         return self._config_map
-
-    @property
-    def styles_map(self) -> NamedTreeNode:
-        return self._styles_map
 
     @property
     def color_index(self) -> int:
@@ -1021,14 +1046,18 @@ class AbstractPlot(AbstractObject):
 
     def update_styles_map(
         self,
-        data: Optional[dict[str, StylesType]] = None
+        data: Optional[dict[str, StyleSource]] = None
     ) -> None:
         """
-        Update the styles map with additional styles.
+        Replace target-specific style entries from a nested mapping.
+
+        Each ``data[scope][artist]`` entry replaces the complete
+        ``styles['<scope>.<artist>']`` value. Other artists at the same scope
+        remain unchanged.
 
         Parameters
         ----------
-        data : Optional[Dict[str, StylesType]], default None
+        data : Optional[Dict[str, StyleSource]], default None
             Additional style mappings to apply
 
         Raises
@@ -1040,8 +1069,10 @@ class AbstractPlot(AbstractObject):
             return
 
         try:
-            for domain, domain_data in data.items():
-                self._styles_map[domain] = template_styles.parse(domain_data)
+            self.styles.update_nested({
+                scope: template_styles.parse(scoped_styles)
+                for scope, scoped_styles in data.items()
+            })
         except Exception as e:
             raise PlottingError(
                 f"Failed to update styles map: {str(e)}"
@@ -1153,25 +1184,17 @@ class AbstractPlot(AbstractObject):
             ``styles_map``, ``color_map``, ``label_map``, ``config``).
         """
         fragment = self._resolve_template(template)
-        root_styles: dict[str, Any] = {}
-        domain_styles: dict[str, dict[str, Any]] = {}
-        for key, entry in template_styles.parse(fragment.get('styles')).items():
-            domain, sep, artist = key.rpartition('.')
-            if sep:
-                domain_styles.setdefault(domain, {})[artist] = entry
-            else:
-                root_styles[key] = entry
-        for domain, entries in (fragment.get('styles_map') or {}).items():
-            domain_styles[domain] = mp.concat(
-                (domain_styles.get(domain), entries), copy=True
-            )
-        if root_styles:
-            self._styles_map.data = mp.concat((self.styles, root_styles), copy=True)
-        # update_styles_map replaces a domain wholesale, so merge each domain
-        # over its current entries first
-        for domain, entries in domain_styles.items():
-            current = self.styles_map.get(domain) or {}
-            self.update_styles_map({domain: mp.concat((current, entries), copy=True)})
+        style_updates: ScopeMap[dict[str, Any]] = ScopeMap(
+            separator=self.styles.separator,
+            merge_strategy=self.styles.merge_strategy,
+        )
+        style_updates.merge_nested({
+            scope: template_styles.parse(scoped_styles)
+            for scope, scoped_styles
+            in (fragment.get('styles_map') or {}).items()
+        }, depth=1)
+        style_updates.merge(template_styles.parse(fragment.get('styles')))
+        self.styles.merge(style_updates)
         self.color_map.update(fragment.get('color_map') or {})
         self.label_map.update(fragment.get('label_map') or {})
         for key, value in (fragment.get('config') or {}).items():
@@ -1274,22 +1297,25 @@ class AbstractPlot(AbstractObject):
         """
         Get a copy of the styles for an artist, resolved for a target.
 
-        Resolution order (later entries override earlier ones): the base
-        ``styles[artist]`` entry (when `merge` is True), then one
-        ``styles_map[<scope>][artist]`` layer per scope of the one store that
-        addresses the target, least specific first; for a target ``'a.b.c'``:
-        the ``c``, ``b.c``, then ``a.b.c`` domains (wildcard scopes included).
-        A caller's ``styles_map`` is folded into the store at construction and
-        cascades by specificity like any other scope. When
-        `artist` is given, the target's ``color_map`` / ``label_map`` values
-        (and any ``default_label``) are overlaid last (see
-        :meth:`_resolve_target_color_label`).
+        With an `artist`, resolution addresses the concrete
+        ``'<target>.<artist>'`` domain in :attr:`styles`. Matching entries are
+        merged from least to most specific, so ``styles['plot']`` is followed
+        by ``styles['expected.plot']`` and then
+        ``styles['run2.expected.plot']`` for target ``'run2.expected'``;
+        wildcard scopes participate in the same order. The base entry is
+        omitted when `merge` is false. Constructor `styles_map` entries are
+        flattened into this same store. The target's mapped color and label
+        (and any `default_label`) are overlaid last.
+
+        Without an `artist`, each selected target is treated as a structural
+        prefix and its direct children are merged over :attr:`base_styles`.
 
         Parameters
         ----------
         artist : Optional[str], default None
             The styles key of the artist (e.g. 'plot', 'legend',
-            'fill_between'); when None, whole styles dicts are merged.
+            'fill_between'). When None, the direct entries below each target
+            scope are merged as one style collection.
         target : str, optional
             Primary target or domain context. When None, only the base entry
             is returned.
@@ -1335,48 +1361,45 @@ class AbstractPlot(AbstractObject):
             If a target domain is malformed, an alias is incompatible, or
             aliases are given without `target`.
         """
-        base = self.styles if artist is None else self.styles.get(artist, {})
         components = []
-        lookup_domains: tuple[str, ...] = ()
         if target is None:
             if aliases:
                 raise ValueError('aliases require a target')
-        else:
+            base = (
+                dict(self.base_styles)
+                if artist is None else self.styles.get(artist, {})
+            )
+            components.append(base)
+        elif artist is None:
+            if merge:
+                components.append(self.base_styles)
             lookup_domains = normalize_domains(
                 target,
                 aliases=aliases,
-                separator=self.SCOPE_SEPARATOR,
+                separator=self.styles.separator,
             )
-        if merge and target is not None:
-            components.append(base)
-        if target is None:
-            # no domain to address; the null-domain (base) entry is the answer
-            components.append(base)
-        elif artist is None:
-            # least-priority alias first, so the primary target wins
             for domain in reversed(lookup_domains):
-                components.append(self.styles_map.get(domain, {}))
+                components.append(self.styles.view(domain, max_depth=1))
         else:
-            # layer every domain carrying this artist that addresses the
-            # target, least specific first, so the more specific domain always
-            # overrides ('c' under 'a.*.c' under 'b.c' under 'a.b.c'). A
-            # caller's styles_map is one such domain, not a separate tier.
-            available_scopes = [
-                domain for domain in self.styles_map.domains
-                if artist in (self.styles_map.get(domain) or {})
-            ]
-            matching_scopes = self.styles_map.matching_scopes(
-                lookup_domains,
-                scopes=available_scopes,
+            resolved_items = self.styles.iter_resolved_items(
+                target,
+                aliases=aliases,
+                domain_suffix=artist,
             )
-            for scope in reversed(matching_scopes):
-                components.append((self.styles_map.get(scope) or {}).get(artist, {}))
+            base_scope = self.styles.join(artist)
+            for scope, entry in reversed(tuple(resolved_items)):
+                if not merge and scope == base_scope:
+                    continue
+                components.append(entry)
         styles = defaultdict(dict, mp.concat(components, copy=True))
         if artist is not None:
             self._resolve_target_color_label(
-                styles, lookup_domains, artist=artist,
+                styles,
+                target,
+                artist=artist,
                 default_label=default_label,
                 values=values,
+                aliases=aliases,
             )
         if overrides:
             styles.update({
@@ -1388,10 +1411,12 @@ class AbstractPlot(AbstractObject):
     def _resolve_target_color_label(
         self,
         styles: dict[str, Any],
-        lookup_domains: Sequence[str],
+        target: Optional[str],
         artist: Optional[str] = None,
         default_label: Optional[str] = None,
         values: Optional[dict] = None,
+        *,
+        aliases: Sequence[str] = (),
     ) -> None:
         """
         Overlay a target's ``color_map`` / ``label_map`` values onto a resolved
@@ -1413,12 +1438,10 @@ class AbstractPlot(AbstractObject):
         (see :meth:`get_target_color`). `default_label` fills ``'label'`` only
         when neither ``label_map`` nor the resolved styles supply one.
         """
-        primary_target = lookup_domains[0] if lookup_domains else None
-        aliases = tuple(lookup_domains[1:])
         parent_domains = key = None
-        if primary_target is not None:
+        if target is not None:
             parent_domains, key = self.color_map.split_domain(
-                primary_target,
+                target,
                 aliases=aliases,
             )
         if is_field_artist(artist):
@@ -1428,7 +1451,7 @@ class AbstractPlot(AbstractObject):
             # update_legend_handles.
             cmap = self.get_target_cmap(
                 artist,
-                primary_target,
+                target,
                 default=None,
                 aliases=aliases,
             )
@@ -1443,13 +1466,13 @@ class AbstractPlot(AbstractObject):
                 styles['cmap'] = cmap
             return
         mapped_label = None
-        if primary_target is not None and key is None:
+        if target is not None and key is None:
             # Whole-domain aliases name the object itself, rather than a
             # context to prepend to an object key. Resolve them together so
             # an explicitly stored None also terminates the cascade.
             color_item = next(
                 self.color_map.iter_resolved_items(
-                    primary_target,
+                    target,
                     aliases=aliases,
                     fallback=False,
                 ),
@@ -1460,7 +1483,7 @@ class AbstractPlot(AbstractObject):
                     styles[color_key] = color_item[1]
             label_item = next(
                 self.label_map.iter_resolved_items(
-                    primary_target,
+                    target,
                     aliases=aliases,
                     fallback=False,
                 ),
@@ -1472,7 +1495,7 @@ class AbstractPlot(AbstractObject):
                     fallback=False,
                     values=values,
                 )
-        elif primary_target is not None:
+        elif target is not None:
             target_domain = (
                 parent_domains[0] if parent_domains else None
             )
@@ -2772,7 +2795,10 @@ class AbstractPlot(AbstractObject):
         # copy=True: the frame builders derive nested entries (e.g. the
         # ratio gridspec) from this merge, and an uncopied merge would
         # alias and mutate the instance styles across draws
-        styles = mp.concat((self.styles, kwargs.pop('styles', None)), copy=True)
+        styles = mp.concat(
+            (self.base_styles, kwargs.pop('styles', None)),
+            copy=True,
+        )
         standard_kwargs = {
             "figure_index" : self.figure_index,
             **kwargs
@@ -2804,10 +2830,16 @@ class AbstractPlot(AbstractObject):
                     self.get_target_cmap('axis', axis_domain))
                 for axis_domain in axis_domains
             }
+            frame_styles = {
+                axis_domain: dict(
+                    self.styles.view(axis_domain, max_depth=1)
+                )
+                for axis_domain in axis_domains
+            }
             figure, ax = multirow_frame(
                 main_styles=styles,
                 main_prop_cycle=get_color_cycle(self.get_target_cmap('axis')),
-                styles_map=self.styles_map,
+                styles_map=frame_styles,
                 prop_cycle_map=prop_cycle_map,
                 **standard_kwargs
             )
@@ -2943,7 +2975,7 @@ class AbstractPlot(AbstractObject):
         title : Optional[str], default None
             Plot title
         """
-        combined_styles = combined_styles or self.styles
+        combined_styles = combined_styles or self.base_styles
 
         if xlabel is not None:
             xlabel = _wrap_axis_label(xlabel, xlabellinebreak)
@@ -3020,7 +3052,7 @@ class AbstractPlot(AbstractObject):
             {'fontsize': label_size}}``. An option whose value is None
             is skipped, so an unset argument can be passed as is.
         """
-        combined_styles = combined_styles or self.styles
+        combined_styles = combined_styles or self.base_styles
         if styles_overrides:
             given = {
                 entry: {key: value for key, value in options.items()
@@ -3371,7 +3403,7 @@ class AbstractPlot(AbstractObject):
             # (mirroring the label); the Artist writes it to its color_keys
             color = None if domain is None else self.get_target_color(domain)
             handle = artist.draw(
-                ax, self.styles_map, domain=domain, label=label, color=color
+                ax, self.styles, domain=domain, label=label, color=color
             )
             # a text artist (Annotation/Text) draws no legend-capable handle
             # and returns None; registering it would add a dead entry that no

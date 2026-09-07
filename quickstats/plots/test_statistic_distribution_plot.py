@@ -559,7 +559,7 @@ class TestStatisticDistributionPlot(AbstractPlot):
         self.draw_annotation(ax, data, styles, target=dataset)
         if not draw_header:
             return
-        header_domain = self.styles_map.format(dataset, 'header')
+        header_domain = self.styles.join(dataset, 'header')
         header_styles = self.get_target_styles('annotate', header_domain)
         if offset:
             default_xy = self.get_target_styles('annotate', 'header').get('xy')

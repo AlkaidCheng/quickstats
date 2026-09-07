@@ -20,7 +20,7 @@
   </defs>
 
   <text x="30" y="34" class="title">Artist styles resolution — one name drives styles, label and color</text>
-  <text x="30" y="56" class="cap">A registered artist's name is its domain/target; every lookup keys off it. Later layers override earlier ones.</text>
+  <text x="30" y="56" class="cap">A registered artist's name supplies its target; every lookup keys off it. Later layers override earlier ones.</text>
 
   <!-- ============ left: the styles merge that builds self.styles ============ -->
   <text x="30" y="92" class="cap">self.styles  (built once, per plot)</text>
@@ -43,7 +43,7 @@
   <!-- merged store -->
   <rect x="30" y="322" width="220" height="60" class="box"/>
   <text x="140" y="347" text-anchor="middle" class="lbl" font-weight="600">self.styles</text>
-  <text x="140" y="366" text-anchor="middle" class="cap">tree null domain: 'plot', 'errorbar', ...</text>
+  <text x="140" y="366" text-anchor="middle" class="cap">ScopeMap: complete scope keys</text>
   <path class="flow" d="M140,292 L140,322" marker-end="url(#arrow)"/>
 
   <!-- ============ middle: the artist ============ -->
@@ -61,10 +61,10 @@
   <!-- resolve_styles box -->
   <rect x="330" y="322" width="310" height="150" class="box"/>
   <text x="345" y="344" class="lbl" font-weight="600">resolve at draw (nothing baked)</text>
-  <text x="345" y="366" class="mono">base = styles_map['curve']['plot']</text>
+  <text x="345" y="366" class="mono">base = styles['curve.plot']</text>
   <text x="360" y="382" class="cap">kind: base_domain='curve', in place of</text>
-  <text x="360" y="398" class="cap">the null-domain styles['plot'] default</text>
-  <text x="345" y="422" class="mono"> ⊕ styles_map['&lt;name&gt;']['plot']</text>
+  <text x="360" y="398" class="cap">the base styles['plot'] entry</text>
+  <text x="345" y="422" class="mono"> ⊕ styles['&lt;name&gt;.plot']</text>
   <text x="360" y="438" class="cap">per-name (the domain)</text>
   <text x="345" y="458" class="mono"> ⊕ per-call; setdefault label_map[name]</text>
 
@@ -90,12 +90,12 @@
   <text x="712" y="258" class="cap">fallback → color_map base key</text>
 
   <rect x="700" y="322" width="230" height="150" class="box"/>
-  <text x="712" y="346" class="lbl" font-weight="600">domain / target</text>
-  <text x="712" y="370" class="cap" font-size="12.5px">The registry name is used as the</text>
-  <text x="712" y="388" class="cap" font-size="12.5px">lookup key across all three maps.</text>
-  <text x="712" y="410" class="cap" font-size="12.5px">"domain" (styles/legend) and</text>
-  <text x="712" y="428" class="cap" font-size="12.5px">"target" (color/label API) name</text>
-  <text x="712" y="446" class="cap" font-size="12.5px">the same concept — to be harmonized.</text>
+  <text x="712" y="346" class="lbl" font-weight="600">one target identity</text>
+  <text x="712" y="370" class="cap" font-size="12.5px">The registry name supplies the</text>
+  <text x="712" y="388" class="cap" font-size="12.5px">concrete target to all three maps.</text>
+  <text x="712" y="410" class="cap" font-size="12.5px">Each stored scope selects which</text>
+  <text x="712" y="428" class="cap" font-size="12.5px">target domains receive its value.</text>
+  <text x="712" y="446" class="cap" font-size="12.5px">Styles append the artist name.</text>
 
   <path class="flow" d="M610,150 L700,139" marker-end="url(#arrow)"/>
   <path class="flow" d="M610,232 L700,231" marker-end="url(#arrow)"/>

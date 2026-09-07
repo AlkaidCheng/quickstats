@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- construct_categorized_pdf_dataset takes a binned dataset (RooDataHist), combined without a weight variable. (!632)
 - get_color_cycle accepts an optional size, and get_color_iterator returns its colors as a repeating iterator. (!625)
 - ScopeMap adds atomic nested updates and merge operations with a configurable strategy that defaults to replacing existing values. (!622)
 - ScopeMap provides separator-aware path composition and decomposition through join, split, and split_domain, and its resolution methods accept a domain_suffix path fragment. (!621)
@@ -288,6 +289,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The RooSimultaneous returned by construct_categorized_pdf_dataset no longer references a garbage-collected category, which crashed any use of the pdf after return. (!632)
 - The parameter summary of ExtendedModel works under numpy 2.0+, which removed np.in1d. (!629)
 - Deleting a NamedTreeNode entry clears only that value, preserving data-bearing descendants under the same path. (!620)
 - HypoTestInverterPlot no longer legends expected bands whose quantiles are all NaN, as a result without stored toys produces; it draws the observed curves and warns instead. (!608)

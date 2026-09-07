@@ -63,7 +63,7 @@ def variable_collection_to_dataframe(var_collection:Union[list, "ROOT.RooArgSet"
     df = pd.DataFrame(data)
     return df
 
-def construct_categorized_pdf_dataset(pdf:"ROOT.RooAbsPdf", dataset:"ROOT.RooDataSet",
+def construct_categorized_pdf_dataset(pdf:"ROOT.RooAbsPdf", dataset:"ROOT.RooAbsData",
                                       workspace:"ROOT.RooWorkspace", label:str,
                                       category_name:str="adhocCat"):
     ROOT = cached_import("ROOT")
@@ -71,21 +71,33 @@ def construct_categorized_pdf_dataset(pdf:"ROOT.RooAbsPdf", dataset:"ROOT.RooDat
     # make sure pdf is not already a simultaneous pdf
     assert pdf.ClassName() != "RooSimultaneous"
     cat = ROOT.RooCategory(category_name, category_name)
+    # the returned RooSimultaneous references the category without owning it,
+    # so Python must not delete it when this frame returns
+    ROOT.SetOwnership(cat, False)
     cat.defineType(label)
     pdf_dict = {label: pdf}
     pdf_map = get_std_object_map(pdf_dict, "RooAbsPdf")
-    dataset_dict = {label: dataset}
-    dataset_map = get_std_object_map(dataset_dict, "RooDataSet")
     sim_pdf = ROOT.RooSimultaneous(pdf.GetName(), pdf.GetName(), pdf_map, cat)
-    obs_and_weight = dataset.get()
-    weight_var = workspace.var("weightVar")
-    if not weight_var:
-        raise RuntimeError("workspace does not contain the variable `weightVar`")
-    obs_and_weight.add(weight_var)
-    indexed_dataset = ROOT.RooDataSet(dataset.GetName(), dataset.GetName(), obs_and_weight,
-                                      ROOT.RooFit.Index(cat),
-                                      ROOT.RooFit.Import(dataset_map),
-                                      ROOT.RooFit.WeightVar(weight_var))
+    dataset_dict = {label: dataset}
+    if isinstance(dataset, ROOT.RooDataHist):
+        # a binned dataset carries its weights as bin contents: no weight
+        # variable, and the combining constructor takes a RooArgList
+        dataset_map = get_std_object_map(dataset_dict, "RooDataHist")
+        indexed_dataset = ROOT.RooDataHist(dataset.GetName(), dataset.GetName(),
+                                           ROOT.RooArgList(dataset.get()),
+                                           ROOT.RooFit.Index(cat),
+                                           ROOT.RooFit.Import(dataset_map))
+    else:
+        dataset_map = get_std_object_map(dataset_dict, "RooDataSet")
+        obs_and_weight = dataset.get()
+        weight_var = workspace.var("weightVar")
+        if not weight_var:
+            raise RuntimeError("workspace does not contain the variable `weightVar`")
+        obs_and_weight.add(weight_var)
+        indexed_dataset = ROOT.RooDataSet(dataset.GetName(), dataset.GetName(), obs_and_weight,
+                                          ROOT.RooFit.Index(cat),
+                                          ROOT.RooFit.Import(dataset_map),
+                                          ROOT.RooFit.WeightVar(weight_var))
     return sim_pdf, indexed_dataset
 
 

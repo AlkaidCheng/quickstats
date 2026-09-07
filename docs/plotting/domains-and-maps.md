@@ -190,6 +190,15 @@ The primary domain has priority over its aliases when equally specific scopes
 match. Every alias has the same component depth as `target`; when the domain
 has more than one component, its aliases also have the same final component.
 
+`DataModelingPlot` uses aliases to distinguish a dataset's name from how it is
+drawn. A dataset named `obs` and passed through `data_targets` is looked up
+first as `obs`, then as `DATA`. Therefore `styles['obs.errorbar']` takes
+priority over `styles['DATA.errorbar']`; the same ordering applies to its
+color, label and configuration entries. `MODEL` supplies defaults for
+`model_targets`, and `COMPARISON` supplies the comparison-panel configuration.
+The `analytic_model` constructor option selects the initial values under these
+kind names; `ANALYTIC` and `BINNED` are not scope names.
+
 `key` appears in the domain notation and in prose, but the argument you pass is
 either `name` (color / label / config) or folded into `target` (styles / legend
 handles). For styles, the separate `artist` argument is appended after that

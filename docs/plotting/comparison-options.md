@@ -58,8 +58,8 @@ plot = HistogramPlot(data, styles={'reference_line': {'color': 'red'}})
 - `HistogramPlot` / `DataModelingPlot`: the names are dataset names. A
   data-modeling component is drawn like the plot itself by default - a
   histogram with shaded errors for a binned model, error bars for an
-  analytic one - through the `'BINNED.COMPARISON'` /
-  `'ANALYTIC.COMPARISON'` `config_map` entries.
+  analytic one. The `'COMPARISON'` `config_map` entry changes these
+  mode-selected defaults.
 - `VariableDistributionPlot`: the names are samples or sample groups; the
   component `plot_format` is always errorbar.
 - `PdfDistributionPlot`: a component's `error_format` / `error_styles`

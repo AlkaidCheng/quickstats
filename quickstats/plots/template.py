@@ -594,7 +594,9 @@ def format_axis_ticks(
     ``x_axis_styles`` / ``y_axis_styles`` hold ``Axes.tick_params`` options
     plus ``major_length`` / ``minor_length`` / ``major_width`` /
     ``minor_width`` overrides; ``xtick_styles`` / ``ytick_styles`` hold
-    formatter/locator options (see :func:`set_axis_tick_styles`).
+    formatter/locator options (see :func:`set_axis_tick_styles`). Scientific-
+    notation offset text uses `offsetlabelsize`, or `labelsize` when the former
+    is not given.
     """
     if x_axis:
         _format_x_axis(
@@ -614,7 +616,10 @@ def format_axis_ticks(
     for spine in ax.spines.values():
         spine.set_linewidth(spine_width)
 
-    _handle_offset_labels(ax, offsetlabelsize or labelsize)
+    offset_size = labelsize if offsetlabelsize is None else offsetlabelsize
+    if offset_size is not None:
+        for axis in (ax.xaxis, ax.yaxis):
+            axis.get_offset_text().set_fontsize(offset_size)
 
 
 def _format_x_axis(
@@ -707,24 +712,6 @@ def _format_y_axis(
                       'width': minor_width})
 
     set_axis_tick_styles(ax.yaxis, ytick_styles)
-
-
-def _handle_offset_labels(ax: Axes, offsetlabelsize: Optional[int]) -> None:
-    """Helper function for handling offset labels."""
-    if offsetlabelsize is None:
-        return
-
-    for axis in (ax.xaxis, ax.yaxis):
-        offset_text = axis.get_offset_text()
-        if offset_text.get_text():
-            offset_text.set_fontsize(offsetlabelsize)
-            axis.labelpad += offset_text.get_fontsize()
-
-    if (ax.xaxis.get_offset_text().get_text() or
-        ax.yaxis.get_offset_text().get_text()):
-        if not isinstance(plt.gca(), plt.Subplot):
-            plt.tight_layout()
-
 
 def set_axis_tick_styles(axis: Axis, styles: Optional[dict[str, Any]] = None) -> None:
     """

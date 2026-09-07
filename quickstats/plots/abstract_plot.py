@@ -15,7 +15,7 @@ from typing import (
     Optional, Union, Any,
     cast, NamedTuple
 )
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from collections import defaultdict
 
@@ -83,12 +83,11 @@ class _NameEntry(NamedTuple):
 StyleSource = Union[dict[str, Any], str]
 
 
-def _merge_style_options(
-    current: dict[str, Any],
-    incoming: dict[str, Any],
-) -> dict[str, Any]:
-    """Recursively merge style options without mutating either input."""
-    return mp.concat((current, incoming))
+def _merge_mapping_values(current: Any, incoming: Any) -> Any:
+    """Recursively merge mapping values and replace other values."""
+    if isinstance(current, Mapping) and isinstance(incoming, Mapping):
+        return mp.concat((current, incoming))
+    return incoming
 
 
 def _wrap_axis_label(label: str, limit: Optional[int]) -> str:
@@ -134,6 +133,123 @@ class LegendEntry:
         """Check if entry has a valid label for legend."""
         return bool(self.label and not self.label.startswith('_'))
 
+
+class PlotConfigMap(ScopeMap[Any]):
+    """Store plot configuration parameters.
+
+    Every key ends with a config option name. A plain key such as
+    ``'draw_legend'`` applies to the whole plot. A dotted key such as
+    ``'comparison.draw_reference_line'`` applies only when drawing the
+    ``'comparison'`` target. The parts before the option name follow
+    :class:`~quickstats.core.scopes.ScopeMap` matching rules.
+
+    This class adds two rules to `ScopeMap`. The final option name must not
+    contain ``'*'``. A target prefix may use ``'*'`` anywhere within one of
+    its parts, such as ``'boot*.show_summary'``. When `scoped_options` is
+    provided, only those options may have a target prefix; all other options
+    must use a plain key. Each name in `scoped_options` must be nonempty and
+    contain neither the separator nor a wildcard.
+
+    :meth:`update` and :meth:`update_nested` replace existing option values.
+    :meth:`merge` and :meth:`merge_nested` recursively combine mapping-valued
+    options and replace other values.
+
+    Parameters
+    ----------
+    initial : mapping or iterable of tuple[str, Any], optional
+        Initial config options. Each key is either a plain option name or a
+        target prefix followed by an option name.
+    scoped_options : iterable of str, optional
+        Option names that may have a target prefix. If omitted, every option
+        may have one. An empty iterable permits only plain option keys.
+    separator : str, default='.'
+        Separator between key components.
+
+    Raises
+    ------
+    TypeError
+        If `scoped_options` is a string or contains a non-string value.
+    ValueError
+        If a scoped option name is empty or contains the separator or
+        ``'*'``, an initial key ends with a wildcard option name, or a target
+        prefix is used for an option not listed in `scoped_options`.
+
+    Examples
+    --------
+    >>> config = PlotConfigMap(
+    ...     {'show_summary': True, 'bootstrap.show_summary': False},
+    ...     scoped_options={'show_summary'},
+    ... )
+    >>> config['bootstrap.show_summary']
+    False
+    """
+
+    def __init__(
+        self,
+        initial: Mapping[str, Any] | Iterable[tuple[str, Any]] | None = None,
+        *,
+        scoped_options: Iterable[str] | None = None,
+        separator: str = '.',
+    ) -> None:
+        super().__init__(
+            separator=separator,
+            merge_strategy=_merge_mapping_values,
+        )
+        if isinstance(scoped_options, str):
+            raise TypeError('scoped_options must be an iterable of strings')
+        if scoped_options is None:
+            self._scoped_options: frozenset[str] | None = None
+        else:
+            options = tuple(scoped_options)
+            for option in options:
+                if not isinstance(option, str):
+                    raise TypeError(
+                        'scoped option names must be strings, got '
+                        f'{type(option).__name__}'
+                    )
+                if not option or self.separator in option or '*' in option:
+                    raise ValueError(
+                        'scoped option names must be plain, non-empty names '
+                        f"without {self.separator!r} or '*', got {option!r}"
+                    )
+            self._scoped_options = frozenset(options)
+        if initial is not None:
+            self.update(initial)
+
+    @property
+    def scoped_options(self) -> frozenset[str] | None:
+        """Option names that may have a target prefix, or None for any."""
+        return self._scoped_options
+
+    def _validate_item(self, scope: str, _value: Any) -> None:
+        scope_prefix, option = self.split(scope)
+        if '*' in option:
+            raise ValueError(
+                'a config key must end with an option name without a '
+                'wildcard, got '
+                f'{scope!r}'
+            )
+        if self.scoped_options is None:
+            return
+        if scope_prefix is not None and option not in self.scoped_options:
+            raise ValueError(
+                f"config option {option!r} applies to the whole plot and "
+                f"cannot use a target prefix (config[{scope!r}]); set "
+                f"config[{option!r}] instead. The options that accept a "
+                f"target prefix are {sorted(self.scoped_options)} "
+                f"(target {scope_prefix!r})."
+            )
+
+    def __repr__(self) -> str:
+        parameters = [repr(dict(self))]
+        if self.scoped_options is not None:
+            parameters.append(
+                f'scoped_options={sorted(self.scoped_options)!r}'
+            )
+        parameters.append(f'separator={self.separator!r}')
+        return f'{type(self).__name__}({", ".join(parameters)})'
+
+
 class AbstractPlot(AbstractObject):
     """
     A base class for creating plots with customizable styles, colors, labels, and annotations.
@@ -160,13 +276,20 @@ class AbstractPlot(AbstractObject):
         Artist options keyed by complete scope. A first-level key such as
         ``'plot'`` is a base entry; ``'expected.plot'`` is target-specific.
     config : Optional[Dict[str, Any]], default None
-        Plot configuration parameters
+        Plot configuration parameters. A plain option name such as
+        ``'draw_reference_line'`` applies to the whole plot. A prefixed name
+        such as ``'comparison.draw_reference_line'`` applies only to the
+        ``'comparison'`` target. A plot may limit which options accept a
+        target prefix.
     styles_map : Optional[Dict[str, StyleSource]], default None
         Target-specific artist options in nested
         ``{scope: {artist: options}}`` form. Entries are stored in `styles`
         under complete ``'<scope>.<artist>'`` keys.
     config_map : Optional[Dict[str, Dict[str, Any]]], default None
-        Target-specific configuration updates
+        Target-specific plot settings in nested
+        ``{target: {option: value}}`` form. For example,
+        ``{'comparison': {'draw_reference_line': False}}`` is equivalent to
+        ``config={'comparison.draw_reference_line': False}``.
     template : Optional[Union[str, Dict[str, Any]]], default None
         Template configuration merged beneath the explicit options: the
         name of a class template (see ``TEMPLATES``), the path to a
@@ -199,6 +322,11 @@ class AbstractPlot(AbstractObject):
         Live view of the first-level entries in `styles`.
     CONFIG : Dict[str, Any]
         Default configuration
+    config : PlotConfigMap
+        Plot configuration parameters, including global and target-specific
+        values.
+    base_config : ScopeMapView
+        Live view of the first-level entries in `config`.
     TEMPLATES : Dict[str, Dict[str, Any]]
         Named template configurations (empty by default)
     LEGEND_ORDER : Tuple[str, ...]
@@ -272,9 +400,9 @@ class AbstractPlot(AbstractObject):
     # plot declares the options a caller may scope; every other CONFIG option is
     # global and must be given unscoped, in `config`. Empty (the default) leaves
     # config_map unrestricted, so a class that has not adopted the standard is
-    # unaffected. A class that declares it gains two checks: update_config_map
-    # rejects scoping an undeclared (global) option when config_map is supplied,
-    # and _validate_config_scope_names (which the class runs once its atoms are
+    # unaffected. A class that declares it gains two checks: PlotConfigMap
+    # rejects scoping an undeclared (global) option, and
+    # _validate_config_scope_names (which the class runs once its atoms are
     # bound, at draw) rejects an innermost scope of the wrong role (e.g. a row
     # where a series is required).
     DOMAIN_SCOPED_CONFIG: dict[str, str] = {}
@@ -349,7 +477,7 @@ class AbstractPlot(AbstractObject):
         self._init_color_cycle_map(color_cycle, color_cycle_map)
         self._init_label_map(label_map)
         self._init_styles(styles, styles_map)
-        self._init_config_map(config, config_map)
+        self._init_config(config, config_map)
         self.figure_index = figure_index
 
         self.reset()
@@ -817,22 +945,6 @@ class AbstractPlot(AbstractObject):
         except Exception as e:
             raise PlottingError(f"Failed to initialize label map: {str(e)}") from e
 
-    @staticmethod
-    def _flatten_domain_map(
-        domain_map: Optional[dict[str, dict[str, Any]]]
-    ) -> dict[str, Any]:
-        """Spell a per-domain map as dotted ``'<domain>.<key>'`` keys.
-
-        ``{'expected': {'show_values': True}}`` becomes
-        ``{'expected.show_values': True}``, so ``CONFIG_MAP`` / ``config_map``
-        and dotted ``CONFIG`` / ``config`` keys merge in one namespace.
-        """
-        return {
-            f'{domain}.{key}': value
-            for domain, entries in (domain_map or {}).items()
-            for key, value in entries.items()
-        }
-
     def _init_styles(
         self,
         styles: Optional[StyleSource] = None,
@@ -852,7 +964,7 @@ class AbstractPlot(AbstractObject):
             style_values: ScopeMap[dict[str, Any]] = ScopeMap(
                 template_styles.get(),
                 separator=self.SCOPE_SEPARATOR,
-                merge_strategy=_merge_style_options,
+                merge_strategy=_merge_mapping_values,
             )
             class_styles_map = mp.merge_classattr(
                 type(self), 'STYLES_MAP'
@@ -876,46 +988,39 @@ class AbstractPlot(AbstractObject):
         except Exception as e:
             raise PlottingError(f"Failed to initialize styles: {str(e)}") from e
 
-    def _init_config_map(
+    def _init_config(
         self,
         config: Optional[dict[str, Any]] = None,
         config_map: Optional[dict[str, Any]] = None
     ) -> None:
-        """Initialize the config store.
-
-        Like the styles store, a domain-scoped config may be written two ways,
-        as a ``CONFIG`` / ``config`` ``'<domain>.<option>'`` key or as a
-        ``CONFIG_MAP`` / ``config_map['<domain>']['<option>']`` entry, and both
-        mean the same thing. They are merged here in increasing precedence
-        (class under caller, map form under the dotted form), then the dotted
-        keys are nested, so the store holds global options at the null domain
-        and every scoped option under its domain. The merge is deep: a
-        caller overriding one key of a dict-valued option (e.g. one entry of
-        ``'level_key'``) keeps the class defaults for the rest.
-        """
+        """Combine class defaults and caller overrides into the config store."""
         try:
-            data: dict[str, Any] = mp.concat(
-                (self._flatten_domain_map(
-                     dict(mp.merge_classattr(type(self), 'CONFIG_MAP'))),
-                 mp.merge_classattr(type(self), 'CONFIG'),
-                 self._flatten_domain_map(config_map),
-                 config),
-                copy=True
+            scoped_options = self.DOMAIN_SCOPED_CONFIG or None
+            config_values = PlotConfigMap(
+                scoped_options=scoped_options,
+                separator=self.SCOPE_SEPARATOR,
             )
-            # nest the merged keys: a global option stays at the null domain, a
-            # '<domain>.<option>' key becomes config_map[domain][option]
-            root_config: dict[str, Any] = {}
-            domain_config: dict[str, dict[str, Any]] = {}
-            for key, value in data.items():
-                domain, sep, option = key.rpartition('.')
-                if sep:
-                    domain_config.setdefault(domain, {})[option] = value
-                else:
-                    root_config[key] = value
-            self._config_map = NamedTreeNode(data=root_config)
-            self.update_config_map(domain_config)
+            class_config_map = config_values.flatten_nested(
+                mp.merge_classattr(type(self), 'CONFIG_MAP'),
+                depth=1,
+            )
+            caller_config_map = (
+                config_values.flatten_nested(
+                    config_map,
+                    depth=1,
+                )
+                if config_map is not None
+                else None
+            )
+            config_values.update(mp.concat((
+                class_config_map,
+                mp.merge_classattr(type(self), 'CONFIG'),
+                caller_config_map,
+                config,
+            )))
+            self._config = config_values
         except Exception as e:
-            raise PlottingError(f"Failed to initialize config map: {str(e)}") from e
+            raise PlottingError(f"Failed to initialize config: {str(e)}") from e
 
     @property
     def color_map(self) -> ScopeMap[Optional[ColorType]]:
@@ -946,9 +1051,15 @@ class AbstractPlot(AbstractObject):
         return self._label_map
 
     @property
-    def config(self) -> dict[str, Any]:
-        """Get the configuration dictionary."""
-        return self._config_map.data
+    def config(self) -> PlotConfigMap:
+        """Plot configuration parameters.
+
+        A plain key such as ``'draw_legend'`` applies to the whole plot. A key
+        such as ``'comparison.draw_reference_line'`` applies to the named
+        target. Use :attr:`base_config` for a live view containing only the
+        settings that apply to the whole plot.
+        """
+        return self._config
 
     @property
     def styles(self) -> ScopeMap[dict[str, Any]]:
@@ -967,8 +1078,9 @@ class AbstractPlot(AbstractObject):
         return self._styles.view(max_depth=1)
 
     @property
-    def config_map(self) -> NamedTreeNode:
-        return self._config_map
+    def base_config(self) -> ScopeMapView[Any]:
+        """Live view of configuration that applies to the whole plot."""
+        return self._config.view(max_depth=1)
 
     @property
     def color_index(self) -> int:
@@ -1082,8 +1194,10 @@ class AbstractPlot(AbstractObject):
         self,
         data: Optional[dict[str, dict[str, Any]]] = None
     ) -> None:
-        """
-        Update the configuration map with additional settings.
+        """Update target-specific settings from a nested mapping.
+
+        Each ``data[target][option]`` value replaces the corresponding
+        ``config['<target>.<option>']`` value. Other options remain unchanged.
 
         Parameters
         ----------
@@ -1098,16 +1212,8 @@ class AbstractPlot(AbstractObject):
         if not data:
             return
 
-        # reject scoping a global option before anything is stored, so config
-        # supplied at construction is validated up front and nothing is left
-        # half-applied (the innermost-scope role is checked later, once the
-        # class's atoms are bound; see _validate_config_scope_names)
-        for domain, domain_data in data.items():
-            self._check_scoped_config_options(domain, domain_data)
-
         try:
-            for domain, domain_data in data.items():
-                self._config_map[domain] = mp.concat((domain_data,), copy=True)
+            self.config.update_nested(mp.concat((data,)), depth=1)
         except Exception as e:
             raise PlottingError(
                 f"Failed to update config map: {str(e)}"
@@ -1197,21 +1303,10 @@ class AbstractPlot(AbstractObject):
         self.styles.merge(style_updates)
         self.color_map.update(fragment.get('color_map') or {})
         self.label_map.update(fragment.get('label_map') or {})
-        for key, value in (fragment.get('config') or {}).items():
-            domain, sep, option = key.rpartition('.')
-            if sep:
-                current = self.config_map.get(domain) or {}
-                self.update_config_map(
-                    {domain: mp.concat((current, {option: value}), copy=True)}
-                )
-            else:
-                self.config[key] = value
+        self.config.merge(mp.concat((fragment.get('config'),)))
 
     def is_domain_scoped_config(self, name: str) -> bool:
-        """Whether a config option may be given a domain scope in ``config_map``.
-
-        A domain-scoped option is one declared in :attr:`DOMAIN_SCOPED_CONFIG`;
-        every other option is global and is set through ``config``.
+        """Return whether a config option accepts target-specific values.
 
         Parameters
         ----------
@@ -1221,67 +1316,36 @@ class AbstractPlot(AbstractObject):
         Returns
         -------
         bool
-            True if `name` accepts a ``config_map`` scope.
+            Whether `name` may have a target prefix in `config` or
+            `config_map`.
         """
         return name in self.DOMAIN_SCOPED_CONFIG
 
-    def _check_scoped_config_options(
-        self,
-        domain: str,
-        entry: dict[str, Any],
-    ) -> None:
-        """Reject a ``config_map`` entry that scopes a global config option.
-
-        Only options declared in :attr:`DOMAIN_SCOPED_CONFIG` may be scoped; a
-        global option (``draw_legend``, a figure size, ...) belongs in ``config``.
-        A no-op when the class has not declared any scoped options.
-        """
-        if not self.DOMAIN_SCOPED_CONFIG:
-            return
-        for option in entry:
-            if not self.is_domain_scoped_config(option):
-                raise ValueError(
-                    f"config option {option!r} is global and cannot be scoped "
-                    f"(config_map[{domain!r}]); set it in `config`. The "
-                    f"domain-scoped options are "
-                    f"{sorted(self.DOMAIN_SCOPED_CONFIG)}."
-                )
-
     def _validate_config_scope_names(self) -> None:
-        """Reject a ``config_map`` scope whose innermost name has the wrong role.
-
-        Each domain-scoped option names the object it addresses through the
-        innermost (last) scope of its key (a series, an uncertainty, ..., per
-        :attr:`DOMAIN_SCOPED_CONFIG`). This checks that innermost scope against
-        the atom ledger, so it needs the class's names to be bound; a class
-        calls it once they are (typically at the top of ``draw``). A ``'*'``
-        innermost scope (a wildcard) is always allowed. A no-op when the class
-        has not declared any scoped options.
-        """
+        """Reject scoped options whose final target name has the wrong role."""
         if not self.DOMAIN_SCOPED_CONFIG:
             return
-        for domain in self.config_map.domains:
-            entry = self.config_map.get(domain)
-            if entry is None:
+        for path in self.config:
+            domain, option = self.config.split(path)
+            if domain is None:
                 continue
-            for option in entry:
-                role = self.DOMAIN_SCOPED_CONFIG.get(option)
-                if role is None:
-                    continue  # global option, already refused at supply time
-                innermost = domain.rsplit('.', 1)[-1]
-                if innermost == '*':
-                    continue
-                registered = self._name_roles.get(innermost)
-                if registered is None or registered.role != role:
-                    found = (
-                        'not a registered name' if registered is None
-                        else f'a {registered.role}'
-                    )
-                    raise ValueError(
-                        f"config_map[{domain!r}] sets {option!r}, whose "
-                        f"innermost scope must name a {role} (or '*'); "
-                        f"{innermost!r} is {found}."
-                    )
+            role = self.DOMAIN_SCOPED_CONFIG.get(option)
+            if role is None:
+                continue
+            _, innermost = self.config.split(domain)
+            if '*' in innermost:
+                continue
+            registered = self._name_roles.get(innermost)
+            if registered is None or registered.role != role:
+                found = (
+                    'not a registered name' if registered is None
+                    else f'a {registered.role}'
+                )
+                raise ValueError(
+                    f"config[{path!r}] sets {option!r}, whose "
+                    f"final target part must name a {role} or contain '*'; "
+                    f"{innermost!r} is {found}."
+                )
 
     def get_target_styles(
         self,
@@ -1529,34 +1593,32 @@ class AbstractPlot(AbstractObject):
         *,
         aliases: Sequence[str] = (),
     ) -> Any:
-        """Get a config value for a target domain.
+        """Return the config value that applies to a target.
 
-        Resolves ``config_map['<target>'][name]``,
-        cascading (with `fallback`) through every scope of the target down to
-        the un-scoped ``config[name]``. Aliases provide alternative identities
-        for the target in priority order after it. A target ``'a.b'`` tries
-        ``config_map['a.b']``, ``config_map['b']``, then ``config_map['a.*']``.
-        ``name`` is the config option; ``target`` is the domain.
+        A target-specific value is preferred over the plain setting. For
+        `name='option'` and `target='a.b'`, ``'a.b.option'`` takes priority
+        over ``'a.*.option'``, then ``'b.option'``, then ``'option'``.
+        `aliases` provides alternative names for the same target.
 
         Parameters
         ----------
         name : str
             Config option to retrieve.
         target : str, optional
-            Primary target domain. When None, only the unscoped config is
-            consulted.
+            Primary target name. When None, only the plain option is used.
         fallback : bool, default True
-            Whether to cascade through matching scopes and then the unscoped
-            config.
+            If true, consider matching wildcard and shorter target prefixes,
+            followed by the plain option. If false, consider only exact keys
+            for `target` and its aliases.
         aliases : sequence of str, optional
-            Alternative domains for `target`, in priority order after it.
-            Each alias must have the same depth as `target`; aliases of a
-            multi-component target must also have the same final component.
+            Alternative names for `target`, in priority order after it.
+            Each alias must have the same number of parts as `target`. If the
+            target has multiple parts, each alias must end with the same part.
 
         Returns
         -------
         Any
-            The first config value found in resolution order.
+            Config value selected for the target.
 
         Raises
         ------
@@ -1570,22 +1632,22 @@ class AbstractPlot(AbstractObject):
         if target is None:
             if aliases:
                 raise ValueError('aliases require a target')
+            if fallback:
+                value = self.config.get(name, NOTSET)
+                if value is not NOTSET:
+                    return value
         else:
-            lookup_domains = normalize_domains(
-                target,
-                aliases=aliases,
-                separator=self.SCOPE_SEPARATOR,
+            resolved_item = next(
+                self.config.iter_resolved_items(
+                    target,
+                    aliases=aliases,
+                    domain_suffix=name,
+                    fallback=fallback,
+                ),
+                None,
             )
-            scopes = (
-                self.config_map.matching_scopes(lookup_domains)
-                if fallback else lookup_domains
-            )
-            for scope in scopes:
-                entry = self.config_map.get(scope)
-                if entry is not None and name in entry:
-                    return entry[name]
-        if fallback and name in self.config:
-            return self.config[name]
+            if resolved_item is not None:
+                return resolved_item[1]
         raise ValueError(f'config option not set: {name}')
 
     @classmethod

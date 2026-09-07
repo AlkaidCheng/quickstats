@@ -801,7 +801,7 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
         >>> scopes['study.bootstrap.bias']
         0.1
         """
-        self.update(self._flatten_nested_items(nested, depth=depth))
+        self.update(self.flatten_nested(nested, depth=depth))
 
     def merge_nested(
         self,
@@ -853,15 +853,51 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
         >>> summaries['bootstrap.standard_error']
         {'method': 'basic', 'confidence_level': 0.95}
         """
-        self.merge(self._flatten_nested_items(nested, depth=depth))
+        self.merge(self.flatten_nested(nested, depth=depth))
 
-    def _flatten_nested_items(
+    def flatten_nested(
         self,
         nested: Mapping[str, Any],
         *,
-        depth: int,
+        depth: int = 1,
     ) -> dict[Scope, ValueT]:
-        """Return scope-value items flattened from nested mapping levels."""
+        """Return a flat scope mapping built from nested keys.
+
+        Each top-level key is the first part of a scope. `depth` gives the
+        number of additional mapping levels whose keys are joined to that
+        scope. Values reached at exactly that depth are returned unchanged.
+        This map is not modified.
+
+        Parameters
+        ----------
+        nested : mapping
+            Nested scope fragments and values.
+        depth : int, default=1
+            Number of mapping levels after each top-level key to flatten.
+
+        Returns
+        -------
+        dict[str, ValueT]
+            New mapping from complete scopes to the values in `nested`.
+
+        Raises
+        ------
+        TypeError
+            If `nested` is not a mapping, `depth` is not an integer, or a
+            mapping is missing before the requested depth.
+        ValueError
+            If `depth` is negative or a resulting scope is malformed.
+
+        Examples
+        --------
+        >>> scopes = ScopeMap()
+        >>> scopes.flatten_nested({
+        ...     'bootstrap': {'standard_error': {'method': 'percentile'}},
+        ... }, depth=1)
+        {'bootstrap.standard_error': {'method': 'percentile'}}
+        >>> dict(scopes)
+        {}
+        """
         if not isinstance(nested, Mapping):
             raise TypeError(
                 f'nested must be a mapping, got {type(nested).__name__}'

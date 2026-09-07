@@ -137,12 +137,12 @@ class TestTheDefectsTheRejectionCloses:
         clean = plot.get_target_config('plot_format', 'obs')
         spelt = plot.get_target_config('plot_format', 'DATA')
         assert clean == plot.config['plot_format']
-        assert spelt == plot.config_map.get('BINNED.DATA')['plot_format']
+        assert spelt == plot.config['BINNED.DATA.plot_format']
 
     def test_a_comparison_config_entry_reaches_the_comparison_panel(self, plot):
         # the panel resolves get_target_config(option, f'{scope}.COMPARISON'),
         # whose cascade visits the bare 'COMPARISON'
-        plot.config_map['COMPARISON'] = {'comparison_mode': 'HIJACKED'}
+        plot.config['COMPARISON.comparison_mode'] = 'HIJACKED'
         assert plot.get_target_config(
             'comparison_mode', 'BINNED.COMPARISON') == 'HIJACKED'
 
@@ -151,7 +151,7 @@ class TestTheDefectsTheRejectionCloses:
         # against a defect: the cascade is right-anchored, so a leading word
         # is a left prefix and is never visited. This pins the property the
         # reservation deliberately does not rely on.
-        plot.config_map['BINNED'] = {'comparison_mode': 'HIJACKED'}
+        plot.config['BINNED.comparison_mode'] = 'HIJACKED'
         assert plot.get_target_config(
             'comparison_mode', 'BINNED.COMPARISON') == 'ratio'
 

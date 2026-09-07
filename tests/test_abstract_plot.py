@@ -10,7 +10,12 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import Rectangle
 
 from quickstats import AbstractObject, ScopeMap, ScopeMapView
-from quickstats.plots import AbstractPlot, LegendEntry, PlottingError
+from quickstats.plots import (
+    AbstractPlot,
+    LegendEntry,
+    PlotConfigMap,
+    PlottingError,
+)
 from quickstats.plots.core import (
     DataFormat, as_array, as_dataframe, as_instance_of,
 )
@@ -1909,6 +1914,7 @@ class TestLookupScopeMaps:
 
         for scope_map in (
             plot.styles,
+            plot.config,
             plot.color_map,
             plot.label_map,
             plot.cmap_map,
@@ -1917,6 +1923,7 @@ class TestLookupScopeMaps:
             assert isinstance(scope_map, ScopeMap)
             assert scope_map.separator == plot.SCOPE_SEPARATOR
         assert isinstance(plot.base_styles, ScopeMapView)
+        assert isinstance(plot.base_config, ScopeMapView)
         assert plot.legend_data.separator == plot.SCOPE_SEPARATOR
 
     def test_color_and_label_maps_expose_all_scoped_values(self):
@@ -1955,15 +1962,31 @@ class TestLookupScopeMaps:
 
 
 class TestConfigStore:
-    """config and config_map mirror styles and styles_map: a dotted config key
-    is config_map shorthand, and a class CONFIG_MAP merges with a caller's
-    config_map per domain rather than being replaced."""
+    """Global and scoped configuration share one flat mapping."""
 
-    def test_dotted_config_routes_to_config_map(self):
-        # config['<domain>.<option>'] is config_map shorthand
+    def test_config_exposes_complete_flat_scopes(self):
+        plot = ConfigPlot()
+
+        assert isinstance(plot.config, PlotConfigMap)
+        assert plot.config.separator == plot.SCOPE_SEPARATOR
+        assert plot.config['opt'] == 'default'
+        assert plot.config['d.a'] == 1
+        assert 'd' not in plot.config
+
+    def test_base_config_is_a_live_first_level_view(self):
+        plot = ConfigPlot()
+
+        assert dict(plot.base_config)['opt'] == 'default'
+        assert 'd.a' not in plot.base_config
+        plot.base_config['opt'] = 'updated'
+        assert plot.config['opt'] == 'updated'
+        with pytest.raises(KeyError, match='outside this view'):
+            plot.base_config['d.opt'] = 'invalid'
+
+    def test_dotted_config_resolves_as_a_scoped_option(self):
         plot = ConfigPlot(config={'d.opt': 'scoped'})
         assert plot.get_target_config('opt', 'd') == 'scoped'
-        # the global default still stands at the null domain
+        # The global default remains at its first-level key.
         assert plot.get_target_config('opt') == 'default'
 
     def test_class_config_map_merges_with_caller(self):
@@ -1973,6 +1996,181 @@ class TestConfigStore:
         plot = ConfigPlot(config_map={'d': {'b': 2}})
         assert plot.get_target_config('a', 'd') == 1
         assert plot.get_target_config('b', 'd') == 2
+
+    def test_constructor_merges_all_config_layers_in_precedence_order(self):
+        class LayeredConfigPlot(AbstractPlot):
+            CONFIG_MAP = {
+                'bootstrap': {
+                    'summary': {'class_map': True, 'source': 'class map'},
+                },
+            }
+            CONFIG = {
+                'bootstrap.summary': {
+                    'class_config': True,
+                    'source': 'class config',
+                },
+            }
+
+        plot = LayeredConfigPlot(
+            config_map={
+                'bootstrap': {
+                    'summary': {
+                        'caller_map': True,
+                        'source': 'caller map',
+                    },
+                },
+            },
+            config={
+                'bootstrap.summary': {
+                    'caller_config': True,
+                    'source': 'caller config',
+                },
+            },
+        )
+
+        assert plot.config['bootstrap.summary'] == {
+            'class_map': True,
+            'class_config': True,
+            'caller_map': True,
+            'caller_config': True,
+            'source': 'caller config',
+        }
+
+    def test_nested_update_replaces_only_addressed_options(self):
+        plot = ConfigPlot()
+
+        plot.update_config_map({'d': {'b': 2}})
+
+        assert plot.config['d.a'] == 1
+        assert plot.config['d.b'] == 2
+
+    def test_nested_constructor_form_flattens_to_the_same_store(self):
+        flat = ConfigPlot(config={'d.b': 2})
+        nested = ConfigPlot(config_map={'d': {'b': 2}})
+
+        assert dict(flat.config) == dict(nested.config)
+
+    def test_runtime_scoped_assignment_resolves_immediately(self):
+        plot = ConfigPlot()
+        plot.config['d.opt'] = 'runtime'
+
+        assert plot.get_target_config('opt', 'd') == 'runtime'
+
+    def test_merge_recursively_combines_mapping_values(self):
+        config = PlotConfigMap({
+            'summary': {'precision': 2, 'interval': {'level': 0.95}},
+        })
+
+        config.merge({
+            'summary': {'interval': {'method': 'percentile'}},
+        })
+
+        assert config['summary'] == {
+            'precision': 2,
+            'interval': {'level': 0.95, 'method': 'percentile'},
+        }
+
+    def test_initialization_owns_mappings_but_shares_other_values(self):
+        import numpy as np
+
+        payload = np.arange(1000)
+        incoming = {
+            'summary': {'precision': 2},
+            'payload': payload,
+        }
+        plot = AbstractPlot(config={'analysis': incoming})
+
+        stored = plot.config['analysis']
+        assert stored['summary'] == {'precision': 2}
+        assert stored['summary'] is not incoming['summary']
+        assert stored['payload'] is payload
+        incoming['summary']['precision'] = 4
+        assert stored['summary']['precision'] == 2
+
+    def test_store_preserves_its_merge_behavior_when_pickled(self):
+        restored = pickle.loads(pickle.dumps(ConfigPlot().config))
+
+        restored.merge({'settings': {'precision': 3}})
+        restored.merge({'settings': {'method': 'median'}})
+        assert restored['settings'] == {
+            'precision': 3,
+            'method': 'median',
+        }
+
+    def test_scope_policy_is_enforced_atomically(self):
+        config = PlotConfigMap(
+            {'show_summary': True},
+            scoped_options={'show_summary'},
+        )
+
+        with pytest.raises(ValueError, match='cannot use a target prefix'):
+            config.update({
+                'bootstrap.show_summary': False,
+                'bootstrap.draw_grid': False,
+            })
+
+        assert dict(config) == {'show_summary': True}
+
+    def test_config_scope_must_end_with_a_concrete_option(self):
+        with pytest.raises(ValueError, match='option name without a wildcard'):
+            PlotConfigMap({'bootstrap.*': False})
+
+    def test_scope_policy_uses_the_configured_separator(self):
+        config = PlotConfigMap(
+            {'bootstrap/show_summary': False},
+            scoped_options={'show_summary'},
+            separator='/',
+        )
+
+        assert config['bootstrap/show_summary'] is False
+
+    def test_repr_describes_the_public_constructor(self):
+        config = PlotConfigMap(
+            {'bootstrap/show_summary': False},
+            scoped_options={'show_summary'},
+            separator='/',
+        )
+
+        assert repr(config) == (
+            "PlotConfigMap({'bootstrap/show_summary': False}, "
+            "scoped_options=['show_summary'], separator='/')"
+        )
+
+    @pytest.mark.parametrize('scoped_options', [
+        'show_summary',
+        ('',),
+        ('nested.option',),
+        ('wild*card',),
+        (1,),
+    ])
+    def test_invalid_scope_policy_is_rejected(self, scoped_options):
+        with pytest.raises((TypeError, ValueError)):
+            PlotConfigMap(scoped_options=scoped_options)
+
+    def test_update_config_map_is_atomic(self):
+        class ScopedConfigPlot(AbstractPlot):
+            DOMAIN_SCOPED_CONFIG = {'show_summary': 'dataset'}
+
+        plot = ScopedConfigPlot()
+        before = dict(plot.config)
+
+        with pytest.raises(PlottingError, match='Failed to update config map'):
+            plot.update_config_map({
+                'bootstrap': {'show_summary': False},
+                'resampling': {'draw_grid': False},
+            })
+
+        assert dict(plot.config) == before
+
+    def test_non_fallback_lookup_checks_only_the_exact_scope(self):
+        plot = ConfigPlot(config={
+            'a.opt': 'suffix',
+            'x.a.opt': 'exact',
+        })
+
+        assert plot.get_target_config('opt', 'x.a', fallback=False) == 'exact'
+        with pytest.raises(ValueError, match='config option not set'):
+            plot.get_target_config('opt', 'y.a', fallback=False)
 
 
 class TemplatePlot(AbstractPlot):

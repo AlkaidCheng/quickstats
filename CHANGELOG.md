@@ -286,6 +286,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The parameter summary of ExtendedModel works under numpy 2.0+, which removed np.in1d. (!629)
 - Deleting a NamedTreeNode entry clears only that value, preserving data-bearing descendants under the same path. (!620)
 - HypoTestInverterPlot no longer legends expected bands whose quantiles are all NaN, as a result without stored toys produces; it draws the observed curves and warns instead. (!608)
 - ForestPlot draws the data replaced through load_data, instead of the frame the plot was built with. (!596)

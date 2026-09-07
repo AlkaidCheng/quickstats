@@ -2748,7 +2748,7 @@ class ExtendedModel(AbstractObject):
                 param_names_to_include = str_list_filter(param_names_to_include, include_patterns, inclusive=True)
             if exclude_patterns is not None:
                 param_names_to_include = str_list_filter(param_names_to_include, exclude_patterns, inclusive=False)
-            param_index = np.in1d(param_names, param_names_to_include).nonzero()
+            param_index = np.isin(param_names, param_names_to_include).nonzero()
             pset = np.array(pset)[param_index]
             data = [roofit_utils.get_variable_attributes(p) for p in pset]
             data = sorted(data, key=lambda d: d['name'])

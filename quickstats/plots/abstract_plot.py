@@ -13,7 +13,7 @@ from copy import deepcopy
 
 from typing import (
     Optional, Union, Any,
-    TypeVar, cast, NamedTuple
+    cast, NamedTuple
 )
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
@@ -25,8 +25,8 @@ from matplotlib.axes import Axes
 from matplotlib.legend import Legend
 
 from quickstats import AbstractObject, NamedTreeNode, ScopeMap
-from quickstats.core.trees import ScopeTarget, as_domains
 from quickstats.core import mappings as mp
+from quickstats.core.scopes import normalize_domains
 from quickstats.core.typing import NOTSET, ArrayLike
 from quickstats.utils.serialization_utils import load_data_file
 from quickstats.utils.string_utils import unique_string, PartialPercentFormatter, wrap_text
@@ -73,16 +73,12 @@ from .artists import (
     is_field_artist
 )
 
-# Type variables for better type hints
-T = TypeVar('T')
-
 class _NameEntry(NamedTuple):
     """A naming atom's ledger entry: the role it carries, and whether it is
     transient (bound by one draw) rather than persistent."""
     role: str
     transient: bool
 StylesType = Union[dict[str, Any], str]
-DomainType = ScopeTarget
 
 def _wrap_axis_label(label: str, limit: Optional[int]) -> str:
     """
@@ -1264,46 +1260,16 @@ class AbstractPlot(AbstractObject):
                         f"{innermost!r} is {found}."
                     )
 
-    @staticmethod
-    def _iter_target_items(
-        scope_map: ScopeMap[T],
-        name: str,
-        target: Optional[DomainType] = None,
-        fallback: bool = True,
-    ) -> Iterator[tuple[str, T]]:
-        """Yield values for a named object in scope-resolution order.
-
-        This adapts the plot API's ordered target candidates to
-        :class:`ScopeMap`'s primary-domain and aliases contract.
-        """
-        if target is None:
-            try:
-                yield name, scope_map[name]
-            except KeyError:
-                return
-            return
-        candidates = as_domains(target)
-        try:
-            yield from scope_map.iter_resolved_items(
-                candidates[0],
-                aliases=candidates[1:],
-                domain_suffix=name,
-                fallback=fallback,
-            )
-        except (TypeError, ValueError) as error:
-            raise PlottingError(
-                'candidate targets name different objects or use '
-                f'incompatible aliases: {error}'
-            ) from error
-
     def get_target_styles(
         self,
         artist: Optional[str] = None,
-        target: Optional[DomainType] = None,
+        target: Optional[str] = None,
         merge: bool = True,
         default_label: Optional[str] = None,
         values: Optional[dict] = None,
         overrides: Optional[dict[str, Any]] = None,
+        *,
+        aliases: Sequence[str] = (),
     ) -> dict[str, Any]:
         """
         Get a copy of the styles for an artist, resolved for a target.
@@ -1324,20 +1290,9 @@ class AbstractPlot(AbstractObject):
         artist : Optional[str], default None
             The styles key of the artist (e.g. 'plot', 'legend',
             'fill_between'); when None, whole styles dicts are merged.
-        target : Optional[str or sequence of str], default None
-            The target/domain context; when None, only the base entry
-            is returned. Several domains may be given as candidate
-            domains in order of priority — ``('run2.observed',
-            'dataset_2.observed')`` resolves what the dataset names ahead
-            of what its drawing position names, while an entry both
-            address stays below. Candidates that are whole, undotted
-            domains — a dataset and its drawing position,
-            ``('run2', 'dataset_2')`` — are aliases of one another and
-            resolve against the full ``<domain>.<artist>`` keys; dotted
-            candidates address an object and must share their last
-            component. With `artist` None, each candidate is a complete
-            style domain. An empty sequence is refused; pass None for no
-            target.
+        target : str, optional
+            Primary target or domain context. When None, only the base entry
+            is returned.
         merge : bool, default True
             Include the base ``styles[artist]`` entry underneath the
             target-specific entries.
@@ -1358,6 +1313,13 @@ class AbstractPlot(AbstractObject):
             passed as is: ``get_target_styles('values',
             overrides={'fontsize': value_size})`` applies `value_size`
             only when the caller gave one.
+        aliases : sequence of str, optional
+            Alternative domains for `target`, in priority order after it.
+            Each alias must have the same depth as `target`; aliases of a
+            multi-component target must also have the same final component.
+            For example, ``target='run2.observed'`` with
+            ``aliases=('dataset_2.observed',)`` prefers styles naming the
+            dataset over equally specific styles naming its drawing position.
 
         Returns
         -------
@@ -1366,35 +1328,54 @@ class AbstractPlot(AbstractObject):
 
         Raises
         ------
-        PlottingError
-            If `artist` is given and candidate targets name different objects.
-        ValidationError
-            If `target` is neither one domain nor an ordered, non-empty
-            sequence of candidate domains.
+        TypeError
+            If `target` is not a string or `aliases` is not an ordered
+            sequence of strings.
+        ValueError
+            If a target domain is malformed, an alias is incompatible, or
+            aliases are given without `target`.
         """
         base = self.styles if artist is None else self.styles.get(artist, {})
         components = []
+        lookup_domains: tuple[str, ...] = ()
+        if target is None:
+            if aliases:
+                raise ValueError('aliases require a target')
+        else:
+            lookup_domains = normalize_domains(
+                target,
+                aliases=aliases,
+                separator=self.SCOPE_SEPARATOR,
+            )
         if merge and target is not None:
             components.append(base)
         if target is None:
             # no domain to address; the null-domain (base) entry is the answer
             components.append(base)
         elif artist is None:
-            # least-priority candidate first, so the first one given wins
-            candidates = as_domains(target)
-            for candidate in reversed(candidates):
-                components.append(self.styles_map.get(candidate, {}))
+            # least-priority alias first, so the primary target wins
+            for domain in reversed(lookup_domains):
+                components.append(self.styles_map.get(domain, {}))
         else:
             # layer every domain carrying this artist that addresses the
             # target, least specific first, so the more specific domain always
             # overrides ('c' under 'a.*.c' under 'b.c' under 'a.b.c'). A
             # caller's styles_map is one such domain, not a separate tier.
-            for scope in reversed(self._artist_scopes(artist, target)):
+            available_scopes = [
+                domain for domain in self.styles_map.domains
+                if artist in (self.styles_map.get(domain) or {})
+            ]
+            matching_scopes = self.styles_map.matching_scopes(
+                lookup_domains,
+                scopes=available_scopes,
+            )
+            for scope in reversed(matching_scopes):
                 components.append((self.styles_map.get(scope) or {}).get(artist, {}))
         styles = defaultdict(dict, mp.concat(components, copy=True))
         if artist is not None:
             self._resolve_target_color_label(
-                styles, target, artist=artist, default_label=default_label,
+                styles, lookup_domains, artist=artist,
+                default_label=default_label,
                 values=values,
             )
         if overrides:
@@ -1407,7 +1388,7 @@ class AbstractPlot(AbstractObject):
     def _resolve_target_color_label(
         self,
         styles: dict[str, Any],
-        target: Optional[DomainType],
+        lookup_domains: Sequence[str],
         artist: Optional[str] = None,
         default_label: Optional[str] = None,
         values: Optional[dict] = None,
@@ -1426,46 +1407,50 @@ class AbstractPlot(AbstractObject):
         ``'cmap'`` (an unmapped object keeps the artist's own) and takes no mapped
         color or label.
 
-        The final component of `target` is the object key and the preceding
-        path is the domain, so ``'alt.expected'`` resolves
+        The final component of the primary lookup domain is the object key and
+        the preceding path is its context, so ``'alt.expected'`` resolves
         ``color_map['alt.expected']`` falling back to ``color_map['expected']``
         (see :meth:`get_target_color`). `default_label` fills ``'label'`` only
         when neither ``label_map`` nor the resolved styles supply one.
         """
-        candidates: tuple[str, ...] = ()
-        domain = key = None
-        if target is not None:
-            candidates = as_domains(target)
-            try:
-                domain, key = self.color_map.split_domain(
-                    candidates[0],
-                    aliases=candidates[1:],
-                )
-            except (TypeError, ValueError) as error:
-                raise PlottingError(
-                    'candidate targets name different objects or use '
-                    f'incompatible aliases: {error}'
-                ) from error
+        primary_target = lookup_domains[0] if lookup_domains else None
+        aliases = tuple(lookup_domains[1:])
+        parent_domains = key = None
+        if primary_target is not None:
+            parent_domains, key = self.color_map.split_domain(
+                primary_target,
+                aliases=aliases,
+            )
         if is_field_artist(artist):
             # the colormap mapped to the object, where a discrete artist
             # takes the color; an unmapped object keeps the artist's own. No
             # mapped label: a field's legend entry carries one through
             # update_legend_handles.
-            cmap = self.get_target_cmap(artist, target, default=None)
+            cmap = self.get_target_cmap(
+                artist,
+                primary_target,
+                default=None,
+                aliases=aliases,
+            )
             if (cmap is None) and (key is not None):
-                cmap = self.get_target_cmap(key, domain, default=None)
+                cmap = self.get_target_cmap(
+                    key,
+                    parent_domains[0] if parent_domains else None,
+                    default=None,
+                    aliases=parent_domains[1:] if parent_domains else (),
+                )
             if cmap is not None:
                 styles['cmap'] = cmap
             return
         mapped_label = None
-        if target is not None and key is None:
+        if primary_target is not None and key is None:
             # Whole-domain aliases name the object itself, rather than a
             # context to prepend to an object key. Resolve them together so
             # an explicitly stored None also terminates the cascade.
             color_item = next(
                 self.color_map.iter_resolved_items(
-                    candidates[0],
-                    aliases=candidates[1:],
+                    primary_target,
+                    aliases=aliases,
                     fallback=False,
                 ),
                 None,
@@ -1475,8 +1460,8 @@ class AbstractPlot(AbstractObject):
                     styles[color_key] = color_item[1]
             label_item = next(
                 self.label_map.iter_resolved_items(
-                    candidates[0],
-                    aliases=candidates[1:],
+                    primary_target,
+                    aliases=aliases,
                     fallback=False,
                 ),
                 None,
@@ -1487,12 +1472,27 @@ class AbstractPlot(AbstractObject):
                     fallback=False,
                     values=values,
                 )
-        elif target is not None:
-            color = self.get_target_color(key, domain)
+        elif primary_target is not None:
+            target_domain = (
+                parent_domains[0] if parent_domains else None
+            )
+            domain_aliases = (
+                parent_domains[1:] if parent_domains else ()
+            )
+            color = self.get_target_color(
+                key,
+                target_domain,
+                aliases=domain_aliases,
+            )
             if color is not None:
                 for color_key in get_artist_color_keys(artist):
                     styles[color_key] = color
-            mapped_label = self.get_target_label(key, domain, values=values)
+            mapped_label = self.get_target_label(
+                key,
+                target_domain,
+                values=values,
+                aliases=domain_aliases,
+            )
         if mapped_label is not None:
             styles['label'] = mapped_label
         elif default_label is not None:
@@ -1501,23 +1501,62 @@ class AbstractPlot(AbstractObject):
     def get_target_config(
         self,
         name: str,
-        target: Optional[DomainType] = None,
+        target: Optional[str] = None,
         fallback: bool = True,
+        *,
+        aliases: Sequence[str] = (),
     ) -> Any:
-        """
-        Get a config value for a domain: ``config_map['<target>'][name]``,
+        """Get a config value for a target domain.
+
+        Resolves ``config_map['<target>'][name]``,
         cascading (with `fallback`) through every scope of the target down to
-        the un-scoped ``config[name]``. `target` may be candidate domains in
-        order of priority. A target ``'a.b'`` tries
+        the un-scoped ``config[name]``. Aliases provide alternative identities
+        for the target in priority order after it. A target ``'a.b'`` tries
         ``config_map['a.b']``, ``config_map['b']``, then ``config_map['a.*']``.
-        ``name`` is the config option; ``target`` is the scope. Raises
-        ValueError when the option is set nowhere, and ValidationError when
-        `target` is neither one domain nor an ordered, non-empty sequence
-        of candidate domains.
+        ``name`` is the config option; ``target`` is the domain.
+
+        Parameters
+        ----------
+        name : str
+            Config option to retrieve.
+        target : str, optional
+            Primary target domain. When None, only the unscoped config is
+            consulted.
+        fallback : bool, default True
+            Whether to cascade through matching scopes and then the unscoped
+            config.
+        aliases : sequence of str, optional
+            Alternative domains for `target`, in priority order after it.
+            Each alias must have the same depth as `target`; aliases of a
+            multi-component target must also have the same final component.
+
+        Returns
+        -------
+        Any
+            The first config value found in resolution order.
+
+        Raises
+        ------
+        TypeError
+            If `target` is not a string or `aliases` is not an ordered
+            sequence of strings.
+        ValueError
+            If a target domain is malformed, an alias is incompatible,
+            aliases are given without `target`, or the option is not set.
         """
-        if target is not None:
-            scopes = (self.config_map.matching_scopes(target)
-                      if fallback else list(as_domains(target)))
+        if target is None:
+            if aliases:
+                raise ValueError('aliases require a target')
+        else:
+            lookup_domains = normalize_domains(
+                target,
+                aliases=aliases,
+                separator=self.SCOPE_SEPARATOR,
+            )
+            scopes = (
+                self.config_map.matching_scopes(lookup_domains)
+                if fallback else lookup_domains
+            )
             for scope in scopes:
                 entry = self.config_map.get(scope)
                 if entry is not None and name in entry:
@@ -1525,15 +1564,6 @@ class AbstractPlot(AbstractObject):
         if fallback and name in self.config:
             return self.config[name]
         raise ValueError(f'config option not set: {name}')
-
-    def _artist_scopes(self, artist: str, target: DomainType) -> list[str]:
-        """The domains carrying a ``<domain>.<artist>`` style that address
-        `target`, most specific first."""
-        scopes = [
-            domain for domain in self.styles_map.domains
-            if artist in (self.styles_map.get(domain) or {})
-        ]
-        return self.styles_map.matching_scopes(target, scopes=scopes)
 
     @classmethod
     def _atom_from_label(cls, label: Optional[str]) -> Optional[str]:
@@ -1645,8 +1675,10 @@ class AbstractPlot(AbstractObject):
     def get_target_color(
         self,
         name: str,
-        target: Optional[DomainType] = None,
-        fallback: bool = True
+        target: Optional[str] = None,
+        fallback: bool = True,
+        *,
+        aliases: Sequence[str] = (),
     ) -> Optional[ColorType]:
         """
         Get color for a domain.
@@ -1664,12 +1696,15 @@ class AbstractPlot(AbstractObject):
         ----------
         name : str
             The name to get the color for
-        target : Optional[str or sequence of str], default None
-            The target domain (may be dotted), or candidate domains in
-            order of priority; when None, only the bare
-            ``color_map['<name>']`` is consulted.
+        target : str, optional
+            Primary target domain, which may be dotted. When None, only the
+            bare ``color_map['<name>']`` is consulted.
         fallback : bool, default True
             Whether to cascade beyond the full ``'<target>.<name>'`` key
+        aliases : sequence of str, optional
+            Alternative domains for `target`, in priority order after it.
+            Each alias must have the same depth as `target`; aliases of a
+            multi-component target must also have the same final component.
 
         Returns
         -------
@@ -1678,15 +1713,22 @@ class AbstractPlot(AbstractObject):
 
         Raises
         ------
-        ValidationError
-            If `target` is neither one domain nor an ordered, non-empty
-            sequence of candidate domains.
+        TypeError
+            If `target` is not a string or `aliases` is not an ordered
+            sequence of strings.
+        ValueError
+            If a target domain is malformed, an alias is incompatible, or
+            aliases are given without `target`.
         """
-        for _, color in self._iter_target_items(
-            self.color_map,
-            name,
+        if target is None:
+            if aliases:
+                raise ValueError('aliases require a target')
+            return self.color_map.get(name)
+        for _, color in self.color_map.iter_resolved_items(
             target,
-            fallback,
+            aliases=aliases,
+            domain_suffix=name,
+            fallback=fallback,
         ):
             return color
         return None
@@ -1694,9 +1736,11 @@ class AbstractPlot(AbstractObject):
     def get_target_cmap(
         self,
         name: str,
-        target: Optional[DomainType] = None,
+        target: Optional[str] = None,
         fallback: bool = True,
-        default: Any = NOTSET
+        default: Any = NOTSET,
+        *,
+        aliases: Sequence[str] = (),
     ) -> Optional[Any]:
         """
         Get the colormap mapped to an object, resolved exactly as
@@ -1713,16 +1757,19 @@ class AbstractPlot(AbstractObject):
         ----------
         name : str
             The object to get the colormap for.
-        target : Optional[str or sequence of str], default None
-            The target domain (may be dotted), or candidate domains in
-            order of priority; when None, only the bare
-            ``cmap_map['<name>']`` is consulted.
+        target : str, optional
+            Primary target domain, which may be dotted. When None, only the
+            bare ``cmap_map['<name>']`` is consulted.
         fallback : bool, default True
             Whether to cascade beyond the full ``'<target>.<name>'`` key.
         default : Any, optional
             What an object with no mapped colormap resolves to. Unset, it is
             the plot's own colormap (the ``color_cycle`` option); pass None to
             tell a mapped colormap from the default.
+        aliases : sequence of str, optional
+            Alternative domains for `target`, in priority order after it.
+            Each alias must have the same depth as `target`; aliases of a
+            multi-component target must also have the same final component.
 
         Returns
         -------
@@ -1731,17 +1778,24 @@ class AbstractPlot(AbstractObject):
 
         Raises
         ------
-        ValidationError
-            If `target` is neither one domain nor an ordered, non-empty
-            sequence of candidate domains.
+        TypeError
+            If `target` is not a string or `aliases` is not an ordered
+            sequence of strings.
+        ValueError
+            If a target domain is malformed, an alias is incompatible, or
+            aliases are given without `target`.
         """
         if default is NOTSET:
             default = self.cmap
-        for _, cmap in self._iter_target_items(
-            self.cmap_map,
-            name,
+        if target is None:
+            if aliases:
+                raise ValueError('aliases require a target')
+            return self.cmap_map.get(name, default)
+        for _, cmap in self.cmap_map.iter_resolved_items(
             target,
-            fallback,
+            aliases=aliases,
+            domain_suffix=name,
+            fallback=fallback,
         ):
             return cmap
         return default
@@ -1749,8 +1803,10 @@ class AbstractPlot(AbstractObject):
     def _lookup_label(
         self,
         name: str,
-        target: Optional[DomainType] = None,
-        fallback: bool = True
+        target: Optional[str] = None,
+        fallback: bool = True,
+        *,
+        aliases: Sequence[str] = (),
     ) -> Optional[str]:
         """The raw ``label_map`` lookup: ``label_map['<target>.<name>']``,
         cascading (with `fallback`) through every scope of the domain down to
@@ -1760,11 +1816,15 @@ class AbstractPlot(AbstractObject):
         The first key that carries a
         value terminates the cascade, including an explicit ``None``
         (suppression); only keys with no value fall through."""
-        for _, label in self._iter_target_items(
-            self.label_map,
-            name,
+        if target is None:
+            if aliases:
+                raise ValueError('aliases require a target')
+            return self.label_map.get(name)
+        for _, label in self.label_map.iter_resolved_items(
             target,
-            fallback,
+            aliases=aliases,
+            domain_suffix=name,
+            fallback=fallback,
         ):
             return label
         return None
@@ -1772,9 +1832,11 @@ class AbstractPlot(AbstractObject):
     def _fill_label_templates(
         self,
         label: str,
-        target: Optional[DomainType] = None,
+        target: Optional[str] = None,
         values: Optional[dict] = None,
         _resolving: Optional[frozenset] = None,
+        *,
+        aliases: Sequence[str] = (),
     ) -> str:
         r"""
         Resolve ``%(name)s`` placeholders in a label template.
@@ -1804,7 +1866,7 @@ class AbstractPlot(AbstractObject):
                     'substituting an empty string.'
                 )
                 return ''
-            raw = self._lookup_label(name, target)
+            raw = self._lookup_label(name, target, aliases=aliases)
             if raw is None:
                 self.stdout.warning(
                     f'Unresolved label placeholder "%({name})"; '
@@ -1812,7 +1874,11 @@ class AbstractPlot(AbstractObject):
                 )
                 return ''
             return self._fill_label_templates(
-                raw, target, values, _resolving | {name}
+                raw,
+                target,
+                values,
+                _resolving | {name},
+                aliases=aliases,
             )
 
         formatter = PartialPercentFormatter(missing_key_handler=resolve_from_map)
@@ -1821,9 +1887,11 @@ class AbstractPlot(AbstractObject):
     def get_target_label(
         self,
         name: str,
-        target: Optional[DomainType] = None,
+        target: Optional[str] = None,
         fallback: bool = True,
         values: Optional[dict] = None,
+        *,
+        aliases: Sequence[str] = (),
     ) -> Optional[str]:
         r"""
         Get the label for a domain, with ``%(name)s`` placeholders resolved.
@@ -1847,14 +1915,18 @@ class AbstractPlot(AbstractObject):
         ----------
         name : str
             The name to get label for
-        target : str or sequence of str, optional
-            The target domain for a per-target label, or candidate domains
-            in order of priority; falls back to `name`.
+        target : str, optional
+            Primary target domain for a per-target label. When None, only the
+            bare ``label_map['<name>']`` is consulted.
         fallback : bool, default True
             Whether to fall back to name-only lookup
         values : dict, optional
             Per-draw values filling ``%(name)conv`` placeholders; they take
             precedence over the label map.
+        aliases : sequence of str, optional
+            Alternative domains for `target`, in priority order after it.
+            Each alias must have the same depth as `target`; aliases of a
+            multi-component target must also have the same final component.
 
         Returns
         -------
@@ -1865,14 +1937,27 @@ class AbstractPlot(AbstractObject):
         ------
         PlottingError
             If the label resolves to an empty string.
-        ValidationError
-            If `target` is neither one domain nor an ordered, non-empty
-            sequence of candidate domains.
+        TypeError
+            If `target` is not a string or `aliases` is not an ordered
+            sequence of strings.
+        ValueError
+            If a target domain is malformed, an alias is incompatible, or
+            aliases are given without `target`.
         """
-        label = self._lookup_label(name, target, fallback)
+        label = self._lookup_label(
+            name,
+            target,
+            fallback,
+            aliases=aliases,
+        )
         if label is None:
             return None
-        label = self._fill_label_templates(label, target, values)
+        label = self._fill_label_templates(
+            label,
+            target,
+            values,
+            aliases=aliases,
+        )
         if label == '':
             raise PlottingError(
                 f"label for {name!r} resolved to an empty string; use a "
@@ -2534,7 +2619,7 @@ class AbstractPlot(AbstractObject):
 
     def get_legend_handles_labels(
         self,
-        domains: Optional[DomainType] = None,
+        domains: Optional[Union[str, Sequence[str]]] = None,
         targets: Optional[list[str]] = None,
         ax: Optional[Axes] = None
     ) -> tuple[list[Artist], list[str]]:
@@ -2543,7 +2628,7 @@ class AbstractPlot(AbstractObject):
 
         Parameters
         ----------
-        domains : Optional[DomainType], default None
+        domains : str or sequence of str, optional
             Domains to include in the legend
         targets : Optional[List[str]], default None
             Custom targets to include in the result.
@@ -2737,7 +2822,7 @@ class AbstractPlot(AbstractObject):
         handles: Optional[list[Artist]] = None,
         labels: Optional[list[str]] = None,
         handler_map: Optional[dict[Any, Any]] = None,
-        domains: Optional[DomainType] = None,
+        domains: Optional[Union[str, Sequence[str]]] = None,
         targets: Optional[list[str]] = None,
         **kwargs: Any
     ) -> list[Optional[Legend]]:
@@ -2774,7 +2859,7 @@ class AbstractPlot(AbstractObject):
         handles: Optional[list[Artist]] = None,
         labels: Optional[list[str]] = None,
         handler_map: Optional[dict[Any, Any]] = None,
-        domains: Optional[DomainType] = None,
+        domains: Optional[Union[str, Sequence[str]]] = None,
         targets: Optional[list[str]] = None,
         **kwargs: Any
     ) -> Optional[Legend]:
@@ -2791,7 +2876,7 @@ class AbstractPlot(AbstractObject):
             Legend labels
         handler_map : Optional[Dict[Any, Any]], default None
             Custom handler mappings
-        domains : Optional[DomainType], default None
+        domains : str or sequence of str, optional
             Domains to include
         targets : Optional[List[str]], default None
             Legend entry names to include, in order (defaults to the

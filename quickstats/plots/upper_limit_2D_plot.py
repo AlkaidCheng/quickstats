@@ -549,10 +549,9 @@ class UpperLimit2DPlot(AbstractPlot):
         bare key does not count as scoped."""
         if domain is None:
             return False
-        for scope, _ in self._iter_target_items(
-            self.color_map,
-            key,
+        for scope, _ in self.color_map.iter_resolved_items(
             domain,
+            domain_suffix=key,
         ):
             return not scope_applies_to(
                 scope,
@@ -578,17 +577,19 @@ class UpperLimit2DPlot(AbstractPlot):
         def with_position(artist:str, key:str) -> dict:
             """The artist's styles, resolved for the dataset at its position.
 
-            The dataset is the first candidate and its drawing position
-            the second, so an entry naming the dataset outranks the
-            position's, which in turn outranks the bare key.
+            The dataset is the primary domain and its drawing position is an
+            alias, so an entry naming the dataset outranks the position's,
+            which in turn outranks the bare key.
             """
-            candidates = tuple(
-                self.color_map.join(scope, key)
-                for scope in (target, position) if scope is not None
+            primary_target = self.color_map.join(target or position, key)
+            aliases = (
+                (self.color_map.join(position, key),)
+                if target is not None else ()
             )
             return self.get_target_styles(
                 artist,
-                candidates if len(candidates) > 1 else candidates[0],
+                primary_target,
+                aliases=aliases,
             )
 
         if (not scale_theory) or (self.theory_func is None):

@@ -9,7 +9,7 @@ all keyed the same way.
 
 ## Domains
 
-A **domain** is the key into a map:
+A **domain** is the concrete lookup context supplied to a scope-aware map:
 
     <target>.<key>
 
@@ -21,7 +21,9 @@ A **domain** is the key into a map:
 - **`key`** — the plotted *object*, or a predefined key: the columns of an
   upper-limit plot (`expected`, `observed`, `2sigma`, …), or the option names of
   the config store (`draw_legend`, `draw_grid`, …).
-- The **null domain** (the empty domain) holds the global defaults.
+
+Stored keys are **scopes**, not domains. A scope describes which concrete
+domains it applies to; it may therefore be broader than any one domain.
 
 `key` is the neutral term for the object part; each resolver specialises the
 *argument* name so a call reads naturally (see [Access](#access)) rather than
@@ -45,12 +47,13 @@ Resolution runs from most to least specific, and specificity is **structural**:
 a scope wins by spelling out more whole components, then by having fewer
 wildcards, then by pinning more characters *inside* a wildcard component:
 
-    primary.1sigma  →  1sigma  →  primary.*sigma  →  primary.*
+    primary.1sigma  →  primary.*sigma  →  primary.*  →  1sigma
 
-so an exact component beats a same-depth wildcard (`1sigma` over `primary.*sigma`),
-a partial wildcard beats a bare one (`primary.*sigma` over `primary.*`), and a
-wildcard-free suffix cascade orders longest first (`a.b.c` → `b.c` → `c`). The
-scope itself breaks ties, so the order is total. Two consequences worth knowing:
+so deeper scopes rank before shallower ones, an exact component beats a
+same-depth wildcard, and a partial wildcard beats a bare one
+(`primary.*sigma` over `primary.*`). A wildcard-free suffix cascade therefore
+orders longest first (`a.b.c` → `b.c` → `c`). The scope itself breaks ties, so
+the order is total. Two consequences worth knowing:
 
 - Nothing in a domain is atomic. Every `.` is a separator, so a key written
   with one is a domain: `'secondary.quantile.obs'` falls back through
@@ -63,10 +66,10 @@ scope itself breaks ties, so the order is total. Two consequences worth knowing:
   it. Pinning the object level says the default is specific to that object,
   and that it is not one a group scope should reach.
 
-Past the bare `<key>`, the styles/config/cmap stores fall through to their
-null-domain global defaults; the color and label maps return nothing.
-(`styles_map` is no exception — it is the same tree as `styles`, and any scope
-written into it cascades by specificity like every other.)
+Past the bare `<key>`, style resolution falls through to the first-level
+``styles[artist]`` entry, config resolution to the corresponding global
+``config`` option, and colormap resolution to the plot's base `cmap`. Color and
+label maps return nothing when no stored scope applies.
 
 The names that become domain components — datasets, targets, series,
 elements — are *naming atoms*. A class that accepts user-supplied names
@@ -94,41 +97,50 @@ Two tiers are reserved, and they are reserved differently:
 
 ## The map stores
 
-Each store is a `NamedTreeNode` keyed by domain. `styles` and `styles_map` are
-the **same** node: `self.styles` is its null-domain `.data` (the base artists),
-and every scoped `<domain>` style lives under that domain in the one tree —
-`styles_map` is not a parallel store. At *equal* specificity, provenance breaks
-the tie: user beats class, and `styles` beats `styles_map` (see
-[styles resolution](styles-resolution.md#priority-specificity-first-then-provenance)).
+The public lookup stores use `ScopeMap`: a flat mapping whose keys are complete
+scopes and whose values are the facts those scopes select. Structural prefixes
+are not entries. `styles_map=` is a nested constructor/update input form, not a
+second runtime store; its ``{scope: {artist: options}}`` entries are flattened
+into `styles`. `base_styles` is a live view containing only the first-level
+artist entries in `styles`.
+
+`config_map` and `legend_data` retain their structured `NamedTreeNode`
+representation because their values and access patterns are different from the
+flat lookup stores.
 
 | store | value at a domain | what `key` names |
 |-------|-------------------|------------------|
-| `styles_map` | `{<artist>: options}` | a plotted object |
+| `styles` | matplotlib artist options | the terminal component is an artist; preceding components select its target |
 | `color_map` | a color | a plotted object |
 | `label_map` | a label | a plotted object |
 | `cmap_map` | a colormap / color cycle | an object taking one: an artist, a dataset, a frame's `axis` |
+| `color_cycle_map` | a repeating color iterator | the same scope as the corresponding `cmap_map` entry |
 | `config_map` | a config value | a config option name |
 | `legend_data` | an artist handle | a plotted object |
 
-### `artist` is not a domain part
+### Style scopes end with the artist
 
-For `styles_map`, a domain's **value** maps each matplotlib artist to its
-options — `{'errorbar': {...}, 'fill_between': {...}}`. The artist is a key
-*inside* the value, not a level of the domain; the **null domain's value** is the
-global-default `{<artist>: options}`:
+Every value in `styles` is one matplotlib artist's options. A base artist uses
+its name as a first-level scope. A target-specific entry appends that same
+artist name to the target scope:
 
 ```python
-styles                        # null domain     -> {'errorbar': {...}, ...}  global defaults
-styles_map['expected']        # <key>           -> {'errorbar': {...}}       object-specific
-styles_map['alt.expected']    # <target>.<key>  -> {'errorbar': {...}}       input + object
+styles['errorbar']                       # base artist
+styles['expected.errorbar']              # object + artist
+styles['alt.expected.errorbar']          # input + object + artist
+base_styles['errorbar']                  # live view of the first entry above
 ```
+
+`get_target_styles('errorbar', 'alt.expected')` composes the concrete
+`'alt.expected.errorbar'` lookup domain. `ScopeMap` then resolves all matching
+style scopes, including the base `'errorbar'` fallback.
 
 ## Access
 
 The neutral vocabulary is `target` / `key` / `artist`. Each resolver specialises
 the *argument* names so a bare `key` is never passed:
 
-- **`styles_map` and `legend_data`** — the object folds into the domain, so a
+- **`styles` and `legend_data`** — the object folds into the domain, so a
   single `target` carries the whole domain:
 
   ```python
@@ -166,7 +178,8 @@ has more than one component, its aliases also have the same final component.
 
 `key` appears in the domain notation and in prose, but the argument you pass is
 either `name` (color / label / config) or folded into `target` (styles / legend
-handles).
+handles). For styles, the separate `artist` argument is appended after that
+target when the lookup domain is composed.
 
 ## Named datasets
 
@@ -182,8 +195,8 @@ plot = UpperLimitBenchmarkPlot(
 plot.draw(datasets=['nominal', 'run2'])
 ```
 
-The bare keys (`'expected'`, …) stay the shared defaults — the null domain —
-that every dataset resolves through the suffix cascade, and the same
+The bare keys (`'expected'`, …) stay the shared object defaults that every
+dataset resolves through the suffix cascade, and the same
 domain-qualified key (`'run2.expected'`) addresses the dataset's legend entry.
 A single-frame `data` is the one-dataset case: everything resolves through the
 bare keys.

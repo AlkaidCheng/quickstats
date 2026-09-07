@@ -65,7 +65,7 @@ class DataModelingPlot(HistogramPlot):
             color_map={'obs': 'black', 'fit': 'crimson'},
             label_map={'obs': 'Data', 'fit': 'S+B fit'},
             styles={'obs.errorbar': {'marker': 's'}},
-            styles_map={'MODEL.*': {'errorbar': {'linewidth': 3}}},
+            styles_map={'MODEL': {'errorbar': {'linewidth': 3}}},
         ).draw(data_targets='obs', model_targets='fit')
 
     Parameters
@@ -74,8 +74,8 @@ class DataModelingPlot(HistogramPlot):
         The input histograms, keyed by dataset name: at least two (the
         data and the models drawn against them). A name may not
         contain ``.`` or ``*`` or be one of the class's reserved words
-        (``DATA``, ``MODEL``, ``COMPARISON``, ``BINNED``,
-        ``ANALYTIC``). A single histogram on its own belongs to
+        (``DATA``, ``MODEL`` or ``COMPARISON``). A single histogram on
+        its own belongs to
         :class:`~quickstats.plots.HistogramPlot`.
     analytic_model : bool, default False
         Whether the models are continuous shapes rather than binned:
@@ -107,8 +107,9 @@ class DataModelingPlot(HistogramPlot):
         ``'MODEL.masked_errorbar'``).
     styles_map : dict, optional
         Per-dataset style overrides, merged over `styles`: keyed by
-        dataset name (``'obs'``), or by ``'DATA.*'`` / ``'MODEL.*'``
-        to cover every dataset drawn as data / as a model.
+        dataset name (``'obs'``), or by ``'DATA'`` / ``'MODEL'`` to
+        cover every dataset drawn as data / as a model. A dataset-name
+        entry takes priority over the corresponding kind entry.
     config : dict, optional
         Configuration overrides, e.g. ``plot_format`` /
         ``error_format`` (the fallback formats),
@@ -119,9 +120,10 @@ class DataModelingPlot(HistogramPlot):
         Per-dataset configuration overrides. An entry keyed by
         dataset name sets that dataset's formats
         (``{'obs': {'plot_format': 'errorbar'}}``); the
-        ``'BINNED.DATA'``, ``'ANALYTIC.MODEL'``, ... entries change
-        the default formats of everything drawn as data / as a model
-        in the binned / analytic case.
+        ``'DATA'`` and ``'MODEL'`` entries set defaults for every
+        dataset drawn as the corresponding kind. ``'COMPARISON'`` sets
+        the comparison-panel defaults. Dataset-name entries take
+        priority over these kind entries.
     template : str or dict, optional
         Template configuration merged beneath the explicit options:
         the name of a class template, the path to a configuration
@@ -134,26 +136,21 @@ class DataModelingPlot(HistogramPlot):
         Logging verbosity.
     """
 
-    # These words are reserved domain components that scope this class's own
-    # entries: the 'DATA'/'MODEL' styles below and the '<scope>.<role>' config
-    # keys (scope BINNED/ANALYTIC, role DATA/MODEL/COMPARISON). A target may
-    # not take any of them as its name.
-    RESERVED_NAMES = frozenset(
-        {'DATA', 'MODEL', 'COMPARISON', 'BINNED', 'ANALYTIC'}
-    )
+    # These names identify the kind of dataset or panel being drawn.
+    RESERVED_NAMES = frozenset({'DATA', 'MODEL', 'COMPARISON'})
 
     # a data/model pair is the class's point: the input is a mapping of at
     # least two named datasets (the minimum is enforced in parse_data)
     DATA_FORMAT = DataFormat.MAPPING
 
     STYLES_MAP = {
-        'DATA.*': {
+        'DATA': {
             'errorbar': {
                 'marker': 'o',
                 'linestyle': 'none'
             }
         },
-        'MODEL.*': {
+        'MODEL': {
             # do not draw marker for models
             'errorbar': {
                 'marker': 'none',
@@ -170,30 +167,34 @@ class DataModelingPlot(HistogramPlot):
         }
     }
 
-    CONFIG_MAP = {
-        'BINNED.DATA': {
-            'plot_format': 'hist',
-            'error_format': 'shade'
+    MODE_CONFIG_MAP = {
+        'binned': {
+            'DATA': {
+                'plot_format': 'hist',
+                'error_format': 'shade'
+            },
+            'MODEL': {
+                'plot_format': 'hist',
+                'error_format': 'shade'
+            },
+            'COMPARISON': {
+                'plot_format': 'hist',
+                'error_format': 'shade'
+            }
         },
-        'BINNED.MODEL': {
-            'plot_format': 'hist',
-            'error_format': 'shade'
-        },
-        'BINNED.COMPARISON': {
-            'plot_format': 'hist',
-            'error_format': 'shade'
-        },
-        'ANALYTIC.DATA': {
-            'plot_format': 'errorbar',
-            'error_format': 'errorbar'
-        },
-        'ANALYTIC.MODEL': {
-            'plot_format': 'errorbar',
-            'error_format': 'fill'
-        },
-        'ANALYTIC.COMPARISON': {
-            'plot_format': 'errorbar',
-            'error_format': 'errorbar'
+        'analytic': {
+            'DATA': {
+                'plot_format': 'errorbar',
+                'error_format': 'errorbar'
+            },
+            'MODEL': {
+                'plot_format': 'errorbar',
+                'error_format': 'fill'
+            },
+            'COMPARISON': {
+                'plot_format': 'errorbar',
+                'error_format': 'errorbar'
+            }
         },
     }
 
@@ -213,6 +214,8 @@ class DataModelingPlot(HistogramPlot):
         figure_index: Optional[int] = None,
         verbosity: Union[int, str] = 'INFO'
     ) -> None:
+        model_mode = 'analytic' if analytic_model else 'binned'
+        config_map = mp.concat((self.MODE_CONFIG_MAP[model_mode], config_map))
         super().__init__(
             data=data,
             color_map=color_map,
@@ -266,39 +269,6 @@ class DataModelingPlot(HistogramPlot):
             )
         return super().parse_data(data)
 
-    def _target_format_option(
-        self,
-        name: str,
-        target: str
-    ) -> Optional[Any]:
-        """
-        Resolve a per-target ``plot_format`` / ``error_format`` override.
-
-        Returns the value carried by the most specific scoped `config` entry
-        addressing `target` (exact, suffix or wildcard). The global `config`
-        entry is not consulted.
-
-        Parameters
-        ----------
-        name : str
-            The config option ('plot_format' or 'error_format').
-        target : str
-            The target name.
-
-        Returns
-        -------
-        Optional[Any]
-            The value carried by the most specific matching scope, or None.
-        """
-        base_scope = self.config.join(name)
-        for scope, value in self.config.iter_resolved_items(
-            target,
-            domain_suffix=name,
-        ):
-            if scope != base_scope and value is not None:
-                return value
-        return None
-
     def resolve_plot_options(
         self,
         targets: dict[str, Union[str, list[str]]]
@@ -309,7 +279,7 @@ class DataModelingPlot(HistogramPlot):
         Parameters
         ----------
         targets : Dict[str, Union[str, List[str]]]
-            The targets to draw, keyed by role: ``'DATA'`` and ``'MODEL'``,
+            The targets to draw, keyed by kind: ``'DATA'`` and ``'MODEL'``,
             each a dataset name or a non-empty list of dataset names.
 
         Returns
@@ -322,27 +292,27 @@ class DataModelingPlot(HistogramPlot):
         Raises
         ------
         ValueError
-            If a role names no target, or a named target is unknown or
+            If a kind names no target, or a named target is unknown or
             duplicated.
         RuntimeError
-            If no data is loaded, or a target appears in both roles.
+            If no data is loaded, or a target is both data and a model.
         """
         if self.data is None:
             raise RuntimeError('no data loaded')
         resolved: dict[str, list[str]] = {}
-        for role, param in (('DATA', 'data_targets'),
+        for kind, param in (('DATA', 'data_targets'),
                             ('MODEL', 'model_targets')):
-            requested = targets.get(role)
+            requested = targets.get(kind)
             if isinstance(requested, str):
                 requested = [requested]
             if not requested:
                 raise ValueError(
                     f'{param} must name at least one dataset to draw in '
-                    f'the {role} role; a draw requires both data_targets '
-                    'and model_targets (to draw one role alone, use '
-                    'HistogramPlot)'
+                    f'the {kind} kind; a draw requires both data_targets '
+                    'and model_targets (to draw only data or only models, '
+                    'use HistogramPlot)'
                 )
-            resolved[role] = self._resolve_selection(
+            resolved[kind] = self._resolve_selection(
                 requested, list(self.data), 'dataset'
             )
         data_targets = resolved['DATA']
@@ -355,47 +325,63 @@ class DataModelingPlot(HistogramPlot):
             )
         self.reset_color_index()
         plot_options = {}
-        scope = 'ANALYTIC' if self.analytic_model else 'BINNED'
-        for role, role_targets in [('DATA', data_targets),
+        for kind, kind_targets in [('DATA', data_targets),
                                    ('MODEL', model_targets)]:
-            default_plot_format = self.get_target_config('plot_format', f'{scope}.{role}')
-            default_error_format = self.get_target_config('error_format', f'{scope}.{role}')
-            for target in role_targets:
+            aliases = (kind,)
+            for target in kind_targets:
                 plot_format = PlotFormat.parse(
-                    self._target_format_option('plot_format', target)
-                    or default_plot_format
+                    self.get_target_config(
+                        'plot_format', target, aliases=aliases
+                    )
                 )
-                # one resolution per artist: the composed '<role>.<target>'
-                # domain reaches the 'DATA.*'/'MODEL.*' role defaults, the
-                # target's own entries and the color/label maps through the
-                # ordinary cascade
-                domain = f'{role}.{target}'
-                styles = self.get_target_styles(plot_format.artist, domain,
-                                                merge=False, default_label=target)
-                styles.setdefault('color', styles.get('color') or self.get_next_color())
+                styles = self.get_target_styles(
+                    plot_format.artist,
+                    target,
+                    merge=False,
+                    default_label=target,
+                    aliases=aliases,
+                )
+                styles.setdefault(
+                    'color', styles.get('color') or self.get_next_color()
+                )
 
                 error_format = ErrorDisplayFormat.parse(
-                    self._target_format_option('error_format', target)
-                    or default_error_format
+                    self.get_target_config(
+                        'error_format', target, aliases=aliases
+                    )
                 )
-                error_styles = self.get_target_styles(error_format.artist, domain,
-                                                      merge=False)
-                isolate_error_legend = self.get_target_config('isolate_error_legend', target)
+                error_styles = self.get_target_styles(
+                    error_format.artist,
+                    target,
+                    merge=False,
+                    aliases=aliases,
+                )
+                isolate_error_legend = self.get_target_config(
+                    'isolate_error_legend', target, aliases=aliases
+                )
                 if isolate_error_legend:
                     error_target = self.label_map.join(target, 'error')
                     error_styles.setdefault(
                         'label',
-                        self.get_target_label('error', target) or error_target)
+                        self.get_target_label(
+                            'error', target, aliases=aliases
+                        ) or error_target,
+                    )
                 else:
                     error_styles.setdefault('label', styles['label'])
-                masked_styles = self.get_target_styles(
-                    f'masked_{plot_format.artist}', domain, merge=False
-                )
+                masked_styles = None
+                if plot_format == PlotFormat.ERRORBAR:
+                    masked_styles = self.get_target_styles(
+                        'masked_errorbar',
+                        target,
+                        merge=False,
+                        aliases=aliases,
+                    ) or None
                 plot_options[target] = {
                     'plot_format': plot_format,
                     'error_format': error_format,
                     'styles': styles,
-                    'masked_styles': masked_styles or None,
+                    'masked_styles': masked_styles,
                     'error_styles': error_styles
                 }
 
@@ -407,8 +393,7 @@ class DataModelingPlot(HistogramPlot):
         plot_options: Optional[dict[str, dict[str, Any]]] = None
     ) -> Optional[dict[str, Any]]:
         """
-        Resolve the comparison panel options, seeding the class's
-        ``'<scope>.COMPARISON'`` format defaults.
+        Resolve the comparison panel options using the selected model mode.
 
         Parameters
         ----------
@@ -425,9 +410,12 @@ class DataModelingPlot(HistogramPlot):
         if comparison_options is None:
             return None
         comparison_options = mp.concat((comparison_options,), copy=True)
-        scope = 'ANALYTIC' if self.analytic_model else 'BINNED'
-        default_plot_format = self.get_target_config('plot_format', f'{scope}.COMPARISON')
-        default_error_format = self.get_target_config('error_format', f'{scope}.COMPARISON')
+        default_plot_format = self.get_target_config(
+            'plot_format', 'COMPARISON'
+        )
+        default_error_format = self.get_target_config(
+            'error_format', 'COMPARISON'
+        )
         comparison_options.setdefault('plot_format', default_plot_format)
         comparison_options.setdefault('error_format', default_error_format)
         return super().resolve_comparison_options(comparison_options, plot_options)
@@ -498,9 +486,9 @@ class DataModelingPlot(HistogramPlot):
             ``reference`` / ``target`` pairs. By default a component is
             drawn like the plot itself: as a histogram with shaded
             errors for a binned model, as error bars for an analytic
-            one (the ``'BINNED.COMPARISON'`` / ``'ANALYTIC.COMPARISON'``
-            ``config_map`` entries). The full syntax, with examples, is
-            documented in :doc:`/plotting/comparison-options`.
+            one. The ``'COMPARISON'`` `config_map` entry changes these
+            defaults. The full syntax, with examples, is documented in
+            :doc:`/plotting/comparison-options`.
         legend_order : Optional[List[str]], default None
             The legend entries to draw, in order; defaults to every
             labeled entry.

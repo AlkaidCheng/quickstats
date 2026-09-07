@@ -1,6 +1,6 @@
-"""Tests for DataModelingPlot: the mapping-only intake, reserved role
-names, the per-target format cascade, the standard ctor surface and the
-comparison panel."""
+"""Tests for DataModelingPlot: mapping-only intake, kind aliases, per-target
+format resolution, the standard constructor surface and the comparison
+panel."""
 import typing
 
 import matplotlib
@@ -33,7 +33,7 @@ def plot(hist, hist2):
 
 class TestMappingOnlyIntake:
     """Data is a mapping of at least two named datasets, and a draw names
-    targets for both roles."""
+    targets for both data and models."""
 
     def test_a_single_histogram_is_rejected(self, hist):
         with pytest.raises(TypeError, match='HistogramPlot'):
@@ -64,7 +64,7 @@ class TestMappingOnlyIntake:
                 match='model_targets must name at least one dataset'):
             plot.draw('obs', None)
 
-    def test_an_empty_role_list_is_refused(self, plot):
+    def test_an_empty_kind_list_is_refused(self, plot):
         with pytest.raises(ValueError, match='model_targets'):
             plot.draw('obs', [])
 
@@ -77,49 +77,53 @@ class TestMappingOnlyIntake:
             plot.resolve_plot_options({'DATA': ['obs'], 'MODEL': ['nope']})
 
 
-class TestReservedRoleNames:
-    """The class scopes its entries by the role a target plays and by the
-    model it is drawn against, so each of those words is a domain component
-    and a target may not take one."""
+class TestReservedKindNames:
+    """Dataset and comparison kinds remain distinct from dataset names."""
 
     @pytest.mark.parametrize(
-        'name', ['DATA', 'MODEL', 'COMPARISON', 'BINNED', 'ANALYTIC'])
-    def test_a_target_named_after_a_role_is_rejected(self, hist, hist2, name):
+        'name', ['DATA', 'MODEL', 'COMPARISON'])
+    def test_a_target_named_after_a_kind_is_rejected(self, hist, hist2, name):
         with pytest.raises(ValueError, match='is reserved'):
             DataModelingPlot({name: hist, 'other': hist2})
 
-    @pytest.mark.parametrize('name', ['obs', 'pdf', 'data', 'model'])
+    @pytest.mark.parametrize(
+        'name', ['obs', 'pdf', 'data', 'model', 'BINNED', 'ANALYTIC'])
     def test_an_ordinary_target_is_accepted(self, hist, hist2, name):
-        # the class's own vocabulary is refused, not its spelling
         plot = DataModelingPlot({name: hist, 'other': hist2})
         assert list(plot.data) == [name, 'other']
 
-    def test_the_whole_vocabulary_is_reserved(self):
-        # the scope words are reserved too, though no target can reach them
-        # today: that is a property of the cascade rather than of the name
+    def test_only_kind_names_are_reserved(self):
         assert DataModelingPlot.RESERVED_NAMES == frozenset(
-            {'DATA', 'MODEL', 'COMPARISON', 'BINNED', 'ANALYTIC'})
+            {'DATA', 'MODEL', 'COMPARISON'})
 
 
-class TestRoleScopedStyling:
-    """Role defaults live under 'DATA.*' / 'MODEL.*' wildcard scopes and a
-    target's own entries override them through the one cascade."""
+class TestKindAliasStyling:
+    """Kind aliases provide defaults below dataset-specific entries."""
 
-    def test_a_role_wide_user_override_applies(self, hist):
+    def test_a_kind_wide_user_override_applies(self, hist):
         plot = DataModelingPlot(
             {'obs': hist, 'fit': hist},
-            styles_map={'MODEL.*': {'hist': {'linewidth': 4}}})
+            styles_map={'MODEL': {'hist': {'linewidth': 4}}})
         options = plot.resolve_plot_options({'DATA': ['obs'], 'MODEL': ['fit']})
         assert options['fit']['styles']['linewidth'] == 4
         assert 'linewidth' not in options['obs']['styles']
 
-    def test_a_target_entry_beats_the_role_default(self, hist):
+    def test_a_target_entry_beats_the_kind_default(self, hist):
         plot = DataModelingPlot(
             {'obs': hist, 'fit': hist},
-            styles={'fit.hist': {'linestyle': ':'}})
+            analytic_model=True,
+            styles_map={
+                'MODEL': {'errorbar': {
+                    'linewidth': 4,
+                    'linestyle': '--',
+                }},
+                'fit': {'errorbar': {'linestyle': ':'}},
+            },
+        )
         options = plot.resolve_plot_options({'DATA': ['obs'], 'MODEL': ['fit']})
+        assert options['fit']['styles']['linewidth'] == 4
         assert options['fit']['styles']['linestyle'] == ':'
-        assert options['obs']['styles'].get('linestyle') != ':'
+        assert options['obs']['styles']['linestyle'] == 'none'
 
     def test_a_mapped_color_reaches_the_target(self, hist):
         plot = DataModelingPlot({'obs': hist, 'fit': hist},
@@ -127,33 +131,17 @@ class TestRoleScopedStyling:
         options = plot.resolve_plot_options({'DATA': ['obs'], 'MODEL': ['fit']})
         assert options['fit']['styles']['color'] == 'red'
 
-
-class TestTheDefectsTheRejectionCloses:
-    """Each reserved name is reserved because the class's own lookups reach it."""
-
-    def test_a_role_named_target_would_take_the_role_config(self, plot):
-        # the '<scope>.<role>' config keys resolve by suffix, so a target
-        # named 'DATA' would inherit the 'BINNED.DATA' entry as its own
-        clean = plot.get_target_config('plot_format', 'obs')
-        spelt = plot.get_target_config('plot_format', 'DATA')
-        assert clean == plot.config['plot_format']
-        assert spelt == plot.config['BINNED.DATA.plot_format']
-
-    def test_a_comparison_config_entry_reaches_the_comparison_panel(self, plot):
-        # the panel resolves get_target_config(option, f'{scope}.COMPARISON'),
-        # whose cascade visits the bare 'COMPARISON'
-        plot.config['COMPARISON.comparison_mode'] = 'HIJACKED'
-        assert plot.get_target_config(
-            'comparison_mode', 'BINNED.COMPARISON') == 'HIJACKED'
-
-    def test_a_scope_word_is_unreachable_from_the_key_it_leads(self, plot):
-        # why the scope words are reserved against the future rather than
-        # against a defect: the cascade is right-anchored, so a leading word
-        # is a left prefix and is never visited. This pins the property the
-        # reservation deliberately does not rely on.
-        plot.config['BINNED.comparison_mode'] = 'HIJACKED'
-        assert plot.get_target_config(
-            'comparison_mode', 'BINNED.COMPARISON') == 'ratio'
+    def test_a_kind_color_applies_below_a_target_color(self, hist):
+        plot = DataModelingPlot(
+            {'obs': hist, 'fit': hist, 'alt': hist},
+            color_map={'MODEL': 'red', 'fit': 'blue'},
+        )
+        options = plot.resolve_plot_options({
+            'DATA': ['obs'],
+            'MODEL': ['fit', 'alt'],
+        })
+        assert options['fit']['styles']['color'] == 'blue'
+        assert options['alt']['styles']['color'] == 'red'
 
 
 class TestBinnedComparison:
@@ -167,6 +155,47 @@ class TestBinnedComparison:
             comparison_options={'components': [{'reference': 'fit', 'target': 'obs'}]})
         assert isinstance(result, tuple) and len(result) == 2
         assert len(result[1].patches) > 0
+
+    @pytest.mark.parametrize(
+        'analytic_model, plot_format, error_format',
+        [
+            (False, PlotFormat.HIST, ErrorDisplayFormat.SHADE),
+            (True, PlotFormat.ERRORBAR, ErrorDisplayFormat.ERRORBAR),
+        ],
+    )
+    def test_comparison_defaults_follow_the_model_mode(
+        self,
+        hist,
+        analytic_model,
+        plot_format,
+        error_format,
+    ):
+        plot = DataModelingPlot(
+            {'obs': hist, 'fit': hist},
+            analytic_model=analytic_model,
+        )
+        options = plot.resolve_comparison_options({
+            'components': {'reference': 'fit', 'target': 'obs'},
+        })
+        assert options['components'][0]['plot_format'] == plot_format
+        assert options['components'][0]['error_format'] == error_format
+
+    def test_comparison_kind_entry_overrides_the_mode_default(self, hist):
+        plot = DataModelingPlot(
+            {'obs': hist, 'fit': hist},
+            config_map={'COMPARISON': {
+                'plot_format': 'errorbar',
+                'error_format': 'errorbar',
+            }},
+        )
+        options = plot.resolve_comparison_options({
+            'components': {'reference': 'fit', 'target': 'obs'},
+        })
+        assert options['components'][0]['plot_format'] == PlotFormat.ERRORBAR
+        assert (
+            options['components'][0]['error_format']
+            == ErrorDisplayFormat.ERRORBAR
+        )
 
 
 class TestCtorSurface:
@@ -207,10 +236,9 @@ class TestCtorSurface:
 
 
 class TestFormatResolution:
-    """plot_format/error_format resolve per target through the config_map
-    cascade, then the '<scope>.<role>' default, then the global config."""
+    """Formats resolve by dataset, then kind, then the global config."""
 
-    def test_role_defaults_by_scope(self, hist, hist2):
+    def test_mode_defaults_resolve_by_kind(self, hist, hist2):
         targets = {'DATA': ['obs'], 'MODEL': ['fit']}
         binned = DataModelingPlot({'obs': hist, 'fit': hist2})
         options = binned.resolve_plot_options(targets)
@@ -223,7 +251,33 @@ class TestFormatResolution:
         assert options['obs']['error_format'] == ErrorDisplayFormat.ERRORBAR
         assert options['fit']['error_format'] == ErrorDisplayFormat.FILL
 
-    def test_exact_target_entry_overrides_the_role_default(self, hist, hist2):
+    def test_selected_mode_defaults_are_stored_by_kind(self, hist, hist2):
+        binned = DataModelingPlot({'obs': hist, 'fit': hist2})
+        assert binned.config['DATA.plot_format'] == 'hist'
+        assert binned.config['MODEL.error_format'] == 'shade'
+        assert binned.config['COMPARISON.plot_format'] == 'hist'
+
+        analytic = DataModelingPlot(
+            {'obs': hist, 'fit': hist2},
+            analytic_model=True,
+        )
+        assert analytic.config['DATA.plot_format'] == 'errorbar'
+        assert analytic.config['MODEL.error_format'] == 'fill'
+        assert analytic.config['COMPARISON.plot_format'] == 'errorbar'
+
+    def test_a_kind_entry_overrides_the_mode_default(self, hist, hist2):
+        plot = DataModelingPlot(
+            {'obs': hist, 'fit': hist2},
+            config_map={'DATA': {
+                'plot_format': 'errorbar',
+                'error_format': 'errorbar',
+            }},
+        )
+        options = plot.resolve_plot_options({'DATA': ['obs'], 'MODEL': ['fit']})
+        assert options['obs']['plot_format'] == PlotFormat.ERRORBAR
+        assert options['obs']['error_format'] == ErrorDisplayFormat.ERRORBAR
+
+    def test_exact_target_entry_overrides_the_kind_default(self, hist, hist2):
         plot = DataModelingPlot(
             {'obs': hist, 'fit': hist2},
             config_map={'obs': {'plot_format': 'errorbar',
@@ -231,21 +285,18 @@ class TestFormatResolution:
         options = plot.resolve_plot_options({'DATA': ['obs'], 'MODEL': ['fit']})
         assert options['obs']['plot_format'] == PlotFormat.ERRORBAR
         assert options['obs']['error_format'] == ErrorDisplayFormat.ERRORBAR
-        # the untouched target keeps the role default
+        # the untouched target keeps the kind default
         assert options['fit']['plot_format'] == PlotFormat.HIST
 
-    def test_wildcard_scope_reaches_the_formats(self, hist, hist2):
-        # the same entry must drive the formats and the other options alike
+    def test_wildcard_scope_reaches_a_target_option(self, hist, hist2):
         plot = DataModelingPlot(
             {'obs': hist, 'fit': hist2},
-            config_map={'ob*': {'plot_format': 'errorbar',
-                                'isolate_error_legend': True}})
+            config_map={'ob*': {'isolate_error_legend': True}})
         options = plot.resolve_plot_options({'DATA': ['obs'],
                                              'MODEL': ['fit']})
-        assert options['obs']['plot_format'] == PlotFormat.ERRORBAR
         assert options['obs']['error_styles']['label'] == 'obs.error'
 
-    def test_a_target_in_both_roles_is_refused(self, plot):
+    def test_a_target_cannot_be_both_data_and_a_model(self, plot):
         with pytest.raises(RuntimeError, match='overlap'):
             plot.resolve_plot_options({'DATA': ['obs'], 'MODEL': ['obs']})
 
@@ -253,6 +304,26 @@ class TestFormatResolution:
 class TestStylesAndStability:
     """User styles land on the artists without collisions, and draws do not
     mutate shared state."""
+
+    def test_kind_aliases_reach_the_drawn_model(self, hist, hist2):
+        plot = DataModelingPlot(
+            {'obs': hist, 'fit': hist2},
+            analytic_model=True,
+            styles={'MODEL.errorbar': {'linewidth': 4}},
+            color_map={'MODEL': 'red'},
+            label_map={'MODEL': 'Fitted model'},
+        )
+        ax = plot.draw('obs', 'fit')
+        red = matplotlib.colors.to_hex('red')
+        model_line = next(
+            line for line in ax.lines
+            if matplotlib.colors.to_hex(line.get_color()) == red
+        )
+        assert model_line.get_linewidth() == 4
+        assert [text.get_text() for text in ax.get_legend().get_texts()] == [
+            'obs',
+            'Fitted model',
+        ]
 
     def test_user_styles_survive_derived_overrides(self, hist, hist2):
         # keys the resolution derives (color, label) must not collide when
@@ -269,12 +340,15 @@ class TestStylesAndStability:
 
     def test_repeated_draws_are_stable_and_mutation_free(self, hist, hist2):
         class_styles = {
-            role: {artist: dict(entry) for artist, entry in entries.items()}
-            for role, entries in DataModelingPlot.STYLES_MAP.items()
+            kind: {artist: dict(entry) for artist, entry in entries.items()}
+            for kind, entries in DataModelingPlot.STYLES_MAP.items()
         }
-        class_config_map = {
-            scope: dict(entry)
-            for scope, entry in DataModelingPlot.CONFIG_MAP.items()
+        mode_config_map = {
+            mode: {
+                kind: dict(entry)
+                for kind, entry in kind_entries.items()
+            }
+            for mode, kind_entries in DataModelingPlot.MODE_CONFIG_MAP.items()
         }
         user_config_map = {'obs': {'plot_format': 'errorbar'}}
         plot = DataModelingPlot({'obs': hist, 'fit': hist2},
@@ -285,7 +359,7 @@ class TestStylesAndStability:
         plot.draw('obs', 'fit')
         assert first['obs']['plot_format'] == second['obs']['plot_format']
         assert DataModelingPlot.STYLES_MAP == class_styles
-        assert DataModelingPlot.CONFIG_MAP == class_config_map
+        assert DataModelingPlot.MODE_CONFIG_MAP == mode_config_map
         assert user_config_map == {'obs': {'plot_format': 'errorbar'}}
 
     def test_masked_model_label_map_entry_reaches_the_legend(self, hist2):
@@ -295,7 +369,11 @@ class TestStylesAndStability:
         model = Histogram1D(bin_content=content + 1., bin_edges=edges)
         plot = DataModelingPlot({'obs': data, 'fit': model},
                                 analytic_model=True,
-                                label_map={'fit.masked': 'Masked fit'})
+                                label_map={'fit.masked': 'Masked fit'},
+                                styles={'MODEL.masked_errorbar': {
+                                    'linestyle': ':'
+                                }})
         ax = plot.draw('obs', 'fit', mask_condition=(2.0, 4.0))
         legend_texts = [t.get_text() for t in ax.get_legend().get_texts()]
         assert 'Masked fit' in legend_texts
+        assert any(line.get_linestyle() == ':' for line in ax.lines)

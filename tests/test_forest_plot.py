@@ -912,6 +912,12 @@ class TestConfigScopes:
                           config_map={'chanB.*': {'show_values': True}})
         assert self._value_texts(plot.draw()) == [r'$1.20 \pm 0.25$']
 
+    def test_show_values_partial_series_wildcard_scope(self):
+        plot = ForestPlot(_data(), series_map=SINGLE_SPEC,
+                          config_map={'best*': {'show_values': True}})
+        assert self._value_texts(plot.draw()) == [
+            r'$1.00 \pm 0.20$', r'$1.20 \pm 0.25$', r'$0.90 \pm 0.15$']
+
     def test_show_values_series_scope_unchanged(self):
         # config_map['<series>'] keeps toggling show_values for every row
         plot = ForestPlot(_data(), series_map=SINGLE_SPEC,
@@ -930,7 +936,10 @@ class TestConfigScopes:
     def test_global_option_scope_rejected_when_supplied(self):
         # a global option (row_height) may not be scoped; rejected when the
         # config is supplied (config-init failure wraps it as PlottingError)
-        with pytest.raises(PlottingError, match='global and cannot be scoped'):
+        with pytest.raises(
+            PlottingError,
+            match='cannot use a target prefix',
+        ):
             ForestPlot(_multi_data(), series_map=MULTI_SPEC,
                        config_map={'observed': {'row_height': 2}})
 
@@ -944,7 +953,10 @@ class TestConfigScopes:
     def test_config_dotted_shorthand_is_validated(self):
         # the dotted shorthand is validated like config_map: scoping a global
         # option through config is refused when supplied
-        with pytest.raises(PlottingError, match='global and cannot be scoped'):
+        with pytest.raises(
+            PlottingError,
+            match='cannot use a target prefix',
+        ):
             ForestPlot(_data(), series_map=SINGLE_SPEC,
                        config={'chanA.bestfit.row_height': 2})
 

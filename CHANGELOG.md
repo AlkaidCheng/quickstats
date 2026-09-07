@@ -81,6 +81,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- AbstractPlot exposes global and target-specific configuration through a flat PlotConfigMap, with base_config providing a live view of global options while config_map remains a nested input form. (!629)
 - AbstractPlot exposes all artist options through its flat styles ScopeMap instead of the styles_map tree property; base_styles provides a live view of target-independent entries, while styles_map remains a nested input form. (!628)
 - AbstractPlot target lookup methods accept alternative domains through an explicit aliases keyword instead of a sequence-valued target. (!627)
 - AbstractPlot exposes color, label, colormap, and color-cycle overrides as flat ScopeMap mappings, while its base colormap and cycle remain direct properties. (!626)

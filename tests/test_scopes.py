@@ -400,6 +400,20 @@ class TestScopeMap(unittest.TestCase):
         scopes.update_nested({'mean': summary}, depth=0)
         self.assertIs(scopes['mean'], summary)
 
+    def test_flatten_nested_returns_items_without_updating_the_map(self):
+        scopes = ScopeMap()
+        summary = {'method': 'percentile'}
+
+        flattened = scopes.flatten_nested({
+            'bootstrap': {'standard_error': summary},
+        }, depth=1)
+
+        self.assertEqual(flattened, {
+            'bootstrap.standard_error': summary,
+        })
+        self.assertIs(flattened['bootstrap.standard_error'], summary)
+        self.assertEqual(dict(scopes), {})
+
     def test_update_nested_uses_the_configured_separator(self):
         scopes = ScopeMap(separator='/')
         scopes.update_nested({

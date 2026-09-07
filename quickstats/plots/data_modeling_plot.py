@@ -274,9 +274,9 @@ class DataModelingPlot(HistogramPlot):
         """
         Resolve a per-target ``plot_format`` / ``error_format`` override.
 
-        Returns the value carried by the most specific ``config_map`` scope
-        addressing `target` (exact, suffix or wildcard). The un-scoped
-        ``config`` entry is not consulted.
+        Returns the value carried by the most specific scoped `config` entry
+        addressing `target` (exact, suffix or wildcard). The global `config`
+        entry is not consulted.
 
         Parameters
         ----------
@@ -290,10 +290,13 @@ class DataModelingPlot(HistogramPlot):
         Optional[Any]
             The value carried by the most specific matching scope, or None.
         """
-        for scope in self.config_map.matching_scopes(target):
-            entry = self.config_map.get(scope)
-            if entry is not None and entry.get(name) is not None:
-                return entry[name]
+        base_scope = self.config.join(name)
+        for scope, value in self.config.iter_resolved_items(
+            target,
+            domain_suffix=name,
+        ):
+            if scope != base_scope and value is not None:
+                return value
         return None
 
     def resolve_plot_options(

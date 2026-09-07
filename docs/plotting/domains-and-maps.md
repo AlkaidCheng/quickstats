@@ -99,14 +99,12 @@ Two tiers are reserved, and they are reserved differently:
 
 The public lookup stores use `ScopeMap`: a flat mapping whose keys are complete
 scopes and whose values are the facts those scopes select. Structural prefixes
-are not entries. `styles_map=` is a nested constructor/update input form, not a
-second runtime store; its ``{scope: {artist: options}}`` entries are flattened
-into `styles`. `base_styles` is a live view containing only the first-level
-artist entries in `styles`.
-
-`config_map` and `legend_data` retain their structured `NamedTreeNode`
-representation because their values and access patterns are different from the
-flat lookup stores.
+are not entries. `styles_map=` and `config_map=` are nested constructor/update
+input forms, not second runtime stores. Their entries are flattened into
+`styles` and `config`, respectively. `base_styles` and `base_config` are live
+views containing only the first-level entries of those stores. `legend_data`
+retains its structured `NamedTreeNode` representation because it models an
+artist hierarchy rather than scoped scalar lookup.
 
 | store | value at a domain | what `key` names |
 |-------|-------------------|------------------|
@@ -115,7 +113,7 @@ flat lookup stores.
 | `label_map` | a label | a plotted object |
 | `cmap_map` | a colormap / color cycle | an object taking one: an artist, a dataset, a frame's `axis` |
 | `color_cycle_map` | a repeating color iterator | the same scope as the corresponding `cmap_map` entry |
-| `config_map` | a config value | a config option name |
+| `config` | a config value | a config option name |
 | `legend_data` | an artist handle | a plotted object |
 
 ### Style scopes end with the artist
@@ -135,6 +133,22 @@ base_styles['errorbar']                  # live view of the first entry above
 `'alt.expected.errorbar'` lookup domain. `ScopeMap` then resolves all matching
 style scopes, including the base `'errorbar'` fallback.
 
+### Config scopes end with the option name
+
+Global configuration uses first-level keys. A target-specific entry appends the
+same option name to the target scope:
+
+```python
+config['draw_reference_line']                 # global option
+config['comparison.draw_reference_line']      # target-specific option
+base_config['draw_reference_line']            # live view of the global option
+```
+
+The nested input
+`config_map={'comparison': {'draw_reference_line': False}}` creates the same
+target-specific entry as
+`config={'comparison.draw_reference_line': False}`.
+
 ## Access
 
 The neutral vocabulary is `target` / `key` / `artist`. Each resolver specialises
@@ -147,7 +161,7 @@ the *argument* names so a bare `key` is never passed:
   get_target_styles(artist, target)     # target is 'expected' or 'alt.expected'
   ```
 
-- **`color_map`, `label_map`, `config_map`** — object and input stay separate,
+- **`color_map`, `label_map`, `config`**: object and input stay separate,
   and the object argument is `name`:
 
   ```python

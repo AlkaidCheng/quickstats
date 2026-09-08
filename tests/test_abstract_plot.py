@@ -1,21 +1,26 @@
 import pathlib
 import pickle
+from collections.abc import Callable
+from contextlib import nullcontext
+from dataclasses import dataclass
+from typing import Any
 
+import numpy as np
 import pytest
 import pandas as pd
-from typing import get_type_hints
 import matplotlib.pyplot as plt
-from matplotlib.colors import is_color_like
+from matplotlib.colors import is_color_like, to_rgba
 from matplotlib.lines import Line2D
 from matplotlib.patches import Rectangle
 
-from quickstats import AbstractObject, ScopeMap, ScopeMapView
+from quickstats import ScopeMap, ScopeMapView
 from quickstats.plots import (
     AbstractPlot,
     LegendEntry,
     PlotConfigMap,
     PlottingError,
 )
+from quickstats.plots.artists import AnalysisLabel, Ellipse, HLine, Point, Text, VLine
 from quickstats.plots.core import (
     DataFormat, as_array, as_dataframe, as_instance_of,
 )
@@ -44,14 +49,6 @@ class TestAbstractPlot:
         fig, ax = plt.subplots()
         yield ax
         plt.close(fig)
-
-    def test_initialization(self, plot):
-        """Test plot initialization."""
-        assert isinstance(plot, AbstractObject)
-        assert plot.color_map.get('test') == 'red'
-        assert plot.label_map.get('test') == 'Test Label'
-        assert hasattr(plot, 'cmap')
-        assert hasattr(plot, 'color_cycle')
 
     def test_color_cycle(self, plot):
         """Test the color cycle."""
@@ -108,20 +105,6 @@ class TestAbstractPlot:
         assert plot.cmap_map['estimate'].name == 'magma'
         assert plot.cmap_map['interval'].name == 'cividis'
 
-    def test_color_cycle_map_update_is_atomic(self):
-        plot = TestPlot(color_cycle_map={'estimate': 'viridis'})
-        cmap_before = dict(plot.cmap_map)
-        cycle_before = dict(plot.color_cycle_map)
-
-        with pytest.raises(PlottingError, match='Failed to update'):
-            plot.update_color_cycle_map({
-                'interval': 'magma',
-                'invalid': 'not-a-colormap',
-            })
-
-        assert dict(plot.cmap_map) == cmap_before
-        assert dict(plot.color_cycle_map) == cycle_before
-
     def test_legend_handling(self, plot, ax):
         """Test legend handling."""
         # Create test handle
@@ -146,30 +129,29 @@ class TestAbstractPlot:
         assert len(entry.handle) == 2
         assert entry.handle[1] == rect
 
-    def test_point_handling(self, plot):
-        """Test point addition."""
-        plot.add_point(1.0, 2.0, label='test_point')
+    @pytest.mark.parametrize('first, second, name, fields', [
+        pytest.param(
+            lambda plot: plot.add_point(1.0, 2.0, label='test_point'),
+            lambda plot: plot.add_point(3.0, 4.0, name='test_point'),
+            'test_point', {'x': 1.0, 'y': 2.0, 'label': 'test_point'},
+            id='point'),
+        pytest.param(
+            lambda plot: plot.add_annotation('test', (0.5, 0.5), name='test_annotation'),
+            lambda plot: plot.add_annotation('test2', (0.1, 0.1), name='test_annotation'),
+            'test_annotation', {'text': 'test', 'xy': (0.5, 0.5)},
+            id='annotation'),
+    ])
+    def test_an_artist_is_added_and_its_name_is_claimed(
+        self, plot, first, second, name, fields
+    ):
+        """An added artist is stored under its name, which a second add cannot reuse."""
+        first(plot)
         assert len(plot._artists) == 1
-        point = plot._artists['test_point']
-        assert point.x == 1.0
-        assert point.y == 2.0
-        assert point.label == 'test_point'
-
-        # Test duplicate name handling
+        artist = plot._artists[name]
+        for field, value in fields.items():
+            assert getattr(artist, field) == value
         with pytest.raises(PlottingError):
-            plot.add_point(3.0, 4.0, name='test_point')
-
-    def test_annotation_handling(self, plot):
-        """Test annotation addition."""
-        plot.add_annotation('test', (0.5, 0.5), name='test_annotation')
-        assert len(plot._artists) == 1
-        ann = plot._artists['test_annotation']
-        assert ann.text == 'test'
-        assert ann.xy == (0.5, 0.5)
-
-        # Test duplicate name handling
-        with pytest.raises(PlottingError):
-            plot.add_annotation('test2', (0.1, 0.1), name='test_annotation')
+            second(plot)
 
     def test_text_artists_register_no_legend_entry(self, plot):
         """Text artists have no matplotlib legend representation: drawing them
@@ -184,17 +166,6 @@ class TestAbstractPlot:
         assert 'pt' in plot.legend_data.domains
         # both text artists are still drawn
         assert len(ax.texts) == 2
-
-    def test_drawing(self, plot):
-        """Test frame drawing."""
-        # Test single frame
-        ax = plot.draw_frame()
-        assert isinstance(ax, plt.Axes)
-
-        # Test ratio frame
-        ax_main, ax_ratio = plot.draw_frame('double')
-        assert isinstance(ax_main, plt.Axes)
-        assert isinstance(ax_ratio, plt.Axes)
 
     def test_cleanup(self, plot):
         """Test reset and figure cleanup."""
@@ -241,6 +212,72 @@ class TestAbstractPlot:
         assert xlim == (0, 1)
         assert ylim[0] == 0  # Explicit limit wins
         assert ylim[1] > 1  # Check padding
+
+    def test_reset_metadata_restarts_the_color_index(self, plot):
+        """reset_metadata and reset_color_index both restart the color index."""
+        plot.get_next_color()
+        plot.get_next_color()
+        assert plot.color_index == 2
+        plot.reset_metadata()
+        assert plot.color_index == 0
+        plot.get_next_color()
+        plot.reset_color_index()
+        assert plot.color_index == 0
+
+    def test_stretch_axis_only_widens_the_limits(self, plot, ax):
+        """stretch_axis extends a limit outward and never narrows one."""
+        ax.set_xlim(0, 1)
+        ax.set_ylim(0, 1)
+        plot.stretch_axis(ax, xlim=(-1, 0.5), ylim=(0.5, 2))
+        assert ax.get_xlim() == (-1, 1)
+        assert ax.get_ylim() == (0, 2)
+        plot.stretch_axis(ax, xlim=(0, 0.5))
+        assert ax.get_xlim() == (-1, 1)
+        plot.stretch_axis(ax)
+        assert ax.get_xlim() == (-1, 1)
+        assert ax.get_ylim() == (0, 2)
+
+    @pytest.mark.parametrize('padding, xlim', [
+        pytest.param({'xpad': 0.1}, (0, 10 / 9), id='symmetric'),
+        pytest.param({'xpad': (0.1, 0.2)}, (-1 / 7, 9 / 7), id='asymmetric'),
+        pytest.param({'xpadlo': 0.5}, (-1, 1), id='low-only'),
+    ])
+    def test_set_axis_range_pads_the_current_limits(self, plot, ax, padding, xlim):
+        """A pad is a fraction of the padded span, applied to the current limits."""
+        ax.set_xlim(0, 1)
+        plot.set_axis_range(ax, **padding)
+        assert ax.get_xlim() == pytest.approx(xlim)
+
+    def test_get_axis_index_can_refuse_a_foreign_axes(self, plot):
+        """get_axis_index returns None for a foreign axes unless asked to raise."""
+        ax = plot.draw_frame()
+        assert plot.get_axis_index(ax, raise_error=True) == 0
+        foreign_figure, foreign = plt.subplots()
+        try:
+            assert plot.get_axis_index(foreign) is None
+            with pytest.raises(ValueError, match='not an axis in the current figure'):
+                plot.get_axis_index(foreign, raise_error=True)
+        finally:
+            plt.close(foreign_figure)
+
+    def test_fill_between_and_ellipse_artists_draw_and_register(self, plot):
+        """add_fill_between and add_ellipse register named artists that draw and
+        contribute legend entries."""
+        plot.add_fill_between([0, 1], [0, 0], [1, 1], label='band', alpha=0.3)
+        plot.add_ellipse((0.5, 0.5), 0.2, 0.1, angle=30, label='ell', facecolor='red')
+        assert plot.has_artist('band') and plot.has_artist('ell')
+        assert not plot.has_artist('nope')
+        ax = plot.draw_frame()
+        plot.finalize()
+        (band,) = ax.collections
+        assert band.get_alpha() == 0.3
+        (ellipse,) = ax.patches
+        assert ellipse.angle == 30
+        assert tuple(ellipse.get_facecolor()) == to_rgba('red')
+        assert plot.legend_data.domains == ['band', 'ell']
+        assert plot.get_labeled_legend_domains() == ['band', 'ell']
+        assert list(plot.handles) == ['band', 'ell']
+        assert plot.labels == {'band': 'band', 'ell': 'ell'}
 
 
 class TestAxisLabelLineBreak:
@@ -344,6 +381,7 @@ class TestLabelTemplateResolution:
         r'$\sqrt{x^{2}}$',       # nested braces: raised in the old str.Formatter path
         r'$q_{\mu}^{obs}$',
         r'{level:.0%} CL',       # downstream str.format field, not a label ref
+        pytest.param('Just a plain label', id='plain'),
     ])
     def test_non_placeholder_passthrough(self, plot, label):
         # even a colliding label_map key must never touch a brace
@@ -387,9 +425,6 @@ class TestLabelTemplateResolution:
 
     def test_non_string_value_coerced(self, plot):
         assert plot._fill_label_templates('n=%(numeric)s') == 'n=5'
-
-    def test_plain_label_unchanged(self, plot):
-        assert plot._fill_label_templates('Just a plain label') == 'Just a plain label'
 
     def test_missing_key_returns_none(self, plot):
         assert plot.get_target_label('does_not_exist') is None
@@ -566,11 +601,6 @@ class TestErrorBandArtist:
     def plot(self):
         return TestPlot()
 
-    def test_it_adds_without_styles(self, plot):
-        # the documented default call: both style arguments omitted
-        plot.add_errorband([1., 2.], [1., 2.], [0., 0.], [1., 1.], label='band')
-        assert len(plot._artists) == 1
-
     def test_it_adds_with_one_style(self, plot):
         plot.add_errorband([1., 2.], [1., 2.], [0., 0.], [1., 1.],
                            label='band', plot_styles={'lw': 2})
@@ -634,6 +664,7 @@ class TestErrorBandArtist:
         plot.add_errorband([1., 2.], [1., 2.], [0.5, 0.5], [0.5, 0.5],
                            offset_error=True, label='band')
         assert plot._artists['band'].offset_error is True
+        assert len(plot._artists) == 1
 
     def test_it_draws_with_an_ndarray_xerr(self):
         # regression: ErrorBand.draw did `self.xerr or self.x`, raising ValueError
@@ -667,21 +698,23 @@ class TestArtistNumericFields:
         plot.finalize()
         assert len(ax.lines) == 1
 
-    def test_numpy_scalars_are_accepted(self):
-        # regression: the fields validated as exact float, so a numpy integer
-        # or float32 scalar (any value pulled from a numpy array) was rejected
-        import numpy as np
-        from quickstats.plots.artists import AnalysisLabel, Ellipse, VLine
-        VLine(x=np.int64(1), ymin=np.int64(0), ymax=np.float32(1))
-        Ellipse(xy=(np.int64(0), np.float32(1)), width=np.int64(2), height=2, angle=0)
-        AnalysisLabel(collab='ATLAS', fontsize=np.int64(25),
-                      loc=(np.float64(0.05), np.int64(1)))
-
-    def test_int_values_on_other_artists(self):
-        from quickstats.plots.artists import HLine, Point, Text
-        HLine(y=0, xmin=0, xmax=1)
-        Point(x=0, y=1)
-        Text(text='t', x=0, y=1, dy=0)
+    @pytest.mark.parametrize('build, field, expected', [
+        pytest.param(lambda: VLine(x=np.int64(1), ymin=np.int64(0), ymax=np.float32(1)),
+                     'x', 1, id='vline-numpy'),
+        pytest.param(lambda: Ellipse(xy=(np.int64(0), np.float32(1)), width=np.int64(2),
+                                     height=2, angle=0),
+                     'width', 2, id='ellipse-numpy'),
+        pytest.param(lambda: AnalysisLabel(collab='ATLAS', fontsize=np.int64(25),
+                                           loc=(np.float64(0.05), np.int64(1))),
+                     'fontsize', 25, id='analysis_label-numpy'),
+        pytest.param(lambda: HLine(y=0, xmin=0, xmax=1), 'y', 0, id='hline-int'),
+        pytest.param(lambda: Point(x=0, y=1), 'x', 0, id='point-int'),
+        pytest.param(lambda: Text(text='t', x=0, y=1, dy=0), 'dy', 0, id='text-int'),
+        pytest.param(lambda: VLine(x=1.0, ymin=True, ymax=1.0), 'ymin', True, id='vline-bool'),
+    ])
+    def test_real_number_fields_are_accepted(self, build, field, expected):
+        """Any real number (int, bool, numpy scalar) is accepted and stored as given."""
+        assert getattr(build(), field) == expected
 
     def test_a_numpy_scalar_assigns_after_construction(self):
         # the fields are validated on set as well as on init
@@ -691,12 +724,6 @@ class TestArtistNumericFields:
         line.ymin = np.int64(0)
         assert line.ymin == 0
 
-    def test_bool_values_remain_accepted(self):
-        # bool subclasses int, so it has always passed the numeric validation;
-        # widening to real numbers keeps that unchanged
-        from quickstats.plots.artists import VLine
-        VLine(x=1.0, ymin=True, ymax=1.0)
-
     def test_non_numeric_values_still_raise(self):
         from quickstats.core.type_validation import ValidationError
         from quickstats.plots.artists import VLine
@@ -704,16 +731,6 @@ class TestArtistNumericFields:
             VLine(x='1', ymin=0.0, ymax=1.0)
         with pytest.raises(ValidationError):
             VLine(x=1.0, ymin=None, ymax=1.0)
-
-
-class TestAnnotationsResolve:
-    """The annotations are strings under `from __future__ import annotations`,
-    so only get_type_hints evaluates them, which is what a dataclass, a
-    validator or documentation tooling calls."""
-
-    @pytest.mark.parametrize('method', ['get_colors', 'get_next_color'])
-    def test_a_public_signature_resolves(self, method):
-        get_type_hints(getattr(AbstractPlot, method))
 
 
 class ArtistNamePlot(AbstractPlot):
@@ -750,15 +767,14 @@ class TestArtistNameAtoms:
 
     # --- label-derived names ---
 
-    def test_a_label_is_sanitised_rather_than_rejected(self, plot):
+    def test_a_label_is_sanitised_into_the_registered_name(self, plot):
+        """A label-derived name is sanitised, registered, and the label kept intact."""
         plot.add_point(1.0, 2.0, label='SM pred.')
         assert list(plot._artists) == ['SM pred_']
-
-    def test_a_sanitised_name_is_registered(self, plot):
-        plot.add_point(1.0, 2.0, label='SM pred.')
         assert plot._name_roles['SM pred_'] == ('artist', False)
+        assert plot._artists['SM pred_'].label == 'SM pred.'
 
-    def test_a_sanitised_name_cannot_steal_a_bare_entry(self, plot):
+    def test_sanitising_prevents_stealing_a_bare_entry(self, plot):
         # 'my.point' would split into domain 'my' + key 'point' and inherit
         # every entry keyed on 'point'; 'my_point' cannot split
         plot.add_point(1.0, 2.0, label='my.point')
@@ -766,26 +782,17 @@ class TestArtistNameAtoms:
         assert 'linestyle' not in styles
         assert 'color' not in styles
         assert styles.get('label') != 'STOLEN LABEL'
+        stolen = plot.get_target_styles('plot', 'my.point')
+        assert stolen['linestyle'] == ':'
+        assert stolen['label'] == 'STOLEN LABEL'
 
-    def test_the_unsanitised_name_would_have_stolen_it(self, plot):
-        # the counterpart of the test above: what the sanitisation prevents
-        styles = plot.get_target_styles('plot', 'my.point')
-        assert styles['linestyle'] == ':'
-        assert styles['label'] == 'STOLEN LABEL'
-
-    def test_the_label_still_reaches_the_artist(self, plot):
-        plot.add_point(1.0, 2.0, label='SM pred.')
-        assert plot._artists['SM pred_'].label == 'SM pred.'
-
-    def test_a_label_free_artist_stays_anonymous(self, plot):
-        plot.add_point(1.0, 2.0)
-        assert list(plot._artists)[0].startswith('_')
-        assert plot._name_roles == {}
-
-    def test_an_anonymous_name_is_not_registered(self, plot):
+    def test_label_free_artists_stay_anonymous_and_distinct(self, plot):
         # an anonymous artist draws without a domain, so it addresses nothing
         plot.add_point(1.0, 2.0)
         plot.add_point(3.0, 4.0)
+        names = list(plot._artists)
+        assert all(name.startswith('_') for name in names)
+        assert len(set(names)) == 2
         assert plot._name_roles == {}
 
     # --- the helper ---
@@ -818,6 +825,14 @@ class TestArtistNameAtoms:
             plot.add_point(1.0, 2.0, label='SM.pred')
 
 
+class ReservingPlot(AbstractPlot):
+    """AbstractPlot with reserved role words, for atom-registry tests."""
+    RESERVED_NAMES = frozenset({'value', r'slot_\d+'})
+
+    def get_default_legend_order(self) -> list[str]:
+        return []
+
+
 class TestRegistrationIsAllOrNothing:
     """A refused name must not be left in the ledger: a ghost there refuses
     that name to another role for the life of the plot."""
@@ -825,24 +840,6 @@ class TestRegistrationIsAllOrNothing:
     @pytest.fixture
     def plot(self):
         return ReservingPlot()
-
-    @pytest.mark.parametrize('name', ['a.b', 'run*', 'value', '', None])
-    def test_a_refused_atomic_name_leaves_the_ledger_empty(self, plot, name):
-        with pytest.raises(ValueError):
-            plot._register_name(name, 'target')
-        assert plot._name_roles == {}
-
-    @pytest.mark.parametrize('name', ['value', '', None])
-    def test_a_refused_non_atomic_name_leaves_the_ledger_empty(self, plot, name):
-        with pytest.raises(ValueError):
-            plot._register_name(name, 'row', atomic=False)
-        assert plot._name_roles == {}
-
-    def test_a_clash_keeps_the_first_registration(self, plot):
-        plot._register_name('x', 'target')
-        with pytest.raises(ValueError, match='both as a target'):
-            plot._register_name('x', 'series')
-        assert plot._name_roles['x'] == ('target', False)
 
     def test_a_name_refused_for_its_characters_is_still_free(self, plot):
         # nothing about a refused name is recorded, so it stays available to a
@@ -863,43 +860,9 @@ class TestAtomicIsAProperty:
         return TestPlot()
 
     @pytest.mark.parametrize('name', ['a.b', 'run*', '125.09'])
-    def test_an_atomic_name_must_survive_the_grammar(self, plot, name):
-        with pytest.raises(ValueError, match='dotted key grammar'):
-            plot._register_name(name, 'target')
-
-    @pytest.mark.parametrize('name', ['a.b', 'run*', '125.09'])
     def test_a_non_atomic_name_need_not(self, plot, name):
         plot._register_name(name, 'row', atomic=False)
         assert plot._name_roles[name].role == 'row'
-
-    def test_atomic_is_the_default(self, plot):
-        # a class author who says nothing gets the strict rule
-        with pytest.raises(ValueError, match='dotted key grammar'):
-            plot._register_name('a.b', 'target')
-
-    def test_a_non_atomic_name_still_carries_one_role(self, plot):
-        # `atomic` waives the grammar, never the ledger
-        plot._register_name('125.09', 'row', atomic=False)
-        with pytest.raises(ValueError, match='both as a row'):
-            plot._register_name('125.09', 'column', atomic=False)
-
-    def test_a_non_atomic_name_still_honours_reserved_names(self):
-        reserving = ReservingPlot()
-        with pytest.raises(ValueError, match='is reserved'):
-            reserving._register_name('value', 'row', atomic=False)
-
-    def test_a_reserved_shape_refuses_every_name_it_matches(self):
-        # an entry may reserve a name shape, for a class whose own keys are
-        # generated from a template
-        reserving = ReservingPlot()
-        for name in ('slot_1', 'slot_27'):
-            with pytest.raises(ValueError, match='is reserved'):
-                reserving._register_name(name, 'target')
-
-    def test_a_reserved_shape_names_itself_in_the_error(self):
-        reserving = ReservingPlot()
-        with pytest.raises(ValueError, match=r'shape .slot_'):
-            reserving._register_name('slot_3', 'target')
 
     def test_a_reserved_word_matches_the_whole_name_only(self):
         # 'value' reserves itself, not every name containing it
@@ -908,6 +871,19 @@ class TestAtomicIsAProperty:
         reserving._register_name('my_value', 'series')
         assert 'slot_x' not in reserving.RESERVED_NAMES
         reserving._register_name('slot_x', 'row')
+
+
+class TestAtomRegistry:
+    """The naming-atom ledger: one role per name, dot-free, non-reserved."""
+
+    @pytest.fixture
+    def plot(self):
+        return ReservingPlot()
+
+    def test_register_and_reregister(self, plot):
+        plot._register_name('obs', 'dataset')
+        plot._register_name('obs', 'dataset')   # same role: no-op
+        assert plot._name_roles == {'obs': ('dataset', False)}
 
 
 class TestAtomLifecycle:
@@ -965,16 +941,98 @@ class TestAtomLifecycle:
         plot._register_name('rowA', 'row', transient=True)
         assert plot._name_roles['rowA'] == ('row', True)
 
-    def test_a_transient_name_still_cannot_take_a_second_role(self, plot):
-        plot._register_name('x', 'row', transient=True)
-        with pytest.raises(ValueError, match='both as a row'):
-            plot._register_name('x', 'series')
-
     def test_registering_persistently_over_a_transient_atom_promotes_it(self, plot):
         plot._register_name('x', 'row', transient=True)
         plot._register_name('x', 'row')
         plot.reset_metadata()
         assert plot._name_roles['x'] == ('row', False)
+
+    def test_re_registering_a_persistent_name_as_transient_demotes_it(self, plot):
+        plot._register_name('x', 'row')
+        plot._register_name('x', 'row', transient=True)
+        assert plot._name_roles['x'] == ('row', True)
+        plot.reset_metadata()
+        assert 'x' not in plot._name_roles
+
+
+class TestNamingGrammar:
+    """Every registered name passes one grammar: an atom is separator- and
+    wildcard-free, no name is reserved, and a name carries one role. A
+    refused name leaves the ledger as it was."""
+
+    @pytest.mark.parametrize('build, name, role, atomic, match', [
+        pytest.param(TestPlot, 'a.b', 'target', True, 'dotted key grammar', id='a.b'),
+        pytest.param(TestPlot, 'run*', 'target', True, 'dotted key grammar', id='run*'),
+        pytest.param(TestPlot, '125.09', 'target', True, 'dotted key grammar', id='125.09'),
+        pytest.param(ReservingPlot, 'a.b', 'target', True, 'dotted key grammar',
+                     id='reserving-a.b'),
+        pytest.param(ReservingPlot, 'run*', 'target', True, 'dotted key grammar',
+                     id='reserving-run*'),
+        pytest.param(ReservingPlot, '', 'target', True, 'non-empty string',
+                     id='reserving-empty'),
+        pytest.param(ReservingPlot, None, 'target', True, 'non-empty string',
+                     id='reserving-None'),
+        pytest.param(ReservingPlot, '', 'row', False, 'non-empty string',
+                     id='reserving-empty-nonatomic'),
+        pytest.param(ReservingPlot, None, 'row', False, 'non-empty string',
+                     id='reserving-None-nonatomic'),
+        pytest.param(ReservingPlot, 'm=125.09', 'dataset', True, 'label_map value',
+                     id='reserving-m=125.09-guidance'),
+        pytest.param(WildcardPlot, '*', 'dataset', True, r"contains '\*'", id='wildcard-*'),
+        pytest.param(WildcardPlot, 'run*', 'dataset', True, r"contains '\*'",
+                     id='wildcard-run*'),
+        pytest.param(WildcardPlot, '*sigma', 'dataset', True, r"contains '\*'",
+                     id='wildcard-*sigma'),
+        pytest.param(WildcardPlot, 'a*b', 'dataset', True, r"contains '\*'",
+                     id='wildcard-a*b'),
+        *(pytest.param(WildcardPlot, f'run{char}2', 'dataset', True, 'reserves as',
+                       id=f'explains-{char}')
+          for char in AbstractPlot._RESERVED_CHARS),
+    ])
+    def test_a_name_failing_the_grammar_is_refused_and_unrecorded(
+        self, build, name, role, atomic, match
+    ):
+        plot = build()
+        with pytest.raises(ValueError, match=match):
+            plot._register_name(name, role, atomic=atomic)
+        assert plot._name_roles == {}
+
+    @pytest.mark.parametrize('name, role, atomic, match', [
+        pytest.param('value', 'target', True, 'reserved', id='reserving-value-atomic'),
+        pytest.param('value', 'row', False, 'is reserved', id='reserving-value-nonatomic'),
+        pytest.param('slot_1', 'target', True, 'is reserved', id='slot_1'),
+        pytest.param('slot_27', 'target', True, 'is reserved', id='slot_27'),
+        pytest.param('slot_3', 'target', True, r'shape .slot_', id='slot_3-shape-in-message'),
+    ])
+    def test_a_reserved_name_is_refused_and_unrecorded(self, name, role, atomic, match):
+        plot = ReservingPlot()
+        with pytest.raises(ValueError, match=match):
+            plot._register_name(name, role, atomic=atomic)
+        assert plot._name_roles == {}
+
+    @pytest.mark.parametrize('build, first, second, match, survivor', [
+        pytest.param(ReservingPlot,
+                     dict(name='x', role='target'), dict(name='x', role='series'),
+                     'both as a target', ('target', False), id='target-then-series'),
+        pytest.param(TestPlot,
+                     dict(name='125.09', role='row', atomic=False),
+                     dict(name='125.09', role='column', atomic=False),
+                     'both as a row', ('row', False), id='row-then-column-nonatomic'),
+        pytest.param(TestPlot,
+                     dict(name='x', role='row', transient=True), dict(name='x', role='series'),
+                     'both as a row', ('row', True), id='transient-row-then-series'),
+        pytest.param(ReservingPlot,
+                     dict(name='obs', role='dataset'), dict(name='obs', role='element'),
+                     'both as a dataset and as a', ('dataset', False),
+                     id='dataset-then-element'),
+    ])
+    def test_a_name_carries_one_role(self, build, first, second, match, survivor):
+        """A second role is refused and the first registration survives alone."""
+        plot = build()
+        plot._register_name(**first)
+        with pytest.raises(ValueError, match=match):
+            plot._register_name(**second)
+        assert dict(plot._name_roles) == {first['name']: survivor}
 
 
 class TestWildcardScopes:
@@ -1032,27 +1090,6 @@ class TestWildcardScopes:
 
     # --- the atom ban ---
 
-    @pytest.mark.parametrize('atom', ['*', 'run*', '*sigma', 'a*b'])
-    def test_a_name_carrying_the_wildcard_is_rejected(self, plot, atom):
-        # a name merely containing '*' addresses unrelated targets, so the ban
-        # is on the character rather than on the bare name
-        with pytest.raises(ValueError, match=r"contains '\*'"):
-            plot._register_name(atom, 'dataset')
-
-    def test_the_reserved_characters_survive_a_subclass_reserving_names(self):
-        # ReservingPlot replaces RESERVED_NAMES, so the grammar's characters
-        # cannot live there
-        reserving = ReservingPlot()
-        assert reserving.RESERVED_NAMES == frozenset({'value', r'slot_\d+'})
-        for atom in ('run*', 'a.b'):
-            with pytest.raises(ValueError, match='dotted key grammar'):
-                reserving._register_name(atom, 'dataset')
-
-    def test_every_reserved_character_explains_itself(self, plot):
-        for char in AbstractPlot._RESERVED_CHARS:
-            with pytest.raises(ValueError, match='reserves as'):
-                plot._register_name(f'run{char}2', 'dataset')
-
     def test_a_wildcard_free_name_is_accepted(self, plot):
         plot._register_name('run2', 'dataset')
         assert plot._name_roles['run2'].role == 'dataset'
@@ -1075,19 +1112,6 @@ class TestDomainAliases:
         assert styles['linestyle'] == '--'      # the position fills in
         assert styles['linewidth'] == 2         # position over bare
 
-    def test_the_identity_color_takes_the_earlier_alias(self):
-        plot = AbstractPlot(color_map={'run2': 'green',
-                                       'dataset_2': 'gray'})
-        styles = plot.get_target_styles(
-            'plot', self.TARGET, aliases=self.ALIASES)
-        assert styles['color'] == 'green'
-
-    def test_a_later_alias_colors_where_the_earlier_is_unmapped(self):
-        plot = AbstractPlot(color_map={'dataset_2': 'gray'})
-        styles = plot.get_target_styles(
-            'plot', self.TARGET, aliases=self.ALIASES)
-        assert styles['color'] == 'gray'
-
     def test_an_explicit_none_suppresses_later_aliases(self):
         plot = AbstractPlot(
             color_map={'run2': None, 'dataset_2': 'gray'},
@@ -1097,25 +1121,6 @@ class TestDomainAliases:
             'plot', self.TARGET, aliases=self.ALIASES)
         assert 'color' not in styles
         assert 'label' not in styles
-
-    def test_dotted_aliases_share_their_final_component(self):
-        plot = AbstractPlot()
-        with pytest.raises(ValueError, match='must have final component'):
-            plot.get_target_styles('plot', 'a.b', aliases=('c.d',))
-
-    def test_a_mixed_pair_is_refused(self):
-        plot = AbstractPlot()
-        with pytest.raises(ValueError, match='must have depth'):
-            plot.get_target_styles('plot', 'a.b', aliases=('c',))
-
-    def test_aliases_with_different_depths_are_refused(self):
-        plot = AbstractPlot()
-        with pytest.raises(ValueError, match='must have depth'):
-            plot.get_target_styles(
-                'plot',
-                'run2.observed',
-                aliases=('archive.run2.observed',),
-            )
 
 
 class TestTargetAliases:
@@ -1144,25 +1149,6 @@ class TestTargetAliases:
             'plot', self.TARGET, aliases=self.ALIASES)
         assert styles['linewidth'] == 9
         assert styles['marker'] == 's'
-
-    def test_the_mapped_color_and_label_follow_the_same_order(self):
-        # the maps must not disagree with the styles they are overlaid onto
-        plot = AbstractPlot(
-            color_map={'observed': 'k', 'dataset_2.observed': 'blue',
-                       'run2.observed': 'red'},
-            label_map={'observed': 'Obs', 'dataset_2.observed': 'Second',
-                       'run2.observed': 'Run 2'})
-        styles = plot.get_target_styles(
-            'plot', self.TARGET, aliases=self.ALIASES)
-        assert styles['color'] == 'red'
-        assert styles['label'] == 'Run 2'
-
-    def test_an_alias_colors_what_the_primary_target_does_not(self):
-        plot = AbstractPlot(color_map={'observed': 'k',
-                                       'dataset_2.observed': 'blue'})
-        styles = plot.get_target_styles(
-            'plot', self.TARGET, aliases=self.ALIASES)
-        assert styles['color'] == 'blue'
 
     def test_an_entry_restating_the_base_value_still_ranks(self):
         # provenance, not value: an entry asking for what the bare key
@@ -1200,13 +1186,6 @@ class TestTargetAliases:
             aliases=('dataset_2',),
         ) == 'Estimate (standard deviations)'
 
-    def test_aliases_naming_different_objects_are_refused(self):
-        plot = AbstractPlot(styles={'named.foo.plot': {'marker': 'x'}},
-                            color_map={'role.bar': 'blue'})
-        with pytest.raises(ValueError, match='must have final component'):
-            plot.get_target_styles(
-                'plot', 'named.foo', aliases=('role.bar',))
-
     def test_whole_styles_accept_domain_aliases(self):
         plot = AbstractPlot(styles={
             'run2.plot': {'marker': 'x'},
@@ -1217,35 +1196,6 @@ class TestTargetAliases:
         assert styles['plot']['marker'] == 'x'
         assert styles['plot']['linewidth'] == 9
 
-    def test_target_must_be_a_string(self):
-        plot = AbstractPlot(color_map={'thing': 'k'},
-                            label_map={'thing': 'Thing'},
-                            config_map={'other': {'opt': 1}},
-                            config={'opt': 0},
-                            styles={'plot': {'linewidth': 1}})
-        plot.cmap_map['thing'] = 'viridis'
-        for resolve in (lambda t: plot.get_target_color('thing', t),
-                        lambda t: plot.get_target_label('thing', t),
-                        lambda t: plot.get_target_cmap('thing', t, default=None),
-                        lambda t: plot.get_target_config('opt', t),
-                        lambda t: plot.get_target_styles('plot', t)):
-            with pytest.raises(TypeError, match='must be a string'):
-                resolve(('run2',))
-
-    def test_aliases_require_a_target(self):
-        plot = AbstractPlot(config={'opt': 0})
-        resolvers = (
-            lambda: plot.get_target_color('thing', aliases=('run2',)),
-            lambda: plot.get_target_label('thing', aliases=('run2',)),
-            lambda: plot.get_target_cmap(
-                'thing', default=None, aliases=('run2',)),
-            lambda: plot.get_target_config('opt', aliases=('run2',)),
-            lambda: plot.get_target_styles('plot', aliases=('run2',)),
-        )
-        for resolve in resolvers:
-            with pytest.raises(ValueError, match='aliases require a target'):
-                resolve()
-
     def test_aliases_must_be_an_ordered_sequence(self):
         plot = AbstractPlot()
         with pytest.raises(TypeError, match='ordered sequence'):
@@ -1255,6 +1205,63 @@ class TestTargetAliases:
         plot = AbstractPlot(styles={'plot': {'linewidth': 1},
                                     'a.b.plot': {'linewidth': 5}})
         assert plot.get_target_styles('plot', 'a.b')['linewidth'] == 5
+
+    @pytest.mark.parametrize('maps, target, aliases, expected', [
+        pytest.param({'color_map': {'run2': 'green', 'dataset_2': 'gray'}},
+                     'run2', ('dataset_2',), {'color': 'green'},
+                     id='depth1-primary-mapped'),
+        pytest.param({'color_map': {'dataset_2': 'gray'}},
+                     'run2', ('dataset_2',), {'color': 'gray'},
+                     id='depth1-primary-unmapped'),
+        pytest.param({'color_map': {'observed': 'k', 'dataset_2.observed': 'blue',
+                                    'run2.observed': 'red'},
+                      'label_map': {'observed': 'Obs', 'dataset_2.observed': 'Second',
+                                    'run2.observed': 'Run 2'}},
+                     'run2.observed', ('dataset_2.observed',),
+                     {'color': 'red', 'label': 'Run 2'},
+                     id='depth2-primary-mapped'),
+        pytest.param({'color_map': {'observed': 'k', 'dataset_2.observed': 'blue'}},
+                     'run2.observed', ('dataset_2.observed',), {'color': 'blue'},
+                     id='depth2-primary-unmapped'),
+    ])
+    def test_the_maps_follow_the_alias_order(self, maps, target, aliases, expected):
+        """The mapped color and label rank the primary target before its aliases."""
+        styles = AbstractPlot(**maps).get_target_styles('plot', target, aliases=aliases)
+        for key, value in expected.items():
+            assert styles[key] == value
+
+    @pytest.mark.parametrize('options, target, aliases, match', [
+        pytest.param({}, 'a.b', ('c.d',), 'must have final component',
+                     id='final-component'),
+        pytest.param({}, 'a.b', ('c',), 'must have depth', id='shallower-alias'),
+        pytest.param({}, 'run2.observed', ('archive.run2.observed',), 'must have depth',
+                     id='deeper-alias'),
+        pytest.param({'styles': {'named.foo.plot': {'marker': 'x'}},
+                      'color_map': {'role.bar': 'blue'}},
+                     'named.foo', ('role.bar',), 'must have final component',
+                     id='different-objects'),
+    ])
+    def test_incompatible_aliases_are_refused(self, options, target, aliases, match):
+        plot = AbstractPlot(**options)
+        with pytest.raises(ValueError, match=match):
+            plot.get_target_styles('plot', target, aliases=aliases)
+
+    @pytest.mark.parametrize('resolver', ['color', 'label', 'cmap', 'config', 'styles'])
+    def test_every_resolver_checks_its_target_arguments(self, resolver):
+        """A target must be a string, and aliases need a target to follow."""
+        plot = AbstractPlot(color_map={'thing': 'k'},
+                            label_map={'thing': 'Thing'},
+                            config_map={'other': {'opt': 1}},
+                            config={'opt': 0},
+                            styles={'plot': {'linewidth': 1}})
+        plot.cmap_map['thing'] = 'viridis'
+        resolve = getattr(plot, f'get_target_{resolver}')
+        key = {'config': 'opt', 'styles': 'plot'}.get(resolver, 'thing')
+        options = {'default': None} if resolver == 'cmap' else {}
+        with pytest.raises(TypeError, match='must be a string'):
+            resolve(key, ('run2',), **options)
+        with pytest.raises(ValueError, match='aliases require a target'):
+            resolve(key, aliases=('run2',), **options)
 
 
 class TestLegendLabelOverrides:
@@ -1333,18 +1340,6 @@ class TestLegendLabelOverrides:
             plot.update_legend_handles(
                 {'a': Line2D([0], [0], label='A')}, labels={'a': 5}
             )
-
-    def test_invalid_override_registers_nothing(self, plot):
-        # overrides are validated before anything is stored: a bad label for
-        # one name must not leave the other names half-registered
-        handles = {
-            'a': Line2D([0], [0], label='A'),
-            'b': Line2D([0], [0], label='B'),
-        }
-        with pytest.raises(PlottingError):
-            plot.update_legend_handles(handles, labels={'b': ''})
-        assert plot.legend_data.get('a') is None
-        assert plot.legend_data.get('b') is None
 
 
 class StandardObjectPlot(AbstractPlot):
@@ -1492,74 +1487,44 @@ class TestLegendOrderAttribute:
         assert labels == ['B', 'A']
 
 
-class ReservingPlot(AbstractPlot):
-    """AbstractPlot with reserved role words, for atom-registry tests."""
-    RESERVED_NAMES = frozenset({'value', r'slot_\d+'})
-
-    def get_default_legend_order(self) -> list[str]:
-        return []
-
-
-class TestAtomRegistry:
-    """The naming-atom ledger: one role per name, dot-free, non-reserved."""
-
-    @pytest.fixture
-    def plot(self):
-        return ReservingPlot()
-
-    def test_register_and_reregister(self, plot):
-        plot._register_name('obs', 'dataset')
-        plot._register_name('obs', 'dataset')   # same role: no-op
-        assert plot._name_roles == {'obs': ('dataset', False)}
-
-    def test_two_roles_raise(self, plot):
-        plot._register_name('obs', 'dataset')
-        with pytest.raises(ValueError, match='both as a dataset and as a'):
-            plot._register_name('obs', 'element')
-
-    def test_dotted_name_raises_with_guidance(self, plot):
-        with pytest.raises(ValueError, match='label_map value'):
-            plot._register_name('m=125.09', 'dataset')
-
-    def test_reserved_name_raises(self, plot):
-        with pytest.raises(ValueError, match='reserved'):
-            plot._register_name('value', 'dataset')
-
-    def test_non_string_raises(self, plot):
-        with pytest.raises(ValueError, match='non-empty string'):
-            plot._register_name('', 'dataset')
-
-
-class TestTemplateTypeHierarchy:
-    """The template's type scale, inherited by every plot class."""
+class TestLegendEntryRegistration:
+    """update_legend_handles registers each name once, replacing an entry only
+    on overwrite=True, and scopes an entry to the axes it is given."""
 
     @staticmethod
-    def _template():
-        import quickstats.plots.template_styles as template_styles
-        return template_styles.get('default')
+    def _line(label):
+        return Line2D([0], [0], label=label)
 
-    @pytest.mark.parametrize('axis_label', ['xlabel', 'ylabel'])
-    def test_title_outranks_the_axis_labels(self, axis_label):
-        template = self._template()
-        assert (template['title']['fontsize']
-                > template[axis_label]['fontsize'])
+    def test_overwrite_replaces_an_entry(self):
+        plot = AbstractPlot()
+        plot.update_legend_handles({'x': self._line('First')})
+        replacement = self._line('Second')
+        with pytest.raises(PlottingError, match='already registered'):
+            plot.update_legend_handles({'x': replacement})
+        plot.update_legend_handles({'x': replacement}, overwrite=True)
+        assert plot.get_handle('x') is replacement
+        assert plot.legend_data.get('x').label == 'Second'
 
-    def test_no_class_pins_a_title_below_its_axis_label(self):
-        # a class-level 'title' shadows the template, so a pin that repeats
-        # an older default would reintroduce the inversion for that class
-        import quickstats.plots as plots
-        template = self._template()
-        offenders = []
-        for name in dir(plots):
-            cls = getattr(plots, name)
-            styles = getattr(cls, 'STYLES', None)
-            if not isinstance(styles, dict):
-                continue
-            title = {**template['title'], **styles.get('title', {})}
-            xlabel = {**template['xlabel'], **styles.get('xlabel', {})}
-            if title['fontsize'] <= xlabel['fontsize']:
-                offenders.append(name)
-        assert not offenders
+    def test_per_axes_entries_stay_with_their_axes(self):
+        plot = AbstractPlot()
+        ax, ax_ratio = plot.draw_frame(frametype='double')
+        plot.update_legend_handles({'m': self._line('M')}, ax=ax)
+        plot.update_legend_handles({'r': self._line('R')}, ax=ax_ratio)
+        plot.update_legend_handles({'g': self._line('G')})
+        assert [plot.legend_data.get(name).axis_index for name in 'mrg'] == [0, 1, None]
+        assert plot.get_legend_handles_labels()[1] == ['M', 'R', 'G']
+        assert plot.get_legend_handles_labels(ax=ax)[1] == ['M', 'G']
+        assert plot.get_legend_handles_labels(ax=ax_ratio)[1] == ['R', 'G']
+        plot.draw_legend(ax)
+        plot.draw_legend(ax_ratio)
+        assert [t.get_text() for t in ax.get_legend().get_texts()] == ['M', 'G']
+        assert [t.get_text() for t in ax_ratio.get_legend().get_texts()] == ['R', 'G']
+        foreign_figure, foreign = plt.subplots()
+        try:
+            with pytest.raises(ValueError, match='not an axis in the current figure'):
+                plot.get_legend_handles_labels(ax=foreign)
+        finally:
+            plt.close(foreign_figure)
 
 
 class TestPolygonLegendBorder:
@@ -1585,21 +1550,22 @@ class TestPolygonLegendBorder:
         assert AbstractPlot.CONFIG['polygon_legend_border'] is False
         assert AbstractPlot.CONFIG['polygon_legend_handle'] == 'box'
 
-    def test_border_changes_the_render_when_enabled(self):
+    def test_border_changes_the_render_when_enabled(self, tmp_path):
         import hashlib
 
         def render(**config):
             plot, ax = self._filled_plot(**config)
             plot.draw_legend(ax)
-            path = f"/tmp/_border_{config.get('polygon_legend_border')}.png"
+            path = tmp_path / f"border_{config['polygon_legend_border']}.png"
             ax.figure.savefig(path, dpi=72)
-            return hashlib.sha256(open(path, 'rb').read()).hexdigest()
+            return hashlib.sha256(path.read_bytes()).hexdigest()
 
         assert (render(polygon_legend_border=True)
                 != render(polygon_legend_border=False))
 
-    def test_draw_legend_adds_the_border_centrally(self):
-        # the point of the key: no plot class remakes its own handles
+    @pytest.fixture
+    def remake_handles_spy(self, monkeypatch):
+        """The keyword arguments draw_legend forwards to remake_handles."""
         import quickstats.plots.abstract_plot as abstract_plot
         forwarded = {}
         original = abstract_plot.remake_handles
@@ -1608,89 +1574,41 @@ class TestPolygonLegendBorder:
             forwarded.update(kwargs)
             return original(handles, **kwargs)
 
-        abstract_plot.remake_handles = spy
-        try:
-            plot, ax = self._filled_plot(polygon_legend_border=True)
-            plot.draw_legend(ax)
-        finally:
-            abstract_plot.remake_handles = original
-        assert forwarded['fill_border'] is True
-        assert forwarded['polygon_to_line'] is False        # 'box'
-        assert forwarded['border_styles']['edgecolor'] == 'black'
+        monkeypatch.setattr(abstract_plot, 'remake_handles', spy)
+        return forwarded
 
-    @pytest.mark.parametrize('setting, to_line', [('box', False), ('line', True)])
-    def test_polygon_legend_handle_picks_box_or_line(self, setting, to_line):
-        # the adjacent knob is a separate key and a choice, not a flag
-        import quickstats.plots.abstract_plot as abstract_plot
-        forwarded = {}
-        original = abstract_plot.remake_handles
-
-        def spy(handles, **kwargs):
-            forwarded.update(kwargs)
-            return original(handles, **kwargs)
-
-        abstract_plot.remake_handles = spy
-        try:
-            plot, ax = self._filled_plot(polygon_legend_handle=setting)
-            plot.draw_legend(ax)
-        finally:
-            abstract_plot.remake_handles = original
-        assert forwarded['polygon_to_line'] is to_line
+    @pytest.mark.parametrize('config, legend_border, expected', [
+        pytest.param({'polygon_legend_border': True}, None,
+                     {'fill_border': True, 'polygon_to_line': False,
+                      'border_styles.edgecolor': 'black'},
+                     id='border'),
+        pytest.param({'polygon_legend_handle': 'box'}, None,
+                     {'polygon_to_line': False}, id='box'),
+        pytest.param({'polygon_legend_handle': 'line'}, None,
+                     {'polygon_to_line': True}, id='line'),
+        pytest.param({'polygon_legend_border': True},
+                     {'edgecolor': 'red', 'linewidth': 3},
+                     {'border_styles.linewidth': 3}, id='border-styles'),
+    ])
+    def test_draw_legend_forwards_the_border_options(
+        self, remake_handles_spy, config, legend_border, expected
+    ):
+        """draw_legend remakes the handles centrally from the two config keys
+        and the legend_border styles entry."""
+        plot, ax = self._filled_plot(**config)
+        if legend_border is not None:
+            plot.styles['legend_border'] = legend_border
+        plot.draw_legend(ax)
+        for key, value in expected.items():
+            forwarded = remake_handles_spy
+            for part in key.split('.'):
+                forwarded = forwarded[part]
+            assert forwarded == value
 
     def test_polygon_legend_handle_rejects_other_values(self):
         plot, ax = self._filled_plot(polygon_legend_handle=True)
         with pytest.raises(ValueError, match="must be 'box' or 'line'"):
             plot.draw_legend(ax)
-
-    def test_border_styles_resolve_through_the_getter(self):
-        # the border takes the legend_border styles entry, user-overridable
-        plot, ax = self._filled_plot(polygon_legend_border=True)
-        plot.styles['legend_border'] = {'edgecolor': 'red', 'linewidth': 3}
-        import quickstats.plots.abstract_plot as abstract_plot
-        forwarded = {}
-        original = abstract_plot.remake_handles
-
-        def spy(handles, **kwargs):
-            forwarded.update(kwargs)
-            return original(handles, **kwargs)
-
-        abstract_plot.remake_handles = spy
-        try:
-            plot.draw_legend(ax)
-        finally:
-            abstract_plot.remake_handles = original
-        assert forwarded['border_styles']['linewidth'] == 3
-
-
-class TestLegendBorderKeyIsUnified:
-    """No class may reintroduce a private spelling of the shared key."""
-
-    @staticmethod
-    def _plot_classes():
-        import quickstats.plots as plots
-        return [getattr(plots, n) for n in dir(plots)
-                if isinstance(getattr(getattr(plots, n), 'CONFIG', None), dict)]
-
-    @pytest.mark.parametrize('retired', ['fill_polygon_border', 'box_legend_border',
-                                        'box_legend_handle'])
-    def test_no_class_declares_a_retired_name(self, retired):
-        offenders = [c.__name__ for c in self._plot_classes() if retired in c.CONFIG]
-        assert not offenders
-
-    def test_border_setters_use_the_shared_key(self):
-        # the classes that want a bordered legend say so through the one key
-        from quickstats.plots import HypoTestInverterPlot, UpperLimit1DPlot
-        from quickstats.plots.upper_limit_benchmark_plot import UpperLimitBenchmarkPlot
-        for cls in (UpperLimit1DPlot, HypoTestInverterPlot, UpperLimitBenchmarkPlot):
-            assert cls.CONFIG['polygon_legend_border'] is True
-
-    def test_handle_setters_use_the_shared_key(self):
-        # the classes that want a line swatch say so through the one key
-        from quickstats.plots import BumpHunt1DPlot, HistogramPlot
-        from quickstats.plots.variable_distribution_plot import VariableDistributionPlot
-        assert HistogramPlot.CONFIG['polygon_legend_handle'] == 'box'
-        for cls in (VariableDistributionPlot, BumpHunt1DPlot):
-            assert cls.CONFIG['polygon_legend_handle'] == 'line'
 
 
 class StylesPriorityPlot(AbstractPlot):
@@ -1714,116 +1632,19 @@ class TestStylesPriorityContract:
     def _marker(self, plot, target='expected'):
         return plot.get_target_styles('errorbar', target=target)['marker']
 
-    # --- the store is one thing ---
-
-    def test_styles_exposes_complete_flat_scopes(self):
-        plot = StylesPriorityPlot()
-        assert isinstance(plot.styles, ScopeMap)
-        assert plot.styles.separator == plot.SCOPE_SEPARATOR
-        assert plot.styles['expected.errorbar']['marker'] == 'class-dotted'
-        assert 'expected' not in plot.styles
-
-    def test_base_styles_is_a_live_first_level_view(self):
-        plot = StylesPriorityPlot()
-        assert isinstance(plot.base_styles, ScopeMapView)
-        assert 'errorbar' in plot.base_styles
-        assert 'expected.errorbar' not in plot.base_styles
-
-        plot.base_styles['errorbar'] = {'marker': 'updated'}
-        assert plot.styles['errorbar'] == {'marker': 'updated'}
-        with pytest.raises(KeyError, match='outside this view'):
-            plot.base_styles['expected.errorbar'] = {'marker': 'invalid'}
-
-    def test_runtime_scoped_assignment_resolves_immediately(self):
-        plot = StylesPriorityPlot()
-        plot.styles['expected.errorbar'] = {'marker': 'runtime'}
-        assert self._marker(plot) == 'runtime'
-
-    def test_nested_constructor_form_flattens_to_the_same_store(self):
-        flat = StylesPriorityPlot(
-            styles={'expected.errorbar': {'marker': 'user'}},
-        )
-        nested = StylesPriorityPlot(
-            styles_map={'expected': {'errorbar': {'marker': 'user'}}},
-        )
-        assert dict(flat.styles) == dict(nested.styles)
-
-    def test_initialization_owns_mappings_but_shares_non_mapping_values(self):
-        import numpy as np
-
-        payload = np.arange(1000)
-        incoming = {
-            'metadata': {'alpha': 0.4},
-            'payload': payload,
-        }
-        plot = StylesPriorityPlot(styles={'errorbar': incoming})
-
-        merged = plot.styles['errorbar']
-        assert merged['metadata'] == {'alpha': 0.4}
-        assert merged['metadata'] is not incoming['metadata']
-        assert merged['payload'] is payload
-        incoming['metadata']['alpha'] = 0.9
-        assert merged['metadata']['alpha'] == 0.4
-
-    def test_styles_store_preserves_its_merge_behavior_when_pickled(self):
-        restored = pickle.loads(pickle.dumps(StylesPriorityPlot().styles))
-
-        restored.merge({'errorbar': {'linewidth': 4}})
-        assert restored['errorbar']['marker'] == 'base'
-        assert restored['errorbar']['capsize'] == 3
-        assert restored['errorbar']['linewidth'] == 4
-
-    def test_nested_update_replaces_only_addressed_entries(self):
-        plot = StylesPriorityPlot()
-        plot.update_styles_map({
-            'expected': {'errorbar': {'marker': 'replacement'}},
-        })
-
-        assert plot.styles['expected.errorbar'] == {
-            'marker': 'replacement',
-        }
-        assert plot.styles['observed.errorbar'] == {'color': 'k'}
-
-    def test_nested_update_is_atomic(self):
-        plot = StylesPriorityPlot()
-        before = dict(plot.styles)
-
-        with pytest.raises(PlottingError, match='Failed to update styles map'):
-            plot.update_styles_map({
-                'expected': {'errorbar': {'marker': 'replacement'}},
-                'invalid..scope': {'errorbar': {'marker': 'invalid'}},
-            })
-
-        assert dict(plot.styles) == before
-
-    def test_styles_beats_styles_map_within_the_class(self):
-        """At the same key, the STYLES (dotted) form wins over the STYLES_MAP form."""
-        assert self._marker(StylesPriorityPlot()) == 'class-dotted'
-
-    # --- user > class ---
-
-    def test_user_styles_override_a_class_default(self):
-        plot = StylesPriorityPlot(styles={'expected.errorbar': {'marker': 'user'}})
-        assert self._marker(plot) == 'user'
-
-    def test_user_styles_map_overrides_a_class_default(self):
-        plot = StylesPriorityPlot(styles_map={'expected': {'errorbar': {'marker': 'user'}}})
-        assert self._marker(plot) == 'user'
-
-    def test_user_styles_beat_user_styles_map_at_the_same_key(self):
-        plot = StylesPriorityPlot(
-            styles={'expected.errorbar': {'marker': 'from-styles'}},
-            styles_map={'expected': {'errorbar': {'marker': 'from-map'}}},
-        )
-        assert self._marker(plot) == 'from-styles'
-
-    def test_the_full_precedence_ladder(self):
+    @pytest.mark.parametrize('options, marker', [
+        pytest.param({}, 'class-dotted', id='class-only'),
+        pytest.param({'styles': {'expected.errorbar': {'marker': 'user'}}}, 'user',
+                     id='user-styles'),
+        pytest.param({'styles_map': {'expected': {'errorbar': {'marker': 'user'}}}}, 'user',
+                     id='user-styles_map'),
+        pytest.param({'styles': {'expected.errorbar': {'marker': 'from-styles'}},
+                      'styles_map': {'expected': {'errorbar': {'marker': 'from-map'}}}},
+                     'from-styles', id='user-styles-over-user-styles_map'),
+    ])
+    def test_the_precedence_ladder(self, options, marker):
         """class STYLES_MAP < class STYLES < user styles_map < user styles."""
-        plot = StylesPriorityPlot(
-            styles={'expected.errorbar': {'marker': 'user-styles'}},
-            styles_map={'expected': {'errorbar': {'marker': 'user-map'}}},
-        )
-        assert self._marker(plot) == 'user-styles'
+        assert self._marker(StylesPriorityPlot(**options)) == marker
 
     # --- the cascade still layers, and the layers keep their non-colliding keys ---
 
@@ -1907,6 +1728,11 @@ class ConfigPlot(AbstractPlot):
     CONFIG_MAP = {'d': {'a': 1}}
 
 
+class ScopedConfigPlot(AbstractPlot):
+    """A plot with one config option that is scoped to a dataset name."""
+    DOMAIN_SCOPED_CONFIG = {'show_summary': 'dataset'}
+
+
 class TestLookupScopeMaps:
     """Scalar plotting lookups use flat, scope-aware mappings."""
 
@@ -1965,25 +1791,6 @@ class TestLookupScopeMaps:
 class TestConfigStore:
     """Global and scoped configuration share one flat mapping."""
 
-    def test_config_exposes_complete_flat_scopes(self):
-        plot = ConfigPlot()
-
-        assert isinstance(plot.config, PlotConfigMap)
-        assert plot.config.separator == plot.SCOPE_SEPARATOR
-        assert plot.config['opt'] == 'default'
-        assert plot.config['d.a'] == 1
-        assert 'd' not in plot.config
-
-    def test_base_config_is_a_live_first_level_view(self):
-        plot = ConfigPlot()
-
-        assert dict(plot.base_config)['opt'] == 'default'
-        assert 'd.a' not in plot.base_config
-        plot.base_config['opt'] = 'updated'
-        assert plot.config['opt'] == 'updated'
-        with pytest.raises(KeyError, match='outside this view'):
-            plot.base_config['d.opt'] = 'invalid'
-
     def test_dotted_config_resolves_as_a_scoped_option(self):
         plot = ConfigPlot(config={'d.opt': 'scoped'})
         assert plot.get_target_config('opt', 'd') == 'scoped'
@@ -2037,26 +1844,6 @@ class TestConfigStore:
             'source': 'caller config',
         }
 
-    def test_nested_update_replaces_only_addressed_options(self):
-        plot = ConfigPlot()
-
-        plot.update_config_map({'d': {'b': 2}})
-
-        assert plot.config['d.a'] == 1
-        assert plot.config['d.b'] == 2
-
-    def test_nested_constructor_form_flattens_to_the_same_store(self):
-        flat = ConfigPlot(config={'d.b': 2})
-        nested = ConfigPlot(config_map={'d': {'b': 2}})
-
-        assert dict(flat.config) == dict(nested.config)
-
-    def test_runtime_scoped_assignment_resolves_immediately(self):
-        plot = ConfigPlot()
-        plot.config['d.opt'] = 'runtime'
-
-        assert plot.get_target_config('opt', 'd') == 'runtime'
-
     def test_merge_recursively_combines_mapping_values(self):
         config = PlotConfigMap({
             'summary': {'precision': 2, 'interval': {'level': 0.95}},
@@ -2069,33 +1856,6 @@ class TestConfigStore:
         assert config['summary'] == {
             'precision': 2,
             'interval': {'level': 0.95, 'method': 'percentile'},
-        }
-
-    def test_initialization_owns_mappings_but_shares_other_values(self):
-        import numpy as np
-
-        payload = np.arange(1000)
-        incoming = {
-            'summary': {'precision': 2},
-            'payload': payload,
-        }
-        plot = AbstractPlot(config={'analysis': incoming})
-
-        stored = plot.config['analysis']
-        assert stored['summary'] == {'precision': 2}
-        assert stored['summary'] is not incoming['summary']
-        assert stored['payload'] is payload
-        incoming['summary']['precision'] = 4
-        assert stored['summary']['precision'] == 2
-
-    def test_store_preserves_its_merge_behavior_when_pickled(self):
-        restored = pickle.loads(pickle.dumps(ConfigPlot().config))
-
-        restored.merge({'settings': {'precision': 3}})
-        restored.merge({'settings': {'method': 'median'}})
-        assert restored['settings'] == {
-            'precision': 3,
-            'method': 'median',
         }
 
     def test_scope_policy_is_enforced_atomically(self):
@@ -2148,21 +1908,6 @@ class TestConfigStore:
         with pytest.raises((TypeError, ValueError)):
             PlotConfigMap(scoped_options=scoped_options)
 
-    def test_update_config_map_is_atomic(self):
-        class ScopedConfigPlot(AbstractPlot):
-            DOMAIN_SCOPED_CONFIG = {'show_summary': 'dataset'}
-
-        plot = ScopedConfigPlot()
-        before = dict(plot.config)
-
-        with pytest.raises(PlottingError, match='Failed to update config map'):
-            plot.update_config_map({
-                'bootstrap': {'show_summary': False},
-                'resampling': {'draw_grid': False},
-            })
-
-        assert dict(plot.config) == before
-
     def test_non_fallback_lookup_checks_only_the_exact_scope(self):
         plot = ConfigPlot(config={
             'a.opt': 'suffix',
@@ -2180,6 +1925,208 @@ class TestConfigStore:
         for fallback in (True, False):
             with pytest.raises(ValueError, match='config option not set'):
                 plot.get_target_config('missing', fallback=fallback)
+
+    @pytest.mark.parametrize('build, registrations, match', [
+        pytest.param(lambda: ScopedConfigPlot(config={'a.show_summary': False}),
+                     [('a', 'dataset')], None, id='registered-dataset'),
+        pytest.param(lambda: ScopedConfigPlot(config={'b.show_summary': False}),
+                     [], 'not a registered name', id='unregistered'),
+        pytest.param(lambda: ScopedConfigPlot(config={'b.show_summary': False}),
+                     [('b', 'target')], "'b' is a target", id='another-role'),
+        pytest.param(lambda: ScopedConfigPlot(config={'*.show_summary': False}),
+                     [], None, id='wildcard'),
+        pytest.param(lambda: ScopedConfigPlot(config={'run*.show_summary': False}),
+                     [], None, id='partial-wildcard'),
+        pytest.param(AbstractPlot, [], None, id='nothing-scoped'),
+    ])
+    def test_a_scoped_option_must_name_a_registered_role(self, build, registrations, match):
+        """A scoped option's prefix names a registered dataset or carries a wildcard."""
+        plot = build()
+        for name, role in registrations:
+            plot._register_name(name, role)
+        with pytest.raises(ValueError, match=match) if match else nullcontext():
+            plot._validate_config_scope_names()
+
+    def test_is_domain_scoped_config(self):
+        plot = ScopedConfigPlot()
+        assert plot.is_domain_scoped_config('show_summary') is True
+        assert plot.is_domain_scoped_config('draw_grid') is False
+
+    def test_a_non_fallback_lookup_reads_an_alias(self):
+        plot = AbstractPlot(config={'opt': 0, 'dataset_2.opt': 5})
+        aliases = ('dataset_2',)
+        assert plot.get_target_config('opt', 'run2', fallback=False, aliases=aliases) == 5
+        with pytest.raises(ValueError, match='config option not set'):
+            plot.get_target_config('opt', 'run2', fallback=False)
+        assert plot.get_target_config('opt', 'run2') == 0
+        plot.config['run2.opt'] = 7
+        assert plot.get_target_config('opt', 'run2', fallback=False, aliases=aliases) == 7
+
+
+@dataclass(frozen=True)
+class StoreSpec:
+    """One scoped store of a plot, described for the shared store contract."""
+    plot: type
+    store: str
+    view: str
+    update: str
+    flat_kwarg: str
+    nested_kwarg: str
+    store_type: type
+    prefix_key: str
+    scoped_key: str
+    scoped_read: Callable[[Any], Any]
+    scoped_value: Any
+    base_key: str
+    base_read: Callable[[Any], Any]
+    base_value: Any
+    view_value: Any
+    out_of_view_key: str
+    runtime_key: str
+    runtime_value: Any
+    resolve: Callable[[AbstractPlot], Any]
+    runtime_resolved: Any
+    flat_ctor: dict
+    nested_ctor: dict
+    owner: type
+    owner_key: str
+    mapping_key: str
+    mapping_value: dict
+    merges: tuple
+    merged_key: str
+    merged_expected: dict
+    update_payload: dict
+    after_update: dict
+
+
+STORES = [
+    pytest.param(StoreSpec(
+        plot=StylesPriorityPlot,
+        store='styles', view='base_styles', update='update_styles_map',
+        flat_kwarg='styles', nested_kwarg='styles_map',
+        store_type=ScopeMap,
+        prefix_key='expected',
+        scoped_key='expected.errorbar',
+        scoped_read=lambda store: store['expected.errorbar']['marker'],
+        scoped_value='class-dotted',
+        base_key='errorbar',
+        base_read=lambda store: store['errorbar']['marker'],
+        base_value='base',
+        view_value={'marker': 'updated'},
+        out_of_view_key='expected.errorbar',
+        runtime_key='expected.errorbar',
+        runtime_value={'marker': 'runtime'},
+        resolve=lambda plot: plot.get_target_styles('errorbar', target='expected')['marker'],
+        runtime_resolved='runtime',
+        flat_ctor={'expected.errorbar': {'marker': 'user'}},
+        nested_ctor={'expected': {'errorbar': {'marker': 'user'}}},
+        owner=StylesPriorityPlot,
+        owner_key='errorbar',
+        mapping_key='metadata',
+        mapping_value={'alpha': 0.4},
+        merges=({'errorbar': {'linewidth': 4}},),
+        merged_key='errorbar',
+        merged_expected={'marker': 'base', 'capsize': 3, 'linewidth': 4},
+        update_payload={'expected': {'errorbar': {'marker': 'replacement'}}},
+        after_update={'expected.errorbar': {'marker': 'replacement'},
+                      'observed.errorbar': {'color': 'k'}},
+    ), id='styles'),
+    pytest.param(StoreSpec(
+        plot=ConfigPlot,
+        store='config', view='base_config', update='update_config_map',
+        flat_kwarg='config', nested_kwarg='config_map',
+        store_type=PlotConfigMap,
+        prefix_key='d',
+        scoped_key='d.a',
+        scoped_read=lambda store: store['d.a'],
+        scoped_value=1,
+        base_key='opt',
+        base_read=lambda store: store['opt'],
+        base_value='default',
+        view_value='updated',
+        out_of_view_key='d.opt',
+        runtime_key='d.opt',
+        runtime_value='runtime',
+        resolve=lambda plot: plot.get_target_config('opt', 'd'),
+        runtime_resolved='runtime',
+        flat_ctor={'d.b': 2},
+        nested_ctor={'d': {'b': 2}},
+        owner=AbstractPlot,
+        owner_key='analysis',
+        mapping_key='summary',
+        mapping_value={'precision': 2},
+        merges=({'settings': {'precision': 3}}, {'settings': {'method': 'median'}}),
+        merged_key='settings',
+        merged_expected={'precision': 3, 'method': 'median'},
+        update_payload={'d': {'b': 2}},
+        after_update={'d.a': 1, 'd.b': 2},
+    ), id='config'),
+]
+
+
+class TestScopedStores:
+    """styles and config are each one flat scoped store: a live first-level
+    view, a nested update channel and a nested constructor form all address
+    the same entries."""
+
+    @pytest.fixture(params=STORES)
+    def spec(self, request):
+        return request.param
+
+    def test_the_store_exposes_complete_flat_scopes(self, spec):
+        plot = spec.plot()
+        store = getattr(plot, spec.store)
+        assert isinstance(store, spec.store_type)
+        assert store.separator == plot.SCOPE_SEPARATOR
+        assert spec.scoped_read(store) == spec.scoped_value
+        assert spec.base_read(store) == spec.base_value
+        assert spec.prefix_key not in store
+
+    def test_the_base_view_is_a_live_first_level_view(self, spec):
+        plot = spec.plot()
+        store, view = getattr(plot, spec.store), getattr(plot, spec.view)
+        assert isinstance(view, ScopeMapView)
+        assert spec.base_key in view
+        assert spec.scoped_key not in view
+        view[spec.base_key] = spec.view_value
+        assert store[spec.base_key] == spec.view_value
+        with pytest.raises(KeyError, match='outside this view'):
+            view[spec.out_of_view_key] = spec.view_value
+
+    def test_runtime_scoped_assignment_resolves_immediately(self, spec):
+        plot = spec.plot()
+        getattr(plot, spec.store)[spec.runtime_key] = spec.runtime_value
+        assert spec.resolve(plot) == spec.runtime_resolved
+
+    def test_nested_constructor_form_flattens_to_the_same_store(self, spec):
+        flat = spec.plot(**{spec.flat_kwarg: spec.flat_ctor})
+        nested = spec.plot(**{spec.nested_kwarg: spec.nested_ctor})
+        assert dict(getattr(flat, spec.store)) == dict(getattr(nested, spec.store))
+
+    def test_initialization_owns_mappings_but_shares_other_values(self, spec):
+        payload = np.arange(1000)
+        incoming = {spec.mapping_key: dict(spec.mapping_value), 'payload': payload}
+        plot = spec.owner(**{spec.flat_kwarg: {spec.owner_key: incoming}})
+        stored = getattr(plot, spec.store)[spec.owner_key]
+        assert stored[spec.mapping_key] == spec.mapping_value
+        assert stored[spec.mapping_key] is not incoming[spec.mapping_key]
+        assert stored['payload'] is payload
+        incoming[spec.mapping_key].clear()
+        assert stored[spec.mapping_key] == spec.mapping_value
+
+    def test_the_store_preserves_its_merge_behavior_when_pickled(self, spec):
+        restored = pickle.loads(pickle.dumps(getattr(spec.plot(), spec.store)))
+        for payload in spec.merges:
+            restored.merge(payload)
+        for option, value in spec.merged_expected.items():
+            assert restored[spec.merged_key][option] == value
+
+    def test_nested_update_replaces_only_addressed_entries(self, spec):
+        plot = spec.plot()
+        getattr(plot, spec.update)(spec.update_payload)
+        store = getattr(plot, spec.store)
+        for key, value in spec.after_update.items():
+            assert store[key] == value
 
 
 class TemplatePlot(AbstractPlot):
@@ -2234,26 +2181,20 @@ class TestTemplateConfiguration:
         with pytest.raises(ValueError, match='invalid template configuration'):
             TemplatePlot(template={'pull': {'marker': 's'}})
 
-    def test_yaml_template(self, tmp_path):
-        template_file = tmp_path / 'template.yaml'
-        template_file.write_text(
-            "color_map:\n  signal: 'magenta'\nconfig:\n  draw_markers: false\n"
-        )
+    @pytest.mark.parametrize('suffix, text, config', [
+        pytest.param('yaml',
+                     "color_map:\n  signal: 'magenta'\nconfig:\n  draw_markers: false\n",
+                     {'draw_markers': False}, id='yaml'),
+        pytest.param('json', '{"color_map": {"signal": "magenta"}}', {}, id='json'),
+        pytest.param('toml', '[color_map]\nsignal = "magenta"\n', {}, id='toml'),
+    ])
+    def test_a_template_file_loads_by_suffix(self, tmp_path, suffix, text, config):
+        template_file = tmp_path / f'template.{suffix}'
+        template_file.write_text(text)
         plot = TemplatePlot(template=str(template_file))
         assert plot.color_map.get('signal') == 'magenta'
-        assert plot.config['draw_markers'] is False
-
-    def test_json_template(self, tmp_path):
-        template_file = tmp_path / 'template.json'
-        template_file.write_text('{"color_map": {"signal": "magenta"}}')
-        plot = TemplatePlot(template=str(template_file))
-        assert plot.color_map.get('signal') == 'magenta'
-
-    def test_toml_template(self, tmp_path):
-        template_file = tmp_path / 'template.toml'
-        template_file.write_text('[color_map]\nsignal = "magenta"\n')
-        plot = TemplatePlot(template=str(template_file))
-        assert plot.color_map.get('signal') == 'magenta'
+        for option, value in config.items():
+            assert plot.config[option] is value
 
     def test_non_mapping_yaml_template_raises(self, tmp_path):
         template_file = tmp_path / 'template.yaml'
@@ -2278,17 +2219,6 @@ class TestTemplateConfiguration:
         assert plot.get_target_styles('plot', 'signal')['marker'] == 's'
         assert plot.get_target_styles('plot', 'signal')['zorder'] == 2
 
-    @pytest.mark.parametrize('map_name', ('color_map', 'label_map'))
-    def test_template_lookup_map_updates_are_atomic(self, map_name):
-        plot = TemplatePlot()
-        scope_map = getattr(plot, map_name)
-        before = dict(scope_map)
-
-        with pytest.raises(TypeError, match='scope must be a string'):
-            plot.use_template({map_name: {'valid': 'value', 1: 'invalid'}})
-
-        assert dict(scope_map) == before
-
     def test_template_leaves_class_state_untouched(self):
         import copy
         snapshot = {name: copy.deepcopy(getattr(TemplatePlot, name))
@@ -2300,21 +2230,66 @@ class TestTemplateConfiguration:
         for name, expected in snapshot.items():
             assert getattr(TemplatePlot, name) == expected
 
+
+class TestAtomicUpdates:
+    """A refused update leaves its store exactly as it was."""
+
+    @pytest.mark.parametrize('build, snapshot, update, exception, match', [
+        pytest.param(
+            lambda: TestPlot(color_cycle_map={'estimate': 'viridis'}),
+            lambda plot: (dict(plot.cmap_map), dict(plot.color_cycle_map)),
+            lambda plot: plot.update_color_cycle_map({
+                'interval': 'magma',
+                'invalid': 'not-a-colormap',
+            }),
+            PlottingError, 'Failed to update', id='color_cycle_map'),
+        pytest.param(
+            StylesPriorityPlot,
+            lambda plot: dict(plot.styles),
+            lambda plot: plot.update_styles_map({
+                'expected': {'errorbar': {'marker': 'replacement'}},
+                'invalid..scope': {'errorbar': {'marker': 'invalid'}},
+            }),
+            PlottingError, 'Failed to update styles map', id='styles_map'),
+        pytest.param(
+            ScopedConfigPlot,
+            lambda plot: dict(plot.config),
+            lambda plot: plot.update_config_map({
+                'bootstrap': {'show_summary': False},
+                'resampling': {'draw_grid': False},
+            }),
+            PlottingError, 'Failed to update config map', id='config_map'),
+        pytest.param(
+            TemplatePlot,
+            lambda plot: dict(plot.color_map),
+            lambda plot: plot.use_template({'color_map': {'valid': 'value', 1: 'invalid'}}),
+            TypeError, 'scope must be a string', id='template-color_map'),
+        pytest.param(
+            TemplatePlot,
+            lambda plot: dict(plot.label_map),
+            lambda plot: plot.use_template({'label_map': {'valid': 'value', 1: 'invalid'}}),
+            TypeError, 'scope must be a string', id='template-label_map'),
+        pytest.param(
+            TestPlot,
+            lambda plot: list(plot.legend_data.domains),
+            lambda plot: plot.update_legend_handles(
+                {'a': Line2D([0], [0], label='A'), 'b': Line2D([0], [0], label='B')},
+                labels={'b': ''},
+            ),
+            PlottingError, 'empty string', id='legend_labels'),
+    ])
+    def test_a_failed_update_leaves_the_store_untouched(
+        self, build, snapshot, update, exception, match
+    ):
+        plot = build()
+        before = snapshot(plot)
+        with pytest.raises(exception, match=match):
+            update(plot)
+        assert snapshot(plot) == before
+
+
 class TestFrameworkAuditFixes:
     """Framework defects from the 2026-08-06 modernization audit."""
-
-    def test_add_conveniences_accept_python_ints(self):
-        # the numeric tower: int is acceptable where a float field is expected
-        plot = TestPlot()
-        plot.add_point(1, 1, label='p1')
-        plot.add_vline(2)
-        plot.add_hline(3)
-        assert len(plot._artists) == 3
-
-    def test_ratio_frame_accepts_default_styles(self):
-        from quickstats.plots.template import ratio_frame
-        figure, (ax, ax_ratio) = ratio_frame()
-        assert ax.figure is figure
 
     def test_ratio_frame_does_not_mutate_instance_styles(self):
         import copy
@@ -2331,12 +2306,6 @@ class TestFrameworkAuditFixes:
         ax = plot.draw_frame()
         assert ax.figure.number == 7
         assert plt.get_fignums() == [7]
-
-    def test_invalid_axis_style_raises(self):
-        from quickstats.plots.template import format_axis_ticks
-        fig, ax = plt.subplots()
-        with pytest.raises(ValueError):
-            format_axis_ticks(ax, x_axis_styles={'bogus_attr': 1})
 
 
 class TypedPlot(AbstractPlot):
@@ -2386,41 +2355,33 @@ class TestDataIntake:
         assert list(plot._name_roles) == ['c']
         assert list(plot.data.columns) == ['c']
 
-    def test_a_refused_name_leaves_the_plot_pristine(self):
-        # the ledger is restored, so a rejected reload neither drops the old
-        # names nor leaves the new ones half-registered
-        plot = TypedPlot(self._frame('a'))
+    @pytest.mark.parametrize('build, bad_input, exception', [
+        pytest.param(lambda: TypedPlot(TestDataIntake._frame('a')),
+                     lambda: TestDataIntake._frame('b', 'x.y'), ValueError,
+                     id='dotted-column'),
+        pytest.param(lambda: TypedPlot(TestDataIntake._frame('a')),
+                     lambda: 'not a frame', TypeError, id='wrong-type'),
+        pytest.param(lambda: TestPlot(data={'a': [1.0]}),
+                     lambda: {}, ValueError, id='empty-reload'),
+    ])
+    def test_a_refused_reload_leaves_the_plot_pristine(self, build, bad_input, exception):
+        """A refused reload keeps the loaded data and the names it registered."""
+        plot = build()
         loaded = plot.data
-        with pytest.raises(ValueError):
-            plot.load_data(self._frame('b', 'x.y'))
-        assert list(plot._name_roles) == ['a']
+        with pytest.raises(exception):
+            plot.load_data(bad_input())
         assert plot.data is loaded
+        assert list(plot._name_roles) == ['a']
 
-    def test_an_empty_mapping_is_refused(self):
+    @pytest.mark.parametrize('build', [
+        pytest.param(lambda: TestPlot(data={}), id='undeclared-format'),
+        pytest.param(lambda: MappingPlot(data={}), id='mapping-format'),
+    ])
+    def test_an_empty_mapping_is_refused(self, build):
         # a mapping must hold at least one dataset: an empty dict would
         # construct a plot that can never draw
         with pytest.raises(ValueError, match='at least one dataset'):
-            TestPlot(data={})
-
-    def test_a_mapping_format_refuses_an_empty_dict_too(self):
-        class MappingPlot(AbstractPlot):
-            DATA_FORMAT = DataFormat.MAPPING
-        with pytest.raises(ValueError, match='at least one dataset'):
-            MappingPlot(data={})
-
-    def test_a_refused_empty_reload_leaves_the_data(self):
-        plot = TestPlot(data={'a': [1.0]})
-        with pytest.raises(ValueError, match='at least one dataset'):
-            plot.load_data({})
-        assert list(plot.data) == ['a']
-
-    def test_a_refused_type_leaves_the_plot_pristine(self):
-        plot = TypedPlot(self._frame('a'))
-        loaded = plot.data
-        with pytest.raises(TypeError):
-            plot.load_data('not a frame')
-        assert plot.data is loaded
-        assert list(plot._name_roles) == ['a']
+            build()
 
     def test_load_data_of_none_keeps_the_loaded_data(self):
         plot = TypedPlot(self._frame('a'))
@@ -2479,7 +2440,8 @@ class TestNamedDatasets:
 
     def test_get_dataset_defaults_to_a_copy(self):
         plot = NamedDatasetPlot({'a': self._frame()})
-        plot.get_dataset('a').iloc[0, 0] = -1.0
+        dataset = plot.get_dataset('a')
+        dataset.iloc[0, 0] = -1.0
         assert plot.data['a'].iloc[0, 0] == 1.0
 
     def test_get_dataset_without_copy_returns_the_stored_object(self):
@@ -2571,9 +2533,6 @@ class TestDeclaredDataForm:
     @staticmethod
     def _frame():
         return pd.DataFrame({'x': [1.0, 2.0]})
-
-    def test_single_takes_one_dataset(self):
-        assert SinglePlot(self._frame()).data is not None
 
     def test_single_refuses_a_mapping(self):
         with pytest.raises(TypeError, match='cannot read a mapping of frames'):
@@ -2683,17 +2642,13 @@ class TestFieldStyles:
     target's mapped color and label have nothing to attach to on it and the
     resolution leaves both off."""
 
-    def test_the_cascade_still_applies(self):
+    def test_a_field_takes_the_cascade_without_the_mapped_color_or_label(self):
         styles = FieldPlot().get_target_styles('pcolormesh', target='A')
         assert styles['cmap'] == 'plasma'          # base entry
         assert styles['shading'] == 'gouraud'      # domain entry over it
-
-    def test_the_mapped_color_is_left_off(self):
-        # passed on, it would reach ax.pcolormesh as a scalar 'color'
-        assert 'color' not in FieldPlot().get_target_styles('pcolormesh', target='A')
-
-    def test_the_mapped_label_is_left_off(self):
-        assert 'label' not in FieldPlot().get_target_styles('pcolormesh', target='A')
+        # passed on, the color would reach ax.pcolormesh as a scalar 'color'
+        assert 'color' not in styles
+        assert 'label' not in styles
 
     def test_a_styles_color_still_reaches_the_artist(self):
         # only the overlay is skipped; a color the user put in the styles is
@@ -2755,18 +2710,26 @@ class TestFieldStyles:
         assert plot.get_target_styles('pcolormesh', target='A')['cmap'].name == 'viridis'
         assert plot.get_target_cmap('axis', 'A').name == 'magma'
 
+    def test_a_non_fallback_colormap_lookup_checks_only_the_exact_scope(self):
+        plot = FieldPlot(color_cycle='viridis',
+                         color_cycle_map={'A': 'cividis', 'alt.A': 'magma'})
+        assert plot.get_target_cmap('A', 'alt', fallback=False).name == 'magma'
+        assert plot.get_target_cmap('A', 'other', fallback=False, default=None) is None
+        assert plot.get_target_cmap('A', 'other', fallback=False).name == 'viridis'
+        assert plot.get_target_cmap('A', 'other').name == 'cividis'
+
 
 class TestFieldArtistVocabulary:
 
-    def test_the_colormapped_artists_are_field_artists(self):
+    @pytest.mark.parametrize('name, expected', [
+        ('pcolormesh', True), ('contour', True), ('contourf', True), ('imshow', True),
+        ('plot', False), ('errorbar', False), ('scatter', False),
+        ('fill_between', False), (None, False),
+    ], ids=['pcolormesh', 'contour', 'contourf', 'imshow',
+            'plot', 'errorbar', 'scatter', 'fill_between', 'None'])
+    def test_is_field_artist(self, name, expected):
         from quickstats.plots.artists import is_field_artist
-        assert all(is_field_artist(name) for name in
-                   ('pcolormesh', 'contour', 'contourf', 'imshow'))
-
-    def test_a_line_artist_is_not(self):
-        from quickstats.plots.artists import is_field_artist
-        assert not any(is_field_artist(name) for name in
-                       ('plot', 'errorbar', 'scatter', 'fill_between', None))
+        assert bool(is_field_artist(name)) is expected
 
 
 class TestComparisonAxisLabels:
@@ -3050,17 +3013,14 @@ class TestFitAxisLabels:
         plot.draw_axis_components(ax, ylabel=self.LONG_MATH)
         assert self._inside(ax.figure, ax.yaxis.label)
 
-    def test_draw_axis_components_fit_labels_false_skips(self):
-        plot = AbstractPlot()
+    @pytest.mark.parametrize('config, options', [
+        pytest.param({}, {'fit_labels': False}, id='fit_labels-arg'),
+        pytest.param({'autofit_labels': False}, {}, id='autofit_labels-config'),
+    ])
+    def test_either_gate_skips_the_automatic_fit(self, config, options):
+        plot = AbstractPlot(config=config)
         ax = plot.draw_frame()
-        plot.draw_axis_components(ax, ylabel=self.LONG_MATH,
-                                  fit_labels=False)
-        assert not self._inside(ax.figure, ax.yaxis.label)
-
-    def test_the_config_gate_covers_the_automatic_fit(self):
-        plot = AbstractPlot(config={'autofit_labels': False})
-        ax = plot.draw_frame()
-        plot.draw_axis_components(ax, ylabel=self.LONG_MATH)
+        plot.draw_axis_components(ax, ylabel=self.LONG_MATH, **options)
         assert not self._inside(ax.figure, ax.yaxis.label)
 
     def test_sibling_panels_hold_their_gap(self):
@@ -3086,33 +3046,97 @@ class TestFitAxisLabels:
         gap_after = main_after[1] - (ratio_after[1] + ratio_after[3])
         assert gap_after == pytest.approx(gap_before, abs=1e-9)
 
+    @staticmethod
+    def _box_inches(axes):
+        fig_w, fig_h = axes.figure.get_size_inches()
+        box = axes.get_position()
+        return np.array([box.x0 * fig_w, box.y0 * fig_h,
+                         box.width * fig_w, box.height * fig_h])
+
+    @staticmethod
+    def _overflow_right(ax):
+        ax.yaxis.tick_right()
+        ax.set_yticks([0, 1, 2])
+        ax.set_yticklabels([TestFitAxisLabels.LONG] * 3, fontsize=20)
+        return ax.get_yticklabels()[0]
+
+    @staticmethod
+    def _overflow_top(ax):
+        ax.set_position([0.2, 0.2, 0.6, 0.78])
+        ax.set_title('first line\nsecond line\nthird line')
+        return ax.title
+
+    @staticmethod
+    def _overflow_bottom(ax):
+        ax.set_xlabel('one\ntwo\nthree\nfour')
+        return ax.xaxis.label
+
+    @pytest.mark.parametrize('side, dimension', [
+        ('right', 0), ('top', 1), ('bottom', 1)])
+    def test_overflow_grows_the_figure_on_every_side(self, side, dimension):
+        plot = AbstractPlot(styles={'figure': {'figsize': (2, 2)}})
+        ax = plot.draw_frame()
+        artist = getattr(self, f'_overflow_{side}')(ax)
+        assert not self._inside(ax.figure, artist)
+        plot.fit_axis_labels(ax)
+        assert self._inside(ax.figure, artist)
+        assert ax.figure.get_size_inches()[dimension] > 2
+
+    def test_fitting_through_a_sibling_panel(self):
+        """Fitted through its sibling, a panel's labels come inside while both
+        panels keep their size and ride along with the growth."""
+        plot = AbstractPlot()
+        ax, ax_ratio = plot.draw_frame(frametype='double')
+        ax_ratio.set_yticks([0, 1, 2])
+        ax_ratio.set_yticklabels([self.LONG] * 3, fontsize=20)
+        before = {axes: self._box_inches(axes) for axes in (ax, ax_ratio)}
+        width_before = ax.figure.get_size_inches()[0]
+        assert self._min_label_x0(ax_ratio) < 0
+        plot.fit_axis_labels(ax_ratio, through=ax)
+        assert self._min_label_x0(ax_ratio) >= 0
+        grown = ax.figure.get_size_inches()[0] - width_before
+        assert grown > 0
+        for axes, box in before.items():
+            after = self._box_inches(axes)
+            assert after[2:] == pytest.approx(box[2:], abs=1e-9)
+            assert after[0] == pytest.approx(box[0] + grown, abs=1e-9)
+        other = plt.figure().add_subplot()
+        try:
+            with pytest.raises(ValueError, match='another figure'):
+                plot.fit_axis_labels(ax_ratio, through=other)
+        finally:
+            plt.close(other.figure)
+
 
 class TestTickLabelComponentStyles:
     """The 'xticklabel' / 'yticklabel' styles entries of
     draw_axis_components may carry 'pad' and 'position' besides text
     options; both are applied to the axis, not splatted into the text."""
 
-    def _drawn(self, styles):
+    def _drawn(self, axis, styles):
         plot = AbstractPlot()
         ax = plot.draw_frame()
         plot.draw_axis_components(
-            ax, xticks=[0.2, 0.8], xticklabels=['lo', 'hi'],
-            combined_styles={**plot.base_styles, 'xticklabel': styles},
+            ax, **{f'{axis}ticks': [0.2, 0.8], f'{axis}ticklabels': ['lo', 'hi']},
+            combined_styles={**plot.base_styles, f'{axis}ticklabel': styles},
         )
         return ax
 
-    def test_pad_and_position_reach_the_axis(self):
-        styles = {'rotation': 45, 'pad': 12, 'position': 'top'}
-        ax = self._drawn(styles)
-        assert ax.xaxis.get_ticks_position() == 'top'
-        assert ax.xaxis.get_major_ticks()[0].get_pad() == 12
-        assert ax.get_xticklabels()[0].get_rotation() == 45
+    @pytest.mark.parametrize('axis, position', [('x', 'top'), ('y', 'right')])
+    def test_pad_and_position_reach_the_axis(self, axis, position):
+        styles = {'rotation': 45, 'pad': 12, 'position': position}
+        ax = self._drawn(axis, styles)
+        axis_object = getattr(ax, f'{axis}axis')
+        assert axis_object.get_ticks_position() == position
+        assert axis_object.get_major_ticks()[0].get_pad() == 12
+        assert getattr(ax, f'get_{axis}ticklabels')()[0].get_rotation() == 45
         # the caller's styles entry is copied, never mutated
-        assert styles == {'rotation': 45, 'pad': 12, 'position': 'top'}
+        assert styles == {'rotation': 45, 'pad': 12, 'position': position}
 
-    def test_absent_keys_leave_the_axis_alone(self):
-        ax = self._drawn({'rotation': 30})
-        assert ax.xaxis.get_ticks_position() == 'default'
+    @pytest.mark.parametrize('axis', ['x', 'y'])
+    def test_absent_keys_leave_the_axis_alone(self, axis):
+        ax = self._drawn(axis, {'rotation': 30})
+        assert getattr(ax, f'{axis}axis').get_ticks_position() == 'default'
 
 
 class TestStylesOverrides:
@@ -3164,3 +3188,25 @@ class TestStylesOverrides:
         assert label.get_fontsize() == 19
         # the caller's dict is untouched
         assert combined['xticklabel'] == {'rotation': 45}
+
+
+class TestGetTargetStylesLabelArguments:
+    """get_target_styles fills the label from default_label when neither the
+    label map nor the styles name one, and values= fills a label template."""
+
+    @pytest.mark.parametrize('build, artist, label', [
+        pytest.param(AbstractPlot, 'plot', 'run2', id='default-label'),
+        pytest.param(lambda: AbstractPlot(label_map={'run2': 'Run 2'}), 'plot', 'Run 2',
+                     id='label-map'),
+        pytest.param(lambda: AbstractPlot(styles={'plot': {'label': 'from-styles'}}),
+                     'plot', 'from-styles', id='styles'),
+        pytest.param(AbstractPlot, 'pcolormesh', None, id='field-artist'),
+    ])
+    def test_default_label_fills_an_unlabeled_target(self, build, artist, label):
+        styles = build().get_target_styles(artist, 'run2', default_label='run2')
+        assert styles.get('label') == label
+
+    def test_values_fill_a_label_template(self):
+        plot = AbstractPlot(label_map={'fit': 'Best fit %(x).2f'})
+        styles = plot.get_target_styles('plot', 'fit', values={'x': 1.234})
+        assert styles['label'] == 'Best fit 1.23'

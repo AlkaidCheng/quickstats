@@ -5,7 +5,6 @@ matplotlib.use('Agg')
 import numpy as np
 import pandas as pd
 import pytest
-import matplotlib.pyplot as plt
 from matplotlib.transforms import IdentityTransform
 
 from quickstats.plots import Likelihood1DPlot
@@ -21,12 +20,6 @@ def scan():
 def nll():
     x = np.linspace(-3, 3, 61)
     return pd.DataFrame({'mu': x, 'qmu': x ** 2})
-
-
-@pytest.fixture(autouse=True)
-def _close_figures():
-    yield
-    plt.close('all')
 
 
 class TestLevelLineCollisions:
@@ -90,11 +83,6 @@ def _scan(shift=0.0, curvature=1.0):
 class TestLevelIntervals:
     """Confidence/sigma intervals stored per dataset."""
 
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        plt.close('all')
-
     def test_multi_dataset_draw_retains_every_datasets_intervals(self):
         plot = Likelihood1DPlot({'A': _scan(), 'B': _scan(shift=0.5, curvature=1.4)})
         plot.draw('mu', datasets=['A', 'B'], draw_level_intervals=True, xlabel='mu')
@@ -116,12 +104,6 @@ class TestLevelIntervals:
         plot.draw('mu', datasets=['A', 'B'], draw_level_intervals=True, xlabel='mu')
         plot.draw('mu', datasets=['A'], draw_level_intervals=True, xlabel='mu')
         assert sorted(plot.intervals_map) == ['A']
-
-
-@pytest.fixture(autouse=True)
-def close_figures():
-    yield
-    plt.close('all')
 
 
 class TestYLabel:

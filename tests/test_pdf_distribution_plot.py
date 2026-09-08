@@ -22,6 +22,7 @@ from matplotlib.container import BarContainer, ErrorbarContainer
 from quickstats.plots import PdfDistributionPlot
 from quickstats.plots.core import ErrorDisplayFormat
 from quickstats.plots.pdf_distribution_plot import PdfPlotType
+from tests.helpers import legend_texts
 
 
 def _data(x, y, **err):
@@ -295,26 +296,21 @@ class TestLegendOrder:
         return PdfDistributionPlot({'A': {'x': x, 'y': y},
                                     'B': {'x': x, 'y': 0.5 * y}})
 
-    @staticmethod
-    def _legend_texts(ax):
-        legend = ax.get_legend()
-        return [t.get_text() for t in legend.get_texts()] if legend else []
-
     def test_a_caller_order_applies_verbatim(self):
         plot = self._two_dataset_plot()
         ax = plot.draw(legend_order=['B', 'A'])
-        assert self._legend_texts(ax) == ['B', 'A']
+        assert legend_texts(ax) == ['B', 'A']
 
     def test_a_caller_order_prunes(self):
         plot = self._two_dataset_plot()
         ax = plot.draw(legend_order=['B'])
-        assert self._legend_texts(ax) == ['B']
+        assert legend_texts(ax) == ['B']
         assert len(ax.lines) >= 2
 
     def test_the_default_order_is_the_drawn_datasets(self):
         plot = self._two_dataset_plot()
         ax = plot.draw()
-        assert self._legend_texts(ax) == ['A', 'B']
+        assert legend_texts(ax) == ['A', 'B']
 
 
 class TestDatasetSurface:
@@ -383,11 +379,6 @@ class TestDomainScopedStyles:
     """The draw artists resolve per-dataset styles and mapped colors through
     the framework: color_map, '<dataset>.<artist>' styles entries and
     styles_map scopes all reach them."""
-
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        plt.close('all')
 
     @staticmethod
     def _data():

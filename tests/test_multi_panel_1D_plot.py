@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 
 from quickstats.plots import MultiPanel1DPlot
+from tests.helpers import legend_texts
 
 
 @pytest.fixture
@@ -21,13 +22,6 @@ def frame():
     return pd.DataFrame({'x': [1.0, 2.0, 3.0],
                          'y': [1.0, 4.0, 9.0],
                          'z': [2.0, 3.0, 4.0]})
-
-
-@pytest.fixture(autouse=True)
-def _close():
-    yield
-    import matplotlib.pyplot as plt
-    plt.close('all')
 
 
 class TestPanelModel:
@@ -74,13 +68,6 @@ class TestPanelModel:
         assert len(axes[0].lines) == 2 and len(axes[1].lines) == 1
 
 
-def _legend_texts(ax):
-    legend = ax.get_legend()
-    if legend is None:
-        return []
-    return [text.get_text() for text in legend.get_texts()]
-
-
 class TestPanelLegends:
     """Each panel legends its own labeled entries by default; an explicit
     legend_order restricts and orders the entries on every panel."""
@@ -88,15 +75,15 @@ class TestPanelLegends:
     def test_default_draw_legends_every_panel(self, frame):
         plot = MultiPanel1DPlot({'a': frame, 'b': frame})
         axes = plot.draw('x', ['y', 'z'])
-        assert _legend_texts(axes[0]) == ['a', 'b']
-        assert _legend_texts(axes[1]) == ['a', 'b']
+        assert legend_texts(axes[0]) == ['a', 'b']
+        assert legend_texts(axes[1]) == ['a', 'b']
 
     def test_label_map_labels_panel_entries(self, frame):
         plot = MultiPanel1DPlot({'a': frame, 'b': frame},
                                 label_map={'a': 'Dataset A', 'b': 'Dataset B'})
         axes = plot.draw('x', ['y', 'z'], datasets=['a'])
-        assert _legend_texts(axes[0]) == ['Dataset A']
-        assert _legend_texts(axes[1]) == ['Dataset A']
+        assert legend_texts(axes[0]) == ['Dataset A']
+        assert legend_texts(axes[1]) == ['Dataset A']
 
     def test_a_panel_scoped_color_reaches_one_panel_only(self, frame):
         plot = MultiPanel1DPlot({'a': frame},
@@ -108,8 +95,8 @@ class TestPanelLegends:
     def test_explicit_legend_order(self, frame):
         plot = MultiPanel1DPlot({'a': frame, 'b': frame})
         axes = plot.draw('x', ['y', 'z'], legend_order=['b', 'a'])
-        assert _legend_texts(axes[0]) == ['b', 'a']
-        assert _legend_texts(axes[1]) == ['b', 'a']
+        assert legend_texts(axes[0]) == ['b', 'a']
+        assert legend_texts(axes[1]) == ['b', 'a']
 
 
 class TestPerPanelValidation:

@@ -12,12 +12,6 @@ from quickstats.plots.template import format_axis_ticks, multirow_frame
 class TestMultirowFrameFigures:
     """multirow_frame must not disturb the caller's other figures."""
 
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        plt.close('all')
-        yield
-        plt.close('all')
-
     def test_creating_a_frame_does_not_clear_the_previous(self):
         fig1, ax1 = multirow_frame(nrows=1)
         np.atleast_1d(ax1).ravel()[0].plot([0, 1], [0, 1])
@@ -39,12 +33,6 @@ class TestMultirowFrameFigures:
 
 class TestOffsetLabelFormatting:
     """Offset-label styling belongs only to the axes being formatted."""
-
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        plt.close('all')
-        yield
-        plt.close('all')
 
     def test_size_is_applied_before_the_offset_text_is_drawn(self):
         figure, axis = plt.subplots()

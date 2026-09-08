@@ -20,6 +20,7 @@ import pandas as pd
 import pytest
 
 from quickstats.plots.np_ranking_plot import NPRankingPlot
+from tests.helpers import legend_texts
 
 
 NP_LABELS = ['alpha_A', 'alpha_B', 'alpha_C']
@@ -66,13 +67,6 @@ def _impact_bar_count(ax):
     return sum(len(container) for container in ax.containers)
 
 
-def _legend_texts(ax):
-    legend = ax.get_legend()
-    if legend is None:
-        return set()
-    return {text.get_text() for text in legend.get_texts()}
-
-
 def _row_labels(ax_impact):
     """The drawn NP labels, bottom row first (tick order)."""
     return [t.get_text() for t in ax_impact.get_yticklabels() if t.get_text()]
@@ -81,12 +75,6 @@ def _row_labels(ax_impact):
 class TestNPRankingRender:
     """The structure of a drawn page: pull axis, impact twin axis, sigma
     lines, NP labels, the registry legend and the analysis label."""
-
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        import matplotlib.pyplot as plt
-        yield
-        plt.close('all')
 
     def test_draw_returns_a_pull_and_an_impact_axis(self):
         plotter = NPRankingPlot(_data())
@@ -133,7 +121,7 @@ class TestNPRankingRender:
 
     def test_legend_lists_the_standard_entries(self):
         ax_pull, _ = NPRankingPlot(_data()).draw()
-        texts = _legend_texts(ax_pull)
+        texts = set(legend_texts(ax_pull))
         for expected in ('Nuis. Param. Pull', '1 standard deviation',
                          'Prefit impact (correlated)',
                          'Postfit impact (anticorrelated)'):
@@ -143,14 +131,14 @@ class TestNPRankingRender:
         ax_pull, _ = NPRankingPlot(
             _data(), config={'correlation': False}
         ).draw()
-        texts = _legend_texts(ax_pull)
+        texts = set(legend_texts(ax_pull))
         assert r'Prefit impact ($\theta = \hat{\theta}+\Delta\theta$)' in texts
 
     def test_show_sigma_false_drops_the_one_sigma_legend_entry(self):
         ax_pull, _ = NPRankingPlot(
             _data(), config={'show_sigma': False}
         ).draw()
-        assert '1 standard deviation' not in _legend_texts(ax_pull)
+        assert '1 standard deviation' not in set(legend_texts(ax_pull))
 
     def test_no_impact_hides_the_impact_axis_and_bars(self):
         plotter = NPRankingPlot(
@@ -159,7 +147,7 @@ class TestNPRankingRender:
         ax_pull, ax_impact = plotter.draw()
         assert ax_impact.get_xaxis().get_visible() is False
         assert _impact_bar_count(ax_impact) == 0
-        assert 'Prefit impact (correlated)' not in _legend_texts(ax_pull)
+        assert 'Prefit impact (correlated)' not in set(legend_texts(ax_pull))
 
     def test_default_axis_labels(self):
         ax_pull, ax_impact = NPRankingPlot(_data()).draw()
@@ -193,12 +181,6 @@ class TestNPRankingRender:
 class TestNPRankingPaging:
     """draw() renders one page selected as a 1-based inclusive rank range;
     pages tile the ranking without overlap."""
-
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        import matplotlib.pyplot as plt
-        yield
-        plt.close('all')
 
     def test_default_range_draws_every_row(self):
         _, ax_impact = NPRankingPlot(_data()).draw()
@@ -263,12 +245,6 @@ class TestNPRankingFrameworkResolution:
     """The AbstractPlot resolution paths: user styles/colors/labels/config
     land on the artists, presets translate, and shared state stays clean."""
 
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        import matplotlib.pyplot as plt
-        yield
-        plt.close('all')
-
     def test_styles_map_override_lands_on_the_artist(self):
         plotter = NPRankingPlot(
             _data(), styles_map={'pull': {'errorbar': {'marker': 's'}}}
@@ -284,7 +260,7 @@ class TestNPRankingFrameworkResolution:
     def test_label_map_override_lands_in_the_legend(self):
         plotter = NPRankingPlot(_data(), label_map={'pull': 'Pull override'})
         ax_pull, _ = plotter.draw()
-        assert 'Pull override' in _legend_texts(ax_pull)
+        assert 'Pull override' in set(legend_texts(ax_pull))
 
     def test_config_override_drops_the_sigma_lines(self):
         plotter = NPRankingPlot(_data(), config={'sigma_lines': False})
@@ -407,12 +383,6 @@ class TestNPRankingDefectFixes:
     relative impacts with a degenerate POI, and an empty ranking claiming
     a saved file."""
 
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        import matplotlib.pyplot as plt
-        yield
-        plt.close('all')
-
     @pytest.mark.parametrize('height', [0.8, 0.7, 1.5])
     def test_non_unit_height_scales_the_row_grid(self, height):
         padding = 7
@@ -493,12 +463,6 @@ class TestNPRankingPlotReturn:
     """plot() returns one (pull, impact) axes pair per page and detaches the
     saved pages from the pyplot registry; the returned axes keep every page
     alive and usable."""
-
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        import matplotlib.pyplot as plt
-        yield
-        plt.close('all')
 
     def test_one_axes_pair_per_page(self, tmp_path):
         pages = NPRankingPlot(data=_data()).plot(
@@ -621,12 +585,6 @@ class TestPageGeometry:
     """The page layout: every page shares the configured row pitch in
     inches, the margins fit the NP names and the axis labels, and a save
     reproduces the live figure without cropping."""
-
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        import matplotlib.pyplot as plt
-        yield
-        plt.close('all')
 
     @staticmethod
     def _frame(n, label='alpha_Sys_{i:02d}'):

@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 
 from quickstats.plots import TwoAxis1DPlot
+from tests.helpers import legend_texts
 
 
 @pytest.fixture
@@ -15,20 +16,6 @@ def frame():
                          'eff': [0.9, 0.7, 0.4],
                          'purity': [0.5, 0.8, 0.95],
                          'rate_err': [0.3, 0.2, 0.1]})
-
-
-@pytest.fixture(autouse=True)
-def _close():
-    yield
-    import matplotlib.pyplot as plt
-    plt.close('all')
-
-
-def _legend_texts(ax):
-    legend = ax.get_legend()
-    if legend is None:
-        return []
-    return [text.get_text() for text in legend.get_texts()]
 
 
 class TestColumnModel:
@@ -56,7 +43,7 @@ class TestColumnModel:
         ax1, ax2 = plot.draw('x', 'rate', 'eff')
         assert ax1.lines[0].get_color() == 'crimson'
         assert ax2.lines[0].get_linestyle() == '--'
-        assert _legend_texts(ax2) == ['rate', 'Efficiency']
+        assert legend_texts(ax2) == ['rate', 'Efficiency']
 
     def test_error_columns_decorate_the_data(self, frame):
         plot = TwoAxis1DPlot(frame)
@@ -79,12 +66,12 @@ class TestCombinedLegend:
     def test_legend_drawn_on_secondary_axes(self, frame):
         ax1, ax2 = TwoAxis1DPlot(frame).draw('x', 'rate', 'eff')
         assert ax1.get_legend() is None
-        assert _legend_texts(ax2) == ['rate', 'eff']
+        assert legend_texts(ax2) == ['rate', 'eff']
 
     def test_legend_order_preserved(self, frame):
         _, ax2 = TwoAxis1DPlot(frame).draw('x', 'rate', 'eff',
                                            legend_order=['eff', 'rate'])
-        assert _legend_texts(ax2) == ['eff', 'rate']
+        assert legend_texts(ax2) == ['eff', 'rate']
 
 
 class TestColumnAssignment:

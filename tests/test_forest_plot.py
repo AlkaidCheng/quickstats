@@ -45,11 +45,6 @@ MULTI_SPEC = {
 class TestForestPlotBasics:
     """Construction, drawing and the framework hooks."""
 
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        plt.close('all')
-
     def test_draw_single_series(self):
         ax = ForestPlot(_data(), series_map=SINGLE_SPEC).draw(xlabel='x')
         assert [t.get_text() for t in ax.get_yticklabels()] == \
@@ -244,11 +239,6 @@ class TestNamingValidation:
 class TestLegend:
     """Registry-routed legend entries, merging and ordering."""
 
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        plt.close('all')
-
     def test_registered_keys_and_labels(self):
         plot = ForestPlot(
             _multi_data(), series_map=MULTI_SPEC,
@@ -368,11 +358,6 @@ class TestLegend:
 class TestColors:
     """The color chains: identity inheritance, band overrides, the cycle."""
 
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        plt.close('all')
-
     def _markers(self, ax):
         return [line for line in ax.lines if line.get_marker() == 'o']
 
@@ -485,11 +470,6 @@ class TestTextStyleCollisions:
     """A user 'transform' in the text styles must not collide with the
     per-site transform, which is derived and always wins."""
 
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        plt.close('all')
-
     def _draw(self, **kwargs):
         plot = ForestPlot(_data(), series_map=SINGLE_SPEC,
                           config={'show_values': True}, **kwargs)
@@ -516,11 +496,6 @@ class TestTextStyleCollisions:
 class TestDataForms:
     """The index gives the rows and each series names its own value and
     uncertainty columns."""
-
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        plt.close('all')
 
     def test_two_series_read_their_own_columns(self):
         df = pd.DataFrame({'x_mu': [1.0, 2.0], 'x_u': [0.1, 0.2],
@@ -699,11 +674,6 @@ class TestDataForms:
 class TestTextObjects:
     """Value text, row names and group labels through the grammar."""
 
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        plt.close('all')
-
     def test_value_text_default_template(self):
         plot = ForestPlot(_data(), series_map=SINGLE_SPEC,
                           config={'show_values': True})
@@ -781,11 +751,6 @@ class TestTextObjects:
 
 class TestGroupLabelYPos:
     """Vertical placement of group labels within their block."""
-
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        plt.close('all')
 
     @staticmethod
     def _frame():
@@ -877,11 +842,6 @@ class TestGroupLabelYPos:
 
 class TestConfigScopes:
     """Per-scope config: band artists and per-series toggles."""
-
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        plt.close('all')
 
     @staticmethod
     def _fills(ax):
@@ -989,11 +949,6 @@ class TestConfigScopes:
 class TestQuickDrawForm:
     """The draw-time single-series binding: draw(value, errors=...)."""
 
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        plt.close('all')
-
     def test_value_only(self):
         ax = ForestPlot(_data()).draw('mu')
         assert len([line for line in ax.lines if line.get_marker() == 'o']) == 3
@@ -1048,11 +1003,6 @@ class TestQuickDrawForm:
 
 class TestRowBandsAndGroupFrame:
     """Alternating row bands and the group-label frame."""
-
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        plt.close('all')
 
     @staticmethod
     def _bands(ax):
@@ -1157,11 +1107,6 @@ class TestRowBandsAndGroupFrame:
 class TestAxisFurniture:
     """The title option and framework artists on a forest plot."""
 
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        plt.close('all')
-
     def test_title(self):
         plot = ForestPlot(_data(), series_map=SINGLE_SPEC,
                           styles={'title': {'fontweight': 'bold'}})
@@ -1191,11 +1136,6 @@ class TestAxisFurniture:
 
 class TestHonestDefaults:
     """The zero-config contract: the defaults a user gets with no options."""
-
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        plt.close('all')
 
     @staticmethod
     def _rows(n):
@@ -1429,11 +1369,6 @@ class TestRowLabelMargin:
     """The left-margin pad reads the y-tick length the render uses: the
     'y_axis_styles' value, not the template's flat 'axis' one."""
 
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        plt.close('all')
-
     @staticmethod
     def _rows():
         labels = [f'a rather long channel label {i}' for i in range(3)]
@@ -1465,11 +1400,6 @@ class TestRowLabelMargin:
 
 class TestMarginGrowth:
     """The figure grows so row labels and value texts never run off it."""
-
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        plt.close('all')
 
     # wider than the row_label_max_width cap allows at the default figsize
     LONG_LABEL = 'Combined measurement of the Higgs signal'

@@ -22,6 +22,7 @@ from quickstats.plots.core import (
 
 class TestPlot(AbstractPlot):
     """Test implementation of AbstractPlot."""
+    __test__ = False
     COLOR_MAP = {'test': 'red'}
     COLOR_CYCLE = 'viridis'
     LABEL_MAP = {'test': 'Test Label'}
@@ -2302,11 +2303,6 @@ class TestTemplateConfiguration:
 class TestFrameworkAuditFixes:
     """Framework defects from the 2026-08-06 modernization audit."""
 
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        plt.close('all')
-
     def test_add_conveniences_accept_python_ints(self):
         # the numeric tower: int is acceptable where a float field is expected
         plot = TestPlot()
@@ -2796,11 +2792,6 @@ class TestSplatCollisions:
     """Derived values assign on resolved copies, so a user entry carrying
     the same key never raises a duplicate-kwarg TypeError."""
 
-    @pytest.fixture(autouse=True)
-    def _close(self):
-        yield
-        plt.close('all')
-
     def test_a_user_text_weight_survives_special_markup(self):
         # the analysis label renders bold markup; a weight in its text
         # options must not collide with the markup's font styles
@@ -2834,11 +2825,6 @@ class TestSplatCollisions:
 class TestAnalysisLabelArtist:
     """add_analysis_label registers the label block as a named artist:
     finalize() draws it and its text lines style through the styles map."""
-
-    @pytest.fixture(autouse=True)
-    def _close(self):
-        yield
-        plt.close('all')
 
     @pytest.fixture
     def plot(self):

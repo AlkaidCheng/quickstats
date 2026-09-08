@@ -14,6 +14,8 @@ from quickstats.core.decorators import semistaticmethod
 class TestObject(AbstractObject):
     """Test class extending AbstractObject."""
 
+    __test__ = False
+
     def __init__(self, value: Any = None, **kwargs: Any) -> None:
         self.value = value
         super().__init__(**kwargs)

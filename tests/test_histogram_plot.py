@@ -3,12 +3,12 @@ import matplotlib
 matplotlib.use('Agg')
 
 import numpy as np
-import pytest
 
 from matplotlib.colors import to_hex
 
 from quickstats.concepts import Histogram1D, StackedHistogram
 from quickstats.plots import HistogramPlot
+from tests.helpers import legend_texts
 
 
 EDGES = np.linspace(0.0, 10.0, 11)
@@ -16,13 +16,6 @@ EDGES = np.linspace(0.0, 10.0, 11)
 
 def _hist(content):
     return Histogram1D(bin_content=np.asarray(content, dtype=float), bin_edges=EDGES)
-
-
-@pytest.fixture(autouse=True)
-def _close():
-    yield
-    import matplotlib.pyplot as plt
-    plt.close('all')
 
 
 class TestInputForms:
@@ -65,9 +58,7 @@ class TestErrorLabelResolution:
 
     @staticmethod
     def _legend_texts(plot):
-        ax = plot.draw(show_error=True)
-        legend = ax.get_legend()
-        return [t.get_text() for t in legend.get_texts()] if legend else []
+        return legend_texts(plot.draw(show_error=True))
 
     def test_an_error_label_template_fills(self):
         plot = HistogramPlot(
@@ -95,12 +86,6 @@ class TestInheritColor:
     map, per component) over the inherited one; inheritance reads the realized
     color of the drawn artist and is gated by the per-target inherit_color
     config."""
-
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        import matplotlib.pyplot as plt
-        plt.close('all')
 
     @staticmethod
     def _hist():
@@ -165,12 +150,6 @@ class TestComparisonInheritColor:
     """A comparison component inherits the color of its target's
     drawn artist and its error follows the component; an explicit component
     color wins, and the per-domain inherit_color config gates it."""
-
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        import matplotlib.pyplot as plt
-        plt.close('all')
 
     @staticmethod
     def _hist():

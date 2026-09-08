@@ -13,7 +13,7 @@ from quickstats import (
 )
 
 from quickstats.core.typing import ArrayLike
-from quickstats.concepts import Range, Binning, Histogram1D
+from quickstats.concepts import Binning, Histogram1D
 from quickstats.maths.statistics import (
     Chi2Method, BinEvalMode,
     PoissonVarianceType,
@@ -285,15 +285,8 @@ class RooAbsPdf(AbstractObject):
             )
         target_obs = pdf_obs.first()
 
-        if nbins is None:
-            nbins = target_obs.numBins()
-
-        if bin_range is None:
-            bin_edges = RooRealVar.get_bin_edges(target_obs)
-        else:
-            bin_range = Range.create(bin_range)
-            bin_width = (bin_range.max - bin_range.min) / nbins
-            bin_edges = [bin_range.min + i * bin_width for i in range(nbins + 1)]
+        binning = RooRealVar.parse_binning(target_obs, bin_range=bin_range, nbins=nbins)
+        bin_edges = binning.bin_edges
 
         if scale_factor is None:
             scale_factor = 1.0

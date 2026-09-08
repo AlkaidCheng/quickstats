@@ -29,17 +29,21 @@ def _data(scale=1.0):
     )
 
 
+def _frame(index):
+    exp = np.array([10.0 + 5 * i for i in range(len(index))])
+    return pd.DataFrame(
+        {'0': exp, '-2': exp * 0.5, '-1': exp * 0.75,
+         '1': exp * 1.25, '2': exp * 1.5, 'obs': exp * 1.1},
+        index=index,
+    )
+
+
 class TestUpperLimitBenchmarkPlot:
     """Basic tests for UpperLimitBenchmarkPlot's styling interface."""
 
     @pytest.fixture
     def plot(self):
         return UpperLimitBenchmarkPlot(_data())
-
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        plt.close('all')
 
     def test_draw_default(self, plot):
         """Single-frame data draws without overrides."""
@@ -343,11 +347,6 @@ class TestColumnMap:
     MAP = {'expected': 'exp_med', 'observed': 'obs_run2',
            '1sigma': ('lo1', 'hi1'), '2sigma': ('lo2', 'hi2')}
 
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        plt.close('all')
-
     def test_the_default_is_the_shared_declaration(self):
         """One producer, one schema: the class does not restate it."""
         assert UpperLimitBenchmarkPlot.COLUMN_MAP is DEFAULT_LIMIT_COLUMN_MAP
@@ -403,11 +402,6 @@ class TestTheoryColumns:
     @staticmethod
     def _data_with_params():
         return _data().assign(kl=[1.0, 2.0, 1.0], kt=[1.0, 1.0, 1.5])
-
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        plt.close('all')
 
     def test_a_flat_index_scales_to_theory(self):
         """The index names the benchmark; the parameters are columns. Reading the
@@ -488,11 +482,6 @@ class TestTheoryStyles:
     both branches, so explicit styles layer on top of the STYLES_MAP defaults
     instead of replacing them."""
 
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        plt.close('all')
-
     @staticmethod
     def _plot(theory_func=None):
         theory_func = theory_func or (lambda kl: np.full(len(kl), 8.0))
@@ -555,11 +544,6 @@ class TestNameRegistration:
              '1': exp * 1.25, '2': exp * 1.5, 'obs': exp * 1.1},
             index=index,
         )
-
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        plt.close('all')
 
     def test_a_benchmark_named_after_a_dataset_is_refused(self):
         """A name carries one role: a benchmark may not reuse a dataset key."""
@@ -638,33 +622,19 @@ class TestExpectedObservedAsMarkers:
     carry a benchmark component like the bands, no error bar, and no line."""
 
     @staticmethod
-    def _frame(index):
-        exp = np.array([10.0 + 5 * i for i in range(len(index))])
-        return pd.DataFrame(
-            {'0': exp, '-2': exp * 0.5, '-1': exp * 0.75,
-             '1': exp * 1.25, '2': exp * 1.5, 'obs': exp * 1.1},
-            index=index,
-        )
-
-    @staticmethod
     def _markers(ax):
         from matplotlib.lines import Line2D
         return [line for line in ax.lines if isinstance(line, Line2D)
                 and line.get_marker() not in ('', 'None')]
 
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        plt.close('all')
-
     def test_not_drawn_as_errorbars(self):
         from matplotlib.container import ErrorbarContainer
-        plot = UpperLimitBenchmarkPlot(self._frame(['SM', 'BM1']))
+        plot = UpperLimitBenchmarkPlot(_frame(['SM', 'BM1']))
         ax = plot.draw(data_keys=['expected', 'observed'])
         assert [c for c in ax.containers if isinstance(c, ErrorbarContainer)] == []
 
     def test_one_marker_per_benchmark(self):
-        plot = UpperLimitBenchmarkPlot(self._frame(['SM', 'BM1', 'BM2']))
+        plot = UpperLimitBenchmarkPlot(_frame(['SM', 'BM1', 'BM2']))
         ax = plot.draw(data_keys=['expected'])
         markers = [line for line in self._markers(ax) if len(line.get_xdata()) == 1]
         assert len(markers) == 3
@@ -672,14 +642,14 @@ class TestExpectedObservedAsMarkers:
     def test_the_legend_swatch_is_a_marker_with_no_line(self):
         # a pure marker draws a marker-only legend swatch: no error bar, no
         # connecting line
-        plot = UpperLimitBenchmarkPlot(self._frame(['SM', 'BM1']))
+        plot = UpperLimitBenchmarkPlot(_frame(['SM', 'BM1']))
         ax = plot.draw(data_keys=['expected', 'observed'])
         for handle in ax.get_legend().legend_handles:
             assert handle.get_linestyle() in ('None', 'none')
             assert handle.get_marker() == 'o'
 
     def test_each_benchmark_registers_the_marker_under_its_domain(self):
-        plot = UpperLimitBenchmarkPlot(self._frame(['SM', 'BM1']))
+        plot = UpperLimitBenchmarkPlot(_frame(['SM', 'BM1']))
         plot.draw(data_keys=['expected', 'observed'])
         keys = set(plot.legend_data.domains)
         assert {'SM.expected', 'BM1.expected', 'SM.observed', 'BM1.observed'} <= keys
@@ -687,7 +657,7 @@ class TestExpectedObservedAsMarkers:
     def test_no_line_is_drawn_between_benchmarks(self):
         # a user linestyle no longer connects the markers into a curve, because
         # each benchmark is its own single-point artist
-        plot = UpperLimitBenchmarkPlot(self._frame(['SM', 'BM1', 'BM2']),
+        plot = UpperLimitBenchmarkPlot(_frame(['SM', 'BM1', 'BM2']),
                                        styles={'plot': {'linestyle': '-'}})
         ax = plot.draw(data_keys=['expected'])
         spanning = [line for line in self._markers(ax)
@@ -696,7 +666,7 @@ class TestExpectedObservedAsMarkers:
         assert spanning == []
 
     def test_a_shaded_benchmark_draws_no_marker(self):
-        plot = UpperLimitBenchmarkPlot(self._frame(['SM', 'BM1', 'BM2']))
+        plot = UpperLimitBenchmarkPlot(_frame(['SM', 'BM1', 'BM2']))
         ax = plot.draw(data_keys=['expected'], shaded_benchmarks=['BM1'])
         markers = [line for line in self._markers(ax) if len(line.get_xdata()) == 1]
         assert len(markers) == 2   # the shaded benchmark is skipped
@@ -706,15 +676,6 @@ class TestPerBenchmarkGrammar:
     """Broad to narrow, '<dataset>.<benchmark>.<key>': the primary dataset drops
     the dataset level, so '<benchmark>.<key>' styles, colors and labels a single
     primary benchmark while everything not overridden cascades to the base."""
-
-    @staticmethod
-    def _frame(index):
-        exp = np.array([10.0 + 5 * i for i in range(len(index))])
-        return pd.DataFrame(
-            {'0': exp, '-2': exp * 0.5, '-1': exp * 0.75,
-             '1': exp * 1.25, '2': exp * 1.5, 'obs': exp * 1.1},
-            index=index,
-        )
 
     @staticmethod
     def _points_at(ax, index):
@@ -737,14 +698,9 @@ class TestPerBenchmarkGrammar:
                 bands.append(coll)
         return bands
 
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        plt.close('all')
-
     def test_a_benchmark_style_override_addresses_one_row(self):
         plot = UpperLimitBenchmarkPlot(
-            self._frame(['BM1', 'BM2', 'BM3']),
+            _frame(['BM1', 'BM2', 'BM3']),
             styles_map={'BM1.expected': {'plot': {'marker': 'D'}}})
         ax = plot.draw(data_keys=['expected'])
         assert self._points_at(ax, 0)[0].get_marker() == 'D'   # BM1
@@ -754,7 +710,7 @@ class TestPerBenchmarkGrammar:
     def test_a_benchmark_color_override_addresses_one_row(self):
         import matplotlib.colors as mcolors
         plot = UpperLimitBenchmarkPlot(
-            self._frame(['BM1', 'BM2', 'BM3']),
+            _frame(['BM1', 'BM2', 'BM3']),
             color_map={'BM1.expected': 'lime'})
         ax = plot.draw(data_keys=['expected'])
         assert mcolors.to_hex(self._points_at(ax, 0)[0].get_color()) == mcolors.to_hex('lime')
@@ -763,7 +719,7 @@ class TestPerBenchmarkGrammar:
     def test_a_benchmark_band_color_override_addresses_one_row(self):
         import matplotlib.colors as mcolors
         plot = UpperLimitBenchmarkPlot(
-            self._frame(['BM1', 'BM2', 'BM3']),
+            _frame(['BM1', 'BM2', 'BM3']),
             color_map={'BM2.1sigma': 'red'})
         ax = plot.draw(data_keys=['1sigma'])
         assert mcolors.to_hex(self._band_at(ax, 1)[0].get_facecolor()[0]) == mcolors.to_hex('red')
@@ -771,7 +727,7 @@ class TestPerBenchmarkGrammar:
 
     def test_a_benchmark_label_override_names_its_entry(self):
         plot = UpperLimitBenchmarkPlot(
-            self._frame(['BM1', 'BM2']),
+            _frame(['BM1', 'BM2']),
             label_map={'BM1.expected': 'BM1 special'})
         plot.draw(data_keys=['expected'])
         _, labels = plot.get_legend_handles_labels(targets=['BM1.expected'])
@@ -782,8 +738,8 @@ class TestPerBenchmarkGrammar:
         and the more specific 'run2.BM1.expected' pins a single one,
         overriding it."""
         plot = UpperLimitBenchmarkPlot(
-            {'nominal': self._frame(['BM1', 'BM2']),
-             'run2': self._frame(['BM1', 'BM2']) * 1.3},
+            {'nominal': _frame(['BM1', 'BM2']),
+             'run2': _frame(['BM1', 'BM2']) * 1.3},
             styles_map={'run2.*.expected': {'plot': {'marker': '^'}},
                         'run2.BM1.expected': {'plot': {'marker': 'P'}}})
         ax = plot.draw(datasets=['nominal', 'run2'],
@@ -798,7 +754,7 @@ class TestPerBenchmarkGrammar:
         """A per-benchmark entry addresses only its row, not the '<key>'
         default the other benchmarks resolve."""
         plot = UpperLimitBenchmarkPlot(
-            self._frame(['BM1', 'BM2', 'BM3']),
+            _frame(['BM1', 'BM2', 'BM3']),
             styles_map={'BM2.expected': {'plot': {'marker': 's'}}})
         ax = plot.draw(data_keys=['expected'])
         markers = {i: self._points_at(ax, i)[0].get_marker() for i in range(3)}
@@ -809,7 +765,7 @@ class TestPerBenchmarkGrammar:
         row's handle; a later benchmark's override leaves it alone."""
         import matplotlib.colors as mcolors
         plot = UpperLimitBenchmarkPlot(
-            self._frame(['BM1', 'BM2', 'BM3']),
+            _frame(['BM1', 'BM2', 'BM3']),
             styles_map={'BM3.expected': {'plot': {'marker': 'D'}}},
             color_map={'BM3.expected': 'lime'})
         plot.draw(data_keys=['expected'])
@@ -821,7 +777,7 @@ class TestPerBenchmarkGrammar:
         """The reference is the first valid row, so its styling is what the shared
         entry shows. To pin a specific benchmark, name it in legend_order."""
         plot = UpperLimitBenchmarkPlot(
-            self._frame(['BM1', 'BM2']),
+            _frame(['BM1', 'BM2']),
             styles_map={'BM1.expected': {'plot': {'marker': 'D'}}})
         plot.draw(data_keys=['expected'])
         assert plot.legend_data.get('expected').handle.get_marker() == 'D'
@@ -830,7 +786,7 @@ class TestPerBenchmarkGrammar:
         """'First valid row' skips a shaded, hidden row: the default entry comes
         from the first row actually drawn."""
         plot = UpperLimitBenchmarkPlot(
-            self._frame(['BM1', 'BM2', 'BM3']),
+            _frame(['BM1', 'BM2', 'BM3']),
             styles_map={'BM2.expected': {'plot': {'marker': 'D'}}})
         # with BM1 shaded and hidden, BM2 is the first valid row
         ax = plot.draw(data_keys=['expected'], shaded_benchmarks=['BM1'])
@@ -843,24 +799,10 @@ class TestLegendOrder:
     dataset by its key. legend_order names specific handles verbatim, no
     wildcards."""
 
-    @staticmethod
-    def _frame(index):
-        exp = np.array([10.0 + 5 * i for i in range(len(index))])
-        return pd.DataFrame(
-            {'0': exp, '-2': exp * 0.5, '-1': exp * 0.75,
-             '1': exp * 1.25, '2': exp * 1.5, 'obs': exp * 1.1},
-            index=index,
-        )
-
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        plt.close('all')
-
     def test_single_frame_data_stays_bare(self):
         """Single-frame data registers bare, as '<key>' and
         '<benchmark>.<key>': the simple single-dataset case."""
-        plot = UpperLimitBenchmarkPlot(self._frame(['SM1', 'SM2']))
+        plot = UpperLimitBenchmarkPlot(_frame(['SM1', 'SM2']))
         plot.draw(data_keys=['expected'])
         keys = set(plot.legend_data.domains)
         assert 'expected' in keys                 # default entry, bare
@@ -871,8 +813,8 @@ class TestLegendOrder:
         """Dict-form data scopes each dataset by its key, so any two can be
         told apart and named."""
         plot = UpperLimitBenchmarkPlot(
-            {'nominal': self._frame(['SM1', 'SM2']),
-             'run2': self._frame(['SM1', 'SM2']) * 1.3})
+            {'nominal': _frame(['SM1', 'SM2']),
+             'run2': _frame(['SM1', 'SM2']) * 1.3})
         plot.draw(data_keys=['expected'], datasets=['nominal', 'run2'])
         keys = set(plot.legend_data.domains)
         assert {'nominal.expected', 'nominal.SM1.expected', 'run2.expected',
@@ -880,7 +822,7 @@ class TestLegendOrder:
         assert plot.legend_order == ['nominal.expected', 'run2.expected']
 
     def test_legend_order_is_taken_verbatim(self):
-        plot = UpperLimitBenchmarkPlot(self._frame(['SM1', 'SM2']))
+        plot = UpperLimitBenchmarkPlot(_frame(['SM1', 'SM2']))
         order = ['1sigma', 'expected', 'observed']
         plot.draw(legend_order=order)
         assert plot.legend_order == order
@@ -889,8 +831,8 @@ class TestLegendOrder:
         """A caller names one benchmark of one dataset each, and the legend shows
         exactly those, in order."""
         plot = UpperLimitBenchmarkPlot(
-            {'nominal': self._frame(['SM1', 'SM2']),
-             'run2': self._frame(['SM1', 'SM2']) * 1.3},
+            {'nominal': _frame(['SM1', 'SM2']),
+             'run2': _frame(['SM1', 'SM2']) * 1.3},
             label_map={'run2.*.1sigma': r'Run 2 $\pm 1\sigma$'})
         ax = plot.draw(
             datasets=['nominal', 'run2'],
@@ -899,7 +841,7 @@ class TestLegendOrder:
         assert labels == ['Expected limit (95% CL)', r'Run 2 $\pm 1\sigma$']
 
     def test_legend_order_rejects_a_wildcard(self):
-        plot = UpperLimitBenchmarkPlot(self._frame(['SM1', 'SM2']))
+        plot = UpperLimitBenchmarkPlot(_frame(['SM1', 'SM2']))
         with pytest.raises(ValueError, match='not wildcards'):
             plot.draw(legend_order=['nominal.*.expected'])
 
@@ -910,15 +852,6 @@ class TestBenchmarkSelection:
     benchmarks= selects and orders it."""
 
     @staticmethod
-    def _frame(index):
-        exp = np.array([10.0 + 5 * i for i in range(len(index))])
-        return pd.DataFrame(
-            {'0': exp, '-2': exp * 0.5, '-1': exp * 0.75,
-             '1': exp * 1.25, '2': exp * 1.5, 'obs': exp * 1.1},
-            index=index,
-        )
-
-    @staticmethod
     def _points_at(ax, index):
         """The single-point markers drawn in a benchmark's slot (datasets
         of a comparison fan out around the slot center)."""
@@ -927,17 +860,12 @@ class TestBenchmarkSelection:
                 and len(line.get_xdata()) == 1
                 and abs(float(line.get_xdata()[0]) - index) < 0.5]
 
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        plt.close('all')
-
     def test_ragged_datasets_match_by_name(self):
         """Different benchmark sets (and counts) no longer raise: the axis is
         their union and each dataset lands where its names are."""
         plot = UpperLimitBenchmarkPlot(
-            {'nominal': self._frame(['BM1', 'BM2', 'BM3']),
-             'run2': self._frame(['BM2', 'BM3', 'BM4'])})
+            {'nominal': _frame(['BM1', 'BM2', 'BM3']),
+             'run2': _frame(['BM2', 'BM3', 'BM4'])})
         ax = plot.draw(data_keys=['expected'], datasets=['nominal', 'run2'])
         assert ax.get_xlim()[1] == pytest.approx(4 - 1 + 0.3 + 0.3)   # union of 4
         # x0 BM1 (nominal only), x1/x2 shared, x3 BM4 (run2 only)
@@ -947,12 +875,12 @@ class TestBenchmarkSelection:
         assert len(self._points_at(ax, 3)) == 1
 
     def test_a_requested_benchmark_in_no_dataset_raises(self):
-        plot = UpperLimitBenchmarkPlot(self._frame(['BM1', 'BM2']))
+        plot = UpperLimitBenchmarkPlot(_frame(['BM1', 'BM2']))
         with pytest.raises(ValueError, match='unknown benchmark'):
             plot.draw(benchmarks=['BM1', 'ZZ'])
 
     def test_duplicate_requested_benchmarks_raise(self):
-        plot = UpperLimitBenchmarkPlot(self._frame(['BM1', 'BM2']))
+        plot = UpperLimitBenchmarkPlot(_frame(['BM1', 'BM2']))
         with pytest.raises(ValueError, match='must not contain duplicates'):
             plot.draw(benchmarks=['BM1', 'BM1'])
 
@@ -960,8 +888,8 @@ class TestBenchmarkSelection:
         """A dataset with none of the selected benchmarks is warned about, not
         fatal; it simply draws nothing."""
         plot = UpperLimitBenchmarkPlot(
-            {'nominal': self._frame(['BM1', 'BM2']),
-             'run2': self._frame(['BM3', 'BM4'])})
+            {'nominal': _frame(['BM1', 'BM2']),
+             'run2': _frame(['BM3', 'BM4'])})
         warnings = []
         monkeypatch.setattr(plot.stdout, 'warning',
                             lambda msg, *a, **k: warnings.append(msg))
@@ -973,15 +901,15 @@ class TestBenchmarkSelection:
 
     def test_a_dataset_missing_some_draws_sparse(self):
         plot = UpperLimitBenchmarkPlot(
-            {'nominal': self._frame(['BM1', 'BM2', 'BM3']),
-             'run2': self._frame(['BM1', 'BM3'])})
+            {'nominal': _frame(['BM1', 'BM2', 'BM3']),
+             'run2': _frame(['BM1', 'BM3'])})
         ax = plot.draw(data_keys=['expected'], datasets=['nominal', 'run2'])
         assert len(self._points_at(ax, 0)) == 2   # BM1: nominal + run2
         assert len(self._points_at(ax, 1)) == 1   # BM2: nominal only
         assert len(self._points_at(ax, 2)) == 2   # BM3: nominal + run2
 
     def test_benchmarks_selects_and_orders_by_name(self):
-        plot = UpperLimitBenchmarkPlot(self._frame(['BM1', 'BM2', 'BM3']))
+        plot = UpperLimitBenchmarkPlot(_frame(['BM1', 'BM2', 'BM3']))
         ax = plot.draw(benchmarks=['BM3', 'BM1'], data_keys=['expected'])
         assert list(ax.get_xticks()) == [0, 1]
         assert self._points_at(ax, 0)[0].get_ydata()[0] == 20.0   # BM3 at x=0
@@ -992,7 +920,7 @@ class TestBenchmarkSelection:
         """A benchmark name is the string form of an index value, so a numbered
         index (the common layout) is named as the integer or its string
         alike; the two select the same rows in the same order."""
-        plot = UpperLimitBenchmarkPlot(self._frame([1, 2, 3, 4]))
+        plot = UpperLimitBenchmarkPlot(_frame([1, 2, 3, 4]))
         ax_int = plot.draw(benchmarks=[3, 1], data_keys=['expected'],
                            shaded_benchmarks=[3])
         ys_int = [line.get_ydata()[0] for x in (0, 1) for line in self._points_at(ax_int, x)]
@@ -1005,14 +933,14 @@ class TestBenchmarkSelection:
         assert len(self._points_at(ax_str, 1)) == 1   # benchmark 1 at x=1
 
     def test_selecting_an_unknown_integer_benchmark_raises(self):
-        plot = UpperLimitBenchmarkPlot(self._frame([1, 2, 3]))
+        plot = UpperLimitBenchmarkPlot(_frame([1, 2, 3]))
         with pytest.raises(ValueError, match='unknown benchmark'):
             plot.draw(benchmarks=[9])
 
     def test_shaded_benchmarks_shades_by_name(self):
         """Shading names the benchmark, so it follows the row wherever it lands
         on the (possibly reordered) axis."""
-        plot = UpperLimitBenchmarkPlot(self._frame(['BM1', 'BM2', 'BM3']))
+        plot = UpperLimitBenchmarkPlot(_frame(['BM1', 'BM2', 'BM3']))
         # BM3 is reordered to resolved position 0; shading it by name hides it there
         ax = plot.draw(benchmarks=['BM3', 'BM2', 'BM1'], data_keys=['expected'],
                        shaded_benchmarks=['BM3'])
@@ -1021,12 +949,12 @@ class TestBenchmarkSelection:
         assert len(self._points_at(ax, 2)) == 1                   # BM1
 
     def test_shading_an_undrawn_benchmark_raises(self):
-        plot = UpperLimitBenchmarkPlot(self._frame(['BM1', 'BM2']))
+        plot = UpperLimitBenchmarkPlot(_frame(['BM1', 'BM2']))
         with pytest.raises(ValueError, match='unknown benchmark'):
             plot.draw(shaded_benchmarks=['ZZ'])
 
     def test_theory_points_follow_the_named_axis(self):
-        data = self._frame(['BM1', 'BM2', 'BM3']).assign(kl=[1.0, 2.0, 3.0])
+        data = _frame(['BM1', 'BM2', 'BM3']).assign(kl=[1.0, 2.0, 3.0])
         plot = UpperLimitBenchmarkPlot(
             data, theory_func=lambda kl: np.full(len(kl), 8.0), theory_columns='kl')
         ax = plot.draw(benchmarks=['BM3', 'BM1'], draw_theory=True,
@@ -1043,56 +971,42 @@ class TestBenchmarkTickLabels:
     explicit xticklabels= overrides the whole axis."""
 
     @staticmethod
-    def _frame(index):
-        exp = np.array([10.0 + 5 * i for i in range(len(index))])
-        return pd.DataFrame(
-            {'0': exp, '-2': exp * 0.5, '-1': exp * 0.75,
-             '1': exp * 1.25, '2': exp * 1.5, 'obs': exp * 1.1},
-            index=index,
-        )
-
-    @staticmethod
     def _ticks(ax):
         return [t.get_text() for t in ax.get_xticklabels()]
 
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        plt.close('all')
-
     def test_default_tick_labels_are_the_benchmark_names(self):
         """The default is the benchmark name, not its position."""
-        plot = UpperLimitBenchmarkPlot(self._frame(['SM1', 'SM2', 'SM3']))
+        plot = UpperLimitBenchmarkPlot(_frame(['SM1', 'SM2', 'SM3']))
         ax = plot.draw(data_keys=['expected'])
         assert self._ticks(ax) == ['SM1', 'SM2', 'SM3']
 
     def test_an_integer_index_labels_as_its_string(self):
-        plot = UpperLimitBenchmarkPlot(self._frame([1, 2, 3]))
+        plot = UpperLimitBenchmarkPlot(_frame([1, 2, 3]))
         ax = plot.draw(data_keys=['expected'])
         assert self._ticks(ax) == ['1', '2', '3']
 
     def test_label_map_sets_a_single_benchmark_label(self):
         """A bare '<benchmark>' key labels that row; the rest fall back."""
-        plot = UpperLimitBenchmarkPlot(self._frame(['SM1', 'SM2', 'SM3']),
+        plot = UpperLimitBenchmarkPlot(_frame(['SM1', 'SM2', 'SM3']),
                                        label_map={'SM2': 'Standard Model'})
         ax = plot.draw(data_keys=['expected'])
         assert self._ticks(ax) == ['SM1', 'Standard Model', 'SM3']
 
     def test_the_labels_follow_a_reordered_axis(self):
         """Resolved by name, so a label tracks its benchmark wherever it lands."""
-        plot = UpperLimitBenchmarkPlot(self._frame(['SM1', 'SM2', 'SM3']),
+        plot = UpperLimitBenchmarkPlot(_frame(['SM1', 'SM2', 'SM3']),
                                        label_map={'SM3': 'third'})
         ax = plot.draw(data_keys=['expected'], benchmarks=['SM3', 'SM1'])
         assert self._ticks(ax) == ['third', 'SM1']
 
     def test_explicit_xticklabels_override_label_map(self):
-        plot = UpperLimitBenchmarkPlot(self._frame(['SM1', 'SM2', 'SM3']),
+        plot = UpperLimitBenchmarkPlot(_frame(['SM1', 'SM2', 'SM3']),
                                        label_map={'SM2': 'ignored'})
         ax = plot.draw(data_keys=['expected'], xticklabels=['a', 'b', 'c'])
         assert self._ticks(ax) == ['a', 'b', 'c']
 
     def test_a_wrong_length_xticklabels_raises(self):
-        plot = UpperLimitBenchmarkPlot(self._frame(['SM1', 'SM2', 'SM3']))
+        plot = UpperLimitBenchmarkPlot(_frame(['SM1', 'SM2', 'SM3']))
         with pytest.raises(ValueError, match='number of xtick labels'):
             plot.draw(xticklabels=['only', 'two'])
 
@@ -1102,29 +1016,15 @@ class TestFrameworkArtists:
     registry (AbstractPlot.add_hline / add_<artist>), not a bespoke store; a
     draw renders them via draw_artists and lists them in the legend."""
 
-    @staticmethod
-    def _frame(index):
-        exp = np.array([10.0 + 5 * i for i in range(len(index))])
-        return pd.DataFrame(
-            {'0': exp, '-2': exp * 0.5, '-1': exp * 0.75,
-             '1': exp * 1.25, '2': exp * 1.5, 'obs': exp * 1.1},
-            index=index,
-        )
-
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        plt.close('all')
-
     def test_add_hline_is_the_framework_method(self):
         """The bespoke override is gone: add_hline resolves to AbstractPlot's."""
         from quickstats.plots.abstract_plot import AbstractPlot
         assert UpperLimitBenchmarkPlot.add_hline is AbstractPlot.add_hline
         assert not hasattr(UpperLimitBenchmarkPlot, 'draw_hlines')
-        assert 'hline_data' not in UpperLimitBenchmarkPlot(self._frame(['SM1'])).__dict__
+        assert 'hline_data' not in UpperLimitBenchmarkPlot(_frame(['SM1'])).__dict__
 
     def test_a_registered_hline_is_drawn_and_legended(self):
-        plot = UpperLimitBenchmarkPlot(self._frame(['SM1', 'SM2', 'SM3']))
+        plot = UpperLimitBenchmarkPlot(_frame(['SM1', 'SM2', 'SM3']))
         plot.add_hline(y=18.0, label='SM expectation', name='sm_line',
                        color='red', linestyle='--')
         ax = plot.draw(data_keys=['expected'])
@@ -1138,8 +1038,8 @@ class TestFrameworkArtists:
     def test_the_ratio_panel_carries_no_legend(self):
         """A single legend on the main panel, none duplicated on the ratio."""
         plot = UpperLimitBenchmarkPlot(
-            {'nominal': self._frame(['SM1', 'SM2', 'SM3']),
-             'run2': self._frame(['SM1', 'SM2', 'SM3']) * 1.3})
+            {'nominal': _frame(['SM1', 'SM2', 'SM3']),
+             'run2': _frame(['SM1', 'SM2', 'SM3']) * 1.3})
         ax, ax_ratio = plot.draw(
             datasets=['nominal', 'run2'], data_keys=['expected'],
             comparison_options={'components': [{'reference': 'nominal', 'target': 'run2'}]})
@@ -1150,8 +1050,8 @@ class TestFrameworkArtists:
         """A registered artist draws on the axis it names, not only the main
         one: a ratio=1 reference line on the comparison panel is common."""
         plot = UpperLimitBenchmarkPlot(
-            {'nominal': self._frame(['SM1', 'SM2', 'SM3']),
-             'run2': self._frame(['SM1', 'SM2', 'SM3']) * 1.3})
+            {'nominal': _frame(['SM1', 'SM2', 'SM3']),
+             'run2': _frame(['SM1', 'SM2', 'SM3']) * 1.3})
         plot.add_hline(2.5, name='refline', axis_index=1, color='magenta')
         ax, ax_ratio = plot.draw(
             datasets=['nominal', 'run2'], data_keys=['expected'],
@@ -1181,11 +1081,6 @@ class TestDatasetSelection:
         return UpperLimitBenchmarkPlot(
             {'nominal': self._frame(['BM1', 'BM2']),
              'run2': self._frame(['BM1', 'BM2'], 1.3)}, **kwargs)
-
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        plt.close('all')
 
     def test_the_selection_orders_the_draw(self):
         plot = self._plot()
@@ -1251,11 +1146,6 @@ class TestDatasetSelection:
 
 class TestConstructorSurface:
 
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        plt.close('all')
-
     def test_standard_options_accepted(self):
         plot = UpperLimitBenchmarkPlot(
             _data(), template={'label_map': {'from_template': 'Templated'}},
@@ -1269,11 +1159,6 @@ class TestDatasetOffset:
     """The datasets of a comparison fan out horizontally within each
     benchmark slot, in drawing order, so their bands sit beside one
     another instead of painting over each other."""
-
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        plt.close('all')
 
     @staticmethod
     def _pair(**kwargs):

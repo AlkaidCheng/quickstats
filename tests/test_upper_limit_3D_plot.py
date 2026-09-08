@@ -60,12 +60,6 @@ def band_signature(ax):
 class TestRender:
     """A first characterisation of the previously-untested render."""
 
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        import matplotlib.pyplot as plt
-        plt.close('all')
-
     def test_the_default_render_draws_four_bands(self):
         """1sigma and 2sigma each have an upper and lower surface: four fill polygons."""
         ax = draw(UpperLimit3DPlot(make_grid(), num_grid_points=N))
@@ -101,12 +95,6 @@ class TestColumnMap:
                '-2': 'lo95', '2': 'hi95', 'obs': 'data'}
     COLUMN_MAP = {'expected': 'med', 'observed': 'data',
                   '1sigma': ('lo68', 'hi68'), '2sigma': ('lo95', 'hi95')}
-
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        import matplotlib.pyplot as plt
-        plt.close('all')
 
     def test_the_default_is_the_shared_declaration(self):
         plot = UpperLimit3DPlot(make_grid(), num_grid_points=N)
@@ -159,12 +147,6 @@ class TestLegendOrder:
     domains= expansion, and a legend_order option overrides the default
     verbatim."""
 
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        import matplotlib.pyplot as plt
-        plt.close('all')
-
     def test_the_attribute_is_the_key_order(self):
         assert UpperLimit3DPlot.LEGEND_ORDER == ('observed', 'expected', '1sigma', '2sigma')
 
@@ -199,12 +181,6 @@ class TestLegendOrder:
 class TestRequiredInputs:
     """draw() needs both a theory grid and a grid resolution; a missing one
     must raise a clear error, not crash on None.shape deep in draw_single_data."""
-
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        import matplotlib.pyplot as plt
-        yield
-        plt.close('all')
 
     def test_missing_theory_grid_raises_a_clear_error(self):
         plot = UpperLimit3DPlot(make_grid(), num_grid_points=N)
@@ -268,12 +244,6 @@ class TestDatasetMapping:
     """data is one frame or a mapping of named frames on the standard intake:
     dict keys become dataset styling domains, draw(datasets=...) selects, and
     the '<dataset>.<key>' map entries reach the artists."""
-
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        import matplotlib.pyplot as plt
-        plt.close('all')
 
     @staticmethod
     def _two_datasets(**kwargs):

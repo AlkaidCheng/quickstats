@@ -4,11 +4,11 @@ matplotlib.use('Agg')
 
 import numpy as np
 import pytest
-import matplotlib.pyplot as plt
 from matplotlib.colors import to_hex
 
 from quickstats.concepts import HypoTestInverterData
 from quickstats.plots import HypoTestInverterPlot
+from tests.helpers import legend_texts
 
 MU_VALUES = [0.5, 1.0, 1.5, 2.0]
 
@@ -42,19 +42,6 @@ def _make_plot(**kwargs):
 def _bands(ax):
     """The sigma bands: the collections carrying a face, 2 sigma first."""
     return [c for c in ax.collections if len(c.get_facecolor())]
-
-
-def _legend_texts(ax):
-    legend = ax.get_legend()
-    if legend is None:
-        return []
-    return [text.get_text() for text in legend.get_texts()]
-
-
-@pytest.fixture(autouse=True)
-def _close_figures():
-    yield
-    plt.close('all')
 
 
 class TestSigmaBandStyles:
@@ -95,7 +82,7 @@ class TestExpectedDistributionMissing:
                           cls=np.linspace(0.5, 0.01, 5),
                           with_expected=False)
         ax = HypoTestInverterPlot(data).draw()
-        labels = _legend_texts(ax)
+        labels = legend_texts(ax)
         assert 'Observed CLs' in labels
         assert not any('Expected' in label for label in labels)
 
@@ -103,7 +90,7 @@ class TestExpectedDistributionMissing:
         data = _container(mu=np.linspace(0, 2, 5),
                           cls=np.linspace(0.5, 0.01, 5))
         ax = HypoTestInverterPlot(data).draw()
-        labels = _legend_texts(ax)
+        labels = legend_texts(ax)
         assert 'Expected CLs Median' in labels
         assert r'Expected CLs $\pm 2\sigma$' in labels
 
@@ -112,12 +99,6 @@ class TestExpectedDistributionMissing:
 def result():
     return _container(mu=np.linspace(0.5, 2.0, 4),
                       cls=np.linspace(0.5, 0.05, 4))
-
-
-@pytest.fixture(autouse=True)
-def close_figures():
-    yield
-    plt.close('all')
 
 
 def cl_line(ax):

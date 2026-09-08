@@ -20,13 +20,6 @@ def data():
     return {'A': _frame(0.0, seed=0), 'B': _frame(0.5, seed=1)}
 
 
-@pytest.fixture(autouse=True)
-def _close():
-    yield
-    import matplotlib.pyplot as plt
-    plt.close('all')
-
-
 class TestConstructorSurface:
 
     def test_config_map_and_figure_index_accepted(self, data):

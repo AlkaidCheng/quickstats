@@ -89,11 +89,6 @@ class TestBestfitColorResolution:
     """The mapped bestfit color overrides a styles color; recoloring goes
     through color_map."""
 
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        plt.close('all')
-
     @staticmethod
     def _star(ax):
         star, = [line for line in ax.lines if line.get_marker() == '*']
@@ -161,12 +156,6 @@ class TestDomainScopedArtistStyles:
 
 class TestDegenerateLevels:
     """draw() must survive an empty or single-entry level specification."""
-
-    @pytest.fixture(autouse=True)
-    def _close(self):
-        yield
-        import matplotlib.pyplot as plt
-        plt.close('all')
 
     def test_no_levels_skips_the_level_contours(self, nll):
         plot = Likelihood2DPlot(nll)
@@ -352,11 +341,6 @@ class TestDatasetIdentity:
     """Overlaid scans are told apart by drawing position: the second takes
     the 'dataset_2' colors and dashes, an entry naming the dataset outranks
     the position's, and the sigma fills belong to the first scan alone."""
-
-    @pytest.fixture(autouse=True)
-    def _close_figures(self):
-        yield
-        plt.close('all')
 
     @staticmethod
     def _pair(**kwargs):

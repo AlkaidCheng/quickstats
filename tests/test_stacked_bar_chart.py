@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 
 from quickstats.plots import StackedBarChart
+from tests.helpers import legend_texts
 
 
 @pytest.fixture
@@ -17,19 +18,6 @@ def df():
          'catB': [50.0, 60.0, 25.0],
          'catC': [20.0, 30.0, 50.0]},
         index=['ggF', 'VBF', 'ttH'])
-
-
-@pytest.fixture(autouse=True)
-def _close():
-    yield
-    plt.close('all')
-
-
-def _legend_texts(ax):
-    legend = ax.get_legend()
-    if legend is None:
-        return []
-    return [text.get_text() for text in legend.get_texts()]
 
 
 def _legend_ncols(ax):
@@ -48,7 +36,7 @@ class TestDraw:
         assert len(ax.patches) == 9
         assert ax.get_xlim() == (0.0, 100.0)
         assert [t.get_text() for t in ax.get_yticklabels()] == ['ggF', 'VBF', 'ttH']
-        assert _legend_texts(ax) == ['catA', 'catB', 'catC']
+        assert legend_texts(ax) == ['catA', 'catB', 'catC']
 
     def test_rows_are_normalized_to_percent(self, df):
         ax = StackedBarChart(df * 7.0).draw()
@@ -59,7 +47,7 @@ class TestDraw:
         ax = StackedBarChart(df).draw(samples=['VBF', 'ggF'],
                                        categories=['catC', 'catA'])
         assert [t.get_text() for t in ax.get_yticklabels()] == ['VBF', 'ggF']
-        assert _legend_texts(ax) == ['catC', 'catA']
+        assert legend_texts(ax) == ['catC', 'catA']
 
     def test_unknown_selection_raises(self, df):
         with pytest.raises(ValueError, match='sample'):
@@ -177,7 +165,7 @@ class TestResolution:
 
     def test_label_map_reaches_the_legend(self, df):
         ax = StackedBarChart(df, label_map={'category.catA': 'Cat A'}).draw()
-        assert _legend_texts(ax) == ['Cat A', 'catB', 'catC']
+        assert legend_texts(ax) == ['Cat A', 'catB', 'catC']
 
     def test_label_map_reaches_the_yticklabels(self, df):
         ax = StackedBarChart(df, label_map={'sample.ggF': 'gg fusion'}).draw()
@@ -257,7 +245,7 @@ class TestLegend:
         plot = StackedBarChart(df)
         plot.add_vline(50.0, label='Half')
         ax = plot.draw()
-        assert _legend_texts(ax) == ['catA', 'catB', 'catC', 'Half']
+        assert legend_texts(ax) == ['catA', 'catB', 'catC', 'Half']
 
 
 class TestNoMutation:
@@ -284,4 +272,4 @@ class TestNoMutation:
         plot.draw()
         plt.close('all')
         ax = plot.draw()
-        assert _legend_texts(ax) == ['catA', 'catB', 'catC']
+        assert legend_texts(ax) == ['catA', 'catB', 'catC']

@@ -3,14 +3,20 @@
 import unittest
 import sys
 import io
-from contextlib import contextmanager
+import os
+import pickle
+import traceback
+import multiprocessing
+from contextlib import contextmanager, redirect_stdout
 from quickstats.core.logger import (
     TextColors,
     Verbosity,
     Logger,
+    ContextLoggerWrapper,
     switch_verbosity,
     set_default_log_format
 )
+from quickstats.core.mixins import LoggingMixin
 
 @contextmanager
 def captured_output():
@@ -203,6 +209,212 @@ class TestDefaultFormat(unittest.TestCase):
             printer._formatter._fmt,
             Logger.FORMATS["basic"]
         )
+
+# ---------------------------------------------------------------------------
+# Pickling and multiprocessing
+#
+# Workers and the LoggingMixin subclass live at module level so that the
+# "spawn" start method can pickle them into child processes. Every worker
+# reports back through its return value or a queue and never relies on what
+# the child printed: the child's stdout is captured in the child itself and
+# shipped back as data.
+# ---------------------------------------------------------------------------
+
+def _log_in_child(logger, message, queue):
+    """Log ``message`` in a child process and report the outcome via ``queue``."""
+    try:
+        with redirect_stdout(io.StringIO()) as out:
+            logger.info(message)
+        queue.put({
+            'pid': os.getpid(),
+            'context': logger.context,
+            'output': out.getvalue(),
+        })
+    except Exception:
+        queue.put({'error': traceback.format_exc()})
+
+
+def _run_in_spawned_process(logger, message):
+    """Run :func:`_log_in_child` in a spawned process and return its report."""
+    ctx = multiprocessing.get_context('spawn')
+    queue = ctx.Queue()
+    process = ctx.Process(
+        target=_log_in_child,
+        args=(logger, message, queue),
+    )
+    process.start()
+    process.join(timeout=10)
+    if process.exitcode != 0:
+        raise AssertionError(f"child process exited with code {process.exitcode}")
+    return queue.get(timeout=1)
+
+
+def _sum_batch(args):
+    """Pool.map worker: log with a pickled Logger and return the batch sum."""
+    batch_id, data, logger = args
+    with redirect_stdout(io.StringIO()) as out:
+        logger.info(f"Processing batch {batch_id} with {len(data)} items")
+    return {
+        'batch_id': batch_id,
+        'pid': os.getpid(),
+        'total': sum(data),
+        'output': out.getvalue(),
+    }
+
+
+class _PickledProcessor(LoggingMixin):
+    """LoggingMixin object shipped to Pool workers."""
+
+    def __init__(self, name, samples):
+        self.name = name
+        self.samples = samples
+        super().__init__(logger=Logger(verbosity=Verbosity.INFO, fmt="context"))
+
+    @property
+    def log_context(self):
+        return f"Processor[{self.name}]"
+
+    def process(self):
+        with redirect_stdout(io.StringIO()) as out:
+            self.logger.info(f"Processing {len(self.samples)} samples")
+        return {
+            'name': self.name,
+            'pid': os.getpid(),
+            'total': sum(self.samples),
+            'output': out.getvalue(),
+        }
+
+
+def _process_in_worker(processor):
+    """Pool.map worker: run a pickled :class:`_PickledProcessor`."""
+    return processor.process()
+
+
+class TestLoggerPickling(unittest.TestCase):
+    """Logger, ContextLoggerWrapper and LoggingMixin objects survive pickling."""
+
+    def test_round_trip_preserves_configuration(self):
+        """Verbosity, format, name and the default context survive a round trip."""
+        logger = Logger(
+            verbosity=Verbosity.DEBUG,
+            fmt="context",
+            name="pickled",
+            context="Sample[signal]",
+            datefmt="%H:%M:%S",
+        )
+        clone = pickle.loads(pickle.dumps(logger))
+
+        self.assertIsNot(clone, logger)
+        self.assertEqual(clone.verbosity, Verbosity.DEBUG)
+        self.assertEqual(clone._formatter._fmt, Logger.FORMATS["context"])
+        self.assertEqual(clone._name, "pickled")
+        self.assertEqual(clone._datefmt, "%H:%M:%S")
+        self.assertEqual(clone.context, "Sample[signal]")
+
+        with captured_output() as out:
+            clone.debug("after unpickling")
+        self.assertEqual(out.getvalue(), "[DEBUG] (Sample[signal]) after unpickling\n")
+
+    def test_round_trip_after_logging_drops_the_lock(self):
+        """A logger that already created its lock still pickles and logs again."""
+        logger = Logger(verbosity=Verbosity.INFO, fmt="basic")
+        with captured_output():
+            logger.info("creates the lock")
+        self.assertIsNotNone(logger._lock)
+
+        clone = pickle.loads(pickle.dumps(logger))
+        self.assertIsNone(clone._lock)
+        with captured_output() as out:
+            clone.info("logged by the clone")
+        self.assertEqual(out.getvalue(), "[INFO] logged by the clone\n")
+        self.assertIsNotNone(clone._lock)
+
+    def test_context_logger_wrapper_pickles(self):
+        """ContextLoggerWrapper round-trips with its logger and source intact."""
+        source = _PickledProcessor("A", [1])
+        wrapper = ContextLoggerWrapper(
+            Logger(verbosity=Verbosity.WARNING, fmt="context", context="wrapped"),
+            source,
+        )
+        clone = pickle.loads(pickle.dumps(wrapper))
+
+        self.assertIsInstance(clone, ContextLoggerWrapper)
+        self.assertIsInstance(clone._logger, Logger)
+        self.assertIsNot(clone._logger, wrapper._logger)
+        self.assertEqual(clone._source.name, "A")
+        self.assertEqual(clone.verbosity, Verbosity.WARNING)
+        self.assertEqual(clone.context, "wrapped")
+        with captured_output() as out:
+            clone.warning("forwarded")
+        self.assertRegex(out.getvalue(), r"^\[WARNING\] \(.*\) forwarded\n$")
+
+    def test_logging_mixin_object_pickles(self):
+        """A LoggingMixin object round-trips and its wrapper points back at it."""
+        processor = _PickledProcessor("B", [2, 3])
+        clone = pickle.loads(pickle.dumps(processor))
+
+        self.assertEqual(clone.samples, [2, 3])
+        self.assertIsInstance(clone.logger, ContextLoggerWrapper)
+        self.assertIs(clone.logger._source, clone)
+        self.assertEqual(clone.logger.verbosity, Verbosity.INFO)
+        with captured_output() as out:
+            clone.logger.info("logged by the clone")
+        self.assertIn("logged by the clone", out.getvalue())
+
+
+class TestLoggerMultiprocessing(unittest.TestCase):
+    """Loggers and LoggingMixin objects pickled into spawned workers log there."""
+
+    def test_logger_logs_in_spawned_process(self):
+        logger = Logger(verbosity=Verbosity.INFO, fmt="context", context="Parent")
+        result = _run_in_spawned_process(logger, "hello from the child")
+
+        self.assertNotIn('error', result, result.get('error'))
+        self.assertNotEqual(result['pid'], os.getpid())
+        self.assertEqual(result['context'], "Parent")
+        self.assertEqual(result['output'], "[INFO] (Parent) hello from the child\n")
+
+    def test_logger_logs_in_pool_map_workers(self):
+        logger = Logger(verbosity=Verbosity.INFO, fmt="context", context="Batch")
+        batches = [
+            (1, list(range(100)), logger),
+            (2, list(range(200)), logger),
+            (3, list(range(150)), logger),
+        ]
+        ctx = multiprocessing.get_context('spawn')
+        with ctx.Pool(processes=2) as pool:
+            results = pool.map(_sum_batch, batches)
+
+        self.assertEqual(
+            [(r['batch_id'], r['total']) for r in results],
+            [(1, 4950), (2, 19900), (3, 11175)],
+        )
+        for batch_id, data, _ in batches:
+            result = results[batch_id - 1]
+            self.assertNotEqual(result['pid'], os.getpid())
+            self.assertEqual(
+                result['output'],
+                f"[INFO] (Batch) Processing batch {batch_id} with {len(data)} items\n",
+            )
+
+    def test_logging_mixin_object_logs_in_pool_map_workers(self):
+        processors = [
+            _PickledProcessor("A", [1, 2, 3]),
+            _PickledProcessor("B", [4, 5, 6, 7]),
+        ]
+        ctx = multiprocessing.get_context('spawn')
+        with ctx.Pool(processes=2) as pool:
+            results = pool.map(_process_in_worker, processors)
+
+        self.assertEqual([r['name'] for r in results], ["A", "B"])
+        self.assertEqual([r['total'] for r in results], [6, 22])
+        for processor, result in zip(processors, results):
+            self.assertNotEqual(result['pid'], os.getpid())
+            self.assertRegex(
+                result['output'],
+                rf"^\[INFO\] .*Processing {len(processor.samples)} samples\n$",
+            )
+
 
 if __name__ == '__main__':
     unittest.main()

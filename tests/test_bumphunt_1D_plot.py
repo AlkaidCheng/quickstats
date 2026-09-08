@@ -7,6 +7,7 @@ import pytest
 
 from quickstats.concepts.histogram1d import Histogram1D
 from quickstats.plots import BumpHunt1DPlot
+from tests.helpers import legend_texts
 
 
 EDGES = np.linspace(0.0, 10.0, 11)
@@ -22,20 +23,6 @@ def hists():
     data = ref + np.array([0, 1, -1, 2, 5, 3, 0, -2, 1, 0], dtype=float)
     sig = (data - ref) / np.sqrt(ref)
     return _hist(data), _hist(ref), _hist(sig)
-
-
-@pytest.fixture(autouse=True)
-def _close():
-    yield
-    import matplotlib.pyplot as plt
-    plt.close('all')
-
-
-def _legend_texts(ax):
-    legend = ax.get_legend()
-    if legend is None:
-        return []
-    return [text.get_text() for text in legend.get_texts()]
 
 
 class TestMainPanel:
@@ -122,7 +109,7 @@ class TestResolution:
     def test_label_map_reaches_the_legend(self, hists):
         data, ref, _ = hists
         ax = BumpHunt1DPlot(data, ref, label_map={'ref': 'Background'}).draw()
-        assert 'Background' in _legend_texts(ax)
+        assert 'Background' in legend_texts(ax)
 
     def test_bump_line_style_reaches_the_edges(self, hists):
         data, ref, _ = hists
@@ -207,21 +194,21 @@ class TestLegend:
     def test_default_legend_lists_the_main_panel_only(self, hists):
         data, ref, sig = hists
         ax, _ = BumpHunt1DPlot(data, ref, sig_hist=sig).draw(bump_edge=(2.0, 4.0))
-        assert _legend_texts(ax) == ['Data', 'Reference', 'Bump']
+        assert legend_texts(ax) == ['Data', 'Reference', 'Bump']
 
     def test_labeled_artist_trails_the_default_legend(self, hists):
         data, ref, sig = hists
         plot = BumpHunt1DPlot(data, ref, sig_hist=sig)
         plot.add_hline(22.0, label='Threshold')
         ax, _ = plot.draw(bump_edge=(2.0, 4.0))
-        assert _legend_texts(ax) == ['Data', 'Reference', 'Bump', 'Threshold']
+        assert legend_texts(ax) == ['Data', 'Reference', 'Bump', 'Threshold']
 
     def test_significance_handles_legend_on_their_axis(self, hists):
         data, ref, sig = hists
         plot = BumpHunt1DPlot(data, ref, sig_hist=sig)
         _, ax_significance = plot.draw(bump_edge=(2.0, 4.0))
         plot.draw_legend(ax_significance)
-        texts = _legend_texts(ax_significance)
+        texts = legend_texts(ax_significance)
         assert texts == ['Significance', 'Bump']
 
 
@@ -340,7 +327,7 @@ class TestPanelLegends:
             config={'draw_legend': False, 'significance.draw_legend': True})
         ax, ax_significance = plot.draw(bump_edge=(3.0, 6.0))
         assert ax.get_legend() is None
-        assert _legend_texts(ax_significance) == ['Significance', 'Bump']
+        assert legend_texts(ax_significance) == ['Significance', 'Bump']
 
     def test_the_panel_handles_stay_registered_when_unlabelled(self, hists):
         # the legend is off, not the handles: drawing one on that axis
@@ -350,4 +337,4 @@ class TestPanelLegends:
         _, ax_significance = plot.draw(bump_edge=(3.0, 6.0))
         assert ax_significance.get_legend() is None
         plot.draw_legend(ax_significance)
-        assert _legend_texts(ax_significance) == ['Significance', 'Bump']
+        assert legend_texts(ax_significance) == ['Significance', 'Bump']

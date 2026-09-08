@@ -6,7 +6,6 @@ matplotlib.use('Agg')
 
 import numpy as np
 import pytest
-import matplotlib.pyplot as plt
 from matplotlib.colors import to_rgba
 from matplotlib.legend import Legend
 
@@ -34,12 +33,6 @@ def make_data():
 @pytest.fixture
 def data():
     return make_data()
-
-
-@pytest.fixture(autouse=True)
-def _close_figures():
-    yield
-    plt.close('all')
 
 
 class TestQuantileStyles:
@@ -90,12 +83,6 @@ def toy_data(seed=3, offset=0.0):
 
 def two_records(offset=0.25):
     return {'frequentist': toy_data(), 'hybrid': toy_data(7, offset=offset)}
-
-
-@pytest.fixture(autouse=True)
-def close_figures():
-    yield
-    plt.close('all')
 
 
 def vline_at(ax, x):

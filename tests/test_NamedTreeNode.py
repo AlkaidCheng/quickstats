@@ -399,20 +399,5 @@ class TestNamedTreeNodeEdgeCases(unittest.TestCase):
         self.assertEqual(self.node.get("a.b"), "nested")
 
 
-class TestNamedTreeNodePerformance(unittest.TestCase):
-    """Test performance characteristics."""
-
-    def setUp(self) -> None:
-        """Set up test fixtures."""
-        self.node = NamedTreeNode[str]("root")
-
-        # Create a deep tree
-        current = self.node
-        for i in range(100):
-            child = NamedTreeNode[str](f"child{i}", f"data{i}")
-            current.add_child(child)
-            current = child
-
-
 if __name__ == '__main__':
     unittest.main(verbosity=2)

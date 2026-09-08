@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 
 from quickstats.plots import TwoPanel1DPlot
+from tests.helpers import legend_texts
 
 
 @pytest.fixture
@@ -13,20 +14,6 @@ def frame():
     return pd.DataFrame({'x': [1.0, 2.0, 3.0],
                          'up': [1.0, 2.0, 3.0],
                          'dn': [0.5, 1.0, 1.5]})
-
-
-@pytest.fixture(autouse=True)
-def _close():
-    yield
-    import matplotlib.pyplot as plt
-    plt.close('all')
-
-
-def _legend_texts(ax):
-    legend = ax.get_legend()
-    if legend is None:
-        return []
-    return [text.get_text() for text in legend.get_texts()]
 
 
 class TestPanelScopedDraw:
@@ -38,14 +25,14 @@ class TestPanelScopedDraw:
         ax_upper, ax_lower = plot.draw(
             'x', 'up', 'dn',
             datasets_upper=['A', 'B'], datasets_lower=['A'])
-        assert _legend_texts(ax_upper) == ['A', 'B']
-        assert _legend_texts(ax_lower) == ['A']
+        assert legend_texts(ax_upper) == ['A', 'B']
+        assert legend_texts(ax_lower) == ['A']
 
     def test_datasets_default_to_all(self, frame):
         plot = TwoPanel1DPlot({'A': frame, 'B': frame})
         ax_upper, ax_lower = plot.draw('x', 'up', 'dn')
-        assert _legend_texts(ax_upper) == ['A', 'B']
-        assert _legend_texts(ax_lower) == ['A', 'B']
+        assert legend_texts(ax_upper) == ['A', 'B']
+        assert legend_texts(ax_lower) == ['A', 'B']
 
     def test_single_dataframe_input(self, frame):
         ax_upper, ax_lower = TwoPanel1DPlot(frame).draw('x', 'up', 'dn')
@@ -55,8 +42,8 @@ class TestPanelScopedDraw:
         plot = TwoPanel1DPlot({'A': frame, 'B': frame})
         ax_upper, ax_lower = plot.draw(
             'x', 'up', 'dn', legend_order=['B', 'A'])
-        assert _legend_texts(ax_upper) == ['B', 'A']
-        assert _legend_texts(ax_lower) == ['B', 'A']
+        assert legend_texts(ax_upper) == ['B', 'A']
+        assert legend_texts(ax_lower) == ['B', 'A']
 
     def test_a_panel_scoped_color_reaches_one_panel_only(self, frame):
         plot = TwoPanel1DPlot({'A': frame, 'B': frame},
@@ -76,8 +63,8 @@ class TestPanelScopedDraw:
         plot = TwoPanel1DPlot({'A': frame, 'B': frame},
                               label_map={'upper.A': 'Upper A'})
         ax_upper, ax_lower = plot.draw('x', 'up', 'dn')
-        assert _legend_texts(ax_upper) == ['Upper A', 'B']
-        assert _legend_texts(ax_lower) == ['A', 'B']
+        assert legend_texts(ax_upper) == ['Upper A', 'B']
+        assert legend_texts(ax_lower) == ['A', 'B']
 
     def test_bare_dataset_styles_cascade_to_both_panels(self, frame):
         plot = TwoPanel1DPlot({'A': frame}, styles={'A.plot': {'linestyle': ':'}})

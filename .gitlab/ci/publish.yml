@@ -22,7 +22,7 @@
 
 publish_pypi:
   stage: publish
-  image: python:3.12-slim
+  image: registry.cern.ch/docker.io/library/python:3.12-slim
   # Override the ROOT-image global before_script (dnf + `pip install .`); only
   # build tooling is needed to produce a pure-Python wheel.
   before_script:

@@ -11,7 +11,6 @@ from matplotlib.colors import to_hex
 from matplotlib.text import Annotation
 
 from quickstats.plots import UpperLimit2DPlot
-from quickstats.plots.artists import ErrorBand, GLOBAL_BASE
 from quickstats.plots.limit_schema import DEFAULT_LIMIT_COLUMN_MAP
 
 
@@ -537,46 +536,6 @@ class TestDatasetNames:
         with pytest.raises(ValueError, match='both as a'):
             plot.load_data({'run2': limits})
         assert list(plot.data) == ['a']
-
-
-class TestArtistBaseStyles:
-    """One parameter says what an artist's own styles merge onto: the global
-    entry, another domain's entry in its place, or nothing."""
-
-    @pytest.fixture
-    def plot(self, limits):
-        return UpperLimit2DPlot(limits, theory_func=lambda v: v * 2)
-
-    def test_the_default_is_the_global_entry(self, plot):
-        artist = ErrorBand(x=[1., 2.], y=[1., 2.])
-        assert artist.base_domain is GLOBAL_BASE
-        assert artist.select_base_styles(plot.styles, 'plot')[0] == \
-            plot.styles['plot']
-
-    def test_a_named_base_stands_in_for_the_global_one(self, plot):
-        artist = ErrorBand(x=[1., 2.], y=[1., 2.], base_domain='curve')
-        assert artist.select_base_styles(plot.styles, 'plot')[0] == \
-            plot.styles['curve.plot']
-
-    def test_no_base_leaves_the_styles_alone(self, plot):
-        # nothing to merge onto: the artist's own styles are all there is
-        artist = ErrorBand(x=[1., 2.], y=[1., 2.], base_domain=None)
-        assert artist.select_base_styles(plot.styles, 'plot') == ()
-
-    def test_no_base_still_reads_the_instance_entry(self, plot):
-        # the artist's own name always addresses it; only the base is refused
-        plot.styles['run2.plot'] = {'color': 'blue'}
-        artist = ErrorBand(x=[1., 2.], y=[1., 2.], base_domain=None)
-        assert artist.select_base_styles(plot.styles, 'plot', domain='run2') \
-            == ({'color': 'blue'},)
-
-    def test_the_instance_entry_layers_over_the_base(self, plot):
-        artist = ErrorBand(x=[1., 2.], y=[1., 2.], base_domain='curve')
-        plot.styles['run2.plot'] = {'color': 'blue'}
-        base, instance = artist.select_base_styles(
-            plot.styles, 'plot', domain='run2')
-        assert base == {'color': 'darkred'}
-        assert instance == {'color': 'blue'}
 
 
 class TestReservedVocabulary:

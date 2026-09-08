@@ -43,22 +43,24 @@ class TestMeasurement:
         assert layout.sizes([]).shape == (0, 2)
         assert layout.extents([]).shape == (0, 4)
 
-    def test_measuring_another_figures_artist_is_rejected(self, ax, layout):
+    @pytest.mark.parametrize('call', [
+        lambda layout, artists: layout.extents(artists),
+        lambda layout, artists: layout.fit(artists, side='right'),
+    ], ids=['extents', 'fit'])
+    def test_another_figures_artist_is_rejected(self, ax, layout, call):
         other_figure, other_axis = plt.subplots()
         try:
             text = other_axis.text(0.5, 0.5, 'elsewhere')
             with pytest.raises(ValueError, match='another figure'):
-                layout.extents([text])
+                call(layout, [text])
         finally:
             plt.close(other_figure)
 
-    def test_width_tracks_text_length(self, ax, layout):
+    def test_sizes_reports_width_then_height_in_inches(self, ax, layout):
         ax.set_yticks([0, 1])
         ax.set_yticklabels(['x', 'x' * 40])
         widths = layout.sizes(ax.get_yticklabels())[:, 0]
         assert widths[1] > widths[0] * 10
-
-    def test_height_tracks_fontsize(self, ax, layout):
         ax.set_yticks([0])
         ax.set_yticklabels(['label'], fontsize=10)
         small = layout.sizes(ax.get_yticklabels())[0, 1]
@@ -76,23 +78,26 @@ class TestMeasurement:
 
 class TestGrow:
 
-    def test_grows_the_named_margin_only(self, ax, layout):
-        before = layout.margins()
-        layout.grow(left=2.0)
-        after = layout.margins()
-        assert after['left'] == pytest.approx(before['left'] + 2.0)
-        assert after['right'] == pytest.approx(before['right'])
-
-    def test_preserves_the_axes_size(self, ax, layout):
-        before = _axes_size(ax)
-        layout.grow(left=1.0, top=2.0)
-        assert _axes_size(ax) == pytest.approx(before)
-
-    def test_the_figure_absorbs_the_growth(self, ax, layout):
+    @pytest.mark.parametrize('amounts', [
+        {'left': 2.0},
+        {'left': 1.0, 'top': 2.0},
+        {'right': 1.5, 'bottom': 0.5},
+    ], ids=['left', 'left-top', 'right-bottom'])
+    def test_grow_moves_the_named_margins_and_the_figure_absorbs_them(
+            self, ax, layout, amounts):
+        margins_before = layout.margins()
+        axes_before = _axes_size(ax)
         fig_w, fig_h = ax.figure.get_size_inches()
-        layout.grow(right=1.5, bottom=0.5)
-        assert ax.figure.get_size_inches() == pytest.approx(
-            [fig_w + 1.5, fig_h + 0.5])
+        layout.grow(**amounts)
+        margins_after = layout.margins()
+        for side, before in margins_before.items():
+            assert margins_after[side] == pytest.approx(
+                before + amounts.get(side, 0.0))
+        assert _axes_size(ax) == pytest.approx(axes_before)
+        assert ax.figure.get_size_inches() == pytest.approx([
+            fig_w + amounts.get('left', 0.0) + amounts.get('right', 0.0),
+            fig_h + amounts.get('bottom', 0.0) + amounts.get('top', 0.0),
+        ])
 
     def test_non_positive_amounts_are_noops(self, ax, layout):
         before = ax.figure.get_size_inches().copy()
@@ -135,6 +140,28 @@ class TestGrow:
             plt.close(figure)
 
 
+def _escaping_annotation(ax):
+    figure = ax.figure
+    annotation = ax.annotate('anchored via a callable', xy=(1.05, 0.5),
+                             xycoords=lambda renderer: figure.bbox)
+    return annotation, 'right'
+
+
+def _flaky_text(ax):
+    text = ax.text(-0.4, 0.5, 'flaky', transform=ax.transAxes)
+    real = text.get_window_extent
+    state = {'calls': 0}
+
+    def flaky(renderer=None):
+        state['calls'] += 1
+        if state['calls'] > 1:
+            raise RuntimeError('measurement failed')
+        return real(renderer)
+
+    text.get_window_extent = flaky
+    return text, 'left'
+
+
 class TestFit:
 
     def _wide_labels(self, ax):
@@ -159,26 +186,15 @@ class TestFit:
         assert layout.fit([text], side='left', pad=0.1) == 0.0
         assert np.allclose(ax.figure.get_size_inches(), before)
 
-    def test_a_figure_anchored_artist_is_rejected(self, ax, layout):
-        text = ax.figure.text(0.95, 0.5, 'anchored to the figure')
+    @pytest.mark.parametrize('make', [
+        lambda ax: ax.figure.text(0.95, 0.5, 'anchored to the figure'),
+        lambda ax: ax.annotate('note', xy=(1.05, 0.5),
+                               xycoords='figure fraction'),
+    ], ids=['figure-text', 'figure-fraction-annotation'])
+    def test_a_figure_anchored_artist_is_rejected(self, ax, layout, make):
+        artist = make(ax)
         with pytest.raises(ValueError, match='figure-anchored'):
-            layout.fit([text], side='right')
-
-    def test_a_figure_fraction_annotation_is_rejected(self, ax, layout):
-        annotation = ax.annotate('note', xy=(1.05, 0.5),
-                                 xycoords='figure fraction')
-        with pytest.raises(ValueError, match='figure-anchored'):
-            layout.fit([annotation], side='right')
-
-    def test_an_artist_from_another_figure_is_rejected(self, ax, layout):
-        other_figure, other_axis = plt.subplots()
-        try:
-            text = other_axis.text(1.05, 0.5, 'elsewhere',
-                                   transform=other_axis.transAxes)
-            with pytest.raises(ValueError, match='another figure'):
-                layout.fit([text], side='right')
-        finally:
-            plt.close(other_figure)
+            layout.fit([artist], side='right')
 
     def test_an_artist_from_another_axes_is_rejected(self, ax, layout):
         sibling = ax.figure.add_axes([0.1, 0.1, 0.2, 0.2])
@@ -191,44 +207,25 @@ class TestFit:
         empty = ax.figure.text(1.05, 0.5, '')
         assert layout.fit([hidden, empty], side='right') == 0.0
 
-    def test_an_escaping_artist_restores_the_layout_and_raises(
-            self, ax, layout):
+    @pytest.mark.parametrize('make,exception,match', [
+        (_escaping_annotation, ValueError, 'did not stay with the axes'),
+        (_flaky_text, RuntimeError, 'measurement failed'),
+    ], ids=['escaping-artist', 'failing-measurement'])
+    def test_a_failed_fit_restores_the_layout(
+            self, ax, layout, make, exception, match):
         figure = ax.figure
-        annotation = ax.annotate('anchored via a callable', xy=(1.05, 0.5),
-                                 xycoords=lambda renderer: figure.bbox)
+        artist, side = make(ax)
         size_before = figure.get_size_inches().copy()
         position_before = ax.get_position().frozen()
         original_before = ax.get_position(original=True).frozen()
         in_layout_before = ax.get_in_layout()
-        with pytest.raises(ValueError, match='did not stay with the axes'):
-            layout.fit([annotation], side='right', pad=0.1)
+        with pytest.raises(exception, match=match):
+            layout.fit([artist], side=side, pad=0.1)
         assert np.allclose(figure.get_size_inches(), size_before)
         assert np.allclose(ax.get_position().extents,
                            position_before.extents)
         assert np.allclose(ax.get_position(original=True).extents,
                            original_before.extents)
-        assert ax.get_in_layout() == in_layout_before
-
-    def test_a_failing_measurement_restores_the_layout(self, ax, layout):
-        text = ax.text(-0.4, 0.5, 'flaky', transform=ax.transAxes)
-        real = text.get_window_extent
-        state = {'calls': 0}
-
-        def flaky(renderer=None):
-            state['calls'] += 1
-            if state['calls'] > 1:
-                raise RuntimeError('measurement failed')
-            return real(renderer)
-
-        text.get_window_extent = flaky
-        size_before = ax.figure.get_size_inches().copy()
-        position_before = ax.get_position().frozen()
-        in_layout_before = ax.get_in_layout()
-        with pytest.raises(RuntimeError, match='measurement failed'):
-            layout.fit([text], side='left', pad=0.1)
-        assert np.allclose(ax.figure.get_size_inches(), size_before)
-        assert np.allclose(ax.get_position().extents,
-                           position_before.extents)
         assert ax.get_in_layout() == in_layout_before
 
     def test_grows_until_the_artists_fit(self, ax, layout):
@@ -237,19 +234,20 @@ class TestFit:
         grown = layout.fit(labels, side='left', pad=0.1)
         assert grown > 0
         assert layout.extents(labels)[:, 0].min() >= 0.1 - 1e-6
-
-    def test_is_idempotent_once_fitted(self, ax, layout):
-        labels = self._wide_labels(ax)
-        ax.set_position([0.01, 0.1, 0.9, 0.8])
-        layout.fit(labels, side='left', pad=0.1)
         assert layout.fit(labels, side='left', pad=0.1) == 0.0
 
-    def test_a_fitting_artist_changes_nothing(self, ax, layout):
+    @pytest.mark.parametrize('call', [
+        lambda ax, layout: layout.fit(ax.get_yticklabels(), side='left'),
+        lambda ax, layout: layout.fit_ticklabels('left', pad=0.05),
+    ], ids=['fit', 'fit_ticklabels'])
+    def test_a_fitting_artist_changes_nothing(self, ax, layout, call):
         ax.set_yticks([0])
         ax.set_yticklabels(['ok'])
-        before = ax.figure.get_size_inches().copy()
-        assert layout.fit(ax.get_yticklabels(), side='left') == 0.0
-        assert np.allclose(ax.figure.get_size_inches(), before)
+        size_before = ax.figure.get_size_inches().copy()
+        margins_before = layout.margins()
+        assert call(ax, layout) == 0.0
+        assert np.allclose(ax.figure.get_size_inches(), size_before)
+        assert layout.margins() == pytest.approx(margins_before)
 
     def test_an_unknown_side_is_refused(self, layout):
         with pytest.raises(ValueError, match="side must be one of"):
@@ -258,26 +256,22 @@ class TestFit:
 
 class TestSetMargin:
 
-    def test_sets_the_margin(self, ax, layout):
-        layout.set_margin('left', 3.0)
-        assert layout.margins()['left'] == pytest.approx(3.0, abs=1e-6)
-
-    def test_keeps_the_figure_size_and_opposite_margin(self, ax, layout):
+    @pytest.mark.parametrize('side,opposite', [
+        ('left', 'right'), ('right', 'left'),
+    ], ids=['left', 'right'])
+    def test_sets_the_margin_keeping_the_figure_and_the_opposite_side(
+            self, ax, layout, side, opposite):
         fig_before = ax.figure.get_size_inches().copy()
-        right_before = layout.margins()['right']
-        layout.set_margin('left', 3.0)
+        opposite_before = layout.margins()[opposite]
+        layout.set_margin(side, 3.0)
+        assert layout.margins()[side] == pytest.approx(3.0, abs=1e-6)
         assert np.allclose(ax.figure.get_size_inches(), fig_before)
-        assert layout.margins()['right'] == pytest.approx(right_before)
+        assert layout.margins()[opposite] == pytest.approx(opposite_before)
 
-    def test_min_axes_bounds_a_runaway_margin(self, ax, layout):
-        layout.set_margin('left', 9.9, min_axes=1.0)
+    @pytest.mark.parametrize('side', ['left', 'right'])
+    def test_min_axes_bounds_a_runaway_margin(self, ax, layout, side):
+        layout.set_margin(side, 9.9, min_axes=1.0)
         assert _axes_size(ax)[0] == pytest.approx(1.0, abs=1e-6)
-
-    def test_the_right_margin_works_the_same_way(self, ax, layout):
-        left_before = layout.margins()['left']
-        layout.set_margin('right', 3.0)
-        assert layout.margins()['right'] == pytest.approx(3.0, abs=1e-6)
-        assert layout.margins()['left'] == pytest.approx(left_before)
 
     def test_a_non_positive_min_axes_is_rejected(self, layout):
         with pytest.raises(ValueError, match='min_axes must be positive'):
@@ -314,9 +308,13 @@ class TestSetAxesSize:
         layout.set_axes_size(height=12.0)
         assert _axes_size(ax)[1] == pytest.approx(12.0, abs=1e-6)
 
-    def test_grow_only_ignores_a_smaller_target(self, ax, layout):
+    @pytest.mark.parametrize('call', [
+        lambda layout: layout.set_axes_size(height=1.0, grow_only=True),
+        lambda layout: layout.set_row_height(2, height=0.1),
+    ], ids=['set_axes_size', 'set_row_height'])
+    def test_grow_only_ignores_a_smaller_target(self, ax, layout, call):
         before = _axes_size(ax)[1]
-        layout.set_axes_size(height=1.0, grow_only=True)
+        call(layout)
         assert _axes_size(ax)[1] == pytest.approx(before, abs=1e-6)
 
     def test_no_target_is_a_noop(self, ax, layout):
@@ -353,25 +351,14 @@ class TestFitTicklabels:
             fig_before + grown)
         needed = layout.sizes(ax.get_yticklabels())[:, 0].max() + 0.2
         assert layout.margins()['left'] >= needed - 1e-6
+        fig_fitted = ax.figure.get_size_inches().copy()
+        assert layout.fit_ticklabels('left', pad=0.1, max_margin=1.0) == 0.0
+        assert np.allclose(ax.figure.get_size_inches(), fig_fitted)
 
     def test_min_axes_bounds_the_claim(self, ax, layout):
         self._long_labels(ax)
         layout.fit_ticklabels('left', max_margin=100.0, min_axes=6.0)
         assert _axes_size(ax)[0] >= 6.0 - 1e-6
-
-    def test_fitting_labels_change_nothing(self, ax, layout):
-        ax.set_yticks([0])
-        ax.set_yticklabels(['ok'])
-        margins_before = layout.margins()
-        assert layout.fit_ticklabels('left', pad=0.05) == 0.0
-        assert layout.margins() == pytest.approx(margins_before)
-
-    def test_is_idempotent(self, ax, layout):
-        self._long_labels(ax)
-        layout.fit_ticklabels('left', pad=0.1, max_margin=1.0)
-        fig_before = ax.figure.get_size_inches().copy()
-        assert layout.fit_ticklabels('left', pad=0.1, max_margin=1.0) == 0.0
-        assert np.allclose(ax.figure.get_size_inches(), fig_before)
 
     def test_no_labels_is_a_noop(self, ax, layout):
         ax.set_yticks([])
@@ -389,11 +376,6 @@ class TestSetRowHeight:
     def test_floors_the_axes_at_rows_times_height(self, ax, layout):
         layout.set_row_height(10, height=1.5)
         assert _axes_size(ax)[1] == pytest.approx(15.0, abs=1e-6)
-
-    def test_grow_only_ignores_a_smaller_target(self, ax, layout):
-        before = _axes_size(ax)[1]
-        layout.set_row_height(2, height=0.1)
-        assert _axes_size(ax)[1] == pytest.approx(before, abs=1e-6)
 
     def test_shrinks_when_grow_only_is_off(self, ax, layout):
         layout.set_row_height(2, height=0.5, grow_only=False)
@@ -422,40 +404,39 @@ class TestSetRowHeight:
             layout.set_row_height(0, height=1.0)
 
 
+def _constrained_figure():
+    return plt.subplots(constrained_layout=True)
+
+
+def _subfigure_axes():
+    figure = plt.figure()
+    return figure, figure.subfigures(1, 1).subplots()
+
+
+def _managed_axes(manage):
+    def make():
+        figure, axis = plt.subplots()
+        manage(axis)
+        return figure, axis
+    return make
+
+
 class TestSupportedFigures:
 
-    def test_a_layout_engine_figure_is_rejected(self):
-        figure, axis = plt.subplots(constrained_layout=True)
+    @pytest.mark.parametrize('make,exception,match', [
+        (_constrained_figure, ValueError, 'layout engine'),
+        (_subfigure_axes, TypeError, 'ordinary figure'),
+        (_managed_axes(lambda a: a.set_aspect('equal')), ValueError, 'aspect'),
+        (_managed_axes(lambda a: a.set_box_aspect(1)), ValueError,
+         'box aspect'),
+        (_managed_axes(lambda a: a.set_axes_locator(
+            lambda ax_, renderer: ax_.get_position())), ValueError, 'locator'),
+    ], ids=['layout-engine', 'subfigure', 'aspect', 'box-aspect', 'locator'])
+    def test_a_managed_axes_is_refused_at_construction(
+            self, make, exception, match):
+        figure, axis = make()
         try:
-            with pytest.raises(ValueError, match='layout engine'):
-                AxesLayout(axis)
-        finally:
-            plt.close(figure)
-
-    def test_a_subfigure_axes_is_rejected(self):
-        figure = plt.figure()
-        try:
-            subfig = figure.subfigures(1, 1)
-            axis = subfig.subplots()
-            with pytest.raises(TypeError, match='ordinary figure'):
-                AxesLayout(axis)
-        finally:
-            plt.close(figure)
-
-    def test_a_box_adjusted_fixed_aspect_axes_is_rejected(self):
-        figure, axis = plt.subplots()
-        try:
-            axis.set_aspect('equal')
-            with pytest.raises(ValueError, match='aspect'):
-                AxesLayout(axis)
-        finally:
-            plt.close(figure)
-
-    def test_a_box_aspect_axes_is_rejected(self):
-        figure, axis = plt.subplots()
-        try:
-            axis.set_box_aspect(1)
-            with pytest.raises(ValueError, match='box aspect'):
+            with pytest.raises(exception, match=match):
                 AxesLayout(axis)
         finally:
             plt.close(figure)
@@ -482,15 +463,6 @@ class TestSupportedFigures:
         try:
             axis.set_aspect('equal', adjustable='datalim')
             AxesLayout(axis)
-        finally:
-            plt.close(figure)
-
-    def test_a_locator_managed_axes_is_rejected(self):
-        figure, axis = plt.subplots()
-        try:
-            axis.set_axes_locator(lambda a, renderer: a.get_position())
-            with pytest.raises(ValueError, match='locator'):
-                AxesLayout(axis)
         finally:
             plt.close(figure)
 

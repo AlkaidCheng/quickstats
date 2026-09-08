@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
-from quickstats.plots.template import format_axis_ticks, multirow_frame
+from quickstats.plots.template import format_axis_ticks, multirow_frame, ratio_frame
 
 
 class TestMultirowFrameFigures:
@@ -62,3 +62,20 @@ class TestOffsetLabelFormatting:
         format_axis_ticks(axis, offsetlabelsize=17)
 
         assert axis.xaxis.labelpad == original_labelpad
+
+
+class TestRatioFrame:
+    """ratio_frame builds a figure with a main and a ratio axis."""
+
+    def test_ratio_frame_accepts_default_styles(self):
+        figure, (ax, ax_ratio) = ratio_frame()
+        assert ax.figure is figure
+
+
+class TestFormatAxisTicks:
+    """format_axis_ticks validates the per-axis style mappings."""
+
+    def test_invalid_axis_style_raises(self):
+        fig, ax = plt.subplots()
+        with pytest.raises(ValueError):
+            format_axis_ticks(ax, x_axis_styles={'bogus_attr': 1})

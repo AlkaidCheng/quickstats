@@ -111,8 +111,11 @@ class RooRealVar:
         """
         Parse binning parameters for a ROOT RooRealVar object.
 
-        If bin_range is not specified (None), it defaults to the variable's
-        default range with the variable's default number of bins.
+        Without `bin_range` and `nbins`, the variable's own default binning
+        is returned, non-uniform edges included. Given `nbins` alone, the
+        variable's range is divided into that many uniform bins. Given a
+        range without `nbins`, the range is divided into bins of the
+        variable's nominal width (its range over its default bin count).
 
         Parameters
         ----------
@@ -136,11 +139,9 @@ class RooRealVar:
             If named range doesn't exist in the variable.
         """
 
-        # Handle case where no bin_range is specified - use object's default range
         if bin_range is None:
             if nbins is None:
-                nbins = obj.numBins()
-
+                return RooRealVar.get_binning(obj)
             return Binning(bins=nbins, bin_range=(obj.getMin(), obj.getMax()))
 
         # Calculate nominal bin width for consistent binning

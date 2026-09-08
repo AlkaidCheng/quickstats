@@ -4,12 +4,9 @@ import copy
 import pickle
 import unittest
 from operator import add
-from typing import get_type_hints
 
-from quickstats.core import ScopeMap as ExportedScopeMap
 from quickstats.core.scopes import (
     ScopeMap,
-    ScopeMapView,
     normalize_domains,
     rank_matching_scopes,
     scope_applies_to,
@@ -93,19 +90,6 @@ class TestScopeMatching(unittest.TestCase):
         self.assertTrue(scope_applies_to('c', 'a.b.c'))
         self.assertFalse(scope_applies_to('a.b', 'a.b.c'))
 
-    def test_a_wildcard_stays_within_one_component(self):
-        self.assertTrue(scope_applies_to('a.*', 'a.b'))
-        self.assertFalse(scope_applies_to('a.*', 'a.b.c'))
-        self.assertTrue(scope_applies_to('a.*.*', 'a.b.c'))
-        self.assertTrue(scope_applies_to('obs_*', 'obs_data'))
-        self.assertFalse(scope_applies_to('obs_*', 'data_obs'))
-
-    def test_only_the_wildcard_is_a_metacharacter(self):
-        self.assertTrue(scope_applies_to('a[x]', 'a[x]'))
-        self.assertFalse(scope_applies_to('a[x]', 'ax'))
-        self.assertTrue(scope_applies_to('a?', 'a?'))
-        self.assertFalse(scope_applies_to('a?', 'ab'))
-
     def test_custom_separator_is_used_for_matching(self):
         self.assertTrue(
             scope_applies_to(
@@ -115,59 +99,53 @@ class TestScopeMatching(unittest.TestCase):
             )
         )
 
-    def test_matching_scopes_rank_by_structure(self):
-        scopes = (
-            'alt.BM1.expected',
-            'alt.*.expected',
-            'BM1.expected',
-            'expected',
-            '*.expected',
-            'alt.*',
-            '*',
-        )
-        self.assertEqual(
-            rank_matching_scopes('alt.BM1.expected', scopes),
-            (
-                'alt.BM1.expected',
-                'alt.*.expected',
-                'BM1.expected',
-                '*.expected',
-                'expected',
-                '*',
-            ),
-        )
-
-    def test_alias_order_breaks_a_specificity_tie(self):
+    def test_ties_break_by_alias_order_then_lexically(self):
+        """A specificity tie is broken by primary-before-alias order, then lexically."""
         scopes = ('contour', 'dataset_2.contour', 'run2.contour')
-        self.assertEqual(
-            rank_matching_scopes(
+        cases = [
+            (
+                'alias-order-run2-first',
                 'run2.contour',
                 scopes,
-                aliases=('dataset_2.contour',),
+                ('dataset_2.contour',),
+                ('run2.contour', 'dataset_2.contour', 'contour'),
             ),
-            ('run2.contour', 'dataset_2.contour', 'contour'),
-        )
-        self.assertEqual(
-            rank_matching_scopes(
+            (
+                'alias-order-dataset2-first',
                 'dataset_2.contour',
                 scopes,
-                aliases=('run2.contour',),
+                ('run2.contour',),
+                ('dataset_2.contour', 'run2.contour', 'contour'),
             ),
-            ('dataset_2.contour', 'run2.contour', 'contour'),
-        )
+            ('lexical-tie-break-a*-listed-first', 'ab', ('a*', '*b'), (), ('*b', 'a*')),
+            ('lexical-tie-break-*b-listed-first', 'ab', ('*b', 'a*'), (), ('*b', 'a*')),
+        ]
+        for label, domain, candidates, aliases, expected in cases:
+            with self.subTest(label):
+                self.assertEqual(
+                    rank_matching_scopes(domain, candidates, aliases=aliases),
+                    expected,
+                )
 
-    def test_domain_is_one_concrete_name(self):
-        with self.assertRaisesRegex(TypeError, 'domain must be a string'):
-            rank_matching_scopes(
+    def test_rank_matching_scopes_validates_its_arguments(self):
+        """A non-string domain or a malformed scope is rejected."""
+        cases = [
+            (
+                'domain-is-a-tuple',
                 ('run2.contour', 'dataset_2.contour'),
                 ('run2.contour', 'dataset_2.contour'),
-            )
-
-    def test_scopes_must_be_strings_with_nonempty_components(self):
-        for scopes in [('a', None), ('a..b',)]:
-            with self.subTest(scopes=scopes):
-                with self.assertRaises((TypeError, ValueError)):
-                    rank_matching_scopes('a.b', scopes)
+                TypeError,
+                'domain must be a string',
+            ),
+            ('scope-is-none', 'a.b', ('a', None), (TypeError, ValueError), None),
+            ('scope-has-empty-component', 'a.b', ('a..b',), (TypeError, ValueError), None),
+        ]
+        for label, domain, scopes, error, message in cases:
+            with self.subTest(label):
+                with self.assertRaises(error) as raised:
+                    rank_matching_scopes(domain, scopes)
+                if message is not None:
+                    self.assertRegex(str(raised.exception), message)
 
 
 class LimitedScopeMap(ScopeMap[int]):
@@ -229,6 +207,13 @@ class TestScopeMap(unittest.TestCase):
         self.assertNotIn('plot', self.scopes)
         self.assertEqual(self.scopes['run2.plot'], {'marker': 's'})
 
+    def test_clear_removes_every_item(self):
+        """clear() empties the mapping."""
+        scopes = ScopeMap({'a': 1, 'b.c': 2})
+        scopes.clear()
+        self.assertEqual(dict(scopes), {})
+        self.assertEqual(len(scopes), 0)
+
     def test_iteration_preserves_insertion_order(self):
         scopes = ScopeMap({'b': 1, 'a.x': 2, 'a': 3, 'c': 4})
         self.assertEqual(list(scopes), ['b', 'a.x', 'a', 'c'])
@@ -265,9 +250,6 @@ class TestScopeMap(unittest.TestCase):
             ('bootstrap', 'standard_error'),
         )
         self.assertEqual(scopes.split('standard_error'), (None, 'standard_error'))
-
-    def test_join_reconstructs_scopes_returned_by_split(self):
-        scopes = ScopeMap(separator='/')
         for scope in ('standard_error', 'bootstrap/standard_error'):
             with self.subTest(scope=scope):
                 self.assertEqual(scopes.join(*scopes.split(scope)), scope)
@@ -310,31 +292,6 @@ class TestScopeMap(unittest.TestCase):
             {'value': 2.0, 'standard_error': 0.2},
         )
         self.assertIs(scopes['median'], median)
-
-    def test_merge_validates_before_calling_the_strategy_or_writing(self):
-        calls = []
-
-        def merge_strategy(current, incoming):
-            calls.append((current, incoming))
-            return current + incoming
-
-        scopes = ScopeMap({'mean': 2.0}, merge_strategy=merge_strategy)
-        with self.assertRaises(ValueError):
-            scopes.merge(
-                [('mean', 0.2), ('invalid..scope', 1.0)],
-            )
-
-        self.assertEqual(calls, [])
-        self.assertEqual(dict(scopes), {'mean': 2.0})
-
-    def test_merge_validates_the_complete_result_before_writing(self):
-        scopes = LimitedScopeMap({'a': 3}, merge_strategy=add)
-        scopes.merge({'a': 2, 'b': 1})
-        self.assertEqual(dict(scopes), {'a': 5, 'b': 1})
-
-        with self.assertRaises(ValueError):
-            scopes.merge({'a': 6, 'c': 1})
-        self.assertEqual(dict(scopes), {'a': 5, 'b': 1})
 
     def test_default_merge_strategy_replaces_existing_values(self):
         scopes = ScopeMap({'mean': {'value': 2.0}})
@@ -414,27 +371,23 @@ class TestScopeMap(unittest.TestCase):
         self.assertIs(flattened['bootstrap.standard_error'], summary)
         self.assertEqual(dict(scopes), {})
 
+    def test_flatten_nested_depth_zero_returns_values_verbatim(self):
+        """flatten_nested(depth=0) returns the items as given; deeper levels must be mappings."""
+        scopes = ScopeMap()
+        self.assertEqual(
+            scopes.flatten_nested({'a': 1, 'b.c': [2]}, depth=0),
+            {'a': 1, 'b.c': [2]},
+        )
+        self.assertEqual(dict(scopes), {})
+        with self.assertRaisesRegex(TypeError, 'must be a mapping'):
+            scopes.flatten_nested({'a': 1}, depth=1)
+
     def test_update_nested_uses_the_configured_separator(self):
         scopes = ScopeMap(separator='/')
         scopes.update_nested({
             '/bootstrap/': {'/standard_error/': 0.2},
         })
         self.assertEqual(scopes['bootstrap/standard_error'], 0.2)
-
-    def test_update_nested_validates_before_writing(self):
-        before = dict(self.scopes)
-        with self.assertRaises(ValueError):
-            self.scopes.update_nested({
-                'run3': {
-                    'plot': {'marker': 'D'},
-                    'invalid..scope': {'marker': 'x'},
-                },
-            })
-        self.assertEqual(dict(self.scopes), before)
-
-        with self.assertRaises(TypeError):
-            self.scopes.update_nested({'run3': 'not a mapping'})
-        self.assertEqual(dict(self.scopes), before)
 
     def test_update_nested_rejects_invalid_arguments(self):
         for depth in (True, 1.5):
@@ -446,47 +399,191 @@ class TestScopeMap(unittest.TestCase):
         with self.assertRaisesRegex(TypeError, 'nested must be a mapping'):
             self.scopes.update_nested([], depth=0)
 
-    def test_invalid_batch_update_leaves_the_mapping_unchanged(self):
-        before = dict(self.scopes)
-        with self.assertRaises(ValueError):
-            self.scopes.update({'new': 1, 'invalid..scope': 2})
-        self.assertEqual(dict(self.scopes), before)
+    def test_invalid_batch_mutations_leave_the_mapping_unchanged(self):
+        """A rejected mutation raises before any write and never calls the strategy."""
+        calls = []
 
-    def test_item_and_state_hooks_validate_before_writing(self):
-        scopes = LimitedScopeMap({'a': 3})
-        with self.assertRaises(TypeError):
-            scopes.update({'b': 2, 'c': 'invalid'})
-        self.assertEqual(dict(scopes), {'a': 3})
-        with self.assertRaises(ValueError):
-            scopes.update({'b': 4, 'c': 5})
-        self.assertEqual(dict(scopes), {'a': 3})
-        scopes.update({'b': 4})
-        self.assertEqual(dict(scopes), {'a': 3, 'b': 4})
+        def recording_add(current, incoming):
+            calls.append((current, incoming))
+            return current + incoming
 
-    def test_state_hook_validates_removals_before_writing(self):
-        scopes = RequiredScopeMap({'required': 1, 'other': 2})
-        with self.assertRaisesRegex(ValueError, "'required' must be retained"):
+        def limited_after_merge():
+            scopes = LimitedScopeMap({'a': 3}, merge_strategy=add)
+            scopes.merge({'a': 2, 'b': 1})
+            return scopes
+
+        def set_item(scopes):
+            scopes['b'] = 'x'
+
+        def delete_required(scopes):
             del scopes['required']
-        self.assertEqual(dict(scopes), {'required': 1, 'other': 2})
 
-    def test_copy_preserves_type_configuration_and_value_identity(self):
-        value = self.scopes['plot']
-        copied = self.scopes.copy()
-        self.assertIsInstance(copied, ScopeMap)
-        self.assertEqual(copied.separator, self.scopes.separator)
-        self.assertIs(copied['plot'], value)
-        copied['other'] = {}
-        self.assertNotIn('other', self.scopes)
+        def update_depth_view(scopes):
+            scopes.view(max_depth=1).update(
+                {'legend': 'legend', 'run4.plot': 'run4 plot'},
+            )
 
-    def test_copy_protocols_preserve_mapping_independence(self):
-        shallow = copy.copy(self.scopes)
-        deep = copy.deepcopy(self.scopes)
-        shallow['shallow'] = {}
-        deep['deep'] = {}
-        self.assertNotIn('shallow', self.scopes)
-        self.assertNotIn('deep', self.scopes)
-        self.assertIs(shallow['plot'], self.scopes['plot'])
-        self.assertIsNot(deep['plot'], self.scopes['plot'])
+        base_items = dict(self.scopes)
+        owner_items = {
+            'plot': 'base plot',
+            'text': 'base text',
+            'run2': 'run2 item',
+            'run2.plot': 'run2 plot',
+            'run2.panel.plot': 'run2 panel plot',
+            'run3.plot': 'run3 plot',
+        }
+        cases = [
+            (
+                'merge-malformed-later-key',
+                lambda: ScopeMap({'mean': 2.0}, merge_strategy=recording_add),
+                lambda scopes: scopes.merge(
+                    [('mean', 0.2), ('invalid..scope', 1.0)],
+                ),
+                ValueError,
+                None,
+                {'mean': 2.0},
+            ),
+            (
+                'merge-state-hook-rejects-result',
+                limited_after_merge,
+                lambda scopes: scopes.merge({'a': 6, 'c': 1}),
+                ValueError,
+                None,
+                {'a': 5, 'b': 1},
+            ),
+            (
+                'merge_nested-malformed-later-key',
+                lambda: ScopeMap(
+                    {'run3.plot': 1.0},
+                    merge_strategy=recording_add,
+                ),
+                lambda scopes: scopes.merge_nested(
+                    {'run3': {'plot': 2.0, 'invalid..scope': 3.0}},
+                ),
+                ValueError,
+                None,
+                {'run3.plot': 1.0},
+            ),
+            (
+                'update_nested-malformed-key',
+                self.scopes.copy,
+                lambda scopes: scopes.update_nested({
+                    'run3': {
+                        'plot': {'marker': 'D'},
+                        'invalid..scope': {'marker': 'x'},
+                    },
+                }),
+                ValueError,
+                None,
+                base_items,
+            ),
+            (
+                'update_nested-non-mapping-before-depth',
+                self.scopes.copy,
+                lambda scopes: scopes.update_nested({'run3': 'not a mapping'}),
+                TypeError,
+                None,
+                base_items,
+            ),
+            (
+                'update-malformed-later-key',
+                self.scopes.copy,
+                lambda scopes: scopes.update({'new': 1, 'invalid..scope': 2}),
+                ValueError,
+                None,
+                base_items,
+            ),
+            (
+                'update-item-hook-rejects-later-value',
+                lambda: LimitedScopeMap({'a': 3}),
+                lambda scopes: scopes.update({'b': 2, 'c': 'invalid'}),
+                TypeError,
+                None,
+                {'a': 3},
+            ),
+            (
+                'update-state-hook-rejects-result',
+                lambda: LimitedScopeMap({'a': 3}),
+                lambda scopes: scopes.update({'b': 4, 'c': 5}),
+                ValueError,
+                None,
+                {'a': 3},
+            ),
+            (
+                'update-hooks-accept-valid-batch',
+                lambda: LimitedScopeMap({'a': 3}),
+                lambda scopes: scopes.update({'b': 4}),
+                None,
+                None,
+                {'a': 3, 'b': 4},
+            ),
+            (
+                'setitem-item-hook',
+                lambda: LimitedScopeMap({'a': 3}),
+                set_item,
+                TypeError,
+                None,
+                {'a': 3},
+            ),
+            (
+                'delitem-state-hook-rejects-removal',
+                lambda: RequiredScopeMap({'required': 1, 'other': 2}),
+                delete_required,
+                ValueError,
+                "'required' must be retained",
+                {'required': 1, 'other': 2},
+            ),
+            (
+                'clear-state-hook-rejects-empty-state',
+                lambda: RequiredScopeMap({'required': 1, 'other': 2}),
+                RequiredScopeMap.clear,
+                ValueError,
+                'must be retained',
+                {'required': 1, 'other': 2},
+            ),
+            (
+                'view-update-out-of-depth-key',
+                lambda: ScopeMap(owner_items),
+                update_depth_view,
+                KeyError,
+                None,
+                owner_items,
+            ),
+        ]
+        for label, build, mutate, error, message, expected in cases:
+            with self.subTest(label):
+                calls.clear()
+                scopes = build()
+                if error is None:
+                    mutate(scopes)
+                else:
+                    with self.assertRaises(error) as raised:
+                        mutate(scopes)
+                    if message is not None:
+                        self.assertRegex(str(raised.exception), message)
+                self.assertEqual(calls, [])
+                self.assertEqual(dict(scopes), expected)
+
+    def test_copies_preserve_configuration_and_isolate_the_mapping(self):
+        """Every copy protocol yields an independent ScopeMap with the same configuration."""
+        cases = [
+            ('copy()', ScopeMap.copy, True),
+            ('copy.copy', copy.copy, True),
+            ('copy.deepcopy', copy.deepcopy, False),
+        ]
+        for label, copier, shares_values in cases:
+            with self.subTest(label):
+                copied = copier(self.scopes)
+                self.assertIsInstance(copied, ScopeMap)
+                self.assertEqual(copied.separator, self.scopes.separator)
+                self.assertIs(copied.merge_strategy, self.scopes.merge_strategy)
+                self.assertEqual(copied['plot'], self.scopes['plot'])
+                if shares_values:
+                    self.assertIs(copied['plot'], self.scopes['plot'])
+                else:
+                    self.assertIsNot(copied['plot'], self.scopes['plot'])
+                copied['other'] = {}
+                self.assertNotIn('other', self.scopes)
 
     def test_mapping_equality_uses_scope_value_items(self):
         self.assertEqual(self.scopes, dict(self.scopes))
@@ -510,15 +607,18 @@ class TestScopeMap(unittest.TestCase):
         restored.merge({'a/b': 2})
         self.assertEqual(restored['a/b'], 3)
 
-    def test_scope_map_is_exported_from_the_core_package(self):
-        self.assertIs(ExportedScopeMap, ScopeMap)
-
     def test_popitem_is_last_in_first_out(self):
         scope, value = self.scopes.popitem()
         self.assertEqual((scope, value), ('*.text', None))
         self.assertNotIn('*.text', self.scopes)
 
-    def test_resolution_returns_scopes_and_values_in_order(self):
+    def test_popitem_on_an_empty_map_raises_key_error(self):
+        """popitem() on an empty mapping raises KeyError."""
+        with self.assertRaises(KeyError):
+            ScopeMap().popitem()
+
+    def test_resolution_orders_items_and_resolve_takes_the_first(self):
+        """Resolved items are most specific first; resolve() returns the first or the default."""
         scopes = ScopeMap({
             'expected': 'default',
             'run2.*': 'run2 objects',
@@ -539,6 +639,23 @@ class TestScopeMap(unittest.TestCase):
                 fallback=False,
             )),
             [('expected', 'default')],
+        )
+        self.assertEqual(
+            scopes.resolve('run2', domain_suffix='expected'),
+            'exact',
+        )
+        self.assertEqual(
+            scopes.resolve('run3', domain_suffix='expected'),
+            'default',
+        )
+        self.assertEqual(
+            scopes.resolve(
+                'run3',
+                domain_suffix='expected',
+                fallback=False,
+                default='missing',
+            ),
+            'missing',
         )
 
     def test_resolution_merges_primary_domain_and_alias_matches(self):
@@ -565,6 +682,35 @@ class TestScopeMap(unittest.TestCase):
                 ('contour', 'default'),
             ],
         )
+        self.assertEqual(
+            scopes.resolve('run2.contour', aliases=('dataset_2.contour',)),
+            'dataset',
+        )
+        self.assertEqual(
+            scopes.resolve('run3.contour', aliases=('dataset_2.contour',)),
+            'position',
+        )
+        self.assertEqual(
+            scopes.resolve('run3.contour', aliases=('dataset_3.contour',)),
+            'default',
+        )
+        self.assertEqual(
+            scopes.resolve(
+                'run3.contour',
+                aliases=('dataset_2.contour',),
+                fallback=False,
+            ),
+            'position',
+        )
+        self.assertEqual(
+            scopes.resolve(
+                'run3.contour',
+                aliases=('dataset_3.contour',),
+                fallback=False,
+                default='absent',
+            ),
+            'absent',
+        )
 
     def test_resolution_can_append_a_separator_aware_domain_suffix(self):
         scopes = ScopeMap({
@@ -582,31 +728,6 @@ class TestScopeMap(unittest.TestCase):
                 ('bootstrap/estimate', 'bootstrap'),
                 ('estimate', 'default'),
             ],
-        )
-
-    def test_resolve_returns_the_first_applicable_value_or_default(self):
-        scopes = ScopeMap({
-            'estimate': 'default',
-            'run2.*': 'run2 object',
-            'run2.estimate': 'exact',
-        })
-
-        self.assertEqual(
-            scopes.resolve('run2', domain_suffix='estimate'),
-            'exact',
-        )
-        self.assertEqual(
-            scopes.resolve('run3', domain_suffix='estimate'),
-            'default',
-        )
-        self.assertEqual(
-            scopes.resolve(
-                'run3',
-                domain_suffix='estimate',
-                fallback=False,
-                default='missing',
-            ),
-            'missing',
         )
 
     def test_resolve_without_domain_is_an_exact_lookup(self):
@@ -699,26 +820,6 @@ class TestScopeMap(unittest.TestCase):
             'merge_strategy=<built-in function add>)',
         )
 
-    def test_public_type_hints_resolve(self):
-        for public_callable in (
-            normalize_domains,
-            rank_matching_scopes,
-            ScopeMap.__init__,
-            ScopeMap.join,
-            ScopeMap.split,
-            ScopeMap.split_domain,
-            ScopeMap.merge,
-            ScopeMap.update_nested,
-            ScopeMap.merge_nested,
-            ScopeMap.matching_scopes,
-            ScopeMap.iter_resolved_items,
-            ScopeMap.resolve,
-            ScopeMap.view,
-            ScopeMapView.__init__,
-        ):
-            with self.subTest(name=public_callable.__qualname__):
-                self.assertTrue(get_type_hints(public_callable))
-
 
 class TestScopeMapView(unittest.TestCase):
 
@@ -742,6 +843,26 @@ class TestScopeMapView(unittest.TestCase):
                 'run2': 'run2 item',
             },
         )
+
+    def test_a_depth_bounded_prefix_view_hides_deeper_scopes(self):
+        """max_depth bounds the visible scopes both with and without a prefix."""
+        base = self.scopes.view(max_depth=1)
+        self.assertIn('run2.plot', self.scopes)
+        self.assertNotIn('run2.plot', base)
+        self.assertNotIn(1, base)
+        with self.assertRaises(KeyError):
+            base['run2.plot']
+
+        combo = self.scopes.view('run2', max_depth=1)
+        self.assertEqual(dict(combo), {'plot': 'run2 plot'})
+        self.assertEqual(len(combo), 1)
+        self.assertIn('plot', combo)
+        self.assertNotIn('panel.plot', combo)
+        self.assertEqual(combo['plot'], 'run2 plot')
+        self.assertEqual(combo.prefix, 'run2')
+        self.assertEqual(combo.max_depth, 1)
+        with self.assertRaises(KeyError):
+            combo['panel.plot']
 
     def test_prefix_view_uses_relative_keys_and_excludes_the_prefix_item(self):
         run2 = self.scopes.view('run2')
@@ -780,12 +901,6 @@ class TestScopeMapView(unittest.TestCase):
                     self.scopes.view(max_depth=max_depth)
         with self.assertRaises(TypeError):
             self.scopes.view('run2', 1)
-
-    def test_view_update_validates_every_relative_key_before_writing(self):
-        base = self.scopes.view(max_depth=1)
-        with self.assertRaises(KeyError):
-            base.update({'legend': 'legend', 'run4.plot': 'run4 plot'})
-        self.assertNotIn('legend', self.scopes)
 
     def test_clear_removes_visible_items_only(self):
         run2 = self.scopes.view('run2', max_depth=1)

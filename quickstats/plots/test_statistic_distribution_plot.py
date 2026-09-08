@@ -1,11 +1,11 @@
+import math
 import sys
 from typing import Optional, Union
-import math
 
 import numpy as np
 from matplotlib.lines import Line2D
 
-from quickstats.core.scopes import scope_applies_to
+from quickstats.core.scopes import ScopeMap, scope_applies_to
 from quickstats.plots import AbstractPlot
 from quickstats.plots.core import DataFormat
 from quickstats.plots.artists import get_artist_color_keys
@@ -45,30 +45,30 @@ class TestStatisticDistributionPlot(AbstractPlot):
         pvalues = HypoTestPValues(
             CLsplusb=0.06, CLsplusbError=0.011, CLb=0.5,
             CLbError=0.014, CLs=0.12, CLsError=0.022)
-        record = HypoTestData(
+        frequentist = HypoTestData(
             null_teststats=null, null_weights=np.ones_like(null),
             alt_teststats=alt, alt_weights=np.ones_like(alt),
             observed_teststat=2.3, observed_pvalues=pvalues,
             expected_teststats={-2: 0.9, -1: 1.4, 0: 2.1,
                                 1: 3.0, 2: 4.1},
             expected_pvalues=pvalues)
-        TestStatisticDistributionPlot(record).draw()
+        TestStatisticDistributionPlot(frequentist).draw()
 
     The test-statistic symbol and the distribution-source tag fill the
     axis, legend and statistics-box labels; the quantile lines restyle
     through the ``quantile`` styles entry::
 
         TestStatisticDistributionPlot(
-            record,
+            frequentist,
             label_map={'teststat': r'q_{\mu}', 'source': 'toys'},
             styles={'quantile': {'linewidth': 2}},
         ).draw(xmax=12)
 
-    Two named records overlaid, told apart by color and linestyle
-    automatically; a color, label or style entry applies to a single
-    record when prefixed with its name, e.g. ``'shifted.null'``::
+    Results from frequentist and hybrid calculations can be compared as
+    named records. Colors and linestyles distinguish them automatically;
+    prefix an option with a record name to customize one result::
 
-        shifted = HypoTestData(
+        hybrid = HypoTestData(
             null_teststats=null + 0.5, null_weights=np.ones_like(null),
             alt_teststats=alt + 0.5, alt_weights=np.ones_like(alt),
             observed_teststat=2.8, observed_pvalues=pvalues,
@@ -76,8 +76,12 @@ class TestStatisticDistributionPlot(AbstractPlot):
                                 1: 3.5, 2: 4.6},
             expected_pvalues=pvalues)
         TestStatisticDistributionPlot(
-            {'nominal': record, 'shifted': shifted},
-            color_map={'shifted.null': '#1E8449'},
+            {'frequentist': frequentist, 'hybrid': hybrid},
+            color_map={'hybrid.null': '#1E8449'},
+            label_map={
+                'frequentist': 'Frequentist',
+                'hybrid': 'Hybrid',
+            },
         ).draw()
     """
 
@@ -90,6 +94,7 @@ class TestStatisticDistributionPlot(AbstractPlot):
         '1sigma', '2sigma', 'm1sigma', 'm2sigma', 'p1sigma', 'p2sigma',
         'quantile', 'asymptotic', 'linestyle_key',
         'header', 'stats_box', 'teststat', 'source',
+        'record_distribution',
         'quantiles', 'distributions',
         # the positional color domains ('dataset_2.null', ...) name records
         # by drawing position, so a record of that shape would take the
@@ -109,6 +114,9 @@ class TestStatisticDistributionPlot(AbstractPlot):
             'ncol': 2,
             'loc': 'upper left',
             'bbox_to_anchor': (0.58, 0.99)
+        },
+        'distributions.legend': {
+            'ncol': 1,
         },
         # the statistics annotation sits in the right margin (outside the
         # axes) via the native ax.annotate 'xy' / 'xycoords' options; a named
@@ -179,6 +187,10 @@ class TestStatisticDistributionPlot(AbstractPlot):
         # test-statistic distributions; placeholders: %(teststat)s, %(source)s
         'null': r'$f(%(teststat)s|\mu)$ %(source)s',
         'alt': r'$f(%(teststat)s|0)$ %(source)s',
+        # complete legend entry for a null or alternative distribution under
+        # a named record when no '<record>.null' / '<record>.alt' label is
+        # supplied; placeholders: %(record)s, %(distribution)s
+        'record_distribution': r'%(record)s: %(distribution)s',
         # asymptotic-approximation curves; placeholder: %(teststat)s
         'asymptotic.null': r'$f(%(teststat)s|\mu)$ asymptotic',
         'asymptotic.alt': r'$f(%(teststat)s|0)$ asymptotic',
@@ -285,18 +297,19 @@ class TestStatisticDistributionPlot(AbstractPlot):
             What to plot: one hypothesis-test record (a
             :class:`~quickstats.concepts.HypoTestData`; a ROOT result is
             converted), or a dict of named records to overlay, e.g.
-            ``{'nominal': rec1, 'freq': rec2}``, whose values may also be
-            ROOT results. Overlaid
+            ``{'frequentist': frequentist_result,
+            'hybrid': hybrid_result}``, whose values may also be ROOT
+            results. Overlaid
             records are told apart automatically: distinguishing colors
             and linestyles, stacked legends and stats boxes. Any color,
             label or style option below applies to a single record when
-            prefixed with its name, e.g. ``{'freq.null': 'r'}``.
+            prefixed with its name, e.g. ``{'hybrid.null': 'r'}``.
         color_map : dict, optional
             Color overrides. A key takes one of two forms: ``<key>``
             colors that object everywhere ('null' and 'alt' for the
             distributions; 'observed', 'expected', '1sigma', '2sigma'
             for the quantile lines), and ``<record>.<key>`` colors it
-            for one record only, by its name (``'freq.null'``) or by
+            for one record only, by its name (``'hybrid.null'``) or by
             the order it is drawn in — ``'dataset_2.null'`` colors
             whichever record is drawn second, which is how overlaid
             records are told apart by default. When two entries apply
@@ -304,17 +317,32 @@ class TestStatisticDistributionPlot(AbstractPlot):
             one, and a record's name overrides its position in the
             drawing order.
         label_map : dict, optional
-            Display label overrides. ``<key>`` relabels an object
-            everywhere, and ``<record>.<key>`` relabels it for one
-            record only, overriding the bare form
-            (``{'freq.null': 'Null (freq.)'}``). The keys: 'teststat'
-            (the test-statistic LaTeX string) and 'source' ('toys',
-            'asimov', ...), which fill the ``%(teststat)s`` /
-            ``%(source)s`` placeholders in every other label; 'null' /
-            'alt' (the distribution legend labels); 'header' /
-            'stats_box' (a record's stats-box header and body);
-            'quantile.observed', 'quantile.expected',
-            'quantile.m2sigma', ... (the quantile legend labels).
+            Text overrides for the legend, x-axis test-statistic symbol and
+            statistics boxes. The ``'null'`` and ``'alt'`` keys set the
+            distribution legend text used by every record. A record name
+            alone changes how that record is identified in the legend, e.g.
+            ``{'hybrid': 'Hybrid'}``. A ``'<record>.null'`` or
+            ``'<record>.alt'`` key supplies the complete distribution legend
+            text for that record and overrides the corresponding bare key;
+            for example, ``{'hybrid.null': 'Hybrid null toys'}``.
+
+            When a named record uses the shared ``'null'`` or ``'alt'``
+            text, ``'record_distribution'`` formats its complete legend
+            entry from the record's displayed name and the distribution
+            text. The default ``'%(record)s: %(distribution)s'`` produces,
+            for example, ``'Hybrid: $f(\\~{q}_{\\mu}|\\mu)$ toys'``. A
+            custom value such as ``'%(distribution)s (%(record)s)'`` places
+            the record name last. This formatting applies to every named
+            record, including a data mapping containing one record. A single
+            unnamed record uses the bare ``'null'`` and ``'alt'`` text.
+
+            Other keys: 'teststat' (the test-statistic LaTeX string) and
+            'source' ('toys', 'asimov', ...), which fill the
+            ``%(teststat)s`` / ``%(source)s`` placeholders in every other
+            label; 'header' / 'stats_box' (a record's stats-box header and
+            body); 'quantile.observed',
+            'quantile.expected', 'quantile.m2sigma', ... (the quantile
+            legend labels).
         styles : dict or str, optional
             Style overrides: 'quantile' for the quantile marker lines,
             which are vertical lines and so take line options
@@ -386,6 +414,24 @@ class TestStatisticDistributionPlot(AbstractPlot):
         # the color and the (template-resolved) label both come from
         # get_target_styles for the domain, via color_map / label_map
         styles = self.get_target_styles('errorbar', target)
+        if target is not None:
+            record, distribution = self.label_map.split(target)
+            if record is not None and not self._has_record_override(
+                self.label_map,
+                distribution,
+                record,
+            ):
+                distribution_label = styles.get('label')
+                if distribution_label is not None:
+                    record_label = self.get_target_label(record) or record
+                    styles['label'] = self.get_target_label(
+                        'record_distribution',
+                        record,
+                        values={
+                            'record': record_label,
+                            'distribution': distribution_label,
+                        },
+                    )
         if color is not None:
             for color_key in get_artist_color_keys('errorbar'):
                 styles[color_key] = color
@@ -600,24 +646,23 @@ class TestStatisticDistributionPlot(AbstractPlot):
         return {key: self.get_target_color(key, target)
                 for key in ('observed', 'expected', '1sigma', '2sigma')}
 
-    def _record_color_scoped(self, key:str, dataset:Optional[str]) -> bool:
-        """Whether the color map resolves `key` under the record's domain
-        from an entry scoped to the record.
-
-        Mirrors the :meth:`get_target_color` cascade: the first value-bearing
-        scope decides. A record-independent entry — one that also addresses
-        the bare key, like the class defaults — does not count, so a record
-        after the first takes its positional color instead."""
-        if dataset is None:
+    def _has_record_override(
+        self,
+        scope_map: ScopeMap,
+        key: str,
+        record: Optional[str],
+    ) -> bool:
+        """Return whether `scope_map` selects a record-specific value."""
+        if record is None:
             return False
-        for scope, _ in self.color_map.iter_resolved_items(
-            dataset,
+        for scope, _ in scope_map.iter_resolved_items(
+            record,
             domain_suffix=key,
         ):
             return not scope_applies_to(
                 scope,
                 key,
-                separator=self.color_map.separator,
+                separator=scope_map.separator,
             )
         return False
 
@@ -659,8 +704,9 @@ class TestStatisticDistributionPlot(AbstractPlot):
                 fmt(name, 'null'), fmt(name, 'alt'), target=name))]
         if merge_quantile_legend and self._can_merge_quantile_legend(datasets):
             for index, name in enumerate(datasets):
+                record_label = self.get_target_label(name) or name
                 handle = self._linestyle_key(
-                    name, index, self.get_target_label('source', name))
+                    name, index, record_label)
                 self.update_legend_handles({'linestyle_key': handle}, domain=name)
             first, second = datasets
             quantile_block = self._paired_targets(
@@ -767,10 +813,18 @@ class TestStatisticDistributionPlot(AbstractPlot):
             # '<dataset>.<key>' domains (bare keys for a single record)
             for key in ('null', 'alt'):
                 color = None
-                if index and not self._record_color_scoped(key, name):
+                if index and not self._has_record_override(
+                    self.color_map,
+                    key,
+                    name,
+                ):
                     # no entry names this record, so its distributions take
                     # the colors of its drawing position
-                    if not self._record_color_scoped(key, position):
+                    if not self._has_record_override(
+                        self.color_map,
+                        key,
+                        position,
+                    ):
                         # no entry for the position either: the record would
                         # repeat the base colors, which is worth saying
                         if position not in unmapped_positions:

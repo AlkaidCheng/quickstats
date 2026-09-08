@@ -89,7 +89,7 @@ def toy_data(seed=3, offset=0.0):
 
 
 def two_records(offset=0.25):
-    return {'nominal': toy_data(), 'freq': toy_data(7, offset=offset)}
+    return {'frequentist': toy_data(), 'hybrid': toy_data(7, offset=offset)}
 
 
 @pytest.fixture(autouse=True)
@@ -125,9 +125,9 @@ class TestRecordIntake:
     def test_a_mapping_names_its_records(self):
         plot = make_plot(two_records())
         assert not plot.is_single_data()
-        assert plot.dataset_names == ['nominal', 'freq']
-        assert plot.resolve_datasets() == ['nominal', 'freq']
-        assert plot.resolve_datasets(['freq']) == ['freq']
+        assert plot.dataset_names == ['frequentist', 'hybrid']
+        assert plot.resolve_datasets() == ['frequentist', 'hybrid']
+        assert plot.resolve_datasets(['hybrid']) == ['hybrid']
 
     def test_an_empty_mapping_is_refused(self):
         with pytest.raises(ValueError, match='at least one dataset'):
@@ -159,7 +159,7 @@ class TestRecordIntake:
 
     def test_datasets_selection_applies_to_mappings_only(self):
         with pytest.raises(ValueError, match='dict-form data only'):
-            make_plot(toy_data()).draw(datasets=['nominal'])
+            make_plot(toy_data()).draw(datasets=['frequentist'])
 
     def test_an_unknown_dataset_selection_is_refused(self):
         with pytest.raises(ValueError, match='unknown dataset'):
@@ -248,7 +248,7 @@ class TestMappingRecords:
     def test_a_record_name_wins_over_its_positional_entry(self):
         ax = make_plot(two_records(),
                        color_map={'dataset_2.null': '#112233',
-                                  'freq.null': '#654321'}).draw(xmax=18)
+                                  'hybrid.null': '#654321'}).draw(xmax=18)
         assert errorbar_colors(ax)[2] == to_rgba('#654321')
 
     def test_merged_legend_blocks_place_through_their_styles_entries(self):
@@ -266,7 +266,7 @@ class TestMappingRecords:
 
     def test_a_record_named_after_a_legend_block_is_refused(self):
         with pytest.raises(ValueError, match='reserved'):
-            make_plot({'quantiles': toy_data(), 'freq': toy_data(7)})
+            make_plot({'quantiles': toy_data(), 'hybrid': toy_data(7)})
 
     def test_the_second_record_quantiles_are_dashed_and_unclipped(self):
         ax = make_plot(two_records()).draw()
@@ -282,17 +282,54 @@ class TestMappingRecords:
         assert quantile_legend._bbox_to_anchor._bbox.bounds[:2] == (0.58, 0.99)
         assert distribution_legend._bbox_to_anchor._bbox.bounds[:2] == \
             pytest.approx((0.58, 0.73))
+        assert quantile_legend._ncols == 2
+        assert distribution_legend._ncols == 1
         # the shared quantiles with one linestyle key per record, then the
         # four distributions
         assert len(quantile_legend.get_texts()) == 8
+        assert [text.get_text() for text in quantile_legend.get_texts()][3::4] == [
+            'frequentist', 'hybrid',
+        ]
         assert [t.get_text() for t in distribution_legend.get_texts()] == [
-            r'$f(\~{q}_{\mu}|\mu)$ toys', r'$f(\~{q}_{\mu}|\mu)$ toys',
-            r'$f(\~{q}_{\mu}|0)$ toys', r'$f(\~{q}_{\mu}|0)$ toys',
+            r'frequentist: $f(\~{q}_{\mu}|\mu)$ toys',
+            r'hybrid: $f(\~{q}_{\mu}|\mu)$ toys',
+            r'frequentist: $f(\~{q}_{\mu}|0)$ toys',
+            r'hybrid: $f(\~{q}_{\mu}|0)$ toys',
+        ]
+
+    def test_record_labels_and_distribution_format_are_customizable(self):
+        plot = make_plot(two_records(), label_map={
+            'frequentist': 'Frequentist',
+            'hybrid': 'Hybrid',
+            'record_distribution': '%(distribution)s (%(record)s)',
+        })
+        legends = legends_of(plot.draw(xmax=18))
+        quantile_legend, distribution_legend = legends
+        assert [text.get_text() for text in quantile_legend.get_texts()][3::4] == [
+            'Frequentist', 'Hybrid',
+        ]
+        assert [text.get_text() for text in distribution_legend.get_texts()] == [
+            r'$f(\~{q}_{\mu}|\mu)$ toys (Frequentist)',
+            r'$f(\~{q}_{\mu}|\mu)$ toys (Hybrid)',
+            r'$f(\~{q}_{\mu}|0)$ toys (Frequentist)',
+            r'$f(\~{q}_{\mu}|0)$ toys (Hybrid)',
+        ]
+
+    def test_a_record_specific_distribution_label_is_used_verbatim(self):
+        plot = make_plot(two_records(), label_map={
+            'hybrid.null': 'Hybrid null toys',
+        })
+        distribution_legend = legends_of(plot.draw(xmax=18))[1]
+        assert [text.get_text() for text in distribution_legend.get_texts()] == [
+            r'frequentist: $f(\~{q}_{\mu}|\mu)$ toys',
+            'Hybrid null toys',
+            r'frequentist: $f(\~{q}_{\mu}|0)$ toys',
+            r'hybrid: $f(\~{q}_{\mu}|0)$ toys',
         ]
 
     def test_distinct_quantile_colors_fall_back_to_per_record_legends(self):
         plot = make_plot(two_records(),
-                         color_map={'freq.observed': 'red'})
+                         color_map={'hybrid.observed': 'red'})
         ax = plot.draw(xmax=18)
         legends = legends_of(ax)
         assert len(legends) == 2
@@ -308,19 +345,19 @@ class TestMappingRecords:
         ]
 
     def test_a_single_named_record_draws_under_its_domain(self):
-        plot = make_plot({'nominal': toy_data()})
+        plot = make_plot({'frequentist': toy_data()})
         ax = plot.draw(xmax=18)
         assert errorbar_colors(ax) == [to_rgba('#3B6FB6'), to_rgba('#C0392B')]
         # a named record's block carries its header
         assert len(ax.texts) == 2
-        assert 'nominal.null' in plot.legend_data.domains
+        assert 'frequentist.null' in plot.legend_data.domains
 
 
 class TestMappingOverrides:
 
     def test_a_record_scoped_color_reaches_the_artists(self):
         plot = make_plot(two_records(),
-                         color_map={'freq.null': '#123456'})
+                         color_map={'hybrid.null': '#123456'})
         ax = plot.draw(xmax=18)
         # the record-scoped color wins for the null distribution; the
         # unscoped alt keeps its positional color
@@ -331,14 +368,14 @@ class TestMappingOverrides:
 
     def test_a_record_scoped_source_reaches_its_stats_box(self):
         plot = make_plot(two_records(offset=1.0),
-                         label_map={'freq.source': 'asimov'})
+                         label_map={'hybrid.source': 'hybrid toys'})
         ax = plot.draw()
         assert '(toys)' in ax.texts[0].get_text()
-        assert '(asimov)' in ax.texts[2].get_text()
+        assert '(hybrid toys)' in ax.texts[2].get_text()
 
     def test_a_record_scoped_quantile_style_wins_over_the_default(self):
         plot = make_plot(two_records(),
-                         styles={'freq.quantile': {'linestyle': ':'}})
+                         styles={'hybrid.quantile': {'linestyle': ':'}})
         ax = plot.draw()
         assert vline_at(ax, 1.25).get_linestyle() == ':'
 

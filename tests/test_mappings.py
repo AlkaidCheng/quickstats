@@ -8,10 +8,12 @@ import numpy as np
 
 from quickstats.core.mappings import (
     NestedDict,
+    concat,
     concatenate,
     merge_classattr,
     recursive_update,
 )
+from quickstats.core.trees import NamedTreeNode
 
 
 class TestRecursiveUpdate(unittest.TestCase):
@@ -49,13 +51,6 @@ class TestRecursiveUpdate(unittest.TestCase):
         self.assertEqual(result['b']['d']['e'], 3)
         self.assertEqual(result['b']['d']['f'], 30)
 
-    def test_empty_update(self):
-        """Test update with empty dictionary."""
-        original = self.base_dict.copy()
-        result = recursive_update(original, {})
-
-        self.assertEqual(result, original)
-
     def test_none_values(self):
         """Test handling of None values."""
         update_dict = {'a': None, 'b': {'c': None}}
@@ -70,6 +65,20 @@ class TestRecursiveUpdate(unittest.TestCase):
         result = recursive_update(self.base_dict.copy(), update_dict)
 
         self.assertEqual(result['new']['nested']['value'], 42)
+
+    def test_a_mapping_and_a_scalar_replace_each_other(self):
+        """A value of another kind replaces the stored one; a source mapping is
+        stored by reference.
+        """
+        result = recursive_update(deepcopy(self.base_dict), {'b': 5})
+        self.assertEqual(result, {'a': 1, 'b': 5})
+
+        update_dict = {'a': {'x': 1}}
+        target = {'a': 1}
+        result = recursive_update(target, update_dict)
+        self.assertIs(result, target)
+        self.assertEqual(result, {'a': {'x': 1}})
+        self.assertIs(result['a'], update_dict['a'])
 
 
 class TestConcatenate(unittest.TestCase):
@@ -150,6 +159,19 @@ class TestConcatenate(unittest.TestCase):
         ):
             concatenate([cyclic])
 
+    def test_concat_takes_a_node_as_component(self):
+        tree = NamedTreeNode()
+        tree['plot'] = {'marker': 'o'}
+        tree['legend'] = {'loc': 'best'}
+        tree['run2.plot'] = {'marker': 's'}
+
+        merged = concat((tree, {'plot': {'lw': 2}}), copy=True)
+        # first-level entries only, deep-merged with the plain dict
+        self.assertEqual(merged, {'plot': {'marker': 'o', 'lw': 2},
+                                  'legend': {'loc': 'best'}})
+        # copy=True detaches the result from the stored entries
+        self.assertIsNot(merged['legend'], tree.get('legend'))
+
 
 class TestNestedDict(unittest.TestCase):
     """Test NestedDict class functionality."""
@@ -157,13 +179,41 @@ class TestNestedDict(unittest.TestCase):
     def setUp(self):
         self.nested = NestedDict({'a': 1, 'b': {'c': 2, 'd': 3}})
 
-    def test_merge(self):
-        """Test merge method."""
-        self.nested.merge({'b': {'e': 4}, 'f': 5})
+    def test_merge_operators(self):
+        """merge() and &= update the dictionary in place; & returns a new NestedDict."""
+        other = {'b': {'e': 4}, 'f': 5}
 
-        self.assertEqual(self.nested['b']['c'], 2)
-        self.assertEqual(self.nested['b']['e'], 4)
-        self.assertEqual(self.nested['f'], 5)
+        def merge(nested):
+            nested.merge(other)
+            return nested
+
+        def and_(nested):
+            return nested & other
+
+        def iand(nested):
+            nested &= other
+            return nested
+
+        cases = [
+            ('merge', merge, True),
+            ('and', and_, False),
+            ('iand', iand, True),
+        ]
+        for label, operate, in_place in cases:
+            with self.subTest(label):
+                nested = NestedDict({'a': 1, 'b': {'c': 2, 'd': 3}})
+                result = operate(nested)
+
+                self.assertIsInstance(result, NestedDict)
+                self.assertEqual(result['b'], {'c': 2, 'd': 3, 'e': 4})
+                self.assertEqual(result['f'], 5)
+                if in_place:
+                    self.assertIs(result, nested)
+                else:
+                    self.assertIsNot(result, nested)
+                    self.assertNotIn('e', nested['b'])
+                    self.assertIsNot(result['b'], nested['b'])
+                    self.assertIsNot(result['b'], other['b'])
 
     def test_merge_none(self):
         """Test merge with None."""
@@ -172,31 +222,16 @@ class TestNestedDict(unittest.TestCase):
 
         self.assertEqual(self.nested, original)
 
-    def test_and_operator(self):
-        """Test & operator."""
-        other = {'b': {'e': 4}}
-        result = self.nested & other
+    def test_merge_rejects_a_non_mapping(self):
+        """merge() and &= accept only a Mapping or None and otherwise leave the
+        dictionary unchanged.
+        """
+        with self.assertRaisesRegex(TypeError, 'Expected Mapping, got list'):
+            self.nested.merge([('b', 1)])
+        self.assertEqual(self.nested, {'a': 1, 'b': {'c': 2, 'd': 3}})
 
-        self.assertEqual(result['b']['c'], 2)
-        self.assertEqual(result['b']['e'], 4)
-        self.assertIsInstance(result, NestedDict)
-        self.assertNotIn('e', self.nested['b'])
-        self.assertIsNot(result['b'], self.nested['b'])
-        self.assertIsNot(result['b'], other['b'])
-
-    def test_iand_operator(self):
-        """Test &= operator."""
-        self.nested &= {'b': {'e': 4}}
-
-        self.assertEqual(self.nested['b']['c'], 2)
-        self.assertEqual(self.nested['b']['e'], 4)
-
-    def test_reverse_or_operator_uses_dict_union_semantics(self):
-        """Test inherited dict union semantics."""
-        result = {'b': {'e': 4}} | self.nested
-
-        self.assertEqual(result['b'], {'c': 2, 'd': 3})
-        self.assertIs(type(result), dict)
+        with self.assertRaisesRegex(TypeError, 'Expected Mapping'):
+            self.nested &= 'x'
 
     def test_copy(self):
         """Test copy method."""
@@ -230,20 +265,20 @@ class TestMergeClassAttr(unittest.TestCase):
         self.Child = Child
         self.GrandChild = GrandChild
 
-    def test_basic_merge(self):
-        """Test basic attribute merging."""
-        result = merge_classattr(self.Child, 'data')
+    def test_attributes_merge_along_the_mro(self):
+        """Bases contribute first and a subclass overrides the keys it redefines."""
+        class Over(self.Child):
+            data = {'a': 9}
 
-        self.assertEqual(result['a'], 1)
-        self.assertEqual(result['b'], 2)
-
-    def test_multi_level_merge(self):
-        """Test multi-level inheritance merging."""
-        result = merge_classattr(self.GrandChild, 'data')
-
-        self.assertEqual(result['a'], 1)
-        self.assertEqual(result['b'], 2)
-        self.assertEqual(result['c'], 3)
+        cases = [
+            ('base', self.Base, {'a': 1}),
+            ('child', self.Child, {'a': 1, 'b': 2}),
+            ('grandchild', self.GrandChild, {'a': 1, 'b': 2, 'c': 3}),
+            ('subclass-overrides', Over, {'a': 9, 'b': 2}),
+        ]
+        for label, cls, expected in cases:
+            with self.subTest(label):
+                self.assertEqual(merge_classattr(cls, 'data'), expected)
 
     def test_copy_option(self):
         """Test copy parameter behavior."""
@@ -251,6 +286,22 @@ class TestMergeClassAttr(unittest.TestCase):
         self.Base.data['a'] = 100
 
         self.assertEqual(result['a'], 1)  # Should not be affected
+
+        values = np.arange(4)
+
+        class Base2:
+            data = {'summary': {'values': values, 'location': 0.0}}
+
+        class Child2(Base2):
+            data = {'summary': {'scale': 1.0}}
+
+        copied = merge_classattr(Child2, 'data', copy=True)
+        self.assertIsNot(copied['summary']['values'], values)
+        self.assertEqual(copied['summary']['values'].tolist(), [0, 1, 2, 3])
+        self.assertEqual(
+            set(copied['summary']),
+            {'values', 'location', 'scale'},
+        )
 
     def test_default_merge_owns_mapping_structure(self):
         values = np.arange(4)

@@ -38,6 +38,7 @@ from typing import Any, Generic, TypeAlias, TypeVar
 Domain: TypeAlias = str
 Scope: TypeAlias = str
 ValueT = TypeVar('ValueT')
+DefaultT = TypeVar('DefaultT')
 _WILDCARD = '*'
 
 __all__ = [
@@ -934,12 +935,27 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
 
     def _compose_lookup_domains(
         self,
-        domain: Domain,
+        domain: Domain | None,
         *,
         aliases: Sequence[Domain],
         domain_suffix: str | None,
     ) -> tuple[Domain, ...]:
         """Compose validated lookup domains with an optional path suffix."""
+        if domain is None:
+            if isinstance(aliases, str) or not isinstance(aliases, Sequence):
+                raise TypeError(
+                    'aliases must be an ordered sequence of strings, '
+                    f'got {type(aliases).__name__}'
+                )
+            if aliases:
+                raise ValueError('aliases require a target domain')
+            if domain_suffix is None:
+                raise ValueError(
+                    'domain_suffix is required when domain is None'
+                )
+            exact_scope = self.join(None, domain_suffix)
+            return (exact_scope,)
+
         base_domains = normalize_domains(
             domain,
             aliases=aliases,
@@ -1059,7 +1075,7 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
 
     def iter_resolved_items(
         self,
-        domain: Domain,
+        domain: Domain | None,
         *,
         aliases: Sequence[Domain] = (),
         domain_suffix: str | None = None,
@@ -1069,24 +1085,36 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
 
         Parameters
         ----------
-        domain : str
-            Primary concrete domain for the lookup.
+        domain : str or None
+            Primary concrete domain for the lookup. If ``None``,
+            `domain_suffix` is the complete scope to look up exactly.
         aliases : sequence of str, optional
             Alternative concrete domains for the same lookup, in priority
             order after `domain`. Each alias must have the same component
             depth as `domain`. Multi-component aliases must also have the same
-            final component.
+            final component. Must be empty when `domain` is ``None``.
         domain_suffix : str, optional
             Concrete path fragment appended to the domain and every alias
-            before resolution.
+            before resolution. When `domain` is ``None``, it is required and
+            is treated as a stored scope rather than a concrete domain.
         fallback : bool, default=True
             Resolve suffix and wildcard scopes. If false, yield only exact
-            keys for `domain` and its aliases.
+            keys for `domain` and its aliases. Ignored when `domain` is
+            ``None``.
 
         Yields
         ------
         tuple[str, ValueT]
             Matching scope and stored value in resolution order.
+
+        Raises
+        ------
+        TypeError
+            If a domain, alias, or suffix has an invalid type.
+        ValueError
+            If a domain is malformed, an alias is incompatible, aliases are
+            given without a domain, or both `domain` and `domain_suffix` are
+            ``None``.
 
         Examples
         --------
@@ -1101,13 +1129,19 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
         ...     domain_suffix='critical_value',
         ... ))
         [('one_sided.critical_value', 1.645), ('critical_value', 1.96)]
+        >>> list(scopes.iter_resolved_items(
+        ...     None,
+        ...     domain_suffix='critical_value',
+        ...     fallback=False,
+        ... ))
+        [('critical_value', 1.96)]
         """
         lookup_domains = self._compose_lookup_domains(
             domain,
             aliases=aliases,
             domain_suffix=domain_suffix,
         )
-        if fallback:
+        if domain is not None and fallback:
             resolved_scopes = self.matching_scopes(
                 lookup_domains[0],
                 aliases=lookup_domains[1:],
@@ -1117,6 +1151,75 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
         for scope in resolved_scopes:
             if scope in self._values_by_scope:
                 yield scope, self._values_by_scope[scope]
+
+    def resolve(
+        self,
+        domain: Domain | None,
+        *,
+        aliases: Sequence[Domain] = (),
+        domain_suffix: str | None = None,
+        fallback: bool = True,
+        default: DefaultT | None = None,
+    ) -> ValueT | DefaultT | None:
+        """Return the first value for a domain or exact scope.
+
+        When `domain` is ``None``, `domain_suffix` is looked up as an exact
+        scope. In that case aliases are invalid and `fallback` has no effect.
+
+        Parameters
+        ----------
+        domain : str or None
+            Primary concrete domain for the lookup. If ``None``,
+            `domain_suffix` is the complete scope to look up exactly.
+        aliases : sequence of str, optional
+            Alternative concrete domains for the same lookup, in priority
+            order after `domain`. Must be empty when `domain` is ``None``.
+        domain_suffix : str, optional
+            Concrete path fragment appended to `domain` and every alias. It
+            is required when `domain` is ``None``, where it is treated as a
+            stored scope rather than a concrete domain.
+        fallback : bool, default=True
+            Resolve suffix and wildcard scopes. If false, consider only exact
+            keys for `domain` and its aliases. Ignored when `domain` is
+            ``None``.
+        default : Any, optional
+            Value returned when no stored scope applies.
+
+        Returns
+        -------
+        ValueT or Any
+            The first applicable stored value, or `default`.
+
+        Raises
+        ------
+        TypeError
+            If a domain, alias, or suffix has an invalid type.
+        ValueError
+            If a domain is malformed, an alias is incompatible, aliases are
+            given without a domain, or both `domain` and `domain_suffix` are
+            ``None``.
+
+        Examples
+        --------
+        >>> critical_values = ScopeMap({
+        ...     'critical_value': 1.960,
+        ...     'one_sided.critical_value': 1.645,
+        ... })
+        >>> critical_values.resolve(
+        ...     'one_sided', domain_suffix='critical_value')
+        1.645
+        >>> critical_values.resolve(
+        ...     None, domain_suffix='critical_value', fallback=False)
+        1.96
+        """
+        for _, value in self.iter_resolved_items(
+            domain,
+            aliases=aliases,
+            domain_suffix=domain_suffix,
+            fallback=fallback,
+        ):
+            return value
+        return default
 
     def view(
         self,

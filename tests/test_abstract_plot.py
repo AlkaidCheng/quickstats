@@ -2168,9 +2168,17 @@ class TestConfigStore:
             'x.a.opt': 'exact',
         })
 
+        assert plot.get_target_config('opt', fallback=False) == 'default'
         assert plot.get_target_config('opt', 'x.a', fallback=False) == 'exact'
         with pytest.raises(ValueError, match='config option not set'):
             plot.get_target_config('opt', 'y.a', fallback=False)
+
+    def test_missing_base_config_raises_regardless_of_fallback(self):
+        plot = ConfigPlot()
+
+        for fallback in (True, False):
+            with pytest.raises(ValueError, match='config option not set'):
+                plot.get_target_config('missing', fallback=fallback)
 
 
 class TemplatePlot(AbstractPlot):

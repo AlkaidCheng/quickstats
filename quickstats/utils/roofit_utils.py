@@ -67,26 +67,30 @@ def construct_categorized_pdf_dataset(
     pdf:"ROOT.RooAbsPdf",
     dataset:"ROOT.RooAbsData",
     label:str,
-    category_name:str="adhocCat"
+    category_name:str="adhocCat",
+    pdf_name:Optional[str]=None,
+    data_name:Optional[str]=None
 ):
     ROOT = cached_import("ROOT")
     from quickstats.interface.cppyy.basic_methods import get_std_object_map
     # make sure pdf is not already a simultaneous pdf
     assert pdf.ClassName() != "RooSimultaneous"
     cat = ROOT.RooCategory(category_name, category_name)
+    pdf_name = pdf_name or pdf.GetName()
+    data_name = data_name or dataset.GetName()
     # the returned RooSimultaneous references the category without owning it,
     # so Python must not delete it when this frame returns
     ROOT.SetOwnership(cat, False)
     cat.defineType(label)
     pdf_dict = {label: pdf}
     pdf_map = get_std_object_map(pdf_dict, "RooAbsPdf")
-    sim_pdf = ROOT.RooSimultaneous(pdf.GetName(), pdf.GetName(), pdf_map, cat)
+    sim_pdf = ROOT.RooSimultaneous(pdf_name, pdf_name, pdf_map, cat)
     dataset_dict = {label: dataset}
     if isinstance(dataset, ROOT.RooDataHist):
         # a binned dataset carries its weights as bin contents: no weight
         # variable, and the combining constructor takes a RooArgList
         dataset_map = get_std_object_map(dataset_dict, "RooDataHist")
-        indexed_dataset = ROOT.RooDataHist(dataset.GetName(), dataset.GetName(),
+        indexed_dataset = ROOT.RooDataHist(data_name, data_name,
                                            ROOT.RooArgList(dataset.get()),
                                            ROOT.RooFit.Index(cat),
                                            ROOT.RooFit.Import(dataset_map))
@@ -95,7 +99,7 @@ def construct_categorized_pdf_dataset(
         obs_and_weight = dataset.get()
         weight_var = dataset.weightVar()
         obs_and_weight.add(weight_var)
-        indexed_dataset = ROOT.RooDataSet(dataset.GetName(), dataset.GetName(), obs_and_weight,
+        indexed_dataset = ROOT.RooDataSet(data_name, data_name, obs_and_weight,
                                           ROOT.RooFit.Index(cat),
                                           ROOT.RooFit.Import(dataset_map),
                                           ROOT.RooFit.WeightVar(weight_var))

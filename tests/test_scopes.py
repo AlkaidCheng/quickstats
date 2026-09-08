@@ -584,6 +584,94 @@ class TestScopeMap(unittest.TestCase):
             ],
         )
 
+    def test_resolve_returns_the_first_applicable_value_or_default(self):
+        scopes = ScopeMap({
+            'estimate': 'default',
+            'run2.*': 'run2 object',
+            'run2.estimate': 'exact',
+        })
+
+        self.assertEqual(
+            scopes.resolve('run2', domain_suffix='estimate'),
+            'exact',
+        )
+        self.assertEqual(
+            scopes.resolve('run3', domain_suffix='estimate'),
+            'default',
+        )
+        self.assertEqual(
+            scopes.resolve(
+                'run3',
+                domain_suffix='estimate',
+                fallback=False,
+                default='missing',
+            ),
+            'missing',
+        )
+
+    def test_resolve_without_domain_is_an_exact_lookup(self):
+        scopes = ScopeMap({
+            'estimate': 'default',
+            'suppressed': None,
+            '*': 'wildcard',
+        }, separator='/')
+
+        for fallback in (True, False):
+            with self.subTest(fallback=fallback):
+                self.assertEqual(
+                    scopes.resolve(
+                        None,
+                        domain_suffix='/estimate/',
+                        fallback=fallback,
+                    ),
+                    'default',
+                )
+                self.assertEqual(
+                    list(scopes.iter_resolved_items(
+                        None,
+                        domain_suffix='/estimate/',
+                        fallback=fallback,
+                    )),
+                    [('estimate', 'default')],
+                )
+                self.assertEqual(
+                    scopes.resolve(
+                        None,
+                        domain_suffix='*',
+                        fallback=fallback,
+                    ),
+                    'wildcard',
+                )
+                self.assertEqual(
+                    scopes.resolve(
+                        None,
+                        domain_suffix='missing',
+                        fallback=fallback,
+                        default='absent',
+                    ),
+                    'absent',
+                )
+                self.assertIsNone(
+                    scopes.resolve(
+                        None,
+                        domain_suffix='suppressed',
+                        fallback=fallback,
+                        default='absent',
+                    )
+                )
+
+    def test_resolve_without_domain_rejects_aliases_and_missing_suffix(self):
+        scopes = ScopeMap()
+
+        with self.assertRaisesRegex(ValueError, 'aliases require a target'):
+            scopes.resolve(
+                None,
+                aliases=('bootstrap',),
+                domain_suffix='estimate',
+            )
+        with self.assertRaisesRegex(ValueError, 'domain_suffix is required'):
+            scopes.resolve(None)
+
     def test_resolution_rejects_structurally_incompatible_aliases(self):
         with self.assertRaisesRegex(ValueError, 'must have depth 2'):
             self.scopes.matching_scopes(
@@ -624,6 +712,7 @@ class TestScopeMap(unittest.TestCase):
             ScopeMap.merge_nested,
             ScopeMap.matching_scopes,
             ScopeMap.iter_resolved_items,
+            ScopeMap.resolve,
             ScopeMap.view,
             ScopeMapView.__init__,
         ):

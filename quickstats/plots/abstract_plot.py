@@ -1607,9 +1607,11 @@ class AbstractPlot(AbstractObject):
         target : str, optional
             Primary target name. When None, only the plain option is used.
         fallback : bool, default True
-            If true, consider matching wildcard and shorter target prefixes,
-            followed by the plain option. If false, consider only exact keys
-            for `target` and its aliases.
+            If true, consider matching wildcard and shorter keys ending in
+            the same option, followed by the plain option. If false, consider
+            only exact keys for `target` and its aliases. Ignored when
+            `target` is None, because the plain option is then an exact
+            lookup.
         aliases : sequence of str, optional
             Alternative names for `target`, in priority order after it.
             Each alias must have the same number of parts as `target`. If the
@@ -1629,26 +1631,16 @@ class AbstractPlot(AbstractObject):
             If a target domain is malformed, an alias is incompatible,
             aliases are given without `target`, or the option is not set.
         """
-        if target is None:
-            if aliases:
-                raise ValueError('aliases require a target')
-            if fallback:
-                value = self.config.get(name, NOTSET)
-                if value is not NOTSET:
-                    return value
-        else:
-            resolved_item = next(
-                self.config.iter_resolved_items(
-                    target,
-                    aliases=aliases,
-                    domain_suffix=name,
-                    fallback=fallback,
-                ),
-                None,
-            )
-            if resolved_item is not None:
-                return resolved_item[1]
-        raise ValueError(f'config option not set: {name}')
+        value = self.config.resolve(
+            target,
+            aliases=aliases,
+            domain_suffix=name,
+            fallback=fallback,
+            default=NOTSET,
+        )
+        if value is NOTSET:
+            raise ValueError(f'config option not set: {name}')
+        return value
 
     @classmethod
     def _atom_from_label(cls, label: Optional[str]) -> Optional[str]:
@@ -1785,7 +1777,9 @@ class AbstractPlot(AbstractObject):
             Primary target domain, which may be dotted. When None, only the
             bare ``color_map['<name>']`` is consulted.
         fallback : bool, default True
-            Whether to cascade beyond the full ``'<target>.<name>'`` key
+            Whether to cascade beyond the full ``'<target>.<name>'`` key.
+            Ignored when `target` is None, because the bare key is then an
+            exact lookup.
         aliases : sequence of str, optional
             Alternative domains for `target`, in priority order after it.
             Each alias must have the same depth as `target`; aliases of a
@@ -1805,18 +1799,12 @@ class AbstractPlot(AbstractObject):
             If a target domain is malformed, an alias is incompatible, or
             aliases are given without `target`.
         """
-        if target is None:
-            if aliases:
-                raise ValueError('aliases require a target')
-            return self.color_map.get(name)
-        for _, color in self.color_map.iter_resolved_items(
+        return self.color_map.resolve(
             target,
             aliases=aliases,
             domain_suffix=name,
             fallback=fallback,
-        ):
-            return color
-        return None
+        )
 
     def get_target_cmap(
         self,
@@ -1847,6 +1835,8 @@ class AbstractPlot(AbstractObject):
             bare ``cmap_map['<name>']`` is consulted.
         fallback : bool, default True
             Whether to cascade beyond the full ``'<target>.<name>'`` key.
+            Ignored when `target` is None, because the bare key is then an
+            exact lookup.
         default : Any, optional
             What an object with no mapped colormap resolves to. Unset, it is
             the plot's own colormap (the ``color_cycle`` option); pass None to
@@ -1872,18 +1862,13 @@ class AbstractPlot(AbstractObject):
         """
         if default is NOTSET:
             default = self.cmap
-        if target is None:
-            if aliases:
-                raise ValueError('aliases require a target')
-            return self.cmap_map.get(name, default)
-        for _, cmap in self.cmap_map.iter_resolved_items(
+        return self.cmap_map.resolve(
             target,
             aliases=aliases,
             domain_suffix=name,
             fallback=fallback,
-        ):
-            return cmap
-        return default
+            default=default,
+        )
 
     def _lookup_label(
         self,
@@ -1901,18 +1886,12 @@ class AbstractPlot(AbstractObject):
         The first key that carries a
         value terminates the cascade, including an explicit ``None``
         (suppression); only keys with no value fall through."""
-        if target is None:
-            if aliases:
-                raise ValueError('aliases require a target')
-            return self.label_map.get(name)
-        for _, label in self.label_map.iter_resolved_items(
+        return self.label_map.resolve(
             target,
             aliases=aliases,
             domain_suffix=name,
             fallback=fallback,
-        ):
-            return label
-        return None
+        )
 
     def _fill_label_templates(
         self,
@@ -2004,7 +1983,9 @@ class AbstractPlot(AbstractObject):
             Primary target domain for a per-target label. When None, only the
             bare ``label_map['<name>']`` is consulted.
         fallback : bool, default True
-            Whether to fall back to name-only lookup
+            Whether to fall back to matching wildcard, shorter-domain, and
+            name-only keys. Ignored when `target` is None, because the bare
+            key is then an exact lookup.
         values : dict, optional
             Per-draw values filling ``%(name)conv`` placeholders; they take
             precedence over the label map.

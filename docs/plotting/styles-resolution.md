@@ -198,9 +198,10 @@ then to the base.*
 - `get_target_label(name, target=None)` / `get_target_color(name, target=None)`
   → `map['<target>.<name>']`, cascading through every scope of the domain
   down to the bare `map['<name>']`: a target `'a.b'` tries `'a.b.<name>'`,
-  `'b.<name>'`, `'a.b.*'`, `'<name>'`, then `'*'`. The target and the name
-  join into one domain, so every `.` in either cascades and each wildcard
-  component matches exactly one component.
+  `'a.*.<name>'`, `'a.b.*'`, `'b.<name>'`, `'*.<name>'`, `'b.*'`, `'<name>'`,
+  then `'*'` — deeper scopes first, then fewer wildcard components. The
+  target and the name join into one domain, so every `.` in either cascades
+  and each wildcard component matches exactly one component.
 - Resolution and draw code never mutate stored, class-level or caller-owned
   style mappings. Deliberate runtime configuration uses the normal `ScopeMap`
   assignment, `update` or `merge` operations on `self.styles`.

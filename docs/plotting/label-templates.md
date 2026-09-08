@@ -51,9 +51,14 @@ Each placeholder is looked up in two places, in order:
    Because the lookup honors the domain fallback, a named record's
    `'<dataset>.teststat'` entry feeds the same templates automatically.
 
-An unresolved placeholder becomes an empty string, with a warning. A label map
-entry set to `None` suppresses the label (the resolver returns `None`); use a
-`'_'`-prefixed label to hide a legend entry instead of an empty string.
+An unresolved placeholder — one naming neither a per-draw value nor a map
+entry, or naming a map entry set to `None` — becomes an empty string, with a
+warning. A label map entry set to `None` suppresses the label (the resolver
+returns `None`); a label that resolves to an empty string raises
+`PlottingError`, so use a `'_'`-prefixed label to hide a legend entry instead.
+The conversion accepts `printf` flags and widths (`%(x)+.1e`, `%(n)03d`); a
+`%(x)` without a conversion, a bare `%` and a positional `%s` pass through
+untouched.
 
 ## Examples across the module
 

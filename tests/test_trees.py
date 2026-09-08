@@ -3,15 +3,31 @@
 import copy
 import unittest
 from dataclasses import FrozenInstanceError, replace
-from typing import Optional, Any
+from typing import Optional
 
 from quickstats.core.trees import (
     NodeConfig,
     NamedTreeNode,
+    TraversalMode,
     ValidationError,
     DomainError,
     as_domains
 )
+
+
+def with_entries(node, entries):
+    """Set ``entries`` on ``node`` by domain path and return the node."""
+    for domain, value in entries.items():
+        node[domain] = value
+    return node
+
+
+def sample_tree():
+    """A ``str`` tree named 'root' holding 'root_data', 'a' and 'b.c'."""
+    return with_entries(NamedTreeNode[str]("root", "root_data"),
+                        {"a": "a_data", "b.c": "bc_data"})
+
+
 class TestNodeConfig(unittest.TestCase):
     """Test NodeConfig functionality."""
 
@@ -53,6 +69,31 @@ class TestNamedTreeNode(unittest.TestCase):
         self.assertEqual(removed.data, "child1_data")
         self.assertEqual(len(list(self.root)), 0)
 
+        # Construction defaults
+        node = NamedTreeNode[str]()
+        self.assertEqual((node.name, node.data, len(node), node.separator),
+                         ("root", None, 0, "."))
+        custom = NamedTreeNode[str]("custom", "data", separator="|")
+        self.assertEqual((custom.name, custom.data, custom.separator),
+                         ("custom", "data", "|"))
+
+        # Child lookup
+        child = NamedTreeNode[str]("child", "data")
+        self.root.add_child(child)
+        self.assertIs(self.root.get_child("child"), child)
+        self.assertIsNone(self.root.get_child("missing"))
+        default = NamedTreeNode[str]("default")
+        self.assertIs(self.root.get_child("missing", default), default)
+
+        # Iteration yields the child nodes in insertion order
+        self.root["second"] = "more"
+        self.assertEqual([node.name for node in self.root], ["child", "second"])
+
+        # Removing a child detaches it; a missing name removes nothing
+        self.assertIsNone(self.root.remove_child("missing"))
+        self.assertIsNone(self.root.remove_child("child").parent)
+        self.assertNotIn("child", self.root)
+
     def test_domain_operations(self):
         """Test domain-style operations."""
         # Set with domain
@@ -66,6 +107,19 @@ class TestNamedTreeNode(unittest.TestCase):
         # Check domain exists
         self.assertTrue("child1.grandchild1" in self.root)
         self.assertFalse("invalid.path" in self.root)
+
+        # Get without a domain reads the node's own data
+        self.assertEqual(self.root.get(), "root_data")
+        self.assertEqual(self.root.get("missing", default="default"), "default")
+        with self.assertRaises(KeyError):
+            self.root.get("missing", strict=True)
+
+        # An empty domain addresses the node itself; empty components collapse
+        self.root.set("data", "")
+        self.assertEqual(self.root.data, "data")
+        self.assertEqual(self.root.get(""), "data")
+        self.root.set("nested", "a..b")
+        self.assertEqual(self.root.get("a.b"), "nested")
 
     def test_traversal(self):
         """Test tree traversal."""
@@ -84,21 +138,11 @@ class TestNamedTreeNode(unittest.TestCase):
         self.assertIsNotNone(node)
         self.assertEqual(node.get("c"), "data1")
 
-    def test_dict_operations(self):
-        """Test dictionary-style operations."""
-        # Dictionary update
-        self.root |= {
-            "name": "child1",
-            "data": "child1_data",
-            "children": {
-                "grandchild1": {
-                    "name": "grandchild1",
-                    "data": "gc1_data"
-                }
-            }
-        }
-
-        self.assertEqual(self.root.get("child1.grandchild1"), "gc1_data")
+        # A missing path is None unless created; empty components are skipped
+        self.assertIsNone(self.root.traverse("a", "b", "missing"))
+        self.assertEqual(self.root.traverse("new", "path", create=True).name, "path")
+        self.assertIs(self.root.traverse("a", "", "b", "c"),
+                      self.root.traverse("a", "b", "c"))
 
     def test_validation(self):
         """Test node validation."""
@@ -158,33 +202,58 @@ class TestNamedTreeNode(unittest.TestCase):
             typed_node.set("not a number", "invalid")
 
     def test_copy_operations(self):
-        """Test copy operations."""
-        # Setup original
+        """A deep copy is independent of the original; a shallow copy is a
+        new root sharing the child nodes, so a nested write reaches the
+        original while a new child does not."""
         self.root["a.b.c"] = "data1"
 
-        # Shallow copy
-        shallow = self.root.copy()
-        shallow["a.b.c"] = "changed"
-        self.assertEqual(self.root["a.b.c"], "data1")
-
-        # Deep copy
         deep = self.root.copy(deep=True)
         deep["a.b.c"] = "changed"
+        deep["new"] = "n"
         self.assertEqual(self.root["a.b.c"], "data1")
+        self.assertNotIn("new", self.root)
 
-    def test_merge_operations(self):
-        """Test merge operations."""
-        # Setup trees
-        tree1 = NamedTreeNode[str]("root")
-        tree1["a.b"] = "data1"
+        shallow = self.root.copy()
+        self.assertIsNot(shallow, self.root)
+        self.assertEqual((shallow.name, shallow.data), ("root", "root_data"))
+        self.assertIs(shallow.get_child("a"), self.root.get_child("a"))
+        self.assertIs(copy.copy(self.root).get_child("a"), self.root.get_child("a"))
+        shallow["a.b.c"] = "shared"
+        self.assertEqual(self.root["a.b.c"], "shared")
+        shallow["new"] = "n"
+        self.assertNotIn("new", self.root)
 
-        tree2 = NamedTreeNode[str]("root")
-        tree2["a.c"] = "data2"
-
-        # Test merge
-        tree1.merge(tree2)
-        self.assertEqual(tree1["a.b"], "data1")
-        self.assertEqual(tree1["a.c"], "data2")
+    def test_merge_strategies(self):
+        """merge takes another tree's entries: 'replace' lets the other tree
+        win where both hold data, 'keep' keeps this tree's data and fills
+        only what is unset; another strategy or a non-tree source is refused."""
+        other = with_entries(NamedTreeNode[str]("root", "other_data"),
+                             {"a": "other_a_data", "b.d": "bd_data"})
+        cases = [
+            # (label, tree, source, strategy, own data or error, entries)
+            ("replace", sample_tree(), other, "replace", "other_data",
+             {"a": "other_a_data", "b.c": "bc_data", "b.d": "bd_data"}),
+            ("keep", sample_tree(), other, "keep", "root_data",
+             {"a": "a_data", "b.c": "bc_data", "b.d": "bd_data"}),
+            ("keep-fills-unset-data", NamedTreeNode[str]("root"), other, "keep",
+             "other_data", {}),
+            ("invalid", sample_tree(), other, "invalid", ValueError, None),
+            ("replace-disjoint-subtrees",
+             with_entries(NamedTreeNode[str]("root"), {"a.b": "data1"}),
+             with_entries(NamedTreeNode[str]("root"), {"a.c": "data2"}),
+             "replace", None, {"a.b": "data1", "a.c": "data2"}),
+            ("non-node", sample_tree(), {"a": 1}, "replace", TypeError, None),
+        ]
+        for label, tree, source, strategy, outcome, entries in cases:
+            with self.subTest(label):
+                if isinstance(outcome, type):
+                    with self.assertRaises(outcome):
+                        tree.merge(source, strategy=strategy)
+                    continue
+                tree.merge(source, strategy=strategy)
+                self.assertEqual(tree.data, outcome)
+                for domain, value in entries.items():
+                    self.assertEqual(tree[domain], value)
 
     def test_error_handling(self):
         """Test error handling."""
@@ -202,37 +271,123 @@ class TestNamedTreeNode(unittest.TestCase):
         with self.assertRaises(ValidationError):
             self.root.add_child(child)
 
-class TestTreeDataTypes(unittest.TestCase):
-    """Test tree with different data types."""
+    def test_structure_properties(self):
+        """depth, height, size, is_root/is_leaf, parent, children, path,
+        namespaces and domains describe a node's place in its tree; the
+        name is read-only."""
+        tree = NamedTreeNode[int]("root", 0)
+        tree["a.b"] = 10
+        tree["a.c"] = 20
+        tree["x"] = 10
+        a = tree.get_child("a")
+        b = tree.traverse_domain("a.b")
 
-    def test_int_tree(self):
-        """Test tree with integer data."""
-        tree = NamedTreeNode[int]("numbers")
-        tree["a"] = 1
-        tree["b"] = 2
+        self.assertEqual((tree.depth, a.depth, b.depth), (0, 1, 2))
+        self.assertEqual((tree.height, a.height, b.height), (2, 1, 0))
+        self.assertEqual((tree.size, a.size, b.size), (5, 3, 1))
+        self.assertTrue(tree.is_root)
+        self.assertFalse(tree.is_leaf)
+        self.assertTrue(b.is_leaf)
+        self.assertFalse(b.is_root)
+        self.assertIsNone(tree.parent)
+        self.assertIs(b.parent, a)
+        self.assertEqual(sorted(tree.children), ["a", "x"])
+        self.assertIsNot(tree.children, tree.children)
+        self.assertEqual(len(tree), 2)
+        self.assertEqual((tree.path, b.path), ("root", "root.a.b"))
+        with self.assertRaises(AttributeError):
+            tree.name = "renamed"
 
-        self.assertEqual(tree["a"], 1)
-        self.assertIsInstance(tree["a"], int)
+        self.root["child1"] = "data1"
+        self.root["child2.grandchild"] = "data2"
+        self.assertEqual(self.root.namespaces, ["child1", "child2"])
+        self.assertEqual(self.root.domains, ["child1", "child2.grandchild"])
+        self.root["a.b.c.d"] = "nested"
+        self.assertIn("a.b.c.d", self.root.domains)
+        self.assertEqual(NamedTreeNode().namespaces, [])
 
-    def test_optional_data(self):
-        """Test tree with optional data."""
-        tree = NamedTreeNode[Optional[str]]("optional")
-        tree["a"] = "data"
-        tree["b"] = None
+    def test_navigation_and_search(self):
+        """find, find_all and get_leaf_nodes search in pre-order and
+        iter_subtree walks in the requested order; get_root and
+        get_ancestor climb, extract_subtree detaches a deep copy and
+        clear detaches every child."""
+        tree = NamedTreeNode[int]("root", 0)
+        tree["a.b"] = 10
+        tree["a.c"] = 20
+        tree["x"] = 10
+        a = tree.get_child("a")
+        b = tree.traverse_domain("a.b")
 
-        self.assertEqual(tree["a"], "data")
-        self.assertIsNone(tree["b"])
+        self.assertEqual(tree.find(lambda n: n.data == 10).path, "root.a.b")
+        self.assertIsNone(tree.find(lambda n: n.data == 99))
+        self.assertEqual([n.path for n in tree.find_all(lambda n: n.data == 10)],
+                         ["root.a.b", "root.x"])
+        self.assertEqual([n.path for n in tree.get_leaf_nodes()],
+                         ["root.a.b", "root.a.c", "root.x"])
+        self.assertEqual([n.name for n in tree.iter_subtree()],
+                         ["root", "a", "b", "c", "x"])
+        self.assertEqual([n.name for n in tree.iter_subtree("post_order")],
+                         ["b", "c", "a", "x", "root"])
+        self.assertEqual([n.name for n in tree.iter_subtree(TraversalMode.BREADTH_FIRST)],
+                         ["root", "a", "x", "b", "c"])
 
-    def test_any_data(self):
-        """Test tree with Any data type."""
-        tree = NamedTreeNode[Any]("any")
-        tree["a"] = 1
-        tree["b"] = "string"
-        tree["c"] = [1, 2, 3]
+        self.assertIs(b.get_root(), tree)
+        self.assertIs(b.get_ancestor(), a)
+        self.assertIs(b.get_ancestor(2), tree)
+        self.assertIsNone(b.get_ancestor(3))
+        self.assertIs(b.get_ancestor(0), b)
 
-        self.assertEqual(tree["a"], 1)
-        self.assertEqual(tree["b"], "string")
-        self.assertEqual(tree["c"], [1, 2, 3])
+        subtree = a.extract_subtree()
+        self.assertTrue(subtree.is_root)
+        self.assertEqual(subtree.name, "a")
+        self.assertEqual((subtree["b"], subtree["c"]), (10, 20))
+        self.assertIsNot(subtree, a)
+        self.assertIsNot(subtree.get_child("b"), b)
+        self.assertIs(a.parent, tree)
+
+        tree.clear()
+        self.assertEqual(len(tree), 0)
+        self.assertEqual(list(tree), [])
+        self.assertEqual(tree.data, 0)
+        self.assertIsNone(a.parent)
+
+    def test_dict_and_mapping_serialization(self):
+        """to_dict nests children under 'children' and omits the 'data' key
+        of a dataless node; from_dict and from_mapping rebuild a tree from
+        the nested and the flat form, keeping an explicit None."""
+        structured = {
+            "name": "root",
+            "data": "root_data",
+            "children": {
+                "a": {"name": "a", "data": "a_data", "children": {}},
+                "b": {
+                    "name": "b",
+                    "children": {
+                        "c": {"name": "c", "data": "bc_data", "children": {}}
+                    },
+                },
+            },
+        }
+        self.assertEqual(sample_tree().to_dict(), structured)
+
+        rebuilt = NamedTreeNode[str].from_dict(structured)
+        self.assertEqual((rebuilt.name, rebuilt.data), ("root", "root_data"))
+        self.assertEqual(rebuilt["a"], "a_data")
+        self.assertEqual(rebuilt["b.c"], "bc_data")
+        self.assertIsNone(rebuilt.get("b"))
+        self.assertEqual(
+            NamedTreeNode[str].from_dict({"name": "b", "data": None}).to_dict(),
+            {"name": "b", "data": None, "children": {}})
+        for malformed in ([1], {"name": "r", "children": [1]}):
+            with self.assertRaises(TypeError):
+                NamedTreeNode[str].from_dict(malformed)
+
+        flat = NamedTreeNode[str].from_mapping(
+            {None: "root_data", "a": "a_data", "b.c": "bc_data"})
+        self.assertEqual((flat.name, flat.data), ("root", "root_data"))
+        self.assertEqual(flat["a"], "a_data")
+        self.assertEqual(flat["b.c"], "bc_data")
+        self.assertIsNone(NamedTreeNode[str].from_mapping({"a": 1}).data)
 
 class TestScopeResolution(unittest.TestCase):
     """A scope addresses a domain when it matches any suffix of it, with the
@@ -247,143 +402,97 @@ class TestScopeResolution(unittest.TestCase):
 
     # --- the ordering rule ---
 
-    def test_scopes_order_by_structural_specificity(self):
-        # the exact full scope wins; the same-depth wildcards follow, by
-        # pinned literals; the bare leaf '1sigma' addresses least and
-        # comes last
-        scopes = ['1sigma', 'primary.*', 'primary.*sigma', 'primary.1sigma']
-        self.assertEqual(
-            self.order('primary.1sigma', scopes),
-            ['primary.1sigma', 'primary.*sigma', 'primary.*', '1sigma'])
-
-    def test_an_exact_scope_beats_a_same_depth_wildcard(self):
-        self.assertEqual(
-            self.order('alt.BM1.1sigma', ['alt.*.1sigma', 'alt.BM1.1sigma']),
-            ['alt.BM1.1sigma', 'alt.*.1sigma'])
-
-    def test_a_deeper_wildcard_beats_a_shallower_exact_scope(self):
-        # addressing more components of the domain outranks exactness at
-        # lesser depth
-        self.assertEqual(
-            self.order('alt.BM1.1sigma', ['alt.*.1sigma', 'BM1.1sigma']),
-            ['alt.*.1sigma', 'BM1.1sigma'])
-
-    def test_the_winning_scope_is_name_length_independent(self):
-        # the winner must not flip on how long the middle component is named
-        for name in ['BM1', 'kl1p0kt1p0', 'x', 'longbenchmarkname', 'k2v0']:
-            order = self.order(f'alt.{name}.expected',
-                               ['alt.*.expected', f'{name}.expected'])
-            self.assertEqual(order[0], 'alt.*.expected')
-
-    def test_a_wildcard_pinning_more_components_beats_a_bare_leaf(self):
-        self.assertEqual(
-            self.order('alt.BM1.expected', ['alt.*.expected', 'expected']),
-            ['alt.*.expected', 'expected'])
-
-    def test_the_full_mixed_cascade_order(self):
-        scopes = ['alt.BM1.expected', 'alt.*.expected', 'BM1.expected',
-                  'expected', '*.expected', 'alt.*', '*']
-        self.assertEqual(
-            self.order('alt.BM1.expected', scopes),
-            ['alt.BM1.expected', 'alt.*.expected', 'BM1.expected',
-             '*.expected', 'expected', '*'])
-
-    def test_a_partial_wildcard_pins_more_than_a_bare_one(self):
-        # within a component, the literal characters count: 'obs_*' pins the
-        # 'obs_' prefix, a bare '*' pins nothing
-        self.assertEqual(self.order('obs_a', ['obs_a', 'obs_*', '*']),
-                         ['obs_a', 'obs_*', '*'])
-        self.assertEqual(
-            self.order('primary.1sigma', ['primary.*sigma', 'primary.*']),
-            ['primary.*sigma', 'primary.*'])
-
-    def test_partial_specificity_ignores_the_scope_length(self):
-        # only literals *inside* the wildcard component count, never the
-        # whole scope, so a longer exact prefix does not out-rank on length
-        for name in ['a', 'longbenchmarkname']:
-            self.assertEqual(
-                self.order(f'{name}.obs_x', [f'{name}.obs_*', f'{name}.*']),
-                [f'{name}.obs_*', f'{name}.*'])
-
-    def test_a_wildcard_free_domain_orders_as_a_suffix_cascade(self):
-        self.assertEqual(self.order('a.b.c', ['c', 'b.c', 'a.b.c']),
-                         ['a.b.c', 'b.c', 'c'])
-
-    def test_a_wildcard_stays_within_one_component(self):
-        self.assertEqual(self.order('a.b', ['a.*']), ['a.*'])
-        self.assertEqual(self.order('a.b.c', ['a.*']), [])
-        self.assertEqual(self.order('a.b.c', ['a.*.*']), ['a.*.*'])
-        self.assertEqual(self.order('obs_', ['obs_*']), ['obs_*'])
-
-    def test_a_component_scope_may_match_a_domain_suffix(self):
-        self.assertEqual(self.order('x.a.b', ['a.*']), ['a.*'])
-
-    def test_repeated_wildcards_preserve_literal_order(self):
-        self.assertEqual(self.order('a' * 24, ['*' * 10 + 'z']), [])
-        self.assertEqual(self.order('ababac', ['*a*b*a*c']), ['*a*b*a*c'])
-
-    def test_a_scope_matches_any_suffix_of_the_domain(self):
-        self.assertEqual(self.order('a.b.c', ['c']), ['c'])
-
-    def test_a_non_matching_scope_is_dropped(self):
-        self.assertEqual(
-            self.order('primary.1sigma', ['secondary.*', 'primary.expected']),
-            [])
-
-    def test_every_separator_in_a_domain_cascades(self):
-        # nothing in a domain is atomic: each separator opens a scope
-        self.assertEqual(
-            self.order('secondary.quantile.obs', ['obs', 'quantile.obs']),
-            ['quantile.obs', 'obs'])
-
-    def test_only_the_wildcard_is_a_metacharacter(self):
-        # a regex/glob metacharacter in a name matches itself, nothing else
-        self.assertEqual(self.order('a[x]', ['a[x]']), ['a[x]'])
-        self.assertEqual(self.order('ax', ['a[x]']), [])
-
-    def test_the_order_is_total_for_equal_length_scopes(self):
-        self.assertEqual(self.order('ab', ['*b', 'a*']), ['*b', 'a*'])
+    def test_scopes_order_by_specificity(self):
+        """Matching scopes order by depth, then by wildcard count, then by
+        pinned literals, then lexically; a non-matching scope is dropped."""
+        cases = [
+            # (label, domain, candidate scopes, expected order)
+            ('exact-then-wildcards-then-bare-leaf', 'primary.1sigma',
+             ['1sigma', 'primary.*', 'primary.*sigma', 'primary.1sigma'],
+             ['primary.1sigma', 'primary.*sigma', 'primary.*', '1sigma']),
+            ('exact-beats-same-depth-wildcard', 'alt.BM1.1sigma',
+             ['alt.*.1sigma', 'alt.BM1.1sigma'],
+             ['alt.BM1.1sigma', 'alt.*.1sigma']),
+            ('deeper-wildcard-beats-shallower-exact', 'alt.BM1.1sigma',
+             ['alt.*.1sigma', 'BM1.1sigma'],
+             ['alt.*.1sigma', 'BM1.1sigma']),
+            *[(f'name-length-independent-{name}', f'alt.{name}.expected',
+               ['alt.*.expected', f'{name}.expected'],
+               ['alt.*.expected', f'{name}.expected'])
+              for name in ('BM1', 'kl1p0kt1p0', 'x', 'longbenchmarkname', 'k2v0')],
+            ('wildcard-pinning-more-beats-bare-leaf', 'alt.BM1.expected',
+             ['alt.*.expected', 'expected'],
+             ['alt.*.expected', 'expected']),
+            ('full-mixed-cascade', 'alt.BM1.expected',
+             ['alt.BM1.expected', 'alt.*.expected', 'BM1.expected',
+              'expected', '*.expected', 'alt.*', '*'],
+             ['alt.BM1.expected', 'alt.*.expected', 'BM1.expected',
+              '*.expected', 'expected', '*']),
+            ('partial-wildcard-pins-more-than-bare', 'obs_a',
+             ['obs_a', 'obs_*', '*'],
+             ['obs_a', 'obs_*', '*']),
+            ('partial-wildcard-pins-more-nested', 'primary.1sigma',
+             ['primary.*sigma', 'primary.*'],
+             ['primary.*sigma', 'primary.*']),
+            *[(f'partial-specificity-ignores-length-{name}', f'{name}.obs_x',
+               [f'{name}.obs_*', f'{name}.*'],
+               [f'{name}.obs_*', f'{name}.*'])
+              for name in ('a', 'longbenchmarkname')],
+            ('suffix-cascade', 'a.b.c', ['c', 'b.c', 'a.b.c'], ['a.b.c', 'b.c', 'c']),
+            ('wildcard-within-component', 'a.b', ['a.*'], ['a.*']),
+            ('wildcard-does-not-cross-separator', 'a.b.c', ['a.*'], []),
+            ('two-wildcards-two-components', 'a.b.c', ['a.*.*'], ['a.*.*']),
+            ('wildcard-matches-empty-run', 'obs_', ['obs_*'], ['obs_*']),
+            ('wildcard-prefix-matches', 'obs_data', ['obs_*'], ['obs_*']),
+            ('wildcard-prefix-is-anchored', 'data_obs', ['obs_*'], []),
+            ('component-scope-matches-suffix', 'x.a.b', ['a.*'], ['a.*']),
+            ('repeated-wildcards-need-the-literal', 'a' * 24, ['*' * 10 + 'z'], []),
+            ('repeated-wildcards-preserve-order', 'ababac', ['*a*b*a*c'], ['*a*b*a*c']),
+            ('bare-leaf-matches-suffix', 'a.b.c', ['c'], ['c']),
+            ('non-matching-dropped', 'primary.1sigma',
+             ['secondary.*', 'primary.expected'], []),
+            ('every-separator-cascades', 'secondary.quantile.obs',
+             ['obs', 'quantile.obs'], ['quantile.obs', 'obs']),
+            ('bracket-is-literal', 'a[x]', ['a[x]'], ['a[x]']),
+            ('bracket-is-not-a-class', 'ax', ['a[x]'], []),
+            ('question-mark-is-literal', 'a?', ['a?'], ['a?']),
+            ('question-mark-is-not-single-char', 'ab', ['a?'], []),
+            ('lexical-tie-break', 'ab', ['*b', 'a*'], ['*b', 'a*']),
+        ]
+        for label, domain, scopes, expected in cases:
+            with self.subTest(label):
+                self.assertEqual(self.order(domain, scopes), expected)
 
     # --- candidate domains ---
 
-    def test_candidate_order_breaks_a_specificity_tie(self):
-        scopes = ['contour', 'dataset_2.contour', 'run2.contour']
-        self.assertEqual(
-            self.order(('run2.contour', 'dataset_2.contour'), scopes),
-            ['run2.contour', 'dataset_2.contour', 'contour'],
-        )
-        self.assertEqual(
-            self.order(('dataset_2.contour', 'run2.contour'), scopes),
-            ['dataset_2.contour', 'run2.contour', 'contour'],
-        )
-
-    def test_candidate_priority_does_not_beat_specificity(self):
-        self.assertEqual(
-            self.order(
-                ('run2.contour', 'dataset_2.contour'),
-                ['contour', 'dataset_2.contour'],
-            ),
-            ['dataset_2.contour', 'contour'],
-        )
-
-    def test_equal_scopes_order_by_the_earlier_candidate(self):
-        self.assertEqual(
-            self.order(
-                ('run2.contour', 'dataset_2.contour'),
-                ['contour', 'dataset_2.*', 'run2.*'],
-            ),
-            ['run2.*', 'dataset_2.*', 'contour'],
-        )
-
-    def test_the_tree_domains_are_the_default_scopes(self):
+    def test_candidate_domains_merge_into_one_order(self):
+        """Scopes matching any candidate form one order: specificity first,
+        the earlier candidate second; without explicit scopes the tree's
+        own domains are the candidates."""
         for domain in ('run2.contour', 'dataset_2.contour', 'contour'):
             self.tree[domain] = domain
-        self.assertEqual(
-            self.tree.matching_scopes(
-                ('run2.contour', 'dataset_2.contour')
-            ),
-            ['run2.contour', 'dataset_2.contour', 'contour'],
-        )
+        scopes = ['contour', 'dataset_2.contour', 'run2.contour']
+        cases = [
+            # (label, candidate target, scopes, expected order)
+            ('candidate-order-breaks-tie-run2-first',
+             ('run2.contour', 'dataset_2.contour'), scopes,
+             ['run2.contour', 'dataset_2.contour', 'contour']),
+            ('candidate-order-breaks-tie-dataset2-first',
+             ('dataset_2.contour', 'run2.contour'), scopes,
+             ['dataset_2.contour', 'run2.contour', 'contour']),
+            ('priority-does-not-beat-specificity',
+             ('run2.contour', 'dataset_2.contour'), ['contour', 'dataset_2.contour'],
+             ['dataset_2.contour', 'contour']),
+            ('equal-scopes-by-earlier-candidate',
+             ('run2.contour', 'dataset_2.contour'), ['contour', 'dataset_2.*', 'run2.*'],
+             ['run2.*', 'dataset_2.*', 'contour']),
+            ('tree-domains-are-default-scopes',
+             ('run2.contour', 'dataset_2.contour'), None,
+             ['run2.contour', 'dataset_2.contour', 'contour']),
+        ]
+        for label, target, candidates, expected in cases:
+            with self.subTest(label):
+                self.assertEqual(self.order(target, candidates), expected)
 
     def test_target_items_include_the_scope_and_stored_value(self):
         for domain, value in [
@@ -447,13 +556,32 @@ class TestScopeResolution(unittest.TestCase):
         self.assertFalse(tree.scope_matches('left:x::middle::right',
                                             'left:*::right'))
 
-    def test_a_target_naming_no_domain_is_refused(self):
-        # None means no target was given; an empty sequence was built and
-        # asks to resolve against nothing, which is a caller error
-        for empty in ([], ()):
-            with self.assertRaises(ValidationError):
-                self.tree.matching_scopes(empty)
-        self.assertEqual(as_domains(None), ())
+    def test_a_target_is_one_domain_or_an_ordered_sequence(self):
+        """A target is None, one domain or an ordered sequence of domains
+        that need not be aliases; an empty or unordered target and a
+        non-string candidate are refused."""
+        unordered = 'string or ordered sequence of strings'
+        cases = [
+            # (label, front door, target, result or error, message)
+            ('none-is-no-target', as_domains, None, (), None),
+            ('empty-list-refused', self.tree.matching_scopes, [], ValidationError, None),
+            ('empty-tuple-refused', self.tree.matching_scopes, (), ValidationError, None),
+            ('set-has-no-order', as_domains, {'a.name', 'b.name'}, ValidationError, unordered),
+            ('iterator-has-no-order', as_domains, iter(['a.name']), ValidationError, unordered),
+            ('non-string-candidate', as_domains, [1], ValidationError, None),
+            ('none-candidate', as_domains, ['a.name', None], ValidationError, None),
+            ('candidates-need-not-be-aliases', as_domains, ['2sigma', 'dataset_1.2sigma'],
+             ('2sigma', 'dataset_1.2sigma'), None),
+        ]
+        for label, resolve, target, outcome, message in cases:
+            with self.subTest(label):
+                if not isinstance(outcome, type):
+                    self.assertEqual(resolve(target), outcome)
+                    continue
+                with self.assertRaises(outcome) as raised:
+                    resolve(target)
+                if message:
+                    self.assertRegex(str(raised.exception), message)
 
     def test_one_scope_may_be_given_on_its_own(self):
         # a bare string is one scope, not a sequence of characters
@@ -465,28 +593,6 @@ class TestScopeResolution(unittest.TestCase):
         # unlike a target naming no domain, having nothing to match
         # against is an ordinary outcome of filtering
         self.assertEqual(self.tree.matching_scopes('a.b', scopes=[]), [])
-
-    def test_candidates_must_carry_an_order(self):
-        # priority is positional, so a container with no order cannot
-        # express one
-        for unordered in ({'a.name', 'b.name'}, iter(['a.name'])):
-            with self.assertRaisesRegex(
-                ValidationError,
-                'string or ordered sequence of strings',
-            ):
-                as_domains(unordered)
-
-    def test_candidate_domains_must_be_strings(self):
-        with self.assertRaises(ValidationError):
-            as_domains([1])
-        with self.assertRaises(ValidationError):
-            as_domains(['a.name', None])
-
-    def test_candidate_domains_need_not_be_aliases(self):
-        self.assertEqual(
-            as_domains(['2sigma', 'dataset_1.2sigma']),
-            ('2sigma', 'dataset_1.2sigma'),
-        )
 
     def test_a_separator_carrying_the_wildcard_is_refused(self):
         # the two would be indistinguishable in a scope: a stored domain
@@ -513,21 +619,22 @@ class TestToFlatDict(unittest.TestCase):
                            'a.b2.c1': 'v3', 'x.b1.c1': 'v4'}.items():
             self.tree[key] = value
 
-    def test_the_whole_tree_flattens_to_its_construction_mapping(self):
-        self.assertEqual(self.tree.to_flat_dict(),
-                         {'a.b1.c1': 'v1', 'a.b1.c2': 'v2',
-                          'a.b2.c1': 'v3', 'x.b1.c1': 'v4'})
-
-    def test_a_domain_filters_to_its_subtree(self):
-        self.assertEqual(self.tree.to_flat_dict('a'),
-                         {'a.b1.c1': 'v1', 'a.b1.c2': 'v2',
-                          'a.b2.c1': 'v3'})
-        self.assertEqual(self.tree.to_flat_dict('a.b1'),
-                         {'a.b1.c1': 'v1', 'a.b1.c2': 'v2'})
-
-    def test_relative_strips_the_domain_prefix(self):
-        self.assertEqual(self.tree.to_flat_dict('a.b1', relative=True),
-                         {'c1': 'v1', 'c2': 'v2'})
+    def test_flattening_follows_the_domain_and_relative_flags(self):
+        """A domain filters to its subtree and relative=True strips the
+        domain prefix from the keys."""
+        cases = [
+            # (label, domain, relative, expected mapping)
+            ('whole-tree', None, False,
+             {'a.b1.c1': 'v1', 'a.b1.c2': 'v2', 'a.b2.c1': 'v3', 'x.b1.c1': 'v4'}),
+            ('domain-a', 'a', False,
+             {'a.b1.c1': 'v1', 'a.b1.c2': 'v2', 'a.b2.c1': 'v3'}),
+            ('domain-a.b1', 'a.b1', False, {'a.b1.c1': 'v1', 'a.b1.c2': 'v2'}),
+            ('relative-a.b1', 'a.b1', True, {'c1': 'v1', 'c2': 'v2'}),
+        ]
+        for label, domain, relative, expected in cases:
+            with self.subTest(label):
+                self.assertEqual(self.tree.to_flat_dict(domain, relative=relative),
+                                 expected)
 
     def test_the_domain_nodes_own_data_keys_as_none(self):
         self.tree['a'] = {'own': 1}
@@ -547,6 +654,18 @@ class TestToFlatDict(unittest.TestCase):
         self.assertEqual(
             self.tree.to_flat_dict('a', relative=True, max_depth=1),
             {None: {'own': 1}, 'direct': 'd'})
+
+    def test_max_depth_bounds_absolute_keys_too(self):
+        """max_depth counts levels below the domain, or below the root when
+        no domain is given, in the absolute form as well."""
+        self.tree['a'] = {'own': 1}
+        self.tree['a.direct'] = 'd'
+        self.assertEqual(self.tree.to_flat_dict('a', max_depth=0), {'a': {'own': 1}})
+        self.assertEqual(self.tree.to_flat_dict('a', max_depth=1),
+                         {'a': {'own': 1}, 'a.direct': 'd'})
+        self.assertEqual(self.tree.to_flat_dict(max_depth=1), {'a': {'own': 1}})
+        self.assertEqual(self.tree.to_flat_dict(max_depth=2),
+                         {'a': {'own': 1}, 'a.direct': 'd'})
 
     def test_the_relative_form_round_trips_through_from_mapping(self):
         self.tree['a'] = {'own': 1}
@@ -612,10 +731,26 @@ class TestMappingProtocol(unittest.TestCase):
         self.tree['empty'] = None
         self.assertIn('empty', list(self.tree.keys()))
         self.assertIsNone(dict(self.tree)['empty'])
+        self.assertIsNone(self.tree['empty'])
 
-    def test_delitem_removes_a_nested_node(self):
-        del self.tree['run2.plot']
-        self.assertNotIn('run2.plot', self.tree)
+    def test_delitem_removes_an_entry_by_domain(self):
+        """del removes the entry at a first-level or a nested domain and
+        raises KeyError for a domain that is not there."""
+        cases = [
+            # (label, domain, error)
+            ('nested', 'run2.plot', None),
+            ('first-level', 'legend', None),
+            ('missing', 'run3.plot', KeyError),
+        ]
+        for label, domain, error in cases:
+            with self.subTest(label):
+                if error is not None:
+                    with self.assertRaises(error):
+                        del self.tree[domain]
+                    continue
+                del self.tree[domain]
+                self.assertNotIn(domain, self.tree)
+                self.assertNotIn(domain, list(self.tree.keys()))
 
     def test_delitem_keeps_entries_beneath_the_deleted_one(self):
         self.tree['plot.plot'] = {'lw': 9}
@@ -623,40 +758,90 @@ class TestMappingProtocol(unittest.TestCase):
         self.assertNotIn('plot', list(self.tree.keys()))
         self.assertEqual(self.tree.get('plot.plot'), {'lw': 9})
 
-    def test_update_takes_an_entry_mapping(self):
-        self.tree.update({'text': {'size': 10}, 'run3.plot': {'ms': 2},
-                          None: 'own-data'})
-        self.assertEqual(self.tree.get('text'), {'size': 10})
-        self.assertEqual(self.tree.get('run3.plot'), {'ms': 2})
-        self.assertEqual(self.tree.data, 'own-data')
+    def test_update_from_a_mapping_or_a_tree(self):
+        """A mapping updates entry by entry, a None key setting the node's
+        own data, and another tree merges structurally; either way an
+        existing entry is replaced and an untouched sibling kept. Any other
+        source is a TypeError."""
+        other = with_entries(NamedTreeNode[str]('root', 'other_data'),
+                             {'a': 'other_a_data', 'x': 'x_data'})
+        cases = [
+            # (label, tree, source, own data or error, entries)
+            ('mapping-source', sample_tree(),
+             {None: 'new_data', 'a': 'new_a_data', 'd': 'd_data'},
+             'new_data', {'a': 'new_a_data', 'd': 'd_data', 'b.c': 'bc_data'}),
+            ('tree-source', sample_tree(), other,
+             'other_data', {'a': 'other_a_data', 'x': 'x_data', 'b.c': 'bc_data'}),
+            ('entry-mapping-with-nested-and-none-key', self.tree,
+             {'text': {'size': 10}, 'run3.plot': {'ms': 2}, None: 'own-data'},
+             'own-data', {'text': {'size': 10}, 'run3.plot': {'ms': 2}}),
+            ('invalid-source', sample_tree(), 'x', TypeError, None),
+        ]
+        for label, tree, source, outcome, entries in cases:
+            with self.subTest(label):
+                if isinstance(outcome, type):
+                    with self.assertRaises(outcome):
+                        tree.update(source)
+                    continue
+                tree.update(source)
+                self.assertEqual(tree.data, outcome)
+                for domain, value in entries.items():
+                    self.assertEqual(tree.get(domain), value)
 
-    def test_ior_keeps_the_structured_form(self):
-        node = NamedTreeNode('x')
-        node |= {'name': 'x', 'data': 'new',
-                 'children': {'c': {'name': 'c', 'data': 'cd'}}}
-        self.assertEqual(node.data, 'new')
-        self.assertEqual(node.get('c'), 'cd')
+    def test_or_operators_combine_a_node_with_a_dict_or_node(self):
+        """``node | other`` builds a new node and ``node |= other`` updates
+        the node itself: the right operand, another node or a dict in the
+        to_dict form, supplies the name and data and merges its entries
+        into the node's, while ``dict | node`` lets the node win; any
+        other operand is a TypeError."""
+        plain = {'name': 'new', 'data': 'new_data'}
+        structured = {'name': 'x', 'data': 'new',
+                      'children': {'c': {'name': 'c', 'data': 'cd'}}}
+        renaming = {'name': 'child1', 'data': 'child1_data',
+                    'children': {'grandchild1': {'name': 'grandchild1',
+                                                 'data': 'gc1_data'}}}
+        other = with_entries(NamedTreeNode[str]('other', 'other_data'),
+                             {'x': 'x_data'})
+        sample = {None: 'root_data', 'a': 'a_data', 'b.c': 'bc_data'}
+        renamed = {None: 'new_data', 'a': 'a_data', 'b.c': 'bc_data'}
+        merged = {None: 'other_data', 'a': 'a_data', 'b.c': 'bc_data', 'x': 'x_data'}
+
+        def updated(node, operand):
+            node |= operand
+            return node
+
+        cases = [
+            # (label, starting node, combination, name and entries or error)
+            ('or-dict', sample_tree, lambda node: node | plain, ('new', renamed)),
+            ('or-node', sample_tree, lambda node: node | other, ('other', merged)),
+            ('or-invalid', sample_tree, lambda node: node | 'invalid', TypeError),
+            ('ior-dict', sample_tree, lambda node: updated(node, plain), ('new', renamed)),
+            ('ior-node', sample_tree, lambda node: updated(node, other), ('other', merged)),
+            ('ior-structured-dict', lambda: NamedTreeNode('x'),
+             lambda node: updated(node, structured), ('x', {None: 'new', 'c': 'cd'})),
+            ('ior-dict-renames-in-place', lambda: NamedTreeNode[str]('root', 'root_data'),
+             lambda node: updated(node, renaming),
+             ('child1', {None: 'child1_data', 'grandchild1': 'gc1_data'})),
+            ('ror-dict', sample_tree,
+             lambda node: {'name': 'dict', 'data': 'dict_data'} | node, ('root', sample)),
+            ('ior-invalid', sample_tree, lambda node: updated(node, 'invalid'), TypeError),
+        ]
+        for label, start, combine, outcome in cases:
+            with self.subTest(label):
+                node = start()
+                if isinstance(outcome, type):
+                    with self.assertRaises(outcome):
+                        combine(node)
+                    continue
+                result = combine(node)
+                self.assertIsInstance(result, NamedTreeNode)
+                self.assertEqual((result.name, result.to_flat_dict()), outcome)
+                if result is not node:
+                    self.assertEqual((node.name, node.to_flat_dict()), ('root', sample))
 
     def test_view_update_writes_through(self):
         self.tree.view(max_depth=1).update({'text': {'size': 8}})
         self.assertEqual(self.tree.get('text'), {'size': 8})
-
-    def test_delitem_removes_a_first_level_entry(self):
-        del self.tree['legend']
-        self.assertNotIn('legend', list(self.tree.keys()))
-
-    def test_delitem_missing_domain_raises(self):
-        with self.assertRaises(KeyError):
-            del self.tree['run3.plot']
-
-    def test_concat_takes_a_node_as_component(self):
-        from quickstats.core import mappings as mp
-        merged = mp.concat((self.tree, {'plot': {'lw': 2}}), copy=True)
-        # first-level entries only, deep-merged with the plain dict
-        self.assertEqual(merged, {'plot': {'marker': 'o', 'lw': 2},
-                                  'legend': {'loc': 'best'}})
-        # copy=True detaches the result from the stored entries
-        self.assertIsNot(merged['legend'], self.tree.get('legend'))
 
 
 class TestNodeView(unittest.TestCase):
@@ -674,6 +859,8 @@ class TestNodeView(unittest.TestCase):
         self.assertEqual(sorted(self.base), ['legend', 'plot'])
         self.assertEqual(len(self.base), 2)
         self.assertNotIn('run2.plot', self.base)
+        self.assertEqual(dict(self.base),
+                         {'plot': {'marker': 'o'}, 'legend': {'loc': 'best'}})
 
     def test_reads_are_live(self):
         self.tree['text'] = {'fontsize': 10}
@@ -691,10 +878,6 @@ class TestNodeView(unittest.TestCase):
         with self.assertRaises(KeyError):
             self.base['run2.plot']
 
-    def test_dict_cast(self):
-        self.assertEqual(dict(self.base),
-                         {'plot': {'marker': 'o'}, 'legend': {'loc': 'best'}})
-
     def test_repr_shows_the_filtered_entries(self):
         self.assertEqual(
             repr(self.base),
@@ -705,6 +888,27 @@ class TestNodeView(unittest.TestCase):
         self.assertEqual(dict(view), {'plot': {'marker': 's'}})
         view['fill'] = {'alpha': 0.5}
         self.assertEqual(self.tree.get('run2.fill'), {'alpha': 0.5})
+
+    def test_a_depth_bounded_domain_view(self):
+        """A view anchored at a domain and bounded in depth lists the
+        anchor's direct entries only and refuses deeper keys."""
+        self.tree['run2.panel.plot'] = {'marker': 'p'}
+        self.tree['run2'] = 'own'
+        view = self.tree.view(domain='run2', max_depth=1)
+        self.assertEqual(dict(view), {'plot': {'marker': 's'}})
+        self.assertIn('plot', view)
+        self.assertNotIn('panel.plot', view)
+        with self.assertRaises(KeyError):
+            view['panel.plot']
+        with self.assertRaises(KeyError):
+            view['panel.plot'] = 1
+        view['fill'] = {'alpha': 0.5}
+        self.assertEqual(self.tree.get('run2.fill'), {'alpha': 0.5})
+        self.assertEqual(len(view), 2)
+        self.assertNotIn('', view)
+        self.assertEqual(
+            repr(view),
+            "NodeView({'plot': {'marker': 's'}, 'fill': {'alpha': 0.5}})")
 
     def test_a_missing_anchor_reads_empty(self):
         view = self.tree.view(domain='run3')

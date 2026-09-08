@@ -63,9 +63,12 @@ def variable_collection_to_dataframe(var_collection:Union[list, "ROOT.RooArgSet"
     df = pd.DataFrame(data)
     return df
 
-def construct_categorized_pdf_dataset(pdf:"ROOT.RooAbsPdf", dataset:"ROOT.RooAbsData",
-                                      workspace:"ROOT.RooWorkspace", label:str,
-                                      category_name:str="adhocCat"):
+def construct_categorized_pdf_dataset(
+    pdf:"ROOT.RooAbsPdf",
+    dataset:"ROOT.RooAbsData",
+    label:str,
+    category_name:str="adhocCat"
+):
     ROOT = cached_import("ROOT")
     from quickstats.interface.cppyy.basic_methods import get_std_object_map
     # make sure pdf is not already a simultaneous pdf
@@ -90,9 +93,7 @@ def construct_categorized_pdf_dataset(pdf:"ROOT.RooAbsPdf", dataset:"ROOT.RooAbs
     else:
         dataset_map = get_std_object_map(dataset_dict, "RooDataSet")
         obs_and_weight = dataset.get()
-        weight_var = workspace.var("weightVar")
-        if not weight_var:
-            raise RuntimeError("workspace does not contain the variable `weightVar`")
+        weight_var = dataset.weightVar()
         obs_and_weight.add(weight_var)
         indexed_dataset = ROOT.RooDataSet(dataset.GetName(), dataset.GetName(), obs_and_weight,
                                           ROOT.RooFit.Index(cat),

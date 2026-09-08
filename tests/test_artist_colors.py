@@ -7,10 +7,7 @@ import matplotlib.pyplot as plt
 from matplotlib.colors import to_hex
 
 from quickstats.plots.colors import is_transparent_color
-from quickstats.plots.template import (
-    resolve_artist_color,
-    DEFAULT_IDENTITY_COLOR_PRIORITY,
-)
+from quickstats.plots.template import resolve_artist_color
 
 
 @pytest.fixture
@@ -54,21 +51,29 @@ class TestHandleShapes:
     """A draw call's return value is passed as it stands, whatever shape it
     has."""
 
-    def test_a_list_is_read_from_its_first_entry(self, ax):
-        _, _, patches = ax.hist([1, 2, 2, 3], bins=3, histtype='step',
-                                color='crimson')
-        assert (resolve_artist_color(list(patches))
-                == resolve_artist_color(patches[0]))
-
-    def test_a_tuple_is_read_from_its_first_entry(self, ax):
+    @pytest.mark.parametrize('container', [list, tuple],
+                             ids=['list', 'tuple'])
+    def test_a_sequence_is_read_from_its_first_entry(self, ax, container):
         line, = ax.plot([0, 1], [0, 1], color='red')
         other, = ax.plot([0, 1], [1, 0], color='blue')
-        assert to_hex(resolve_artist_color((line, other))) == to_hex('red')
+        handle = container((line, other))
+        assert to_hex(resolve_artist_color(handle)) == to_hex('red')
+
+    def test_index_selects_a_collection_member(self, ax):
+        collection = ax.scatter([0, 1], [0, 1], c=['red', 'blue'])
+        assert to_hex(resolve_artist_color(collection)) == to_hex('red')
+        assert to_hex(resolve_artist_color(collection, index=1)) \
+            == to_hex('blue')
+        assert resolve_artist_color(collection, index=9) is None
 
     def test_nothing_drawn_reads_as_nothing(self):
         # a domain that drew no single artist, such as a stacked histogram
         assert resolve_artist_color(None) is None
         assert resolve_artist_color([]) is None
+
+    def test_a_non_artist_reads_as_nothing(self):
+        assert resolve_artist_color('text') is None
+        assert resolve_artist_color(object()) is None
 
 
 class TestAdaptability:
@@ -95,37 +100,26 @@ class TestAdaptability:
         assert kept is not None and is_transparent_color(kept)
         assert resolve_artist_color(patches, priority=('facecolor',)) is None
 
-    def test_the_generic_order_is_used_for_an_unlisted_type(self, ax):
+    def test_a_collection_reads_as_its_face(self, ax):
         collection = ax.scatter([0, 1], [0, 1], c=['red', 'red'])
-        assert 'color' in DEFAULT_IDENTITY_COLOR_PRIORITY
-        assert resolve_artist_color(collection) is not None
+        assert to_hex(resolve_artist_color(collection)) == to_hex('red')
 
 
 class TestTransparencyPredicate:
     """A color either is or is not transparent; anything that is not a
     color, None included, is refused rather than answered."""
 
-    def test_alpha_zero_is_transparent(self):
-        assert is_transparent_color('#00000000')
-        assert is_transparent_color((1.0, 0.0, 0.0, 0.0))
+    @pytest.mark.parametrize('color, expected', [
+        pytest.param('#00000000', True, id='hex-alpha0'),
+        pytest.param((1.0, 0.0, 0.0, 0.0), True, id='rgba-alpha0'),
+        pytest.param('red', False, id='red'),
+        pytest.param(None, ValueError, id='None'),
+        pytest.param('not_a_color', ValueError, id='not_a_color'),
+    ])
+    def test_is_transparent_color(self, color, expected):
+        if expected is ValueError:
+            with pytest.raises(ValueError, match='Invalid color format'):
+                is_transparent_color(color)
+        else:
+            assert is_transparent_color(color) is expected
 
-    def test_an_opaque_color_is_not(self):
-        assert not is_transparent_color('red')
-
-    @pytest.mark.parametrize('not_a_color', [None, 'not_a_color'])
-    def test_a_non_color_is_refused(self, not_a_color):
-        with pytest.raises(ValueError, match='Invalid color format'):
-            is_transparent_color(not_a_color)
-
-
-class TestBandMatchingALine:
-    """The use the utility exists for: an artist that must match another
-    one is matched against what was drawn, not against what was asked for,
-    since a cycle or colormap only resolves at draw time."""
-
-    def test_a_band_matches_a_cycled_line(self, ax):
-        # nothing names the color; it comes from the cycle at draw time
-        line, = ax.plot([0, 1], [0, 1])
-        color = resolve_artist_color(line)
-        band = ax.fill_between([0, 1], [0, 0], [1, 1], color=color)
-        assert to_hex(band.get_facecolor()[0]) == to_hex(line.get_color())

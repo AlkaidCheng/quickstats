@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- construct_categorized_pdf_dataset takes pdf_name and data_name for the categorized pdf and dataset it builds. (!642)
 - ScopeMap.resolve returns the first value for a domain, or retrieves the value of a stored scope directly when no domain is given, with a caller-defined default for missing values. (!635)
 - construct_categorized_pdf_dataset takes a binned dataset (RooDataHist), combined without a weight variable. (!632)
 - get_color_cycle accepts an optional size, and get_color_iterator returns its colors as a repeating iterator. (!625)

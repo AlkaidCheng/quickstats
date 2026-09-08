@@ -289,6 +289,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Named records in TestStatisticDistributionPlot have distinct default legend labels. (!634)
 - The RooSimultaneous returned by construct_categorized_pdf_dataset no longer references a garbage-collected category, which crashed any use of the pdf after return. (!632)
 - Formatting scientific-notation offset labels no longer changes label padding or applies tight layout to whichever pyplot figure happens to be current. (!633)
 - The parameter summary of ExtendedModel works under numpy 2.0+, which removed np.in1d. (!629)

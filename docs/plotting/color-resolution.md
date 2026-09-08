@@ -24,13 +24,17 @@ if color is not None:
         styles[color_key] = color
 ```
 
-- **`get_target_color(name, target)`** builds the dotted domain
-  `color_map.format(target, name)` → `'<target>.<name>'` and cascades through
-  every scope of the domain down to the bare `'<name>'`. A target `'a.b'`
-  tries `'a.b.<name>'`, `'b.<name>'`, `'a.b.*'`, `'<name>'`, then `'*'`,
-  returning the first color found or `None`. (`label_map` /
-  `get_target_label` resolve by the identical rule — see
-  [domains and the map stores](domains-and-maps.md).)
+- **`get_target_color(name, target)`** resolves `color_map` for the dotted
+  domain `'<target>.<name>'` (`color_map.resolve(target, domain_suffix=name)`),
+  cascading through every scope of the domain down to the bare `'<name>'`. A target `'a.b'`
+  tries `'a.b.<name>'`, `'a.*.<name>'`, `'a.b.*'`, `'b.<name>'`, `'*.<name>'`,
+  `'b.*'`, `'<name>'`, then `'*'` (deeper scopes first, then fewer wildcard
+  components), returning the value of the first scope that carries one —
+  an explicit `None` entry (suppression) ends the cascade too — or `None`.
+  Both take keyword-only `aliases=` (alternative domains of the same depth,
+  primary first) and `fallback=False`, which restricts the lookup to the
+  exact `'<target>.<name>'` key and the exact keys of the aliases. (`label_map` / `get_target_label` resolve by the identical rule —
+  see [domains and the map stores](domains-and-maps.md).)
 - **`get_artist_color_keys(name)`** returns the style keys `color_map` should
   fill for an artist, defaulting to `('color',)`.
 
@@ -48,6 +52,7 @@ composite with no matplotlib counterpart — and declares the `color_keys` a
 | `fill` | `Fill` | `('facecolor',)` |
 | `scatter` | `Scatter` | `('c',)` |
 | `point` / `vline` / `hline` / `ellipse` / `annotate` / `text` | — | `('color',)` |
+| `analysis_label` | `AnalysisLabel` | `('color',)` |
 | `error_band` | `ErrorBand` (composite) | `('color',)` |
 | *(any unregistered name)* | — | `('color',)` |
 
@@ -79,20 +84,37 @@ ax.fill_between(x, lo, hi, **styles)
 `_resolve_target_color_label(styles, target, artist)`:
 
 ```
-_resolve_target_color_label(styles, target='2sigma', artist='fill_between'):
-    domain, _, key = target.rpartition('.')          # '2sigma'      -> ('', '2sigma')
-                                                      # 'alt.expected'-> ('alt', 'expected')
+_resolve_target_color_label(styles, target, artist, default_label, values, *, aliases):
+    domains, key = color_map.split_domain(target, aliases=aliases)
+        # '2sigma'       -> (None, '2sigma')
+        # 'alt.expected' -> (('alt',), 'expected')
+        # 'run2' + aliases ('dataset_2',) -> (None, None): whole-domain aliases
     if is_field_artist(artist):                       # a colormapped artist
-        cmap = (get_target_cmap(artist, target, default=None)     # 'A.contour'
-                or get_target_cmap(key, domain, default=None))    # then 'A'
+        cmap = get_target_cmap(artist, target, default=None, aliases=aliases)   # 'A.contour'
+        if cmap is None and key is not None:
+            cmap = get_target_cmap(key, domains[0] if domains else None,
+                                   default=None, aliases=domains[1:])          # then 'A'
         if cmap is not None:                          # unmapped keeps the
             styles['cmap'] = cmap                     # artist's own cmap;
         return                                        # no color, no label
-    color = get_target_color(key, domain)             # color_map['2sigma']  = '#FDC536'
-    for ck in get_artist_color_keys(artist):          # ('facecolor',)
-        styles[ck] = color                            # styles['facecolor'] = '#FDC536'
-    ... label via get_target_label(key, domain) ...
+    if key is None:                                   # whole-domain aliases: the first
+        color = color_map.resolve(target, aliases=aliases, fallback=False)     # exact entry across
+        label = label_map ... likewise, then get_target_label(scope, values=values)   # target + aliases
+    else:
+        color = get_target_color(key, domains[0] if domains else None,
+                                 aliases=domains[1:])                          # color_map['2sigma'] = '#FDC536'
+        label = get_target_label(key, ..., values=values, aliases=domains[1:])
+    if color is not None:
+        for ck in get_artist_color_keys(artist):      # ('facecolor',)
+            styles[ck] = color                        # styles['facecolor'] = '#FDC536'
+    if label is not None:
+        styles['label'] = label
+    elif default_label is not None:
+        styles.setdefault('label', default_label)
 ```
+
+`get_target_styles` applies its `overrides` after this overlay, so a draw
+argument passed that way still wins over a mapped color.
 
 So the color lands on top of the STYLES layers — precedence **resolved styles
 cascade (base + every matching scope, most specific last) → `color_map` on top**.
@@ -113,16 +135,19 @@ a color into `styles`, which the overlay would beat. A color that *is* in
 addresses that object. Class defaults follow the same split: a color that
 belongs to a standard object goes in `COLOR_MAP`, an artist's own default
 color stays in `STYLES`, where a caller's map entry still overrides it. Put an
-artist default in the map instead and a bare object key outranks a caller's
-group scope (`'A.*'`) by specificity, so their override silently does nothing —
-see [declaring a default at the level its fact holds](domains-and-maps.md#scopes).
+artist default in the map instead and it competes with the caller's map
+entries by specificity like any other scope: a caller's bare `'*'` still
+matches the object but loses to the exact `'2sigma'` scope, while a group
+scope naming more components (`'A.*'`) outranks it — see
+[declaring a default at the level its fact holds](domains-and-maps.md#scopes).
 
 ### Colormaps resolve the same way
 
 An artist whose color is a colormap over a scalar field — a mesh, an image, a
 contour set, listed in `quickstats.plots.artists.FIELD_ARTISTS` — takes no
-discrete color: `get_artist_color_keys` has no key to fill on one, and its
-legend entry comes from the handle registry rather than a `label` kwarg. What
+discrete color: `_resolve_target_color_label` recognises it through
+`is_field_artist` and fills no color key, and its legend entry comes from the
+handle registry rather than a `label` kwarg. What
 it takes is a colormap, resolved by `get_target_cmap(name, target)` from
 `cmap_map` by the identical dotted-domain cascade, with `color_cycle` as the
 plot's default:
@@ -135,9 +160,13 @@ plot's default:
 | `color_cycle_map={'upper.axis': ...}` | the prop cycle of the `upper` axis |
 
 The objects are the plot's own. A frame's `'axis'` takes a colormap as its prop
-cycle; a dataset drawn as a field takes one for that field, resolved by the
-artist that draws it first and by the dataset second, so `'contour'` can carry
-a class-wide default while `'A'` recolors one target's fields.
+cycle (the panel names are `'upper'`/`'lower'` in `TwoPanel1DPlot` and
+`'axis_<i>'` in `MultiPanel1DPlot`; the object is always `'<panel>.axis'`, a
+bare `'lower'` entry reaches nothing). A dataset drawn as a field takes one for
+that field, resolved by the artist first and by the dataset second: a bare
+`'contour'` therefore beats a bare `'A'` for the contours, and `'A'` recolors
+only the fields of `A` that no `'<artist>'` entry addresses. To recolor one
+target's contours over a class-wide `'contour'`, write `'A.contour'`.
 
 ### Path B — registry artists (`draw_artists`)
 
@@ -160,6 +189,9 @@ return self.merge_styles(*base_components, self.styles,
                          label=label, color=color,
                          color_keys=self._color_keys_for(keys))
 ```
+
+(A composite `MixedArtist` such as `ErrorBand` merges the per-key entries of
+its own `styles_map` in place of `self.styles`.)
 
 `_color_keys_for(keys)` is the piece that makes composites work:
 

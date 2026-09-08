@@ -1758,16 +1758,15 @@ class AbstractPlot(AbstractObject):
         aliases: Sequence[str] = (),
     ) -> Optional[ColorType]:
         """
-        Get color for a domain.
+        Get the color mapped to an object, resolved for a target.
 
-        Resolves ``color_map['<target>.<name>']``, cascading (with `fallback`)
-        through every scope of the domain down to the bare
-        ``color_map['<name>']``: a target ``'a.b'`` tries ``'a.b.<name>'``,
-        ``'b.<name>'``, ``'a.b.*'``, ``'<name>'``, then ``'*'`` (see
-        :func:`~quickstats.core.scopes.scope_applies_to`). The first
-        key that carries a value terminates
-        the cascade, including an explicit ``None`` (suppression); only keys
-        with no value fall through.
+        Resolves ``color_map['<target>.<name>']`` through every scope
+        addressing the domain, deeper scopes first and exact components
+        before wildcards, down to the bare ``color_map['<name>']``: a
+        target ``'a.b'`` tries ``'a.b.<name>'``, ``'a.*.<name>'``,
+        ``'a.b.*'``, ``'b.<name>'``, ``'*.<name>'``, ``'b.*'``,
+        ``'<name>'``, then ``'*'``. The first stored value ends the
+        cascade, an explicit ``None`` included.
 
         Parameters
         ----------
@@ -1878,14 +1877,8 @@ class AbstractPlot(AbstractObject):
         *,
         aliases: Sequence[str] = (),
     ) -> Optional[str]:
-        """The raw ``label_map`` lookup: ``label_map['<target>.<name>']``,
-        cascading (with `fallback`) through every scope of the domain down to
-        the bare ``label_map['<name>']``: a target ``'a.b'`` tries
-        ``'a.b.<name>'``, ``'b.<name>'``, ``'a.b.*'``, ``'<name>'``, then
-        ``'*'`` (see :func:`~quickstats.core.scopes.scope_applies_to`).
-        The first key that carries a
-        value terminates the cascade, including an explicit ``None``
-        (suppression); only keys with no value fall through."""
+        """Resolve ``label_map['<target>.<name>']`` by the scope order of
+        :meth:`get_target_color`, without filling templates."""
         return self.label_map.resolve(
             target,
             aliases=aliases,
@@ -1960,9 +1953,8 @@ class AbstractPlot(AbstractObject):
         r"""
         Get the label for a domain, with ``%(name)s`` placeholders resolved.
 
-        Resolves ``label_map['<target>.<name>']``, cascading through every
-        dotted suffix of the target down to the bare ``label_map['<name>']``
-        (see :meth:`_lookup_label`), then fills any ``%(name)conv``
+        Resolves ``label_map['<target>.<name>']`` by the scope order of
+        :meth:`get_target_color`, then fills any ``%(name)conv``
         placeholders in the template. Each placeholder is looked up first in `values` (per-draw
         numbers derived from the data, formatted with the ``printf`` conversion,
         e.g. ``%(bestfit).2f``) and then in the label map the same way, so a

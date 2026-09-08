@@ -1,9 +1,11 @@
 # Comparison options
 
 The distribution-plotting classes draw an optional comparison panel below
-the main axes: `HistogramPlot`, `VariableDistributionPlot`,
-`DataModelingPlot`, `PdfDistributionPlot` and `UpperLimitBenchmarkPlot`
-all take a `comparison_options` argument in `draw` with the same shape.
+the main axes: `HistogramPlot`, `VariableDistributionPlot` (and its
+`ScoreDistributionPlot` subclass), `DataModelingPlot`, `PdfDistributionPlot`
+and `UpperLimitBenchmarkPlot` all take a `comparison_options` argument in
+`draw` built from the same `'components'` grammar. Which keys each class
+honours differs; the [option matrix](#option-matrix) below is the reference.
 
 ```python
 comparison_options = {
@@ -18,28 +20,58 @@ comparison_options = {
 ## Components
 
 The `'components'` key holds the comparisons to draw on the shared panel:
-one dict per component, or a single dict when there is only one. Each
-component names what is compared and how it looks:
+one dict per component, or a single dict when there is only one
+(`UpperLimitBenchmarkPlot` takes the list form). Each component names what
+is compared and how it looks:
 
 | key | meaning |
 | --- | --- |
 | `reference`, `target` | (required) the datasets compared; the panel shows the target against the reference |
-| `mode` | `'ratio'` (target / reference, the default) or `'difference'` (target - reference) |
-| `plot_format`, `error_format` | how the component and its errors are drawn, like a dataset's plot options |
+| `mode` | `'ratio'` (target / reference, the default) or `'difference'` (target - reference); the panel's reference line and default label follow the top-level mode |
+| `plot_format`, `error_format` | how the component and its errors are drawn |
 | `styles`, `error_styles` | artist options of the component and its error decoration |
+| `compare_keys`, `ignore_index` | `UpperLimitBenchmarkPlot` only, see the per-class notes |
 
-A component is styled like its target by default: its options fall back to
-the target dataset's plot and error options, and its color to the target's
-drawn color, so a panel is readable without any configuration.
+A component takes its target's drawn color by default, so a panel is
+readable without any configuration (`HistogramPlot`,
+`VariableDistributionPlot` and `DataModelingPlot` expose this as the
+`inherit_color` config option). Its formats come from the class's
+comparison defaults (`config_map['comparison']`, or `'COMPARISON'` for
+`DataModelingPlot`) and its styles from the base `errorbar` entry plus the
+component's own; `PdfDistributionPlot` alone also inherits the target's plot
+and error options.
 
 ## Top-level keys
 
-Keys next to `'components'` apply to the whole panel. `mode`,
-`plot_format` and `error_format` set the default for every component, and
-the remaining keys decorate the panel: `ylabel` (default `'Ratio'` or
-`'Difference'` by mode), `ylim` and `ypad`. The panel's axis labels and
-ticks style through `comparison`-scoped styles entries, e.g.
-`styles={'comparison.ylabel': {'fontsize': 12, 'color': 'gray'}}`.
+Keys next to `'components'` apply to the whole panel: `mode` sets the
+default mode for every component (`plot_format` and `error_format` do so
+where the matrix allows), and the remaining keys decorate the panel —
+`ylabel` (default `'Ratio'` or `'Difference'` by mode), `ylim` and `ypad`.
+The panel's axis labels and ticks style through `comparison`-scoped styles
+entries, e.g. `styles={'comparison.ylabel': {'fontsize': 12, 'color':
+'gray'}}`.
+
+## Option matrix
+
+*yes* — the key takes effect;
+*raises* — the draw fails with a `TypeError` or `ValueError`; *ignored* —
+the key is accepted and has no effect.
+
+| key | `HistogramPlot` | `VariableDistributionPlot` | `DataModelingPlot` | `PdfDistributionPlot` | `UpperLimitBenchmarkPlot` |
+| --- | --- | --- | --- | --- | --- |
+| component `mode` | yes | yes | yes | yes | yes |
+| component `plot_format` | yes | `'errorbar'` only | yes | ignored (always error bars) | raises |
+| component `error_format` | yes | yes | yes | yes; `None` draws no error decoration | raises |
+| component `styles`, `error_styles` | yes | yes | yes | yes | raises |
+| component `compare_keys`, `ignore_index` | ignored | ignored | ignored | ignored | yes |
+| unknown component key | ignored | ignored | ignored | ignored | raises |
+| top-level `mode` | yes | yes | yes | yes | yes |
+| top-level `plot_format`, `error_format` | yes | raises | yes | ignored | raises |
+| top-level `ylabel` | yes | yes | yes | yes | yes |
+| top-level `ylim`, `ypad` | yes | yes | yes | ignored | yes |
+| unknown top-level key | raises | raises | raises | ignored | raises |
+| `inherit_color`, `comparison_mode` config | yes | yes | yes | — | — |
+| `draw_reference_line` config, `reference_line` styles | yes | yes | yes | yes | yes |
 
 ## The reference line
 
@@ -50,6 +82,7 @@ Every panel draws a horizontal reference line at 1 (ratio) or 0
 ```python
 plot = HistogramPlot(data, config={'draw_reference_line': False})
 plot = HistogramPlot(data, config_map={'comparison': {'draw_reference_line': False}})
+plot = HistogramPlot(data, config={'comparison.draw_reference_line': False})  # the flat spelling
 plot = HistogramPlot(data, styles={'reference_line': {'color': 'red'}})
 ```
 
@@ -61,15 +94,21 @@ plot = HistogramPlot(data, styles={'reference_line': {'color': 'red'}})
   analytic one. The `'COMPARISON'` `config_map` entry changes these
   mode-selected defaults.
 - `VariableDistributionPlot`: the names are samples or sample groups; the
-  component `plot_format` is always errorbar.
-- `PdfDistributionPlot`: a component's `error_format` / `error_styles`
-  default from `set_error_options` on the target; an explicit
-  `'error_format': None` draws the component without error decoration.
+  component is always drawn as error bars, so a component `plot_format`
+  other than `'errorbar'` raises and the top-level `plot_format` /
+  `error_format` keys are not accepted.
+- `PdfDistributionPlot`: the component is always drawn as error bars; its
+  `error_format` / `error_styles` default from `set_error_options` on the
+  target, and an explicit `'error_format': None` draws the component without
+  error decoration. The default `ylabel` is `'Fit / Data'` or
+  `'Fit - Data'`; of the top-level keys only `mode` and `ylabel` apply.
 - `UpperLimitBenchmarkPlot`: a component compares the limit values of two
-  datasets per benchmark; its extra keys are `benchmarks` (the rows
-  compared), `compare_keys` (which limit curves, from `LEGEND_ORDER`;
-  the error bands only in difference mode) and `ignore_index` (compare
-  row by row rather than by benchmark name).
+  datasets per benchmark, over the draw's `benchmarks=` selection; its keys
+  are `reference`, `target`, `mode`, `compare_keys` (which limit curves,
+  from `LEGEND_ORDER`, default expected and observed, `None` for all; the
+  error bands only in difference mode) and `ignore_index` (compare row by
+  row rather than by benchmark name). Its panel takes `mode`, `ylabel`,
+  `ylim` and `ypad`.
 
 ## Examples
 
@@ -85,7 +124,7 @@ ax, ax_ratio = plot.draw(comparison_options={
 })
 ```
 
-Two components sharing one difference panel:
+Two components sharing one difference panel on a `HistogramPlot`:
 
 ```python
 ax, ax_ratio = plot.draw(comparison_options={

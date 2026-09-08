@@ -83,6 +83,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The plotting design notes and the color and label lookup docstrings state the depth-first scope order and the current comparison-panel and forest-plot contracts. (!636)
 - DataModelingPlot kind-wide styles and configuration use the `DATA`, `MODEL`, and `COMPARISON` scopes; `DATA.*` / `MODEL.*` style scopes and `BINNED.*` / `ANALYTIC.*` configuration scopes no longer apply. (!631)
 - AbstractPlot exposes global and target-specific configuration through a flat PlotConfigMap, with base_config providing a live view of global options while config_map remains a nested input form. (!630)
 - AbstractPlot exposes all artist options through its flat styles ScopeMap instead of the styles_map tree property; base_styles provides a live view of target-independent entries, while styles_map remains a nested input form. (!628)

@@ -34,6 +34,7 @@ from quickstats.plots import (
 )
 # aliased so pytest does not try to collect the plot class itself
 from quickstats.plots import TestStatisticDistributionPlot as TSDistributionPlot
+from quickstats.plots.np_ranking_plot import NPRankingPlot
 
 
 def _hypotest_record():
@@ -100,6 +101,20 @@ def _pdf_data():
     x = np.linspace(0, 10, 40)
     y = np.exp(-(x - 5) ** 2 / 2) + 0.5
     return {'A': {'x': x, 'y': y, 'yerr': 0.1 * y}}
+
+
+def _pull_frame():
+    return pd.DataFrame({
+        'nuis_label': ['alpha_A', 'alpha_B'],
+        'nuis_val': [0.10, -0.30],
+        'nuis_up': [0.90, 0.80],
+        'nuis_down': [0.95, 0.85],
+        'nuis_prefit': [1.0, 1.0],
+        'impact_postfit_up': [0.20, -0.15],
+        'impact_postfit_down': [-0.18, 0.12],
+        'impact_prefit_up': [0.25, -0.20],
+        'impact_prefit_down': [-0.22, 0.16],
+    })
 
 
 TEMPLATE = {'label_map': {'from_template': 'Templated'}}
@@ -206,6 +221,12 @@ _STANDARD_OPTIONS_ROWS = [
     pytest.param(
         lambda **std: UpperLimitBenchmarkPlot(_limit_frame(), **std),
         None, None, id='upper_limit_benchmark'),
+    pytest.param(
+        # config_map is absent: the constructor refuses it outright
+        lambda **std: NPRankingPlot(
+            _pull_frame(), color_map={'pull': 'red'},
+            config={'sigma_lines': False}, **std),
+        'pull', ('sigma_lines', False), id='np_ranking'),
 ]
 
 

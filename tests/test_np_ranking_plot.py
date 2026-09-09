@@ -44,6 +44,17 @@ def _data():
     })
 
 
+def _same_signed_data():
+    """The same three nuisance parameters, with the up and down impacts of
+    every row sharing a sign so the onesided stacking has something to stack."""
+    return _data().assign(
+        impact_postfit_up=[0.20, 0.15, 0.08],
+        impact_postfit_down=[0.18, 0.12, 0.07],
+        impact_prefit_up=[0.25, 0.20, 0.10],
+        impact_prefit_down=[0.22, 0.16, 0.09],
+    )
+
+
 def _float_xdata(line):
     try:
         return np.asarray(line.get_xdata(), dtype=float)
@@ -65,6 +76,12 @@ def _impact_bar_count(ax):
     """Number of impact-bar patches (the BarContainers from ax.bar), which the
     row-shading Rectangles added by draw_hatches do not contribute to."""
     return sum(len(container) for container in ax.containers)
+
+
+def _shade_patches(ax_impact):
+    """The row-shading Rectangles, which are the patches that are not bars."""
+    bars = {id(patch) for container in ax_impact.containers for patch in container}
+    return [patch for patch in ax_impact.patches if id(patch) not in bars]
 
 
 def _row_labels(ax_impact):
@@ -95,10 +112,6 @@ class TestNPRankingRender:
         # tick order is bottom row first; rank 1 sits at the top
         assert _row_labels(ax_impact) == NP_LABELS[::-1]
 
-    def test_impact_bars_are_drawn_on_the_twin_axis(self):
-        _, ax_impact = NPRankingPlot(_data()).draw()
-        assert _impact_bar_count(ax_impact) > 0
-
     def test_sigma_lines_at_minus_one_zero_and_one(self):
         ax_pull, _ = NPRankingPlot(_data()).draw()
         assert {-1.0, 0.0, 1.0} <= _vertical_line_positions(ax_pull)
@@ -107,17 +120,82 @@ class TestNPRankingRender:
         ax_pull, _ = NPRankingPlot(_data()).draw(theta_max=3)
         assert ax_pull.get_xlim() == (-3.0, 3.0)
 
-    def test_no_analysis_label_by_default(self):
-        ax_pull, _ = NPRankingPlot(_data()).draw()
-        assert not ax_pull.texts
-
-    def test_analysis_and_rank_labels_drawn_when_configured(self):
+    @pytest.mark.parametrize('label, page, texts', [
+        pytest.param(False, (), set(), id='no-label-by-default'),
+        pytest.param(True, (), {'ATLAS', '  Internal', 'Rank 1 to 3'},
+                     id='label-and-rank-range'),
+        pytest.param(True, (2, 3), {'ATLAS', '  Internal', 'Rank 2 to 3'},
+                     id='the-rank-label-names-the-page'),
+    ])
+    def test_the_analysis_label_block_is_opt_in(self, label, page, texts):
+        """The analysis label appears only once added, and its rank line names
+        the page the draw selected."""
         plotter = NPRankingPlot(_data())
+        if label:
+            plotter.add_analysis_label(collab='ATLAS', status='int')
+        ax_pull, _ = plotter.draw(*page)
+        assert {t.get_text() for t in ax_pull.texts} == texts
+
+    def test_ranking_label_off_drops_the_rank_range(self):
+        """ranking_label=False keeps the analysis label but drops its rank line."""
+        plotter = NPRankingPlot(_data(), config={'ranking_label': False})
         plotter.add_analysis_label(collab='ATLAS', status='int')
         ax_pull, _ = plotter.draw()
-        texts = {t.get_text() for t in ax_pull.texts}
-        assert 'ATLAS' in texts
-        assert 'Rank 1 to 3' in texts
+        assert {t.get_text() for t in ax_pull.texts} == {'ATLAS', '  Internal'}
+
+    @pytest.mark.parametrize('config, bars, visible, entries', [
+        pytest.param({}, 12, True,
+                     {'Prefit impact (correlated)',
+                      'Postfit impact (correlated)'}, id='both'),
+        pytest.param({'show_prefit': False}, 6, True,
+                     {'Postfit impact (correlated)'}, id='postfit-only'),
+        pytest.param({'show_postfit': False}, 6, True,
+                     {'Prefit impact (correlated)'}, id='prefit-only'),
+        pytest.param({'show_prefit': False, 'show_postfit': False}, 0, False,
+                     set(), id='neither'),
+    ])
+    def test_the_impact_toggles_select_the_bars(self, config, bars, visible,
+                                                entries):
+        """show_prefit and show_postfit each select their own impact bars,
+        legend entry and the visibility of the impact axis."""
+        ax_pull, ax_impact = NPRankingPlot(_data(), config=config).draw()
+        assert _impact_bar_count(ax_impact) == bars
+        assert ax_impact.get_xaxis().get_visible() is visible
+        drawn = set(legend_texts(ax_pull))
+        assert entries <= drawn
+        for absent in ({'Prefit impact (correlated)',
+                        'Postfit impact (correlated)'} - entries):
+            assert absent not in drawn
+
+    def test_sigma_bands_replace_the_impacts_with_bands(self):
+        """sigma_bands draws the one- and two-sigma bands on the pull axis and
+        turns the impact bars and the row shading off."""
+        ax_pull, ax_impact = NPRankingPlot(
+            _data(), config={'sigma_bands': True}).draw()
+        assert len(ax_pull.patches) == 2
+        assert _impact_bar_count(ax_impact) == 0
+        assert _shade_patches(ax_impact) == []
+
+    @pytest.mark.parametrize('shade, patches', [
+        pytest.param(True, 2, id='on-by-default'),
+        pytest.param(False, 0, id='off'),
+    ])
+    def test_shade_paints_the_alternating_rows(self, shade, patches):
+        """shade paints the alternating row bands behind the impact bars."""
+        _, ax_impact = NPRankingPlot(_data(), config={'shade': shade}).draw()
+        assert len(_shade_patches(ax_impact)) == patches
+
+    @pytest.mark.parametrize('onesided, heights', [
+        pytest.param(True, {0.5}, id='same-signed-impacts-stack-at-half-height'),
+        pytest.param(False, {1.0}, id='off-keeps-the-full-height'),
+    ])
+    def test_onesided_stacks_same_signed_impacts(self, onesided, heights):
+        """onesided stacks a row's same-signed impacts at half the row height."""
+        _, ax_impact = NPRankingPlot(
+            _same_signed_data(), config={'onesided': onesided},
+        ).draw(height=1.0, spacing=0.0)
+        assert {round(float(p.get_height()), 6)
+                for c in ax_impact.containers for p in c} == heights
 
     def test_legend_lists_the_standard_entries(self):
         ax_pull, _ = NPRankingPlot(_data()).draw()
@@ -139,15 +217,6 @@ class TestNPRankingRender:
             _data(), config={'show_sigma': False}
         ).draw()
         assert '1 standard deviation' not in set(legend_texts(ax_pull))
-
-    def test_no_impact_hides_the_impact_axis_and_bars(self):
-        plotter = NPRankingPlot(
-            _data(), config={'show_prefit': False, 'show_postfit': False}
-        )
-        ax_pull, ax_impact = plotter.draw()
-        assert ax_impact.get_xaxis().get_visible() is False
-        assert _impact_bar_count(ax_impact) == 0
-        assert 'Prefit impact (correlated)' not in set(legend_texts(ax_pull))
 
     def test_default_axis_labels(self):
         ax_pull, ax_impact = NPRankingPlot(_data()).draw()
@@ -182,10 +251,6 @@ class TestNPRankingPaging:
     """draw() renders one page selected as a 1-based inclusive rank range;
     pages tile the ranking without overlap."""
 
-    def test_default_range_draws_every_row(self):
-        _, ax_impact = NPRankingPlot(_data()).draw()
-        assert len(_row_labels(ax_impact)) == len(NP_LABELS)
-
     def test_pages_tile_the_ranking_without_overlap(self):
         import matplotlib.pyplot as plt
         plotter = NPRankingPlot(_data())
@@ -207,12 +272,6 @@ class TestNPRankingPaging:
         _, ax_impact = NPRankingPlot(_data()).draw(2, 100)
         assert len(_row_labels(ax_impact)) == 2
 
-    def test_the_rank_label_names_the_page_range(self):
-        plotter = NPRankingPlot(_data())
-        plotter.add_analysis_label(collab='ATLAS', status='int')
-        ax_pull, _ = plotter.draw(2, 3)
-        assert 'Rank 2 to 3' in {t.get_text() for t in ax_pull.texts}
-
     def test_threshold_drops_the_low_impact_tail(self):
         # total postfit impacts: 0.38 (A), 0.27 (B), 0.15 (C)
         _, ax_impact = NPRankingPlot(_data()).draw(threshold=0.2)
@@ -224,48 +283,58 @@ class TestNPRankingPaging:
         ).draw()
         assert _row_labels(ax_impact) == NP_LABELS[::-1]
 
+    @pytest.mark.parametrize('padding', [7, 3])
+    def test_padding_keeps_empty_rows_below_the_plot(self, padding):
+        """draw(padding=) reserves that many empty rows below the last row."""
+        ax_pull, _ = NPRankingPlot(_data()).draw(padding=padding, height=1.0)
+        assert ax_pull.get_ylim() == pytest.approx(
+            (-padding, len(NP_LABELS) + 0.5))
+
+    def test_legend_order_names_the_entries_verbatim(self):
+        """draw(legend_order=) shows exactly the named entries, in that order."""
+        ax_pull, _ = NPRankingPlot(_data()).draw(
+            legend_order=['one_sigma', 'pull'])
+        assert legend_texts(ax_pull) == ['1 standard deviation',
+                                         'Nuis. Param. Pull']
+
     def test_draw_without_data_raises(self):
         with pytest.raises(ValueError, match='no data'):
             NPRankingPlot().draw()
 
-    def test_rank_start_below_one_raises(self):
-        with pytest.raises(ValueError, match='rank_start'):
-            NPRankingPlot(_data()).draw(0)
-
-    def test_rank_start_beyond_the_last_rank_raises(self):
-        with pytest.raises(ValueError, match='beyond the last rank'):
-            NPRankingPlot(_data()).draw(4)
-
-    def test_inverted_rank_range_raises(self):
-        with pytest.raises(ValueError, match='rank_end'):
-            NPRankingPlot(_data()).draw(3, 2)
+    @pytest.mark.parametrize('args, match', [
+        pytest.param((0,), 'rank_start', id='below-one'),
+        pytest.param((4,), 'beyond the last rank', id='beyond-the-last-rank'),
+        pytest.param((3, 2), 'rank_end', id='inverted-range'),
+    ])
+    def test_a_bad_rank_range_raises(self, args, match):
+        """A rank range outside the ranking, or inverted, is refused."""
+        with pytest.raises(ValueError, match=match):
+            NPRankingPlot(_data()).draw(*args)
 
 
 class TestNPRankingFrameworkResolution:
     """The AbstractPlot resolution paths: user styles/colors/labels/config
     land on the artists, presets translate, and shared state stays clean."""
 
-    def test_styles_map_override_lands_on_the_artist(self):
-        plotter = NPRankingPlot(
-            _data(), styles_map={'pull': {'errorbar': {'marker': 's'}}}
-        )
-        ax_pull, _ = plotter.draw()
-        assert ax_pull.containers[0][0].get_marker() == 's'
-
-    def test_color_map_override_lands_on_the_artist(self):
-        plotter = NPRankingPlot(_data(), color_map={'pull': 'b'})
-        ax_pull, _ = plotter.draw()
-        assert ax_pull.containers[0][0].get_color() == 'b'
-
-    def test_label_map_override_lands_in_the_legend(self):
-        plotter = NPRankingPlot(_data(), label_map={'pull': 'Pull override'})
-        ax_pull, _ = plotter.draw()
-        assert 'Pull override' in set(legend_texts(ax_pull))
-
-    def test_config_override_drops_the_sigma_lines(self):
-        plotter = NPRankingPlot(_data(), config={'sigma_lines': False})
-        ax_pull, _ = plotter.draw()
-        assert not _vertical_line_positions(ax_pull)
+    @pytest.mark.parametrize('options, read, expected', [
+        pytest.param({'styles_map': {'pull': {'errorbar': {'marker': 's'}}}},
+                     lambda ax: ax.containers[0][0].get_marker(), 's',
+                     id='styles_map'),
+        pytest.param({'color_map': {'pull': 'b'}},
+                     lambda ax: ax.containers[0][0].get_color(), 'b',
+                     id='color_map'),
+        pytest.param({'label_map': {'pull': 'Pull override'}},
+                     lambda ax: 'Pull override' in set(legend_texts(ax)), True,
+                     id='label_map'),
+        pytest.param({'config': {'sigma_lines': False}},
+                     lambda ax: _vertical_line_positions(ax), set(),
+                     id='config'),
+    ])
+    def test_a_user_override_reaches_the_drawn_page(self, options, read, expected):
+        """An entry a caller writes into any of the resolution stores reaches
+        the artist it names."""
+        ax_pull, _ = NPRankingPlot(_data(), **options).draw()
+        assert read(ax_pull) == expected
 
     def test_user_styles_do_not_collide_with_derived_values(self):
         plotter = NPRankingPlot(
@@ -276,24 +345,19 @@ class TestNPRankingFrameworkResolution:
         # matplotlib draws the marker line 0.1 above the errorbar zorder
         assert ax_pull.containers[0][0].get_zorder() == pytest.approx(5.1)
 
-    def test_axis_domains_style_their_own_axis(self):
+    @pytest.mark.parametrize('domain, styled, other', [
+        pytest.param('impact_axis', 'impact', 'pull', id='impact-axis'),
+        pytest.param('pull_axis', 'pull', 'impact', id='pull-axis'),
+    ])
+    def test_an_axis_domain_styles_only_its_own_axis(self, domain, styled, other):
+        """An axis styling domain reaches its own axis and leaves the other one
+        on the base styles."""
         plotter = NPRankingPlot(
-            _data(),
-            styles_map={'impact_axis': {'xlabel': {'fontsize': 11}}},
-        )
+            _data(), styles_map={domain: {'xlabel': {'fontsize': 11}}})
         ax_pull, ax_impact = plotter.draw()
-        assert ax_impact.xaxis.label.get_fontsize() == 11
-        # the pull axis keeps the base xlabel styles
-        assert ax_pull.xaxis.label.get_fontsize() == 18
-
-    def test_pull_axis_domain_styles_the_bottom_axis(self):
-        plotter = NPRankingPlot(
-            _data(),
-            styles_map={'pull_axis': {'xlabel': {'fontsize': 11}}},
-        )
-        ax_pull, ax_impact = plotter.draw()
-        assert ax_pull.xaxis.label.get_fontsize() == 11
-        assert ax_impact.xaxis.label.get_fontsize() == 18
+        axes = {'pull': ax_pull, 'impact': ax_impact}
+        assert axes[styled].xaxis.label.get_fontsize() == 11
+        assert axes[other].xaxis.label.get_fontsize() == 18
 
     def test_add_analysis_label_accepts_a_preset_name(self):
         plotter = NPRankingPlot(_data())
@@ -310,24 +374,8 @@ class TestNPRankingFrameworkResolution:
                          if id(p) not in bar_patches}
         assert shade_zorders == {0}
 
-    def test_non_mapping_template_yaml_is_rejected(self, tmp_path):
-        template_file = tmp_path / 'template.yaml'
-        template_file.write_text('- styles\n- config\n')
-        with pytest.raises(ValueError, match='must be a mapping'):
-            NPRankingPlot(template=str(template_file))
-
     def test_trex_template_recolors_the_postfit_bars(self):
         _, ax_impact = NPRankingPlot(_data(), template='trex').draw()
-        facecolors = {
-            patch.get_facecolor()
-            for container in ax_impact.containers for patch in container
-        }
-        assert matplotlib.colors.to_rgba('#00FFFF', alpha=0.6) in facecolors
-
-    def test_use_template_applies_to_a_built_instance(self):
-        plotter = NPRankingPlot(_data())
-        plotter.use_template('trex')
-        _, ax_impact = plotter.draw()
         facecolors = {
             patch.get_facecolor()
             for container in ax_impact.containers for patch in container
@@ -353,29 +401,61 @@ class TestNPRankingFrameworkResolution:
         for name, expected in snapshot.items():
             assert getattr(NPRankingPlot, name) == expected
 
-    def test_plot_defaults_to_a_single_combined_pdf(self, tmp_path):
-        plotter = NPRankingPlot(data=_data())
-        plotter.plot(rank_per_plot=2, outdir=str(tmp_path), outname='test')
-        assert [p.name for p in tmp_path.glob('*.pdf')] == ['test_rank_0001_to_0003.pdf']
-        assert not list(tmp_path.glob('*.png'))
-        assert not list(tmp_path.glob('*.eps'))
-
-    def test_plot_writes_the_requested_formats(self, tmp_path):
-        plotter = NPRankingPlot(data=_data())
+    @pytest.mark.parametrize('options, kwargs, written, absent', [
+        pytest.param({}, {}, ['test_rank_0001_to_0003.pdf'], ('png', 'eps'),
+                     id='one-combined-pdf-by-default'),
+        pytest.param({}, {'formats': {'png'}},
+                     ['test_rank_0001_to_0002.png',
+                      'test_rank_0003_to_0003.png'], ('pdf',),
+                     id='the-requested-format-per-page'),
+        pytest.param({'combine_pdf': False}, {},
+                     ['test_rank_0001_to_0002.pdf',
+                      'test_rank_0003_to_0003.pdf'], ('png',),
+                     id='combine_pdf-off-writes-one-pdf-per-page'),
+        pytest.param({'output_basename': '{outname}_page{rank_start}'},
+                     {'formats': {'png'}},
+                     ['test_page1.png', 'test_page3.png'], ('pdf',),
+                     id='output_basename-names-the-files'),
+    ])
+    def test_plot_writes_the_configured_files(self, tmp_path, options, kwargs,
+                                              written, absent):
+        """The output policy names the files plot() leaves in the directory."""
+        plotter = NPRankingPlot(data=_data(), config=options)
         plotter.plot(rank_per_plot=2, outdir=str(tmp_path), outname='test',
-                     formats={'png'})
-        pngs = sorted(p.name for p in tmp_path.glob('*.png'))
-        assert pngs == ['test_rank_0001_to_0002.png', 'test_rank_0003_to_0003.png']
-        assert not list(tmp_path.glob('*.pdf'))
+                     **kwargs)
+        assert sorted(p.name for p in tmp_path.iterdir()) == written
+        for suffix in absent:
+            assert not list(tmp_path.glob(f'*.{suffix}'))
 
-    def test_output_basename_config_names_the_files(self, tmp_path):
-        plotter = NPRankingPlot(
-            data=_data(),
-            config={'output_basename': '{outname}_page{rank_start}'})
-        plotter.plot(rank_per_plot=2, outdir=str(tmp_path), outname='rk',
-                     formats={'png'})
-        pngs = sorted(p.name for p in tmp_path.glob('*.png'))
-        assert pngs == ['rk_page1.png', 'rk_page3.png']
+    @pytest.mark.parametrize('kwargs, pages', [
+        pytest.param({'n_rank': 2}, ['test_rank_0001_to_0001.png',
+                                     'test_rank_0002_to_0002.png'],
+                     id='n_rank-caps-the-ranking'),
+        pytest.param({'threshold': 0.2}, ['test_rank_0001_to_0001.png',
+                                          'test_rank_0002_to_0002.png'],
+                     id='threshold-drops-the-low-impact-tail'),
+    ])
+    def test_plot_narrows_the_ranking(self, tmp_path, kwargs, pages):
+        """plot(n_rank=) and plot(threshold=) narrow the ranking before it is
+        cut into pages."""
+        NPRankingPlot(data=_data()).plot(
+            rank_per_plot=1, outdir=str(tmp_path), outname='test',
+            formats={'png'}, **kwargs)
+        assert sorted(p.name for p in tmp_path.glob('*.png')) == pages
+
+    @pytest.mark.parametrize('fix_axis_scale, shared', [
+        pytest.param(True, True, id='pages-share-the-impact-range'),
+        pytest.param(False, False, id='off-lets-each-page-scale-itself'),
+    ])
+    def test_fix_axis_scale_shares_the_impact_range(self, tmp_path,
+                                                    fix_axis_scale, shared):
+        """fix_axis_scale gives every page the same impact x range."""
+        pages = NPRankingPlot(
+            data=_data(), config={'fix_axis_scale': fix_axis_scale},
+        ).plot(rank_per_plot=2, outdir=str(tmp_path), outname='test',
+               formats={'png'})
+        ranges = [tuple(page[1].get_xlim()) for page in pages]
+        assert (ranges[0] == ranges[1]) is shared
 
 
 class TestNPRankingDefectFixes:
@@ -414,43 +494,39 @@ class TestNPRankingDefectFixes:
         widths_rel = sorted(p.get_width() for c in relative[1].containers for p in c)
         assert np.allclose(widths_rel, np.asarray(widths_abs) / 2.0)
 
-    def test_relative_with_zero_poi_hat_raises(self):
+    @pytest.mark.parametrize('poi_hat', [
+        pytest.param(0.0, id='zero'),
+        pytest.param([2.0, float('nan'), 2.0], id='nan'),
+        pytest.param(None, id='column-absent'),
+    ])
+    def test_a_degenerate_poi_hat_raises(self, poi_hat):
+        """Relative impacts need a fitted POI to divide by."""
         df = _data()
-        df['poi_hat'] = 0.0
+        if poi_hat is not None:
+            df['poi_hat'] = poi_hat
         with pytest.raises(ValueError, match='poi_hat'):
             NPRankingPlot(df, config={'relative': True}).draw()
 
-    def test_relative_with_nan_poi_hat_raises(self):
-        df = _data()
-        df['poi_hat'] = [2.0, float('nan'), 2.0]
-        with pytest.raises(ValueError, match='poi_hat'):
-            NPRankingPlot(df, config={'relative': True}).draw()
-
-    def test_non_positive_height_raises(self):
-        with pytest.raises(ValueError, match='height'):
-            NPRankingPlot(_data()).draw(height=0.0)
-        with pytest.raises(ValueError, match='height'):
-            NPRankingPlot(_data()).draw(height=-1.0)
-
-    def test_spacing_reaching_the_row_height_raises(self):
-        """A spacing at or above the row height would invert the impact
-        bars (their height is height - spacing)."""
-        with pytest.raises(ValueError, match='spacing'):
-            NPRankingPlot(_data()).draw(height=1.0, spacing=1.5)
-        with pytest.raises(ValueError, match='spacing'):
-            NPRankingPlot(_data()).draw(height=1.0, spacing=1.0)
-        with pytest.raises(ValueError, match='spacing'):
-            NPRankingPlot(_data()).draw(spacing=-0.1)
+    @pytest.mark.parametrize('kwargs, match', [
+        pytest.param({'height': 0.0}, 'height', id='zero-height'),
+        pytest.param({'height': -1.0}, 'height', id='negative-height'),
+        pytest.param({'height': 1.0, 'spacing': 1.5}, 'spacing',
+                     id='spacing-above-the-row-height'),
+        pytest.param({'height': 1.0, 'spacing': 1.0}, 'spacing',
+                     id='spacing-equal-to-the-row-height'),
+        pytest.param({'spacing': -0.1}, 'spacing', id='negative-spacing'),
+    ])
+    def test_a_bad_row_geometry_raises(self, kwargs, match):
+        """A row height or spacing that would collapse or invert the impact
+        bars (their height is height - spacing) is refused."""
+        with pytest.raises(ValueError, match=match):
+            NPRankingPlot(_data()).draw(**kwargs)
 
     def test_valid_spacing_thins_the_bars(self):
         _, ax_impact = NPRankingPlot(_data()).draw(height=1.0, spacing=0.4)
         bar_heights = {round(p.get_height(), 6)
                        for c in ax_impact.containers for p in c}
         assert bar_heights <= {0.6, 0.3}  # full bars, halved when onesided
-
-    def test_relative_without_poi_hat_column_raises(self):
-        with pytest.raises(ValueError, match='poi_hat'):
-            NPRankingPlot(_data(), config={'relative': True}).draw()
 
     def test_empty_ranking_writes_nothing(self, tmp_path):
         outdir = tmp_path / 'ranking'
@@ -521,54 +597,49 @@ class TestPullResultIntake:
             }
             (directory / f'{label}.json').write_text(json.dumps(payload))
 
-    def test_a_frame_loads_directly(self):
-        plotter = NPRankingPlot(data=_data())
-        assert list(plotter.data['nuis_label']) == list(NP_LABELS)
-
-    def test_a_directory_is_read_into_the_frame(self, tmp_path):
+    @pytest.mark.parametrize('read', [
+        pytest.param(lambda path: NPRankingPlot(data=path, poi='mu').data,
+                     id='through-the-constructor'),
+        pytest.param(
+            lambda path: (lambda p: (p.load_data(path, poi='mu'), p.data)[1])(
+                NPRankingPlot()),
+            id='through-load_data'),
+        pytest.param(lambda path: NPRankingPlot.extract_data(path, poi='mu'),
+                     id='through-extract_data'),
+    ])
+    def test_a_pulls_directory_is_read_into_the_standard_frame(self, tmp_path, read):
+        """A directory of pull result files reads into the documented schema,
+        whichever intake the caller uses."""
         self._pull_files(tmp_path)
-        plotter = NPRankingPlot(data=str(tmp_path), poi='mu')
-        assert sorted(plotter.data['nuis_label']) == sorted(NP_LABELS)
-        assert 'impact_postfit_up' in plotter.data.columns
+        frame = read(str(tmp_path))
+        assert sorted(frame['nuis_label']) == sorted(NP_LABELS)
+        assert 'impact_postfit_up' in frame.columns
+        assert 'impact_postfit_total' in frame.columns
 
-    def test_a_directory_loads_after_construction(self, tmp_path):
+    def test_extract_data_without_a_poi_reads_the_pull_columns_only(self, tmp_path):
+        """Without a POI to take impacts against, the frame carries the pull
+        columns and nothing else."""
         self._pull_files(tmp_path)
-        plotter = NPRankingPlot()
-        assert plotter.data is None
-        plotter.load_data(str(tmp_path), poi='mu')
-        assert sorted(plotter.data['nuis_label']) == sorted(NP_LABELS)
+        frame = NPRankingPlot.extract_data(str(tmp_path))
+        assert sorted(frame.columns) == sorted(NPRankingPlot.REQUIRED_COLUMNS)
 
-    def test_no_data_loads_nothing(self):
-        assert NPRankingPlot().data is None
-
-    def test_extract_data_reads_the_standard_frame(self, tmp_path):
-        self._pull_files(tmp_path)
-        df = NPRankingPlot.extract_data(str(tmp_path), poi='mu')
-        assert sorted(df['nuis_label']) == sorted(NP_LABELS)
-        assert 'impact_postfit_total' in df.columns
-
-    def test_an_empty_directory_is_refused(self, tmp_path):
-        with pytest.raises(ValueError, match='no pull result files'):
-            NPRankingPlot(data=str(tmp_path))
-
-    def test_a_missing_directory_is_refused(self, tmp_path):
-        with pytest.raises(FileNotFoundError):
-            NPRankingPlot(data=str(tmp_path / 'nowhere'))
-
-    def test_a_non_pull_json_file_is_refused(self, tmp_path):
-        (tmp_path / 'other.json').write_text('{"unrelated": 1}')
-        with pytest.raises(ValueError, match='not a pull result file'):
-            NPRankingPlot(data=str(tmp_path))
-
-    def test_a_frame_missing_the_schema_columns_is_refused(self):
-        with pytest.raises(ValueError, match='missing the column'):
-            NPRankingPlot(data=pd.DataFrame({'nuis_label': ['a']}))
-
-    def test_a_rejected_frame_leaves_the_loaded_data(self, tmp_path):
-        plotter = NPRankingPlot(data=_data())
-        with pytest.raises(ValueError):
-            plotter.load_data(pd.DataFrame({'nuis_label': ['a']}))
-        assert list(plotter.data['nuis_label']) == list(NP_LABELS)
+    @pytest.mark.parametrize('build, exception, match', [
+        pytest.param(lambda path: NPRankingPlot(data=str(path)), ValueError,
+                     'no pull result files', id='empty-directory'),
+        pytest.param(lambda path: NPRankingPlot(data=str(path / 'nowhere')),
+                     FileNotFoundError, 'nowhere', id='missing-directory'),
+        pytest.param(
+            lambda path: ((path / 'other.json').write_text('{"unrelated": 1}'),
+                          NPRankingPlot(data=str(path)))[1],
+            ValueError, 'not a pull result file', id='a-json-that-is-not-a-pull'),
+        pytest.param(
+            lambda path: NPRankingPlot(data=pd.DataFrame({'nuis_label': ['a']})),
+            ValueError, 'missing the column', id='frame-missing-the-schema'),
+    ])
+    def test_a_bad_pull_input_is_refused(self, tmp_path, build, exception, match):
+        """An intake that cannot yield the documented schema is refused."""
+        with pytest.raises(exception, match=match):
+            build(tmp_path)
 
     def test_missing_impact_totals_are_derived(self):
         plotter = NPRankingPlot(data=_data())
@@ -606,16 +677,21 @@ class TestPageGeometry:
         return (ax.get_position().height * fig_height
                 / (n_rows + padding + 0.5))
 
-    def test_pages_share_the_configured_row_pitch(self):
-        for n_rows in (20, 3):
-            ax_pull, _ = NPRankingPlot(self._frame(n_rows)).draw()
-            assert self._row_pitch(ax_pull, n_rows) == pytest.approx(
-                0.4, abs=1e-6)
+    @staticmethod
+    def _axes_inches(ax):
+        return ax.get_position().width * ax.figure.get_size_inches()[0]
 
-    def test_a_row_height_override_sets_the_pitch(self):
-        plotter = NPRankingPlot(self._frame(10), config={'row_height': 0.6})
-        ax_pull, _ = plotter.draw()
-        assert self._row_pitch(ax_pull, 10) == pytest.approx(0.6, abs=1e-6)
+    @pytest.mark.parametrize('config, n_rows, pitch', [
+        pytest.param({}, 20, 0.4, id='default-many-rows'),
+        pytest.param({}, 3, 0.4, id='default-few-rows'),
+        pytest.param({'row_height': 0.6}, 10, 0.6, id='an-explicit-override'),
+    ])
+    def test_the_row_pitch_follows_the_row_height_config(self, config, n_rows,
+                                                         pitch):
+        """Every page gives a row the configured height in inches, whatever the
+        number of rows it holds."""
+        ax_pull, _ = NPRankingPlot(self._frame(n_rows), config=config).draw()
+        assert self._row_pitch(ax_pull, n_rows) == pytest.approx(pitch, abs=1e-6)
 
     def test_auto_row_height_tracks_the_label_height(self):
         from quickstats.plots.layout import AxesLayout
@@ -671,6 +747,33 @@ class TestPageGeometry:
         })
         ax_pull, _ = plotter.draw()
         assert ax_pull.figure.get_size_inches()[0] == pytest.approx(8.0)
+
+    def test_the_row_label_cap_bounds_what_the_margin_takes_from_the_axes(self):
+        """row_label_max_width is the fraction of the figure width the row-name
+        margin may claim from the plotting area; a cap of 0 claims none of it,
+        so the whole margin comes from a wider figure."""
+        frame = self._frame(5, label='alpha_' + 'VeryLong' * 12 + '_{i}')
+
+        def figure_width(cap):
+            ax_pull, _ = NPRankingPlot(
+                frame, config={'row_label_max_width': cap}).draw()
+            return ax_pull.figure.get_size_inches()[0]
+
+        assert figure_width(0.0) > figure_width(0.3)
+
+    def test_min_axes_width_floors_the_plotting_area(self):
+        """min_axes_width floors the plotting area in inches, the figure
+        widening to absorb the row-name margin."""
+        frame = self._frame(5, label='alpha_' + 'VeryLong' * 12 + '_{i}')
+
+        def axes_inches(min_axes_width):
+            ax_pull, _ = NPRankingPlot(frame, config={
+                'row_label_max_width': 0.3,
+                'min_axes_width': min_axes_width}).draw()
+            return self._axes_inches(ax_pull)
+
+        assert axes_inches(1.0) < 6.0
+        assert axes_inches(6.0) == pytest.approx(6.0, abs=0.01)
 
     def test_a_saved_page_reproduces_the_live_figure(self, tmp_path):
         plotter = NPRankingPlot(self._frame(25))

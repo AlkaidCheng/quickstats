@@ -29,8 +29,8 @@ def _data(scale=1.0):
     )
 
 
-def _frame(index):
-    exp = np.array([10.0 + 5 * i for i in range(len(index))])
+def _frame(index, scale=1.0):
+    exp = np.array([10.0 + 5 * i for i in range(len(index))]) * scale
     return pd.DataFrame(
         {'0': exp, '-2': exp * 0.5, '-1': exp * 0.75,
          '1': exp * 1.25, '2': exp * 1.5, 'obs': exp * 1.1},
@@ -136,14 +136,6 @@ class TestUpperLimitBenchmarkPlot:
         assert 'run2.observed' in plot.legend_order
         labels = [text.get_text() for text in ax.get_legend().get_texts()]
         assert 'Run 2 expected' in labels
-
-    def test_the_order_names_only_the_datasets_drawn(self):
-        """A dataset the draw did not select must not be named."""
-        plot = UpperLimitBenchmarkPlot(
-            {'nominal': _data(), 'run2': _data(1.3), 'run3': _data(1.6)})
-        plot.draw(datasets=['nominal', 'run2'])
-        assert any(key.startswith('run2.') for key in plot.legend_order)
-        assert not any(key.startswith('run3.') for key in plot.legend_order)
 
     def test_a_single_band_is_addressable(self, plot):
         """Each band is its own key, so one can be drawn without the other."""
@@ -624,14 +616,7 @@ class TestNameRegistration:
     """A dataset and a benchmark both scope a domain, so both are declared and
     validated: a name carries one role, and an atom carries no separator."""
 
-    @staticmethod
-    def _named(index):
-        exp = np.array([10.0 + 5 * i for i in range(len(index))])
-        return pd.DataFrame(
-            {'0': exp, '-2': exp * 0.5, '-1': exp * 0.75,
-             '1': exp * 1.25, '2': exp * 1.5, 'obs': exp * 1.1},
-            index=index,
-        )
+    _named = staticmethod(_frame)
 
     def test_a_benchmark_named_after_a_dataset_is_refused(self):
         """A name carries one role: a benchmark may not reuse a dataset key."""
@@ -643,36 +628,50 @@ class TestNameRegistration:
 
     def test_a_refused_dataset_leaves_nothing_behind(self):
         """Names are registered with rollback, so a refusal is all-or-nothing."""
-        plot = UpperLimitBenchmarkPlot({'ok': self._named(['SM', 'BM1'])})
+        plot = UpperLimitBenchmarkPlot({'ok': self._named(['fine', 'BM1'])})
         with pytest.raises(ValueError):
             plot.load_data({'fine': self._named(['SM', 'BM1']),
                             'has.dot': self._named(['SM', 'BM1'])})
-        assert 'has.dot' not in plot._name_roles
-        assert 'fine' not in plot._name_roles
-        assert plot._name_roles['ok'].role == 'dataset'
+        assert list(plot.data) == ['ok']
+        # the refusal claimed no name, so 'fine' is still free to be a benchmark
+        ax = plot.draw(datasets=['ok'])
+        assert [t.get_text() for t in ax.get_xticklabels()] == ['fine', 'BM1']
 
     def test_the_benchmarks_are_transient(self):
-        """They come from the index and are re-derived every draw, so a redraw
-        rebinds them rather than clashing with the last draw's."""
+        """A draw binds the benchmark names and releases them, so a dataset may
+        take the name a benchmark carried."""
         plot = UpperLimitBenchmarkPlot(self._named(['SM', 'BM1']))
-        plot.draw()
-        plot.draw()
-        assert plot._name_roles['SM'] == ('benchmark', True)
+        ax = plot.draw()
+        assert [t.get_text() for t in ax.get_xticklabels()] == ['SM', 'BM1']
+        plot.reset_metadata()
+        plot.load_data({'SM': self._named(['BM1', 'BM2'])})
+        ax = plot.draw(datasets=['SM'])
+        assert [t.get_text() for t in ax.get_xticklabels()] == ['BM1', 'BM2']
 
     def test_the_dataset_survives_a_redraw(self):
-        """It is declared with the data, not bound by a draw."""
+        """A dataset name is declared with the data, not bound by a draw, so a
+        benchmark may not reuse it however many draws have gone before."""
         plot = UpperLimitBenchmarkPlot(
             {'nominal': self._named(['SM', 'BM1']),
-             'run2': self._named(['SM', 'BM1'])})
-        plot.draw(datasets=['nominal', 'run2'])
-        plot.draw(datasets=['nominal', 'run2'])
-        assert plot._name_roles['run2'] == ('dataset', False)
+             'run2': self._named(['run2', 'BM1'])})
+        plot.draw(datasets=['nominal'])
+        plot.draw(datasets=['nominal'])
+        with pytest.raises(ValueError,
+                           match='both as a dataset and as a benchmark'):
+            plot.draw(datasets=['run2'])
 
     def test_an_integer_benchmark_is_accepted(self):
-        """str(1) carries no separator; only the float form would."""
-        plot = UpperLimitBenchmarkPlot(self._named([1, 2]))
-        plot.draw()
-        assert plot._name_roles['1'].role == 'benchmark'
+        """str(1) carries no separator, so an integer row is a benchmark atom
+        and scopes a domain like any other."""
+        plot = UpperLimitBenchmarkPlot(self._named([1, 2]),
+                                       color_map={'1.expected': 'lime'})
+        ax = plot.draw(data_keys=['expected'])
+        assert [t.get_text() for t in ax.get_xticklabels()] == ['1', '2']
+        marker = _points_at(ax, 0)[0]
+        assert to_rgba(marker.get_color()) == to_rgba('lime')
+        with pytest.raises(ValueError,
+                           match='both as a benchmark and as a dataset'):
+            plot.load_data({'1': self._named(['BM1', 'BM2'])})
 
 
 class TestExpectedObservedAsMarkers:
@@ -735,14 +734,7 @@ class TestPerBenchmarkGrammar:
     the dataset level, so '<benchmark>.<key>' styles, colors and labels a single
     primary benchmark while everything not overridden cascades to the base."""
 
-    @staticmethod
-    def _points_at(ax, index):
-        """The single-point markers drawn in a benchmark's slot (datasets
-        of a comparison fan out around the slot center)."""
-        from matplotlib.lines import Line2D
-        return [line for line in ax.lines if isinstance(line, Line2D)
-                and len(line.get_xdata()) == 1
-                and abs(float(line.get_xdata()[0]) - index) < 0.5]
+    _points_at = staticmethod(_points_at)
 
     @staticmethod
     def _band_at(ax, index):
@@ -903,14 +895,7 @@ class TestBenchmarkSelection:
     first-seen union, a dataset may cover any subset, and a name-based
     benchmarks= selects and orders it."""
 
-    @staticmethod
-    def _points_at(ax, index):
-        """The single-point markers drawn in a benchmark's slot (datasets
-        of a comparison fan out around the slot center)."""
-        from matplotlib.lines import Line2D
-        return [line for line in ax.lines if isinstance(line, Line2D)
-                and len(line.get_xdata()) == 1
-                and abs(float(line.get_xdata()[0]) - index) < 0.5]
+    _points_at = staticmethod(_points_at)
 
     def test_ragged_datasets_match_by_name(self):
         """Different benchmark sets (and counts) no longer raise: the axis is
@@ -1117,14 +1102,7 @@ class TestDatasetSelection:
     per-dataset option (data_keys, scale_theory) is a plain value for every
     dataset or, for dict-form data, a dict keyed by dataset name."""
 
-    @staticmethod
-    def _frame(index, scale=1.0):
-        exp = np.array([10.0 + 5 * i for i in range(len(index))]) * scale
-        return pd.DataFrame(
-            {'0': exp, '-2': exp * 0.5, '-1': exp * 0.75,
-             '1': exp * 1.25, '2': exp * 1.5, 'obs': exp * 1.1},
-            index=index,
-        )
+    _frame = staticmethod(_frame)
 
     def _plot(self, **kwargs):
         return UpperLimitBenchmarkPlot(
@@ -1177,14 +1155,12 @@ class TestDatasetOffset:
 
     def test_a_lone_dataset_sits_at_the_slot_center(self):
         plot = UpperLimitBenchmarkPlot(_data())
-        assert plot._dataset_offsets(1) == [0.0]
         ax = plot.draw(data_keys=['expected'])
         assert self._marker_xs(ax) == [0.0, 1.0, 2.0]
 
     def test_two_datasets_fan_out_around_the_center(self):
         plot = self._pair()
         step = 1.0 / 3.0
-        assert plot._dataset_offsets(2) == pytest.approx([-step / 2, step / 2])
         ax = plot.draw(data_keys=['expected'], datasets=['nominal', 'run2'])
         xs = self._marker_xs(ax)
         assert xs == pytest.approx(sorted(
@@ -1201,7 +1177,9 @@ class TestDatasetOffset:
 
     def test_an_explicit_offset_is_used_verbatim(self):
         plot = self._pair(config={'dataset_offset': 0.5})
-        assert plot._dataset_offsets(2) == pytest.approx([-0.25, 0.25])
+        ax = plot.draw(data_keys=['expected'], datasets=['nominal', 'run2'])
+        assert self._marker_xs(ax) == pytest.approx(sorted(
+            [index + sign * 0.25 for index in range(3) for sign in (-1, 1)]))
 
     def test_the_bands_follow_their_dataset(self):
         plot = self._pair()

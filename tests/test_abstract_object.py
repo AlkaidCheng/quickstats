@@ -40,21 +40,35 @@ class TestAbstractObject(unittest.TestCase):
         TestObject._class_stdout = Logger(Verbosity.INFO)
 
     def test_initialization(self) -> None:
-        """Test object initialization with different verbosity settings."""
+        """An instance without a verbosity of its own is bound to the class
+        logger; init_verbosity reports which of the two it uses."""
         # Default initialization
         obj = TestObject()
         self.assertEqual(obj.stdout.verbosity, Verbosity.INFO)
-        self.assertIsNone(obj._stdout)
+        self.assertIs(obj._stdout, TestObject._class_stdout)
+        self.assertIsNone(obj.init_verbosity)
 
         # Custom verbosity
         obj = TestObject(verbosity="DEBUG")
         self.assertEqual(obj.stdout.verbosity, Verbosity.DEBUG)
-        self.assertIsNotNone(obj._stdout)
+        self.assertIsNot(obj._stdout, TestObject._class_stdout)
+        self.assertEqual(obj.init_verbosity, Verbosity.DEBUG)
 
         # None verbosity
         obj = TestObject(verbosity=None)
         self.assertEqual(obj.stdout.verbosity, Verbosity.INFO)
-        self.assertIsNone(obj._stdout)
+        self.assertIs(obj._stdout, TestObject._class_stdout)
+
+    def test_explicit_logger(self) -> None:
+        """Test initialization from a logger instance."""
+        logger = Logger(Verbosity.WARNING)
+        obj = TestObject(logger=logger)
+        self.assertIs(obj.stdout, logger)
+
+    def test_logger_and_verbosity_together_raise(self) -> None:
+        """Test rejection of a logger combined with a verbosity level."""
+        with self.assertRaises(ValueError):
+            TestObject(verbosity="DEBUG", logger=Logger(Verbosity.INFO))
 
     def test_stdout_property(self) -> None:
         """Test stdout property behavior at class and instance level."""
@@ -93,33 +107,16 @@ class TestAbstractObject(unittest.TestCase):
         # Set custom verbosity
         obj.set_verbosity("DEBUG")
         self.assertEqual(obj.stdout.verbosity, Verbosity.DEBUG)
-        self.assertIsNotNone(obj._stdout)
+        self.assertIsNot(obj._stdout, TestObject._class_stdout)
 
-        # Reset to default
+        # Reset to the class logger
         obj.set_verbosity(None)
         self.assertEqual(obj.stdout.verbosity, Verbosity.INFO)
-        self.assertIsNone(obj._stdout)
+        self.assertIs(obj._stdout, TestObject._class_stdout)
 
         # Test invalid verbosity
         with self.assertRaises(ValueError):
             obj.set_verbosity("INVALID")
-
-    def test_copy_verbosity(self) -> None:
-        """Test copying verbosity between objects."""
-        # Source with custom verbosity
-        source = TestObject(verbosity="DEBUG")
-
-        # Copy to target
-        target = TestObject()
-        target.copy_verbosity_from(source)
-        self.assertEqual(target.stdout.verbosity, Verbosity.DEBUG)
-        self.assertIsNotNone(target._stdout)
-
-        # Copy default verbosity
-        source = TestObject()
-        target.copy_verbosity_from(source)
-        self.assertIsNone(target._stdout)
-        self.assertEqual(target.stdout.verbosity, Verbosity.INFO)
 
     def test_semistaticmethod(self) -> None:
         """Test stdout access with semistaticmethod."""
@@ -157,7 +154,7 @@ class TestAbstractObject(unittest.TestCase):
 
         self.assertEqual(unpickled.value, "test")
         self.assertEqual(unpickled.stdout.verbosity, Verbosity.DEBUG)
-        self.assertIsNotNone(unpickled._stdout)
+        self.assertEqual(unpickled.init_verbosity, Verbosity.DEBUG)
 
         # Test with default verbosity
         original = TestObject(value="test")
@@ -166,10 +163,10 @@ class TestAbstractObject(unittest.TestCase):
 
         self.assertEqual(unpickled.value, "test")
         self.assertEqual(unpickled.stdout.verbosity, Verbosity.INFO)
-        self.assertIsNone(unpickled._stdout)
 
     def test_class_default_changes(self) -> None:
-        """Test effect of changing class-level default verbosity."""
+        """set_default_verbosity replaces the class logger, so it reaches new
+        instances only; instances already bound keep the logger they hold."""
         # Create instances
         default_obj = TestObject()
         custom_obj = TestObject(verbosity="WARNING")
@@ -177,29 +174,23 @@ class TestAbstractObject(unittest.TestCase):
         # Change class default
         TestObject.set_default_verbosity("DEBUG")
 
-        # Should affect instance using class default
-        self.assertEqual(default_obj.stdout.verbosity, Verbosity.DEBUG)
+        # Reaches the class and every instance created afterwards
         self.assertEqual(TestObject.stdout.verbosity, Verbosity.DEBUG)
+        self.assertEqual(TestObject().stdout.verbosity, Verbosity.DEBUG)
 
-        # Should not affect instance with custom verbosity
+        # Leaves the loggers the existing instances hold untouched
+        self.assertEqual(default_obj.stdout.verbosity, Verbosity.INFO)
         self.assertEqual(custom_obj.stdout.verbosity, Verbosity.WARNING)
 
-    def test_edge_cases(self) -> None:
-        """Test edge cases and error conditions."""
+    INVALID_VERBOSITIES = [('unknown_name', "INVALID"), ('unknown_level', -1)]
+
+    def test_invalid_verbosity_rejected(self) -> None:
+        """Test rejection of unusable verbosity levels."""
         obj = TestObject()
-
-        # Invalid verbosity values
-        for invalid_value in ["INVALID", -1, None]:
-            with self.subTest(value=invalid_value):
-                if invalid_value is None:
-                    obj.set_verbosity(invalid_value)  # Should work
-                else:
-                    with self.assertRaises(ValueError):
-                        obj.set_verbosity(invalid_value)
-
-        # Copy from invalid source
-        with self.assertRaises(AttributeError):
-            obj.copy_verbosity_from("not an object")
+        for label, value in self.INVALID_VERBOSITIES:
+            with self.subTest(label):
+                with self.assertRaises(ValueError):
+                    obj.set_verbosity(value)
 
 
 if __name__ == '__main__':

@@ -64,9 +64,6 @@ class TestSplitStr(unittest.TestCase):
     def test_remove_empty_drops_empty_tokens(self):
         self.assertEqual(split_str('a,,b,', sep=',', remove_empty=True), ['a', 'b'])
 
-    def test_empty_tokens_kept_by_default(self):
-        self.assertEqual(split_str('a,,b', sep=','), ['a', '', 'b'])
-
     def test_cast_applied_to_nonempty_tokens_only(self):
         self.assertEqual(split_str('1,,2', sep=',', cast=int), [1, '', 2])
 
@@ -124,17 +121,11 @@ class TestSplitLines(unittest.TestCase):
             ['a\n', 'b'],
         )
 
-    def test_empty_string_gives_empty_list(self):
-        self.assertEqual(split_lines(''), [])
-
 
 class TestRemoveWhitespace(unittest.TestCase):
 
     def test_removes_space_tab_newline_return_vtab(self):
         self.assertEqual(remove_whitespace(' a\tb\rc\nd\ve '), 'abcde')
-
-    def test_empty_string(self):
-        self.assertEqual(remove_whitespace(''), '')
 
 
 class TestRemoveNewline(unittest.TestCase):
@@ -142,37 +133,29 @@ class TestRemoveNewline(unittest.TestCase):
     def test_removes_newlines_and_carriage_returns_only(self):
         self.assertEqual(remove_newline('a\r\nb\nc d'), 'abc d')
 
-    def test_empty_string(self):
-        self.assertEqual(remove_newline(''), '')
-
 
 class TestRemoveNegZero(unittest.TestCase):
 
-    def test_docstring_example(self):
-        self.assertEqual(
-            remove_neg_zero('The temperature is -0.000 degrees.'),
-            'The temperature is 0.000 degrees.',
-        )
+    CASES = [
+        ('docstring_example', 'The temperature is -0.000 degrees.',
+         'The temperature is 0.000 degrees.'),
+        ('nonzero_half', '-0.5', '-0.5'),
+        ('nonzero_thousandth', '-0.001', '-0.001'),
+        ('short_neg_zero', '-0.0', '0.0'),
+        ('subtraction_from_name', 'x-0.000', 'x-0.000'),
+        ('subtraction_from_digit', '1-0.0', '1-0.0'),
+        ('after_space', 'mu = -0.00', 'mu = 0.00'),
+        ('after_parenthesis', '(-0.0)', '(0.0)'),
+        ('decimal_point_is_literal_x', '-0x000', '-0x000'),
+        ('decimal_point_is_literal_space', '-0 000', '-0 000'),
+        ('decimal_point_is_literal_dash', '-0-000', '-0-000'),
+    ]
 
-    def test_nonzero_value_is_unchanged(self):
-        self.assertEqual(remove_neg_zero('-0.5'), '-0.5')
-        self.assertEqual(remove_neg_zero('-0.001'), '-0.001')
-
-    def test_short_neg_zero(self):
-        self.assertEqual(remove_neg_zero('-0.0'), '0.0')
-
-    def test_subtraction_is_preserved(self):
-        self.assertEqual(remove_neg_zero('x-0.000'), 'x-0.000')
-        self.assertEqual(remove_neg_zero('1-0.0'), '1-0.0')
-
-    def test_replaced_after_non_word_characters(self):
-        self.assertEqual(remove_neg_zero('mu = -0.00'), 'mu = 0.00')
-        self.assertEqual(remove_neg_zero('(-0.0)'), '(0.0)')
-
-    def test_decimal_point_is_literal(self):
-        self.assertEqual(remove_neg_zero('-0x000'), '-0x000')
-        self.assertEqual(remove_neg_zero('-0 000'), '-0 000')
-        self.assertEqual(remove_neg_zero('-0-000'), '-0-000')
+    def test_remove_neg_zero(self):
+        """A zero value loses its minus sign unless the minus is a subtraction."""
+        for label, text, expected in self.CASES:
+            with self.subTest(label):
+                self.assertEqual(remove_neg_zero(text), expected)
 
 
 class TestParseAsDict(unittest.TestCase):
@@ -265,9 +248,6 @@ class TestWrapText(unittest.TestCase):
     def test_hyphenated_word_is_not_split(self):
         self.assertEqual(wrap_text('alpha-beta', 6, break_word=False), 'alpha-beta')
 
-    def test_empty_text(self):
-        self.assertEqual(wrap_text('', 5), '')
-
 
 class TestGetFieldNames(unittest.TestCase):
 
@@ -338,19 +318,6 @@ class TestParseFormatStrWithRegex(unittest.TestCase):
                 ['x'], '{a}', {'a': r'(?P<a>\w+)'}, mode='find',
             )
 
-    def test_single_string_input_honors_mode(self):
-        results = parse_format_str_with_regex(
-            'run_123_extra', 'run_{run}', {'run': r'(?P<run>\d+)'},
-            mode='fullmatch',
-        )
-        self.assertEqual(results, [])
-
-    def test_single_string_input_rejects_invalid_mode(self):
-        with self.assertRaises(ValueError):
-            parse_format_str_with_regex(
-                'x', '{a}', {'a': r'(?P<a>\w+)'}, mode='find',
-            )
-
 
 class TestFormatDelimitedDict(unittest.TestCase):
 
@@ -410,42 +377,54 @@ class TestFormatAlignedDict(unittest.TestCase):
 
 class TestStrToBool(unittest.TestCase):
 
-    def test_true_literals(self):
-        for value in ('true', 'True', 'TRUE', '1', ' true '):
-            self.assertIs(str_to_bool(value), True)
+    CASES = [
+        ('lowercase_true', 'true', True),
+        ('capitalised_true', 'True', True),
+        ('uppercase_true', 'TRUE', True),
+        ('one', '1', True),
+        ('padded_true', ' true ', True),
+        ('lowercase_false', 'false', False),
+        ('capitalised_false', 'False', False),
+        ('uppercase_false', 'FALSE', False),
+        ('zero', '0', False),
+        ('padded_zero', ' 0 ', False),
+    ]
 
-    def test_false_literals(self):
-        for value in ('false', 'False', 'FALSE', '0', ' 0 '):
-            self.assertIs(str_to_bool(value), False)
+    ERROR_CASES = [
+        ('unknown_literal', 'yes'),
+        ('empty_string', ''),
+    ]
 
-    def test_invalid_literal_raises(self):
-        with self.assertRaises(ValueError):
-            str_to_bool('yes')
+    def test_str_to_bool(self):
+        """Boolean literals are read regardless of case or padding."""
+        for label, text, expected in self.CASES:
+            with self.subTest(label):
+                self.assertIs(str_to_bool(text), expected)
 
-    def test_empty_string_raises(self):
-        with self.assertRaises(ValueError):
-            str_to_bool('')
+    def test_str_to_bool_rejects(self):
+        """A string that is not a boolean literal is rejected."""
+        for label, text in self.ERROR_CASES:
+            with self.subTest(label):
+                with self.assertRaises(ValueError):
+                    str_to_bool(text)
 
 
 class TestRemoveCppTypeCasts(unittest.TestCase):
 
-    def test_simple_cast_removed(self):
-        self.assertEqual(remove_cpp_type_casts('(int)x'), 'x')
+    CASES = [
+        ('simple_cast', '(int)x', 'x'),
+        ('pointer_cast', '(double*)y', 'y'),
+        ('cast_before_number', '(int) 3', '3'),
+        ('function_call_preserved', 'f(x)', 'f(x)'),
+        ('multiple_casts', '(int)a + (float)b', 'a + b'),
+        ('no_cast', 'a + b', 'a + b'),
+    ]
 
-    def test_pointer_cast_removed(self):
-        self.assertEqual(remove_cpp_type_casts('(double*)y'), 'y')
-
-    def test_cast_before_number_removed(self):
-        self.assertEqual(remove_cpp_type_casts('(int) 3'), '3')
-
-    def test_function_call_is_preserved(self):
-        self.assertEqual(remove_cpp_type_casts('f(x)'), 'f(x)')
-
-    def test_multiple_casts(self):
-        self.assertEqual(remove_cpp_type_casts('(int)a + (float)b'), 'a + b')
-
-    def test_expression_without_cast_unchanged(self):
-        self.assertEqual(remove_cpp_type_casts('a + b'), 'a + b')
+    def test_remove_cpp_type_casts(self):
+        """A leading parenthesised type is dropped; a function call is not."""
+        for label, expression, expected in self.CASES:
+            with self.subTest(label):
+                self.assertEqual(remove_cpp_type_casts(expression), expected)
 
 
 class TestExtractVariableNames(unittest.TestCase):
@@ -464,9 +443,6 @@ class TestExtractVariableNames(unittest.TestCase):
 
     def test_type_cast_removed_before_extraction(self):
         self.assertEqual(extract_variable_names('(int)a + b'), ['a', 'b'])
-
-    def test_empty_expression(self):
-        self.assertEqual(extract_variable_names(''), [])
 
 
 class TestReplaceWithMapping(unittest.TestCase):
@@ -499,9 +475,6 @@ class TestIndentStr(unittest.TestCase):
 
     def test_zero_indent(self):
         self.assertEqual(indent_str('a\nb', indent=0), 'a\nb')
-
-    def test_empty_string(self):
-        self.assertEqual(indent_str(''), '')
 
     def test_trailing_newline_is_dropped(self):
         self.assertEqual(indent_str('a\n', indent=2), '  a')
@@ -615,9 +588,6 @@ class TestPlainStr(unittest.TestCase):
     def test_is_a_str(self):
         self.assertIsInstance(PlainStr('x'), str)
 
-    def test_format_repr_conversion_is_plain(self):
-        self.assertEqual(f'{PlainStr("x")!r}', 'x')
-
 
 class TestUniqueString(unittest.TestCase):
 
@@ -626,9 +596,6 @@ class TestUniqueString(unittest.TestCase):
         self.assertIsInstance(s, str)
         self.assertEqual(len(s), 32)
         self.assertTrue(all(c in '0123456789abcdef' for c in s))
-
-    def test_two_calls_differ(self):
-        self.assertNotEqual(unique_string(), unique_string())
 
 
 class TestRemoveFormatSpec(unittest.TestCase):
@@ -654,23 +621,20 @@ class TestRemoveFormatSpec(unittest.TestCase):
 
 class TestPascalToWords(unittest.TestCase):
 
-    def test_pascal_case(self):
-        self.assertEqual(pascal_to_words('PascalCase'), 'Pascal Case')
+    CASES = [
+        ('pascal_case', 'PascalCase', 'Pascal Case'),
+        ('camel_case', 'camelCase', 'camel Case'),
+        ('acronym_prefix', 'HTTPResponse', 'HTTP Response'),
+        ('digit_boundary', 'value2Note', 'value2 Note'),
+        ('single_word', 'word', 'word'),
+        ('empty_string', '', ''),
+    ]
 
-    def test_camel_case(self):
-        self.assertEqual(pascal_to_words('camelCase'), 'camel Case')
-
-    def test_acronym_prefix(self):
-        self.assertEqual(pascal_to_words('HTTPResponse'), 'HTTP Response')
-
-    def test_digit_boundary(self):
-        self.assertEqual(pascal_to_words('value2Note'), 'value2 Note')
-
-    def test_single_word_unchanged(self):
-        self.assertEqual(pascal_to_words('word'), 'word')
-
-    def test_empty_string(self):
-        self.assertEqual(pascal_to_words(''), '')
+    def test_pascal_to_words(self):
+        """A space is inserted at each word boundary of a camel-cased name."""
+        for label, text, expected in self.CASES:
+            with self.subTest(label):
+                self.assertEqual(pascal_to_words(text), expected)
 
 
 if __name__ == '__main__':

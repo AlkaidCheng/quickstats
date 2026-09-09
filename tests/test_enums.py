@@ -17,10 +17,15 @@ class TestCaseInsensitiveStrEnum(unittest.TestCase):
         self.Format = Format
 
     def test_case_insensitive_match(self):
-        """Test case-insensitive string matching."""
-        self.assertEqual(self.Format("JSON"), self.Format.JSON)
-        self.assertEqual(self.Format("json"), self.Format.JSON)
-        self.assertEqual(self.Format("JsOn"), self.Format.JSON)
+        """A member is matched whatever the case of the given string."""
+        cases = [
+            ("upper", "JSON"),
+            ("lower", "json"),
+            ("mixed", "JsOn"),
+        ]
+        for label, value in cases:
+            with self.subTest(label):
+                self.assertEqual(self.Format(value), self.Format.JSON)
 
     def test_invalid_value(self):
         """Test handling of invalid values."""
@@ -41,38 +46,54 @@ class TestGeneralEnum(unittest.TestCase):
             }
         self.Status = Status
 
-    def test_parse_methods(self):
-        """Test various parsing methods."""
-        self.assertEqual(self.Status.parse("active"), self.Status.ACTIVE)
-        self.assertEqual(self.Status.parse("ACTIVE"), self.Status.ACTIVE)
-        self.assertEqual(self.Status.parse(1), self.Status.ACTIVE)
-        self.assertEqual(self.Status.parse("enabled"), self.Status.ACTIVE)
-        self.assertIsNone(self.Status.parse(None))
+    def test_parse(self):
+        """parse accepts a member name in any case, a value, an alias, a member or None."""
+        cases = [
+            ("lowercase_name", "active", self.Status.ACTIVE),
+            ("uppercase_name", "ACTIVE", self.Status.ACTIVE),
+            ("value", 1, self.Status.ACTIVE),
+            ("alias", "enabled", self.Status.ACTIVE),
+            ("other_alias", "disabled", self.Status.INACTIVE),
+            ("none", None, None),
+            ("member", self.Status.ACTIVE, self.Status.ACTIVE),
+        ]
+        for label, value, expected in cases:
+            with self.subTest(label):
+                self.assertEqual(self.Status.parse(value), expected)
+
+    def test_parse_rejects(self):
+        """An unknown name or value is a ValueError."""
+        cases = [
+            ("unknown_name", "INVALID"),
+            ("unknown_value", 999),
+        ]
+        for label, value in cases:
+            with self.subTest(label):
+                with self.assertRaises(ValueError):
+                    self.Status.parse(value)
 
     def test_equality(self):
-        """Test equality comparisons."""
-        self.assertEqual(self.Status.ACTIVE, "active")
-        self.assertEqual(self.Status.ACTIVE, 1)
-        self.assertNotEqual(self.Status.ACTIVE, "inactive")
-        self.assertNotEqual(self.Status.ACTIVE, 2)
+        """A member compares equal to its own name and value only."""
+        cases = [
+            ("name", "active", True),
+            ("value", 1, True),
+            ("other_name", "inactive", False),
+            ("other_value", 2, False),
+        ]
+        for label, other, expected in cases:
+            with self.subTest(label):
+                self.assertEqual(self.Status.ACTIVE == other, expected)
 
-    def test_aliases(self):
-        """Test alias functionality."""
-        self.assertEqual(self.Status.parse("enabled"), self.Status.ACTIVE)
-        self.assertEqual(self.Status.parse("disabled"), self.Status.INACTIVE)
-
-    def test_member_lookup(self):
-        """Test member lookup methods."""
-        self.assertTrue(self.Status.has_member("active"))
-        self.assertTrue(self.Status.has_member("ACTIVE"))
-        self.assertFalse(self.Status.has_member("invalid"))
-
-    def test_invalid_values(self):
-        """Test handling of invalid values."""
-        with self.assertRaises(ValueError):
-            self.Status.parse("INVALID")
-        with self.assertRaises(ValueError):
-            self.Status.parse(999)
+    def test_has_member(self):
+        """has_member is case-insensitive and false for an unknown name."""
+        cases = [
+            ("lowercase", "active", True),
+            ("uppercase", "ACTIVE", True),
+            ("unknown", "invalid", False),
+        ]
+        for label, name, expected in cases:
+            with self.subTest(label):
+                self.assertEqual(self.Status.has_member(name), expected)
 
     def test_mapping_methods(self):
         """Test mapping utility methods."""
@@ -89,6 +110,25 @@ class TestGeneralEnum(unittest.TestCase):
             {"enabled": "active", "disabled": "inactive"}
         )
 
+    def test_get_members_map(self):
+        """get_members_map keys the members by their lowercase name."""
+        self.assertEqual(
+            self.Status.get_members_map(),
+            {"active": self.Status.ACTIVE, "inactive": self.Status.INACTIVE}
+        )
+
+    def test_get_member_by_attribute(self):
+        """A member is retrievable by any of its attribute values."""
+        class Level(DescriptiveEnum):
+            HIGH = (1, "High priority")
+            LOW = (3, "Low priority")
+
+        self.assertIs(
+            Level.get_member_by_attribute("description", "Low priority"),
+            Level.LOW
+        )
+        self.assertIsNone(Level.get_member_by_attribute("description", "absent"))
+
 class TestDescriptiveEnum(unittest.TestCase):
     """Test DescriptiveEnum functionality."""
 
@@ -100,10 +140,15 @@ class TestDescriptiveEnum(unittest.TestCase):
         self.Level = Level
 
     def test_descriptions(self):
-        """Test description attribute access."""
-        self.assertEqual(self.Level.HIGH.description, "High priority")
-        self.assertEqual(self.Level.MEDIUM.description, "Medium priority")
-        self.assertEqual(self.Level.LOW.description, "Low priority")
+        """Every member carries the description given with its value."""
+        cases = [
+            ("high", self.Level.HIGH, "High priority"),
+            ("medium", self.Level.MEDIUM, "Medium priority"),
+            ("low", self.Level.LOW, "Low priority"),
+        ]
+        for label, member, expected in cases:
+            with self.subTest(label):
+                self.assertEqual(member.description, expected)
 
     def test_parse_with_description(self):
         """Test parsing with description preservation."""

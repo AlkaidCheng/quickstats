@@ -25,8 +25,24 @@ class StatMeasure(GeneralEnum):
         obj.operator = operator
         return obj
 
+class StatAxis(GeneralEnum):
+    """Plot axis a statistical measure is computed along."""
+
+    X = 0
+    Y = 1
+
 class StatPlotConfig:
-    """Configuration for statistical plot elements."""
+    """
+    Configuration for statistical plot elements.
+
+    Attributes
+    ----------
+    measured_axis : StatAxis
+        The axis the measures are computed along; a plot passes
+        :meth:`set_data` the data drawn along that axis.
+    """
+
+    measured_axis: StatAxis = StatAxis.Y
 
     @property
     def stat_measures(self) -> list[StatMeasure]:
@@ -76,7 +92,8 @@ class StatPlotConfig:
         Parameters
         ----------
         data : numpy.ndarray
-            Input data array
+            Input data array, holding the values drawn along
+            :attr:`measured_axis`
         """
         self.quantities = {
             measure.name.lower(): measure.operator(data)
@@ -137,7 +154,8 @@ class HandleMatchConfig(StatPlotConfig):
         return {"color": lambda handle: handle.get_color()}
 
 class AverageLineH(HandleMatchConfig):
-    """Horizontal average line configuration."""
+    """Horizontal average line configuration, drawn at the mean of the
+    y values."""
 
     def __init__(self, **styles: Any) -> None:
         super().__init__(
@@ -147,7 +165,10 @@ class AverageLineH(HandleMatchConfig):
         )
 
 class AverageLineV(HandleMatchConfig):
-    """Vertical average line configuration."""
+    """Vertical average line configuration, drawn at the mean of the x
+    values."""
+
+    measured_axis: StatAxis = StatAxis.X
 
     def __init__(self, **styles: Any) -> None:
         super().__init__(
@@ -157,7 +178,8 @@ class AverageLineV(HandleMatchConfig):
         )
 
 class StdBandH(HandleMatchConfig):
-    """Horizontal standard deviation band configuration."""
+    """Horizontal standard deviation band configuration, spanning the y
+    values' mean plus and minus one standard deviation."""
 
     def __init__(self, **styles: Any) -> None:
         super().__init__(
@@ -171,7 +193,10 @@ class StdBandH(HandleMatchConfig):
         )
 
 class StdBandV(HandleMatchConfig):
-    """Vertical standard deviation band configuration."""
+    """Vertical standard deviation band configuration, spanning the x
+    values' mean plus and minus one standard deviation."""
+
+    measured_axis: StatAxis = StatAxis.X
 
     def __init__(self, **styles: Any) -> None:
         super().__init__(

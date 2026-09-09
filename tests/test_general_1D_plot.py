@@ -7,7 +7,9 @@ import pandas as pd
 import pytest
 
 from quickstats.plots import General1DPlot
-from quickstats.plots.stat_plot_config import AverageLineH, StdBandH
+from quickstats.plots.stat_plot_config import (
+    AverageLineH, AverageLineV, StdBandH, StdBandV,
+)
 from tests.helpers import legend_texts
 
 
@@ -86,6 +88,29 @@ class TestConfigureStats:
         y = frame['y'].values
         assert (band.get_y(), band.get_y() + band.get_height()) == \
             pytest.approx((y.mean() - y.std(), y.mean() + y.std()))
+
+    def test_a_vertical_line_marks_the_mean_of_x(self):
+        """A vertical measure is computed from the x column, so the line
+        stands at the mean of x."""
+        frame = _data()
+        plot = General1DPlot({'a': frame})
+        plot.configure_stats([AverageLineV(linestyle='--')])
+        ax = plot.draw('x', 'y')
+        x = frame['x'].values
+        vline, = [line for line in ax.lines
+                  if len(line.get_xdata()) == 2
+                  and line.get_xdata()[0] == line.get_xdata()[1]]
+        assert vline.get_xdata()[0] == pytest.approx(x.mean())
+
+    def test_a_vertical_band_spans_the_standard_deviation_of_x(self):
+        frame = _data()
+        plot = General1DPlot({'a': frame})
+        plot.configure_stats([StdBandV(alpha=0.2)])
+        ax = plot.draw('x', 'y')
+        band, = ax.patches
+        x = frame['x'].values
+        assert (band.get_x(), band.get_x() + band.get_width()) == \
+            pytest.approx((x.mean() - x.std(), x.mean() + x.std()))
 
     def test_drawing_without_data_is_refused(self):
         plot = General1DPlot(None)

@@ -330,8 +330,11 @@ class PdfDistributionPlot(AbstractPlot):
         if not masked:
             return styles, None
         masked_domain = self.styles.join(name, 'masked')
+        # the masked domain's styles resolve their own label, the 'masked'
+        # template, which takes the dataset label as its placeholder value
         masked_styles = mp.concat(
-            (styles, self.get_target_styles(artist, masked_domain, merge=False)), copy=True)
+            (styles, self.get_target_styles(artist, masked_domain, merge=False,
+                                            values={'label': label})), copy=True)
         if label_masked is None:
             label_masked = self.get_target_label('masked', name, values={'label': label})
         masked_styles['label'] = label_masked

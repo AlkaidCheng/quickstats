@@ -461,6 +461,13 @@ class TestBlindLabelResolution:
     """The masked part's label is the dataset-scoped 'masked' entry, or the
     class-wide 'masked' template filled with the dataset label."""
 
+    def test_a_masked_draw_resolves_the_template_without_a_warning(self, capsys):
+        x = np.linspace(0, 10, 21)
+        plot = PdfDistributionPlot({'A': {'x': x, 'y': np.exp(-x / 3) * 100}})
+        for plot_type in ('errorbar', 'hist'):
+            plot.draw(mask_condition=[3, 6], plot_type=plot_type, show_error=False)
+        assert 'Unresolved label placeholder' not in capsys.readouterr().out
+
     def test_the_masked_template_takes_the_dataset_label(self):
         x = np.linspace(0, 10, 21)
         plot = PdfDistributionPlot({'A': {'x': x, 'y': np.exp(-x / 3) * 100}},

@@ -1,14 +1,15 @@
-"""Tests for HistogramPlot's input forms."""
+"""Tests for HistogramPlot's input forms, draw options and colour resolution."""
 import matplotlib
 matplotlib.use('Agg')
 
 import numpy as np
+import pytest
 
 from matplotlib.colors import to_hex
 
 from quickstats.concepts import Histogram1D, StackedHistogram
 from quickstats.plots import HistogramPlot
-from tests.helpers import legend_texts
+from tests.helpers import legend_texts, visible_patch_colors
 
 
 EDGES = np.linspace(0.0, 10.0, 11)
@@ -18,17 +19,29 @@ def _hist(content):
     return Histogram1D(bin_content=np.asarray(content, dtype=float), bin_edges=EDGES)
 
 
+def poisson_hist():
+    """Return a twenty-bin histogram of constant content with poisson errors."""
+    edges = np.linspace(0, 10, 21)
+    return Histogram1D(bin_content=np.full(20, 50.0), bin_edges=edges,
+                       error_mode='poisson')
+
+
+def _comparison_axes(component, **plot_kwargs):
+    """Draw two identical histograms with one comparison component and return both axes."""
+    plot = HistogramPlot({'A': poisson_hist(), 'B': poisson_hist()}, **plot_kwargs)
+    return plot.draw(comparison_options={'components': [component]})
+
+
+def _error_colours(ax):
+    """Return the hex facecolours of the filled artists drawn on `ax`."""
+    return visible_patch_colors(ax) | {to_hex(collection.get_facecolor()[0])
+                                       for collection in ax.collections
+                                       if len(collection.get_facecolor())}
+
+
 class TestInputForms:
-    """The three documented input forms all draw with defaults."""
-
-    def test_single_unnamed_histogram_draws(self):
-        ax = HistogramPlot(_hist(np.full(10, 5.0))).draw()
-        assert len(ax.patches) > 0
-
-    def test_named_histograms_draw(self):
-        ax = HistogramPlot({'a': _hist(np.full(10, 5.0)),
-                            'b': _hist(np.full(10, 3.0))}).draw()
-        assert len(ax.patches) > 0
+    """A stacked histogram draws one colour per component, and a user styles key
+    named after the class's own stacked handling does not collide with it."""
 
     def test_stacked_histogram_draws_with_per_component_colors(self):
         stack = StackedHistogram({'s1': _hist(np.full(10, 3.0)),
@@ -46,57 +59,148 @@ class TestInputForms:
         assert len(ax.patches) > 0
 
 
+class TestHistogramDraw:
+    """The draw arguments that reshape the histograms and their axis labels."""
+
+    def test_the_unit_reaches_both_axis_labels(self):
+        """The unit annotates the x label and the bin width of the y label."""
+        ax = HistogramPlot(_hist(np.full(10, 5.0))).draw(xlabel='x', unit='GeV')
+        assert ax.get_xlabel() == 'x [GeV]'
+        assert ax.get_ylabel() == 'Events / 1 GeV'
+        assert len(ax.patches) > 0
+
+    def test_normalize_scales_every_histogram_to_unit_sum(self):
+        """normalize=True scales each drawn histogram to unit sum."""
+        plot = HistogramPlot({'a': _hist(np.arange(1.0, 11.0)),
+                              'b': _hist(np.full(10, 3.0))})
+        ax = plot.draw(normalize=True)
+        assert plot.histograms['a'].bin_content.sum() == pytest.approx(1.0)
+        assert plot.histograms['b'].bin_content.sum() == pytest.approx(1.0)
+        assert ax.get_ylabel() == 'Fraction of Events / 1'
+        assert legend_texts(ax) == ['a', 'b']
+
+    def test_divide_bin_width_gives_a_density(self):
+        """divide_bin_width=True turns a normalized histogram into a density."""
+        edges = np.linspace(0.0, 10.0, 6)
+        plot = HistogramPlot({'a': Histogram1D(bin_content=np.arange(1.0, 6.0),
+                                               bin_edges=edges)})
+        plot.draw(normalize=True, divide_bin_width=True, ylabel='dN/dx')
+        content = plot.histograms['a'].bin_content
+        assert content == pytest.approx(np.arange(1.0, 6.0) / 30.0)
+        assert (content * np.diff(edges)).sum() == pytest.approx(1.0)
+
+    def test_mask_condition_zeroes_the_matching_bins(self):
+        """A masked bin keeps its place with zero content, by range or by predicate."""
+        plot = HistogramPlot({'a': _hist(np.full(10, 5.0)),
+                              'b': _hist(np.full(10, 5.0))})
+        plot.draw(mask_condition=(3.0, 6.0))
+        for name in ('a', 'b'):
+            assert plot.histograms[name].bin_content == pytest.approx(
+                [5, 5, 5, 0, 0, 0, 5, 5, 5, 5])
+
+        plot = HistogramPlot({'a': _hist(np.full(10, 5.0)),
+                              'b': _hist(np.full(10, 5.0))})
+        plot.draw(mask_condition=lambda x, y: x > 5)
+        for name in ('a', 'b'):
+            assert plot.histograms[name].bin_content == pytest.approx(
+                [5, 5, 5, 5, 5, 0, 0, 0, 0, 0])
+
+    def test_primary_target_picks_the_binning_for_the_ylabel(self, capsys):
+        """The bin width of the y label comes from the primary target; mixed
+        binnings without one leave the label empty and warn."""
+        def datasets():
+            return {'a': _hist(np.full(10, 5.0)),
+                    'b': Histogram1D(bin_content=np.full(5, 5.0),
+                                     bin_edges=np.linspace(0.0, 10.0, 6))}
+
+        assert HistogramPlot(datasets()).draw(primary_target='b').get_ylabel() == 'Events / 2'
+        assert HistogramPlot(datasets()).draw(primary_target='a').get_ylabel() == 'Events / 1'
+        capsys.readouterr()
+        assert HistogramPlot(datasets()).draw().get_ylabel() == ''
+        assert 'primary_target' in capsys.readouterr().out
+
+    def test_show_xerr_adds_the_horizontal_error(self):
+        """show_xerr adds the horizontal error to an errorbar plot."""
+        config = {'plot_format': 'errorbar', 'error_format': 'errorbar'}
+        container, = HistogramPlot({'a': poisson_hist()}, config=config).draw().containers
+        assert (container.has_xerr, container.has_yerr) == (False, True)
+
+        container, = HistogramPlot({'a': poisson_hist()},
+                                   config={**config, 'show_xerr': True}).draw().containers
+        assert (container.has_xerr, container.has_yerr) == (True, True)
+
+    def test_error_on_top_orders_the_error_over_the_plot(self):
+        """error_on_top draws the error above the plot and leads the legend handle with it."""
+        plot = HistogramPlot({'a': poisson_hist()}, config={'error_on_top': True})
+        ax = plot.draw()
+        assert {(type(patch).__name__, patch.get_zorder()) for patch in ax.patches} == {
+            ('Polygon', 2), ('Rectangle', 2.1)}
+        assert [type(handle).__name__ for handle in plot.legend_data['a'].handle] == [
+            'Polygon', 'BarContainer']
+
+        plot = HistogramPlot({'a': poisson_hist()}, config={'error_on_top': False})
+        ax = plot.draw()
+        assert {(type(patch).__name__, patch.get_zorder()) for patch in ax.patches} == {
+            ('Polygon', 2), ('Rectangle', 1)}
+        assert [type(handle).__name__ for handle in plot.legend_data['a'].handle] == [
+            'BarContainer', 'Polygon']
+
+    def test_an_error_artist_name_is_not_a_plot_format(self):
+        """The artist name of an error format is not a plot format."""
+        plot = HistogramPlot({'a': poisson_hist()}, config={'plot_format': 'bar'})
+        with pytest.raises(ValueError,
+                           match='Invalid option "bar" for enum class "PlotFormat"'):
+            plot.draw()
+
+    def test_a_difference_comparison_subtracts(self):
+        """A difference comparison subtracts its reference where the default divides."""
+        def datasets():
+            return {'A': _hist(np.full(10, 10.0)), 'B': _hist(np.full(10, 12.0))}
+
+        component = {'reference': 'A', 'target': 'B'}
+        plot = HistogramPlot(datasets())
+        _, ax_ratio = plot.draw(comparison_options={'mode': 'difference',
+                                                    'components': [component]})
+        assert plot.histograms['comparison_A_B'].bin_content == pytest.approx([2.0] * 10)
+        assert ax_ratio.get_ylabel() == 'Difference'
+        assert any(np.all(np.asarray(line.get_ydata()) == 0.0) for line in ax_ratio.lines)
+
+        plot = HistogramPlot(datasets())
+        _, ax_ratio = plot.draw(comparison_options={'components': [component]})
+        assert plot.histograms['comparison_A_B'].bin_content == pytest.approx([1.2] * 10)
+        assert ax_ratio.get_ylabel() == 'Ratio'
+        assert any(np.all(np.asarray(line.get_ydata()) == 1.0) for line in ax_ratio.lines)
+
+
 class TestErrorLabelResolution:
-    """The error and masked legend labels resolve through get_target_label,
-    so templates fill, wildcards match, and an isolated entry replaces the
-    target's own label."""
+    """The isolated error legend entry resolves through get_target_label, so
+    templates fill, wildcards match, and an exact entry replaces the target's
+    own label."""
 
     @staticmethod
     def _errhist():
         return Histogram1D(bin_content=np.full(10, 20.0), bin_edges=EDGES,
                            bin_errors=np.full(10, 2.0))
 
-    @staticmethod
-    def _legend_texts(plot):
-        return legend_texts(plot.draw(show_error=True))
+    @pytest.mark.parametrize('label_map, expected', [
+        ({'a.error': 'Stat %(x_label)s', 'x_label': 'unc'}, {'Stat unc'}),
+        ({'*.error': 'MC stat'}, {'MC stat'}),
+        ({'a': 'Data', 'a.error': 'Stat only'}, {'Data', 'Stat only'}),
+    ], ids=['template', 'wildcard', 'isolated'])
+    def test_the_error_label_resolves_by_its_spelling(self, label_map, expected):
+        """The spelling of the label_map entry naming the error decides its legend text."""
+        plot = HistogramPlot({'a': self._errhist()}, label_map=label_map,
+                             config={'isolate_error_legend': True})
+        assert expected <= set(legend_texts(plot.draw(show_error=True)))
 
-    def test_an_error_label_template_fills(self):
-        plot = HistogramPlot(
-            {'a': self._errhist()},
-            label_map={'a.error': 'Stat %(x_label)s', 'x_label': 'unc'},
-            config={'isolate_error_legend': True})
-        assert 'Stat unc' in self._legend_texts(plot)
-
-    def test_a_wildcard_error_entry_matches(self):
-        plot = HistogramPlot(
-            {'a': self._errhist()}, label_map={'*.error': 'MC stat'},
-            config={'isolate_error_legend': True})
-        assert 'MC stat' in self._legend_texts(plot)
-
-    def test_an_isolated_entry_replaces_the_target_label(self):
-        plot = HistogramPlot(
-            {'a': self._errhist()},
-            label_map={'a': 'Data', 'a.error': 'Stat only'},
-            config={'isolate_error_legend': True})
-        texts = self._legend_texts(plot)
-        assert 'Data' in texts and 'Stat only' in texts
 
 class TestInheritColor:
-    """An error component takes an explicit color of its own (styles entry or
-    map, per component) over the inherited one; inheritance reads the realized
-    color of the drawn artist and is gated by the per-target inherit_color
+    """An error component inherits the realized color of the drawn artist it
+    decorates, and the inheritance is gated by the per-target inherit_color
     config."""
 
-    @staticmethod
-    def _hist():
-        edges = np.linspace(0, 10, 21)
-        return Histogram1D(bin_content=np.full(20, 50.0), bin_edges=edges,
-                           error_mode='poisson')
-
-    @staticmethod
-    def _visible_patch_colors(ax):
-        return {to_hex(patch.get_facecolor()) for patch in ax.patches
-                if patch.get_facecolor()[3] > 0}
+    _hist = staticmethod(poisson_hist)
+    _visible_patch_colors = staticmethod(visible_patch_colors)
 
     def test_inheritance_reads_the_realized_color(self):
         # the marker edge is the visible identity of an errorbar plot; the
@@ -108,20 +212,6 @@ class TestInheritColor:
         ax = plot.draw()
         assert to_hex('red') in self._visible_patch_colors(ax)
 
-    def test_an_explicit_error_color_beats_inheritance(self):
-        plot = HistogramPlot({'A': self._hist()},
-                             styles={'A.fill_between': {'facecolor': 'purple'}},
-                             config={'error_format': 'fill'})
-        ax = plot.draw()
-        fills = {to_hex(coll.get_facecolor()[0]) for coll in ax.collections}
-        assert to_hex('purple') in fills
-
-    def test_inherit_color_off_leaves_the_base_default(self):
-        plot = HistogramPlot({'A': self._hist()},
-                             config={'inherit_color': False})
-        ax = plot.draw()
-        assert self._visible_patch_colors(ax) == {to_hex('gray')}
-
     def test_inherit_color_scopes_per_target(self):
         plot = HistogramPlot({'A': self._hist(), 'B': self._hist()},
                              config_map={'B': {'inherit_color': False}})
@@ -129,6 +219,35 @@ class TestInheritColor:
         colors = self._visible_patch_colors(ax)
         # B's shade stays gray while A's inherits its plot color
         assert to_hex('gray') in colors and len(colors) == 2
+
+
+class TestErrorColour:
+    """An explicit colour on the error decoration outranks the inherited one and
+    inherit_color=False leaves it at the base default, for a main-panel target
+    and for a comparison component alike."""
+
+    @pytest.mark.parametrize('axes', [
+        lambda: HistogramPlot({'A': poisson_hist()},
+                              styles={'A.fill_between': {'facecolor': 'purple'}},
+                              config={'error_format': 'fill'}).draw(),
+        lambda: _comparison_axes({'reference': 'A', 'target': 'B',
+                                  'error_format': 'shade',
+                                  'error_styles': {'color': 'purple'}})[1],
+    ], ids=['target', 'comparison'])
+    def test_an_explicit_error_colour_wins(self, axes):
+        """An error decoration given its own colour keeps it."""
+        assert to_hex('purple') in _error_colours(axes())
+
+    @pytest.mark.parametrize('axes', [
+        lambda: HistogramPlot({'A': poisson_hist()},
+                              config={'inherit_color': False}).draw(),
+        lambda: _comparison_axes({'reference': 'A', 'target': 'B',
+                                  'error_format': 'shade'},
+                                 config={'inherit_color': False})[1],
+    ], ids=['target', 'comparison'])
+    def test_inherit_colour_off_leaves_the_base_default(self, axes):
+        """With inherit_color off the error decoration keeps its base default colour."""
+        assert _error_colours(axes()) == {to_hex('gray')}
 
 
 class TestComparisonPanelStyles:
@@ -146,44 +265,22 @@ class TestComparisonPanelStyles:
         assert ax_ratio.yaxis.label.get_size() == 23
         plt.close('all')
 
+
 class TestComparisonInheritColor:
-    """A comparison component inherits the color of its target's
-    drawn artist and its error follows the component; an explicit component
-    color wins, and the per-domain inherit_color config gates it."""
+    """A comparison component inherits the color of its target's drawn artist
+    and its error follows the component, under a gate that is read per
+    comparison domain."""
 
-    @staticmethod
-    def _hist():
-        edges = np.linspace(0, 10, 21)
-        return Histogram1D(bin_content=np.full(20, 50.0), bin_edges=edges,
-                           error_mode='poisson')
-
-    @staticmethod
-    def _visible_patch_colors(ax):
-        return {to_hex(patch.get_facecolor()) for patch in ax.patches
-                if patch.get_facecolor()[3] > 0}
+    _visible_patch_colors = staticmethod(visible_patch_colors)
 
     def _draw(self, component, **plot_kwargs):
-        plot = HistogramPlot({'A': self._hist(), 'B': self._hist()},
-                             **plot_kwargs)
-        return plot.draw(comparison_options={'components': [component]})
+        return _comparison_axes(component, **plot_kwargs)
 
     def test_the_comparison_error_matches_its_target(self):
         _, ax_ratio = self._draw(
             {'reference': 'A', 'target': 'B', 'error_format': 'shade'},
             styles={'B.hist': {'color': 'red'}})
         assert to_hex('red') in self._visible_patch_colors(ax_ratio)
-
-    def test_an_explicit_component_color_wins(self):
-        _, ax_ratio = self._draw(
-            {'reference': 'A', 'target': 'B', 'error_format': 'shade',
-             'error_styles': {'color': 'purple'}})
-        assert to_hex('purple') in self._visible_patch_colors(ax_ratio)
-
-    def test_inherit_color_off_leaves_the_base_default(self):
-        _, ax_ratio = self._draw(
-            {'reference': 'A', 'target': 'B', 'error_format': 'shade'},
-            config={'inherit_color': False})
-        assert self._visible_patch_colors(ax_ratio) == {to_hex('gray')}
 
     def test_the_gate_scopes_to_the_comparison_domain(self):
         _, ax_ratio = self._draw(
@@ -193,4 +290,3 @@ class TestComparisonInheritColor:
         colors = self._visible_patch_colors(ax_ratio)
         assert to_hex('red') not in colors
         assert to_hex('gray') in colors
-

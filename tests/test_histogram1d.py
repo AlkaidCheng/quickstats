@@ -1,9 +1,11 @@
 """Unit tests for quickstats.concepts.Histogram1D: the arithmetic error
-propagation."""
+propagation, the comparison modes and the reference value a mode gives for a
+histogram compared with itself."""
 import numpy as np
 import pytest
 
 from quickstats.concepts import Histogram1D
+from quickstats.maths.histograms import HistComparisonMode
 
 
 def _hist(content, errors=None):
@@ -41,3 +43,54 @@ class TestDivisionErrors:
 
     def test_no_errors_on_either_side_gives_none(self):
         assert (_hist([4.0]) / _hist([2.0])).bin_errors is None
+
+
+class TestCompare:
+
+    @pytest.mark.parametrize('mode', ['ratio', 'RATIO', HistComparisonMode.RATIO, 0])
+    def test_the_ratio_forms(self, mode):
+        assert _hist([2, 4]).compare(_hist([1, 2]), mode).bin_content == pytest.approx([2, 2])
+
+    @pytest.mark.parametrize('mode', ['difference', 'diff', HistComparisonMode.DIFFERENCE, 1])
+    def test_the_difference_forms(self, mode):
+        assert _hist([2, 4]).compare(_hist([1, 2]), mode).bin_content == pytest.approx([1, 2])
+
+    def test_a_callable_of_the_two_histograms(self):
+        result = _hist([2, 4]).compare(_hist([1, 2]), lambda t, r: (t - r) / r)
+        assert isinstance(result, Histogram1D)
+        assert result.bin_content == pytest.approx([1, 1])
+
+    def test_a_callable_must_return_a_histogram(self):
+        with pytest.raises(TypeError, match='must return a Histogram1D'):
+            _hist([2, 4]).compare(_hist([1, 2]), lambda t, r: t.bin_content)
+
+    def test_an_unknown_mode_raises(self):
+        with pytest.raises(ValueError, match='HistComparisonMode'):
+            _hist([2, 4]).compare(_hist([1, 2]), 'residual')
+
+
+class TestComparisonReferenceValue:
+
+    @pytest.mark.parametrize('mode, expected', [
+        ('ratio', 1.0), ('difference', 0.0), ('diff', 0.0),
+        (HistComparisonMode.RATIO, 1.0),
+        (lambda t, r: (t - r) / r, 0.0),
+        (lambda t, r: 100 * t / r, 100.0),
+    ])
+    def test_a_constant_is_returned(self, mode, expected):
+        assert _hist([3, 5, 7]).comparison_reference_value(mode) == expected
+
+    def test_none_when_the_mode_gives_no_constant(self):
+        assert _hist([3, 5, 7]).comparison_reference_value(lambda t, r: t - 0.5 * r) is None
+
+    def test_none_when_the_comparison_fails(self):
+        assert _hist([3, 5]).comparison_reference_value('residual') is None
+        assert _hist([3, 5]).comparison_reference_value(lambda t, r: 1 / 0) is None
+
+    def test_empty_and_masked_bins_are_left_out(self):
+        # a zero bin gives no finite self-ratio and does not spoil the constant
+        assert _hist([0, 5, 7]).comparison_reference_value('ratio') == 1.0
+        assert _hist([0, 0]).comparison_reference_value('ratio') is None
+        masked = _hist([3, 5, 7])
+        masked.mask([0.5, 1.5])
+        assert masked.comparison_reference_value('ratio') == 1.0

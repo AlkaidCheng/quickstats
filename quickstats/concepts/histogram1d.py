@@ -1319,7 +1319,11 @@ class Histogram1D(ROOTObjectMixin):
             If an invalid comparison mode is specified.
         """
         if callable(mode):
-            return mode(self, reference)
+            result = mode(self, reference)
+            if not isinstance(result, Histogram1D):
+                raise TypeError('a callable comparison mode must return a Histogram1D, '
+                                f'got {type(result).__name__}')
+            return result
 
         mode = HistComparisonMode.parse(mode)
         if mode == HistComparisonMode.RATIO:
@@ -1327,6 +1331,54 @@ class Histogram1D(ROOTObjectMixin):
         elif mode == HistComparisonMode.DIFFERENCE:
             return self - reference
         raise ValueError(f"Unknown comparison mode: {mode}")
+
+    def comparison_reference_value(
+        self,
+        mode: ComparisonMode = "ratio"
+    ) -> Optional[float]:
+        """
+        Return the value a comparison mode gives for the histogram compared
+        with itself, when that value is one finite constant.
+
+        The value marks the reference level of a comparison panel: 1 for a
+        ratio, 0 for a difference, and for a callable mode whatever constant
+        it yields. Masked bins and bins without a finite result are left out
+        of the check.
+
+        Parameters
+        ----------
+        mode : ComparisonMode, default "ratio"
+            The comparison mode ("ratio", "difference", or a callable).
+
+        Returns
+        -------
+        Optional[float]
+            The constant, or None when the comparison fails, gives no finite
+            value, or gives more than one value over the bins.
+
+        Examples
+        --------
+        >>> hist.comparison_reference_value('ratio')
+        1.0
+        >>> hist.comparison_reference_value(lambda t, r: (t - r) / r)
+        0.0
+        >>> hist.comparison_reference_value(lambda t, r: t - 0.5 * r) is None
+        True
+        """
+        try:
+            result = self.compare(self, mode=mode)
+        except Exception:
+            return None
+        values = np.asarray(result.bin_content_clean, dtype=float)
+        selected = np.isfinite(values)
+        if result.is_masked():
+            selected &= ~result.bin_mask
+        if not selected.any():
+            return None
+        values = values[selected]
+        if not np.allclose(values, values[0]):
+            return None
+        return float(values[0])
 
     def remove_errors(self) -> None:
         """

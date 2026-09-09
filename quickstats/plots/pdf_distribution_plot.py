@@ -7,6 +7,8 @@ import numpy as np
 from quickstats import DescriptiveEnum
 from quickstats.core import mappings as mp
 from quickstats.utils.common_utils import combine_dict
+from quickstats.maths.histograms import HistComparisonMode, bin_center_to_bin_edge
+from quickstats.concepts import Histogram1D
 
 from .core import ErrorDisplayFormat
 from .abstract_plot import AbstractPlot
@@ -343,7 +345,7 @@ class PdfDistributionPlot(AbstractPlot):
                    error_styles:Optional[dict]=None,
                    nbins:Optional[int]=None,
                    name:Optional[str]=None):
-        combined_options = combine_dict(self.get_target_styles('errorbar', name), plot_options)
+        combined_options = mp.concat((self.get_target_styles('errorbar', name), plot_options), copy=True)
         # resolve the markersize suggestion only after the styles merge so that
         # a user-specified markersize (per-dataset options or styles['errorbar'])
         # takes precedence over the suggestion
@@ -408,85 +410,58 @@ class PdfDistributionPlot(AbstractPlot):
             raise RuntimeError(f"unknown error display format: {error_format}")
         return handle
 
-    def draw_comparison(self, ax, reference_data, target_data,
+    def draw_comparison(self, ax, reference:Histogram1D, target:Histogram1D,
                         xlabel:Optional[str]=None,
-                        ylabel:Optional[str]=None, mode:str="ratio",
+                        ylabel:Optional[str]=None,
+                        mode:Union[HistComparisonMode, str, Callable]="ratio",
                         plot_options:Optional[dict]=None, show_error:bool=True,
-                        mask_condition:Optional[Union[Sequence[float], Callable]]=None,
+                        xerr:Optional[Union[np.ndarray, tuple]]=None,
                         error_format:Union[ErrorDisplayFormat, str]="errorbar",
                         error_styles:Optional[dict]=None,
                         name:Optional[str]=None):
-        """Draw a target/reference comparison onto `ax` — `mode` 'ratio'
-        or 'diff'/'difference' — and return the drawn handle; pass the
-        target's dataset name as `name` so the drawn points take that
-        dataset's styles and colors."""
-        pdata_ref = self._build_series(reference_data, mask_condition)
-        pdata_tgt = self._build_series(target_data, mask_condition)
-        if not np.allclose(pdata_tgt.x, pdata_ref.x):
-            raise RuntimeError("cannot compare two distributions with different binnings")
-        pdata_comp = {}
-        pdata_comp['x'] = pdata_ref.x
-        pdata_comp['yerr'] = 0
-        pdata_comp['xerr'] = pdata_ref.xerr
-        if pdata_ref.yerr is None:
-            if isinstance(pdata_tgt.yerr, tuple):
-                yerr_ref = (np.zeros(pdata_ref.y.shape), np.zeros(pdata_ref.y.shape))
-            else:
-                yerr_ref = np.zeros(pdata_ref.y.shape)
-        else:
-             yerr_ref = pdata_ref.yerr
-        if pdata_tgt.yerr is None:
-            if isinstance(pdata_ref.yerr, tuple):
-                yerr_tgt = (np.zeros(pdata_tgt.y.shape), np.zeros(pdata_tgt.y.shape))
-            else:
-                yerr_tgt = np.zeros(pdata_tgt.y.shape)
-        else:
-             yerr_tgt = pdata_tgt.yerr
-        if mode == "ratio":
-            vmode = 0
-        elif mode in ["diff", "difference"]:
-            vmode = 1
-        else:
-            raise ValueError(f"unsupported mode \"{mode}\", choose between \"ratio\" and \"difference\"")
-        valid_mask = (pdata_tgt.y > 0) & (pdata_ref.y > 0)
-        if vmode == 0:
-            pdata_comp['y'] = pdata_tgt.y / pdata_ref.y
-            if isinstance(yerr_ref, tuple):
-                errlo = np.sqrt((yerr_ref[0]/pdata_ref.y)**2 + (yerr_tgt[0]/pdata_tgt.y)**2)
-                errhi = np.sqrt((yerr_ref[1]/pdata_ref.y)**2 + (yerr_tgt[1]/pdata_tgt.y)**2)
-                pdata_comp['yerr'] = (errlo, errhi)
-            else:
-                pdata_comp['yerr'] = np.sqrt((yerr_ref/pdata_ref.y)**2 + (yerr_tgt/pdata_tgt.y)**2)
-        elif vmode == 1:
-            pdata_comp['y'] = pdata_tgt.y - pdata_ref.y
-            if isinstance(yerr_ref, tuple):
-                errlo = np.sqrt(yerr_ref[0]**2 + yerr_tgt[0]**2)
-                errhi = np.sqrt(yerr_ref[1]**2 + yerr_tgt[1]**2)
-                pdata_comp['yerr'] = (errlo, errhi)
-            else:
-                pdata_comp['yerr'] = np.sqrt(yerr_ref**2 + yerr_tgt**2)
+        """Draw the comparison of `target` with `reference` onto `ax` and
+        return the drawn handle.
 
-        combined_options = combine_dict(plot_options)
-
-        if pdata_ref.has_mask:
-            valid_mask &= pdata_ref.visible
-        if not valid_mask.any():
+        The comparison is :meth:`Histogram1D.compare` under `mode`: a
+        :class:`HistComparisonMode` or its name, ``'ratio'`` or
+        ``'difference'``, or a callable ``f(target, reference)`` of the two
+        histograms returning the comparison histogram. Masked bins and bins
+        without a finite comparison are not drawn; the errors are those of
+        the comparison histogram, and `xerr` gives the x errors of the drawn
+        points. The panel's reference line sits at the value the mode gives
+        for the reference compared with itself (1 for a ratio, 0 for a
+        difference); a callable giving no constant there draws no reference
+        line and takes no default axis label. Pass the target's dataset name
+        as `name` so the drawn points take that dataset's styles and colors."""
+        comparison = target.compare(reference, mode=mode)
+        if callable(mode):
+            default_ylabel = None
+        else:
+            default_ylabel = {HistComparisonMode.RATIO: "Fit / Data",
+                              HistComparisonMode.DIFFERENCE: "Fit - Data"}[
+                                  HistComparisonMode.parse(mode)]
+        y_all = np.asarray(comparison.bin_content_clean, dtype=float)
+        drawn = np.isfinite(y_all)
+        if comparison.is_masked():
+            drawn &= ~comparison.bin_mask
+        if not drawn.any():
             raise ValueError(
                 'no bins to compare: the reference and target share no bins '
-                'with positive values on both sides'
+                'with a finite comparison'
             )
-        x = pdata_comp['x'][valid_mask]
-        y = pdata_comp['y'][valid_mask]
-        xerr = self._get_selected_err(pdata_comp['xerr'], valid_mask)
-        yerr = self._get_selected_err(pdata_comp['yerr'], valid_mask)
+        x = comparison.bin_centers[drawn]
+        y = y_all[drawn]
+        xerr = self._get_selected_err(xerr, drawn)
+        yerr = self._get_selected_err(comparison.bin_errors, drawn)
+        reference_value = reference.comparison_reference_value(mode)
 
         if not show_error:
             error_format = None
         handle = self._draw_data(ax, x, y, xerr, yerr,
-                                 plot_options=combined_options,
+                                 plot_options=plot_options,
                                  error_format=error_format,
                                  error_styles=error_styles,
-                                 nbins=len(pdata_comp['x']),
+                                 nbins=comparison.nbins,
                                  name=name)
 
         ylim = list(ax.get_ylim())
@@ -496,24 +471,30 @@ class PdfDistributionPlot(AbstractPlot):
             ylim[1] = np.max(y)
         ax.set_ylim(ylim)
 
-        if vmode == 0:
-            centralize_axis(ax, which="y", ref_value=1)
+        if reference_value is not None:
+            centralize_axis(ax, which="y", ref_value=reference_value)
             if self.get_target_config('draw_reference_line', 'comparison'):
-                ax.axhline(1, **self.get_target_styles('reference_line'))
-        elif vmode == 1:
-            centralize_axis(ax, which="y", ref_value=0)
-            if self.get_target_config('draw_reference_line', 'comparison'):
-                ax.axhline(0, **self.get_target_styles('reference_line'))
+                ax.axhline(reference_value, **self.get_target_styles('reference_line'))
         if ylabel is None:
-            if vmode == 0:
-                ylabel = "Fit / Data"
-            elif vmode == 1:
-                ylabel = "Fit - Data"
+            ylabel = default_ylabel
         self.draw_axis_components(
             ax, xlabel=xlabel, ylabel=ylabel,
             combined_styles=self.get_target_styles(target='comparison'),
         )
         return handle
+
+    def _build_histogram(self, data,
+                         mask_condition:Optional[Union[Sequence[float], Callable]]=None) -> Histogram1D:
+        """Return a dataset as a :class:`Histogram1D` on the bin edges its x
+        values imply, carrying its y errors, with the mask condition
+        applied."""
+        histogram = Histogram1D(bin_content=data['y'],
+                                bin_edges=bin_center_to_bin_edge(data['x'], allow_uneven=True),
+                                bin_errors=self.get_error_data(data)['yerr'],
+                                error_mode='sumw2')
+        if mask_condition is not None:
+            histogram.mask(mask_condition)
+        return histogram
 
     def set_annotation(self, params:Optional[dict]=None,
                        stats:Optional[dict]=None,
@@ -727,17 +708,19 @@ class PdfDistributionPlot(AbstractPlot):
                 comparison_show_error = options.get('show_error', None)
                 if comparison_show_error is None:
                     comparison_show_error = show_error
+                reference_data = self.get_dataset(reference, copy=False)
                 self.draw_comparison(ax_ratio,
-                                     self.get_dataset(reference, copy=False),
-                                     self.get_dataset(target, copy=False),
+                                     self._build_histogram(reference_data, mask_condition),
+                                     self._build_histogram(
+                                         self.get_dataset(target, copy=False), mask_condition),
                                      name=target,
                                      xlabel=ax.get_xlabel(),
                                      ylabel=ylabel, mode=mode,
                                      plot_options=plot_options,
                                      show_error=comparison_show_error,
+                                     xerr=self.get_error_data(reference_data)['xerr'],
                                      error_format=error_format,
-                                     error_styles=error_styles,
-                                     mask_condition=mask_condition)
+                                     error_styles=error_styles)
             ax.set(xlabel=None)
             ax.tick_params(axis="x", labelbottom=False)
 

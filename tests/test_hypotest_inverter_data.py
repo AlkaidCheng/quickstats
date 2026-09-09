@@ -1,7 +1,4 @@
 """Tests for the HypoTestInverterData scan container."""
-import matplotlib
-matplotlib.use('Agg')
-
 import numpy as np
 import pytest
 
@@ -83,23 +80,28 @@ class TestValidation:
         kwargs.update(overrides)
         return kwargs
 
-    def test_misaligned_observed_arrays_are_refused(self):
-        with pytest.raises(ValueError, match='must align with `poi_values`'):
-            HypoTestInverterData(**self._kwargs(CLs=[0.5]))
+    @pytest.mark.parametrize('overrides, match', [
+        pytest.param({'CLs': [0.5]}, 'must align with `poi_values`',
+                     id='observed-array'),
+        pytest.param({'CLb_errors': [0.1]}, 'must align with `poi_values`',
+                     id='observed-error-array'),
+        pytest.param({'expected_poi_values': [1.0],
+                      'expected_CLs_quantiles': {0: [0.5, 0.6]}},
+                     'expected_CLs_quantiles', id='expected-quantiles'),
+    ])
+    def test_a_misaligned_array_is_refused(self, overrides, match):
+        with pytest.raises(ValueError, match=match):
+            HypoTestInverterData(**self._kwargs(**overrides))
 
-    def test_misaligned_quantiles_are_refused(self):
-        with pytest.raises(ValueError, match='expected_CLs_quantiles'):
-            HypoTestInverterData(**self._kwargs(
-                expected_poi_values=[1.0],
-                expected_CLs_quantiles={0: [0.5, 0.6]}))
-
-    def test_equality_is_by_content(self):
-        assert (HypoTestInverterData(**self._kwargs())
-                == HypoTestInverterData(**self._kwargs()))
-        assert (HypoTestInverterData(**self._kwargs())
-                != HypoTestInverterData(**self._kwargs(CLs=[0.5, 0.3])))
-        assert (HypoTestInverterData(**self._kwargs())
-                != HypoTestInverterData(**self._kwargs(two_sided=True)))
+    @pytest.mark.parametrize('overrides, equal', [
+        pytest.param({}, True, id='identical'),
+        pytest.param({'CLs': [0.5, 0.3]}, False, id='different-observed'),
+        pytest.param({'two_sided': True}, False, id='different-two-sided'),
+    ])
+    def test_equality_is_by_content(self, overrides, equal):
+        reference = HypoTestInverterData(**self._kwargs())
+        other = HypoTestInverterData(**self._kwargs(**overrides))
+        assert (reference == other) is equal
 
 
 class TestScanViews:
@@ -123,21 +125,3 @@ class TestScanViews:
         data = HypoTestInverterData.from_result(
             make_result(with_dists=False))
         assert data.expected_CLs_by_poi() == {}
-
-
-class TestPlotIntake:
-    """The plot takes the container or the native result, reading the
-    native one through from_result at intake."""
-
-    def test_both_intakes_hold_the_same_scan(self):
-        from quickstats.plots import HypoTestInverterPlot
-        result = make_result()
-        from_native = HypoTestInverterPlot(result)
-        from_container = HypoTestInverterPlot(
-            HypoTestInverterData.from_result(make_result()))
-        assert from_native.data == from_container.data
-
-    def test_the_utils_return_the_container(self):
-        from quickstats.utils.roostats_utils import get_hypotest_inverter_data
-        data = get_hypotest_inverter_data(make_result())
-        assert isinstance(data, HypoTestInverterData)

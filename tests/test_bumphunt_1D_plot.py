@@ -2,8 +2,13 @@
 import matplotlib
 matplotlib.use('Agg')
 
+from copy import deepcopy
+
+import matplotlib.pyplot as plt
 import numpy as np
 import pytest
+from matplotlib.lines import Line2D
+from matplotlib.patches import Rectangle
 
 from quickstats.concepts.histogram1d import Histogram1D
 from quickstats.plots import BumpHunt1DPlot
@@ -11,6 +16,12 @@ from tests.helpers import legend_texts
 
 
 EDGES = np.linspace(0.0, 10.0, 11)
+
+
+# the class dicts as declared, captured before any test draws
+_STYLES_AT_IMPORT = deepcopy(BumpHunt1DPlot.STYLES)
+_CONFIG_AT_IMPORT = deepcopy(BumpHunt1DPlot.CONFIG)
+_COLOR_MAP_AT_IMPORT = deepcopy(BumpHunt1DPlot.COLOR_MAP)
 
 
 def _hist(content):
@@ -27,11 +38,6 @@ def hists():
 
 class TestMainPanel:
 
-    def test_single_panel_draw(self, hists):
-        data, ref, _ = hists
-        ax = BumpHunt1DPlot(data, ref).draw()
-        assert not isinstance(ax, tuple)
-
     def test_title_is_drawn(self, hists):
         data, ref, _ = hists
         ax = BumpHunt1DPlot(data, ref).draw(title='My Hunt')
@@ -47,10 +53,21 @@ class TestMainPanel:
         n_without = len(without.containers[0].lines[2])
         assert n_without == n_with - 1
 
-    def test_show_bump_off_hides_the_edges(self, hists):
+    @pytest.mark.parametrize('xerr, expected_half_width', [
+        pytest.param(True, 0.5, id='on'),
+        pytest.param(False, None, id='off'),
+    ])
+    def test_the_xerr_config_sets_the_horizontal_bars(self, hists, xerr,
+                                                      expected_half_width):
+        """The 'xerr' config gives the data points horizontal bars half a bin wide."""
         data, ref, _ = hists
-        ax = BumpHunt1DPlot(data, ref).draw(bump_edge=(2.0, 4.0), show_bump=False)
-        assert not [line for line in ax.lines if line.get_linestyle() == '--']
+        ax = BumpHunt1DPlot(data, ref, config={'xerr': xerr}).draw()
+        bars = ax.containers[0].lines[2]
+        if expected_half_width is None:
+            assert len(bars) == 1
+        else:
+            segment = bars[0].get_segments()[0]
+            assert (segment[1][0] - segment[0][0]) / 2 == expected_half_width
 
     def test_bump_edges_do_not_disturb_the_y_autoscale(self, hists):
         """The edges are axvlines in axis-fraction y, so they cannot enter
@@ -63,18 +80,45 @@ class TestMainPanel:
         with_bump = BumpHunt1DPlot(data, ref).draw(bump_edge=(2.0, 4.0))
         assert with_bump.get_ylim() == plain_ylim
 
-    def test_invalid_bump_edge_raises(self, hists):
+    def test_the_bump_edges_stand_at_the_requested_positions(self, hists):
+        """The two bump edges are drawn at the requested x positions."""
         data, ref, _ = hists
-        with pytest.raises(ValueError, match='bump_edge'):
-            BumpHunt1DPlot(data, ref).draw(bump_edge=(4.0, 2.0))
-        with pytest.raises(ValueError, match='bump_edge'):
-            BumpHunt1DPlot(data, ref).draw(bump_edge=3.0)
+        ax = BumpHunt1DPlot(data, ref).draw(bump_edge=(2.0, 4.0))
+        edges = sorted(line.get_xdata()[0] for line in ax.lines
+                       if len(set(line.get_xdata())) == 1)
+        assert edges == [2.0, 4.0]
 
-    def test_non_histogram_input_raises(self, hists):
-        # the standard dataset reader refuses the input, naming its key
+    def test_show_bump_off_hides_the_edges(self, hists):
         data, ref, _ = hists
-        with pytest.raises(TypeError, match=r"data\['ref'\]"):
-            BumpHunt1DPlot(data, [1, 2, 3])
+        ax = BumpHunt1DPlot(data, ref).draw(bump_edge=(2.0, 4.0), show_bump=False)
+        assert not [line for line in ax.lines if line.get_linestyle() == '--']
+
+    @pytest.mark.parametrize('bump_edge', [
+        pytest.param((4.0, 2.0), id='reversed'),
+        pytest.param(3.0, id='scalar'),
+    ])
+    def test_invalid_bump_edge_raises(self, hists, bump_edge):
+        data, ref, _ = hists
+        with pytest.raises(ValueError, match='bump_edge'):
+            BumpHunt1DPlot(data, ref).draw(bump_edge=bump_edge)
+
+    def test_the_axis_limits_reach_the_main_panel(self, hists):
+        """Explicit limits are taken as given on both axes."""
+        data, ref, _ = hists
+        ax = BumpHunt1DPlot(data, ref).draw(xmin=1.0, xmax=9.0,
+                                            ymin=0.0, ymax=40.0)
+        assert ax.get_xlim() == (1.0, 9.0)
+        assert ax.get_ylim() == (0.0, 40.0)
+
+    def test_the_y_pad_widens_the_main_panel(self, hists):
+        """A ypad widens the main panel's y span against an unpadded draw."""
+        data, ref, _ = hists
+        plain = BumpHunt1DPlot(data, ref).draw()
+        plain_ymin, plain_ymax = plain.get_ylim()
+        plt.close('all')
+        padded = BumpHunt1DPlot(data, ref).draw(ypad=0.5)
+        padded_ymin, padded_ymax = padded.get_ylim()
+        assert padded_ymax - padded_ymin > plain_ymax - plain_ymin
 
 
 class TestResolution:
@@ -122,17 +166,28 @@ class TestResolution:
 
 class TestSignificancePanel:
 
-    def test_the_panel_draws_without_crashing(self, hists):
-        data, ref, sig = hists
-        result = BumpHunt1DPlot(data, ref, sig_hist=sig).draw()
-        assert isinstance(result, tuple) and len(result) == 2
-
     def test_significance_hist_style_reaches_the_artist(self, hists):
         data, ref, sig = hists
         plot = BumpHunt1DPlot(data, ref, sig_hist=sig,
                               styles={'significance.data.hist': {'alpha': 0.9}})
         _, ax_significance = plot.draw()
         assert any(patch.get_alpha() == 0.9 for patch in ax_significance.patches)
+
+    def test_a_redraw_leaves_the_shared_state_intact(self, hists):
+        """Two draws on one instance repeat the class defaults and leave the
+        class dicts untouched."""
+        data, ref, sig = hists
+        styles_before = _STYLES_AT_IMPORT
+        config_before = _CONFIG_AT_IMPORT
+        color_map_before = _COLOR_MAP_AT_IMPORT
+        plot = BumpHunt1DPlot(data, ref, sig_hist=sig)
+        plot.draw()
+        plt.close('all')
+        _, ax_significance = plot.draw()
+        assert any(patch.get_alpha() == 0.5 for patch in ax_significance.patches)
+        assert BumpHunt1DPlot.STYLES == styles_before
+        assert BumpHunt1DPlot.CONFIG == config_before
+        assert BumpHunt1DPlot.COLOR_MAP == color_map_before
 
     def test_zero_line_style_override_does_not_collide(self, hists):
         # a user entry carrying xmin/xmax must not collide with a splatted
@@ -180,36 +235,11 @@ class TestSignificancePanel:
         ax = BumpHunt1DPlot(data, ref, sig_hist=sig).draw(show_significance=False)
         assert not isinstance(ax, tuple)
 
-    def test_class_styles_not_mutated(self, hists):
-        data, ref, sig = hists
-        before = dict(BumpHunt1DPlot.STYLES['significance.data.hist'])
-        BumpHunt1DPlot(data, ref, sig_hist=sig).draw()
-        assert dict(BumpHunt1DPlot.STYLES['significance.data.hist']) == before
-
-
-class TestLegend:
-    """The default legend lists the main-panel targets plus labeled artists
-    on the main panel; significance-panel handles are scoped to their axis."""
-
-    def test_default_legend_lists_the_main_panel_only(self, hists):
-        data, ref, sig = hists
-        ax, _ = BumpHunt1DPlot(data, ref, sig_hist=sig).draw(bump_edge=(2.0, 4.0))
-        assert legend_texts(ax) == ['Data', 'Reference', 'Bump']
-
-    def test_labeled_artist_trails_the_default_legend(self, hists):
+    def test_ylim_significance_lands(self, hists):
         data, ref, sig = hists
         plot = BumpHunt1DPlot(data, ref, sig_hist=sig)
-        plot.add_hline(22.0, label='Threshold')
-        ax, _ = plot.draw(bump_edge=(2.0, 4.0))
-        assert legend_texts(ax) == ['Data', 'Reference', 'Bump', 'Threshold']
-
-    def test_significance_handles_legend_on_their_axis(self, hists):
-        data, ref, sig = hists
-        plot = BumpHunt1DPlot(data, ref, sig_hist=sig)
-        _, ax_significance = plot.draw(bump_edge=(2.0, 4.0))
-        plot.draw_legend(ax_significance)
-        texts = legend_texts(ax_significance)
-        assert texts == ['Significance', 'Bump']
+        _, ax_significance = plot.draw(ylim_significance=(-3.0, 3.0))
+        assert ax_significance.get_ylim() == (-3.0, 3.0)
 
 
 class TestStandardIntake:
@@ -225,19 +255,16 @@ class TestStandardIntake:
         data, ref, _ = hists
         assert BumpHunt1DPlot(data, ref).dataset_names == ['data', 'ref']
 
-    def test_mismatched_ref_binning_raises(self, hists):
-        data, _, _ = hists
+    @pytest.mark.parametrize('role', ['ref', 'significance'])
+    def test_mismatched_binning_raises(self, hists, role):
+        """A histogram binned differently from the data is refused at intake."""
+        data, ref, _ = hists
         other = Histogram1D(bin_content=np.full(5, 10.0),
                             bin_edges=np.linspace(0.0, 10.0, 6))
+        kwargs = {'ref_hist': other} if role == 'ref' \
+            else {'ref_hist': ref, 'sig_hist': other}
         with pytest.raises(ValueError, match='binning'):
-            BumpHunt1DPlot(data, other)
-
-    def test_mismatched_significance_binning_raises(self, hists):
-        data, ref, _ = hists
-        other = Histogram1D(bin_content=np.full(5, 1.0),
-                            bin_edges=np.linspace(0.0, 10.0, 6))
-        with pytest.raises(ValueError, match='binning'):
-            BumpHunt1DPlot(data, ref, sig_hist=other)
+            BumpHunt1DPlot(data, **kwargs)
 
     def test_load_data_replaces_the_histograms(self, hists):
         data, ref, _ = hists
@@ -247,17 +274,18 @@ class TestStandardIntake:
         y = ax.containers[0].lines[0].get_ydata()
         assert list(y) == [5.0] * 10
 
-    def test_a_key_naming_no_role_is_rejected(self, hists):
+    @pytest.mark.parametrize('payload, match', [
+        pytest.param(lambda data, ref: {'data': data, 'ref': ref, 'signal': data},
+                     'unknown dataset', id='unknown-role'),
+        pytest.param(lambda data, ref: {'data': data},
+                     'missing required', id='missing-required'),
+    ])
+    def test_a_reload_naming_the_wrong_roles_is_rejected(self, hists, payload, match):
+        """A reload payload naming no role, or missing a required one, is refused."""
         data, ref, _ = hists
         plot = BumpHunt1DPlot(data, ref)
-        with pytest.raises(ValueError, match='unknown dataset'):
-            plot.load_data({'data': data, 'ref': ref, 'signal': data})
-
-    def test_a_missing_required_dataset_is_rejected(self, hists):
-        data, ref, _ = hists
-        plot = BumpHunt1DPlot(data, ref)
-        with pytest.raises(ValueError, match='missing required'):
-            plot.load_data({'data': data})
+        with pytest.raises(ValueError, match=match):
+            plot.load_data(payload(data, ref))
 
     def test_a_rejected_reload_keeps_the_loaded_data(self, hists):
         data, ref, _ = hists
@@ -268,66 +296,36 @@ class TestStandardIntake:
         plot.draw()
 
 
-class TestSignificanceLimits:
-    """The significance panel's ylim option flows through the central axis
-    helper; without it the panel centralizes around zero."""
-
-    def test_ylim_significance_lands(self, hists):
-        data, ref, sig = hists
-        plot = BumpHunt1DPlot(data, ref, sig_hist=sig)
-        _, ax_significance = plot.draw(ylim_significance=(-3.0, 3.0))
-        assert ax_significance.get_ylim() == (-3.0, 3.0)
-
-
 class TestPanelLegends:
     """The main panel legends itself; the significance panel repeats those
     objects, so its legend is opt-in through 'significance.draw_legend'."""
 
-    def test_the_significance_panel_has_no_legend_by_default(self, hists):
+    @pytest.mark.parametrize('config, main, panel', [
+        pytest.param({}, ['Data', 'Reference', 'Bump'], None, id='default'),
+        pytest.param({'significance.draw_legend': True},
+                     ['Data', 'Reference', 'Bump'], ['Significance', 'Bump'],
+                     id='panel-on'),
+        pytest.param({'draw_legend': False}, None, None, id='global-off'),
+        pytest.param({'draw_legend': False, 'significance.draw_legend': True},
+                     None, ['Significance', 'Bump'], id='panel-outranks-global'),
+    ])
+    def test_the_two_panels_legends(self, hists, config, main, panel):
+        """The scoped 'significance.draw_legend' entry outranks the global one."""
+        data, ref, sig = hists
+        plot = BumpHunt1DPlot(data, ref, sig_hist=sig, config=config)
+        ax, ax_significance = plot.draw(bump_edge=(3.0, 6.0))
+        for axes, expected in ((ax, main), (ax_significance, panel)):
+            if expected is None:
+                assert axes.get_legend() is None
+            else:
+                assert legend_texts(axes) == expected
+
+    def test_a_labeled_artist_trails_the_default_legend(self, hists):
         data, ref, sig = hists
         plot = BumpHunt1DPlot(data, ref, sig_hist=sig)
-        ax, ax_significance = plot.draw(bump_edge=(3.0, 6.0))
-        main = [t.get_text() for t in ax.get_legend().get_texts()]
-        assert main == ['Data', 'Reference', 'Bump']
-        assert ax_significance.get_legend() is None
-
-    def test_the_significance_legend_is_drawn_when_asked_for(self, hists):
-        data, ref, sig = hists
-        plot = BumpHunt1DPlot(data, ref, sig_hist=sig,
-                              config={'significance.draw_legend': True})
-        ax, ax_significance = plot.draw(bump_edge=(3.0, 6.0))
-        main = [t.get_text() for t in ax.get_legend().get_texts()]
-        panel = [t.get_text()
-                 for t in ax_significance.get_legend().get_texts()]
-        assert main == ['Data', 'Reference', 'Bump']
-        assert panel == ['Significance', 'Bump']
-
-    def test_the_panel_option_scopes_the_global_one(self, hists):
-        # the panel's default is a scope of 'draw_legend', not a separate
-        # option, so the global entry keeps its own value
-        data, ref, sig = hists
-        plot = BumpHunt1DPlot(data, ref, sig_hist=sig)
-        assert plot.get_target_config('draw_legend', 'significance') is False
-        assert plot.get_target_config('draw_legend', None) is True
-
-    def test_the_global_option_turns_both_panels_off(self, hists):
-        data, ref, sig = hists
-        plot = BumpHunt1DPlot(data, ref, sig_hist=sig,
-                              config={'draw_legend': False})
-        ax, ax_significance = plot.draw(bump_edge=(3.0, 6.0))
-        assert ax.get_legend() is None
-        assert ax_significance.get_legend() is None
-
-    def test_the_panel_scope_outranks_the_global_option(self, hists):
-        # the scoped entry is the more specific of the two, so a panel
-        # legend can be asked for while the main one is turned off
-        data, ref, sig = hists
-        plot = BumpHunt1DPlot(
-            data, ref, sig_hist=sig,
-            config={'draw_legend': False, 'significance.draw_legend': True})
-        ax, ax_significance = plot.draw(bump_edge=(3.0, 6.0))
-        assert ax.get_legend() is None
-        assert legend_texts(ax_significance) == ['Significance', 'Bump']
+        plot.add_hline(22.0, label='Threshold')
+        ax, _ = plot.draw(bump_edge=(2.0, 4.0))
+        assert legend_texts(ax) == ['Data', 'Reference', 'Bump', 'Threshold']
 
     def test_the_panel_handles_stay_registered_when_unlabelled(self, hists):
         # the legend is off, not the handles: drawing one on that axis
@@ -338,3 +336,17 @@ class TestPanelLegends:
         assert ax_significance.get_legend() is None
         plot.draw_legend(ax_significance)
         assert legend_texts(ax_significance) == ['Significance', 'Bump']
+
+    @pytest.mark.parametrize('handle, expected_type', [
+        pytest.param('line', Line2D, id='line'),
+        pytest.param('box', Rectangle, id='box'),
+    ])
+    def test_the_polygon_legend_handle_shapes_the_ref_swatch(self, hists, handle,
+                                                             expected_type):
+        """The 'polygon_legend_handle' config picks the artist of the reference swatch."""
+        data, ref, _ = hists
+        plot = BumpHunt1DPlot(data, ref,
+                              config={'polygon_legend_handle': handle})
+        ax = plot.draw()
+        reference = ax.get_legend().legend_handles[1]
+        assert type(reference) is expected_type

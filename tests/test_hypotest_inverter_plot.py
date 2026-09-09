@@ -44,6 +44,34 @@ def _bands(ax):
     return [c for c in ax.collections if len(c.get_facecolor())]
 
 
+@pytest.fixture
+def result():
+    return _container(mu=np.linspace(0.5, 2.0, 4),
+                      cls=np.linspace(0.5, 0.05, 4))
+
+
+def cl_line(ax):
+    # the threshold line is the only horizontal two-point line on the axes
+    for line in ax.lines:
+        ydata = np.asarray(line.get_ydata())
+        if ydata.size == 2 and ydata[0] == ydata[1]:
+            return line
+    raise AssertionError('no CL threshold line found')
+
+
+class TestPlotIntake:
+    """The plot takes the container or the native result, reading the
+    native one through from_result at intake."""
+
+    def test_both_intakes_hold_the_same_scan(self):
+        from tests.test_hypotest_inverter_data import make_result
+        result = make_result()
+        from_native = HypoTestInverterPlot(result)
+        from_container = HypoTestInverterPlot(
+            HypoTestInverterData.from_result(make_result()))
+        assert from_native.data == from_container.data
+
+
 class TestSigmaBandStyles:
     """The band draw sites resolve against their targets, so the domain
     cascade and the color/label maps reach them."""
@@ -72,6 +100,21 @@ class TestSigmaBandStyles:
         assert to_hex(bands[0].get_facecolor()[0]) == '#ff0000'
         assert to_hex(bands[1].get_facecolor()[0]) == '#4ad9d9'
 
+    @pytest.mark.parametrize('nsig, expected', [
+        pytest.param(2, [r'Expected CLs $\pm 2\sigma$',
+                         r'Expected CLs $\pm 1\sigma$'], id='two'),
+        pytest.param(1, [r'Expected CLs $\pm 1\sigma$'], id='one'),
+        pytest.param(0, [], id='none'),
+    ])
+    def test_nsig_selects_the_drawn_bands(self, nsig, expected):
+        ax = _make_plot().draw(nsig=nsig)
+        assert [band.get_label() for band in _bands(ax)] == expected
+
+    @pytest.mark.parametrize('nsig', [-1, 3])
+    def test_an_out_of_range_nsig_is_refused(self, nsig):
+        with pytest.raises(ValueError, match='nsig must be between 0 and 2'):
+            _make_plot().draw(nsig=nsig)
+
 
 class TestExpectedDistributionMissing:
     """A result whose scan points carry no expected p-value distribution
@@ -86,71 +129,88 @@ class TestExpectedDistributionMissing:
         assert 'Observed CLs' in labels
         assert not any('Expected' in label for label in labels)
 
-    def test_draw_with_expected_registers_the_bands(self):
-        data = _container(mu=np.linspace(0, 2, 5),
-                          cls=np.linspace(0.5, 0.01, 5))
-        ax = HypoTestInverterPlot(data).draw()
-        labels = legend_texts(ax)
-        assert 'Expected CLs Median' in labels
-        assert r'Expected CLs $\pm 2\sigma$' in labels
 
+class TestDrawToggles:
 
-@pytest.fixture
-def result():
-    return _container(mu=np.linspace(0.5, 2.0, 4),
-                      cls=np.linspace(0.5, 0.05, 4))
+    @pytest.mark.parametrize('draw_kwargs, expected', [
+        pytest.param({}, ['Observed CLs', 'Observed CLb', 'Observed CLs+b',
+                          'Expected CLs Median',
+                          r'Expected CLs $\pm 1\sigma$',
+                          r'Expected CLs $\pm 2\sigma$'], id='defaults'),
+        pytest.param({'draw_CLb': False, 'draw_CLsplusb': False},
+                     ['Observed CLs', 'Expected CLs Median',
+                      r'Expected CLs $\pm 1\sigma$',
+                      r'Expected CLs $\pm 2\sigma$'], id='cls-only'),
+        pytest.param({'draw_observed': False},
+                     ['Expected CLs Median',
+                      r'Expected CLs $\pm 1\sigma$',
+                      r'Expected CLs $\pm 2\sigma$'], id='no-observed'),
+    ])
+    def test_the_legend_lists_the_drawn_curves(self, result, draw_kwargs,
+                                               expected):
+        ax = HypoTestInverterPlot(result).draw(**draw_kwargs)
+        assert legend_texts(ax) == expected
 
+    def test_legend_order_overrides_the_class_order(self, result):
+        ax = HypoTestInverterPlot(result).draw(legend_order=['1sigma', 'CLs'])
+        assert legend_texts(ax) == [r'Expected CLs $\pm 1\sigma$',
+                                    'Observed CLs']
 
-def cl_line(ax):
-    # the threshold line is the only horizontal two-point line on the axes
-    for line in ax.lines:
-        ydata = np.asarray(line.get_ydata())
-        if ydata.size == 2 and ydata[0] == ydata[1]:
-            return line
-    raise AssertionError('no CL threshold line found')
+    def test_draw_cl_off_removes_the_threshold_line(self, result):
+        ax = HypoTestInverterPlot(result).draw(draw_CL=False)
+        with pytest.raises(AssertionError, match='no CL threshold line'):
+            cl_line(ax)
 
 
 class TestDeclaredDefaults:
+    """The axis labels and limits come from the draw signature and the scan
+    range; the draw parameters override them."""
 
-    def test_axis_labels_default_from_the_signature(self, result):
-        ax = HypoTestInverterPlot(result).draw()
-        assert ax.get_xlabel() == r'$\mu$'
-        assert ax.get_ylabel() == 'p value'
-
-    def test_cl_line_defaults(self, result):
-        line = cl_line(HypoTestInverterPlot(result).draw())
-        assert line.get_ydata()[0] == pytest.approx(0.05)
-        assert line.get_color() == 'r'
-        assert line.get_linestyle() == '-'
-        assert line.get_linewidth() == 1
-
-    def test_axis_limits_default_to_the_scan_range(self, result):
-        ax = HypoTestInverterPlot(result).draw()
-        assert ax.get_xlim() == (0.5, 2.0)
-        assert ax.get_ylim() == (-0.01, 0.55)
+    @pytest.mark.parametrize('draw_kwargs, xlabel, ylabel, xlim, ylim', [
+        pytest.param({}, r'$\mu$', 'p value', (0.5, 2.0), (-0.01, 0.55),
+                     id='declared-defaults'),
+        pytest.param({'xlabel': 'mu', 'ylabel': 'pv', 'xmin': 0.0,
+                      'xmax': 3.0, 'ymin': -0.05, 'ymax': 1.0},
+                     'mu', 'pv', (0.0, 3.0), (-0.05, 1.0), id='overridden'),
+    ])
+    def test_the_axis_labels_and_limits(self, result, draw_kwargs, xlabel,
+                                        ylabel, xlim, ylim):
+        ax = HypoTestInverterPlot(result).draw(**draw_kwargs)
+        assert ax.get_xlabel() == xlabel
+        assert ax.get_ylabel() == ylabel
+        assert ax.get_xlim() == xlim
+        assert ax.get_ylim() == ylim
 
 
-class TestOverrides:
+def _threshold_set_after_construction(result):
+    plot = HypoTestInverterPlot(result)
+    plot.config['cl_threshold'] = 0.1
+    return plot
 
-    def test_draw_parameters_override_labels_and_limits(self, result):
-        ax = HypoTestInverterPlot(result).draw(
-            xlabel='mu', ylabel='pv', xmin=0.0, xmax=3.0, ymin=-0.05, ymax=1.0)
-        assert ax.get_xlabel() == 'mu'
-        assert ax.get_ylabel() == 'pv'
-        assert ax.get_xlim() == (0.0, 3.0)
-        assert ax.get_ylim() == (-0.05, 1.0)
 
-    def test_cl_line_styles_come_from_the_styles_entry(self, result):
-        plot = HypoTestInverterPlot(
-            result, styles={'cl_line': {'color': 'blue', 'linewidth': 2}})
-        line = cl_line(plot.draw())
-        assert line.get_color() == 'blue'
-        assert line.get_linewidth() == 2
+class TestCLLine:
+
+    @pytest.mark.parametrize('build, y, color, linewidth', [
+        pytest.param(lambda result: HypoTestInverterPlot(result),
+                     0.05, 'r', 1, id='class-defaults'),
+        pytest.param(
+            lambda result: HypoTestInverterPlot(
+                result, styles={'cl_line': {'color': 'blue',
+                                            'linewidth': 2}}),
+            0.05, 'blue', 2, id='styles-entry'),
+        pytest.param(
+            lambda result: HypoTestInverterPlot(
+                result, config={'cl_threshold': 0.1}),
+            0.1, 'r', 1, id='config-threshold'),
+        # the option is read at draw time, so an assignment made after
+        # construction reaches the line too
+        pytest.param(_threshold_set_after_construction, 0.1, 'r', 1,
+                     id='runtime-config-threshold'),
+    ])
+    def test_the_threshold_line(self, result, build, y, color, linewidth):
+        line = cl_line(build(result).draw())
+        assert line.get_ydata()[0] == pytest.approx(y)
+        assert line.get_color() == color
+        assert line.get_linewidth() == linewidth
         # unset keys keep the class defaults
         assert line.get_linestyle() == '-'
-
-    def test_cl_threshold_comes_from_the_config(self, result):
-        plot = HypoTestInverterPlot(result)
-        plot.config['cl_threshold'] = 0.1
-        line = cl_line(plot.draw())
-        assert line.get_ydata()[0] == pytest.approx(0.1)

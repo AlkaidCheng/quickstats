@@ -16,6 +16,8 @@ from matplotlib.colors import is_color_like, to_hex, to_rgb
 from matplotlib.lines import Line2D
 from matplotlib.container import BarContainer, ErrorbarContainer
 
+from quickstats.concepts import Histogram1D
+from quickstats.maths.histograms import HistComparisonMode
 from quickstats.plots import PdfDistributionPlot
 from quickstats.plots.core import ErrorDisplayFormat
 from quickstats.plots.pdf_distribution_plot import PdfPlotType
@@ -198,7 +200,8 @@ class TestPdfDistributionPlot:
         assert legend_texts(ax) == ['A', 'A (masked)']
 
     def test_a_blind_condition_reaches_the_comparison_panel(self, gauss):
-        """The comparison panel compares the sideband points only."""
+        """The comparison panel leaves out the bins masked on either side:
+        each dataset is masked by its own values."""
         x, y = gauss
         plot = PdfDistributionPlot(
             {'A': {'x': x, 'y': y, 'yerr': 0.1 * np.ones_like(y)},
@@ -207,7 +210,8 @@ class TestPdfDistributionPlot:
             mask_condition=lambda x, y: y > 1.0,
             comparison_options={'components': {'reference': 'A', 'target': 'B'}})
         drawn = ax_cmp.containers[0].lines[0].get_xdata()
-        assert drawn == pytest.approx(x[~(y > 1.0)])
+        masked_either = (y > 1.0) | (y * 1.02 > 1.0)
+        assert drawn == pytest.approx(x[~masked_either], abs=1e-6)
 
     # ------------------------------------------------------------- error band
 
@@ -323,11 +327,34 @@ class TestModernizationFixes:
         ax = _make(x, y).draw(plot_type='HIST')
         assert isinstance(ax.containers[0], BarContainer)
 
+    @pytest.mark.parametrize('mode, ylabel', [
+        ('ratio', 'Fit / Data'),
+        ('difference', 'Fit - Data'),
+        ('diff', 'Fit - Data'),
+        (HistComparisonMode.DIFFERENCE, 'Fit - Data'),
+    ], ids=['ratio', 'difference', 'diff-alias', 'enum'])
+    def test_the_comparison_mode_forms(self, mode, ylabel):
+        """The comparison mode is a HistComparisonMode or its name, with
+        'diff' accepted for 'difference'; the panel label follows it."""
+        x = np.linspace(0, 10, 40)
+        plot = PdfDistributionPlot({'A': {'x': x, 'y': x + 1}, 'B': {'x': x, 'y': 2 * x + 2}})
+        _, ax_cmp = plot.draw(comparison_options={
+            'components': {'reference': 'A', 'target': 'B'}, 'mode': mode})
+        assert ax_cmp.get_ylabel() == ylabel
+
+    def test_an_unknown_comparison_mode_raises(self):
+        x = np.linspace(0, 10, 40)
+        plot = PdfDistributionPlot({'A': {'x': x, 'y': x + 1}, 'B': {'x': x, 'y': 2 * x + 2}})
+        with pytest.raises(ValueError, match='HistComparisonMode'):
+            plot.draw(comparison_options={
+                'components': {'reference': 'A', 'target': 'B'}, 'mode': 'residual'})
+
     def test_all_zero_comparison_raises_clearly(self):
         x = np.linspace(0, 10, 40)
         y = np.exp(-(x - 5) ** 2 / 2) + 0.5
-        plot = PdfDistributionPlot({'A': {'x': x, 'y': y},
-                                    'B': {'x': x, 'y': np.zeros_like(x)}})
+        # an all-zero reference gives no finite ratio anywhere
+        plot = PdfDistributionPlot({'A': {'x': x, 'y': np.zeros_like(x)},
+                                    'B': {'x': x, 'y': y}})
         with pytest.raises(ValueError, match='no bins to compare'):
             plot.draw(comparison_options={'components': [{'reference': 'A', 'target': 'B'}]})
 
@@ -659,6 +686,70 @@ class TestReferenceLineConfig:
         or comparison-scoped, turns it off."""
         lines = self._horizontal_lines(self._ratio_axis(**ctor_kwargs))
         assert bool(lines) is drawn
+
+
+class TestCallableComparisonMode:
+    """A callable comparison mode is Histogram1D.compare's: a function of the
+    target and reference histograms returning the comparison histogram. The
+    reference line sits where the mode maps the reference onto itself, when
+    that is a constant."""
+
+    @staticmethod
+    def _panel(mode, **ctor_kw):
+        x = np.linspace(0, 10, 21)
+        plot = PdfDistributionPlot(
+            {'A': {'x': x, 'y': np.exp(-x / 3) * 100 + 1},
+             'B': {'x': x, 'y': np.exp(-x / 5) * 80 + 1}}, **ctor_kw)
+        _, ax_cmp = plot.draw(comparison_options={
+            'components': [{'reference': 'A', 'target': 'B'}], 'mode': mode})
+        return plot, ax_cmp
+
+    @staticmethod
+    def _reference_lines(ax):
+        return [line.get_ydata()[0] for line in ax.lines
+                if len(set(np.asarray(line.get_ydata()))) == 1 and len(line.get_xdata()) == 2]
+
+    def test_the_values_and_the_reference_line_of_a_relative_difference(self):
+        plot, ax_cmp = self._panel(lambda t, r: (t - r) / r)
+        a, b = plot.data['A']['y'], plot.data['B']['y']
+        drawn = ax_cmp.containers[0].lines[0].get_ydata()
+        assert drawn == pytest.approx((b - a) / a)
+        assert self._reference_lines(ax_cmp) == [0.0]
+        assert ax_cmp.get_ylabel() == ''
+
+    def test_a_scaled_ratio_puts_the_reference_line_at_its_constant(self):
+        _, ax_cmp = self._panel(lambda t, r: 100 * t / r)
+        assert self._reference_lines(ax_cmp) == [100.0]
+
+    def test_no_reference_line_when_the_mode_gives_no_constant(self):
+        _, ax_cmp = self._panel(lambda t, r: t - 0.5 * r)
+        assert self._reference_lines(ax_cmp) == []
+
+    def test_the_errors_are_those_of_the_returned_histogram(self):
+        x = np.linspace(0, 10, 21)
+        data = {'A': {'x': x, 'y': x + 1, 'yerr': np.ones_like(x)},
+                'B': {'x': x, 'y': 2 * x + 2, 'yerr': np.ones_like(x)}}
+        component = {'components': [{'reference': 'A', 'target': 'B'}]}
+        _, ax_cmp = PdfDistributionPlot(data).draw(
+            comparison_options=dict(component, mode=lambda t, r: t / r))
+        assert ax_cmp.containers[0].has_yerr
+        without = lambda t, r: Histogram1D(bin_content=t.bin_content / r.bin_content,  # noqa: E731
+                                           bin_edges=t.bin_edges, bin_errors=None)
+        _, ax_cmp = PdfDistributionPlot(data).draw(
+            comparison_options=dict(component, mode=without))
+        assert not ax_cmp.containers[0].has_yerr
+
+    def test_a_callable_must_return_a_histogram(self):
+        with pytest.raises(TypeError, match='must return a Histogram1D'):
+            self._panel(lambda t, r: t.bin_content / r.bin_content)
+
+    def test_non_finite_values_are_left_out(self):
+        def clipped(t, r):
+            content = np.where(t.bin_content > 40, np.nan, t.bin_content / r.bin_content)
+            return Histogram1D(bin_content=content, bin_edges=t.bin_edges, bin_errors=None)
+        _, ax_cmp = self._panel(clipped)
+        drawn = ax_cmp.containers[0].lines[0]
+        assert np.all(np.isfinite(drawn.get_ydata())) and len(drawn.get_xdata()) < 21
 
 
 class TestComparisonComponentOptions:

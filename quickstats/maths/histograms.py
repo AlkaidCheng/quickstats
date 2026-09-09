@@ -32,6 +32,7 @@ class BinError(HistogramError):
     pass
 
 class HistComparisonMode(DescriptiveEnum):
+    __aliases__ = {"diff": "DIFFERENCE"}
     RATIO      = (0, "Ratio of data (target / reference)")
     DIFFERENCE = (1, "Difference of data (target - reference)")
 

@@ -173,14 +173,16 @@ class TestHistogramDraw:
                            match='Invalid option "bar" for enum class "PlotFormat"'):
             plot.draw()
 
-    def test_a_difference_comparison_subtracts(self):
-        """A difference comparison subtracts its reference where the default divides."""
+    @pytest.mark.parametrize('mode', ['difference', 'diff'])
+    def test_a_difference_comparison_subtracts(self, mode):
+        """A difference comparison, by name or by its 'diff' alias, subtracts
+        its reference where the default divides."""
         def datasets():
             return {'A': _hist(np.full(10, 10.0)), 'B': _hist(np.full(10, 12.0))}
 
         component = {'reference': 'A', 'target': 'B'}
         plot = HistogramPlot(datasets())
-        _, ax_ratio = plot.draw(comparison_options={'mode': 'difference',
+        _, ax_ratio = plot.draw(comparison_options={'mode': mode,
                                                     'components': [component]})
         assert plot.histograms['comparison_A_B'].bin_content == pytest.approx([2.0] * 10)
         assert ax_ratio.get_ylabel() == 'Difference'

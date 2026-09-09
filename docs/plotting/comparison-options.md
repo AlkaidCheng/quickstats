@@ -27,7 +27,7 @@ is compared and how it looks:
 | key | meaning |
 | --- | --- |
 | `reference`, `target` | (required) the datasets compared; the panel shows the target against the reference |
-| `mode` | `'ratio'` (target / reference, the default) or `'difference'` (target - reference); the panel's reference line and default label follow the top-level mode |
+| `mode` | `'ratio'` (target / reference, the default) or `'difference'` (target - reference), or on `PdfDistributionPlot` a callable `f(target, reference)` of the two `Histogram1D` objects; the panel's reference line and default label follow the top-level mode |
 | `plot_format`, `error_format` | how the component and its errors are drawn |
 | `styles`, `error_styles` | artist options of the component and its error decoration |
 | `compare_keys`, `ignore_index` | `UpperLimitBenchmarkPlot` only, see the per-class notes |
@@ -102,6 +102,12 @@ plot = HistogramPlot(data, styles={'reference_line': {'color': 'red'}})
   target, and an explicit `'error_format': None` draws the component without
   error decoration. The default `ylabel` is `'Fit / Data'` or
   `'Fit - Data'`; of the top-level keys only `mode` and `ylabel` apply.
+  The comparison is `Histogram1D.compare`, so a callable `mode` receives
+  the target and reference as `Histogram1D` objects and returns the
+  comparison histogram, whose errors are drawn; the reference line sits at
+  the value the mode gives for the reference compared with itself when that
+  is a constant (`lambda t, r: (t - r) / r` puts it at 0), and is not drawn
+  otherwise, nor is a default `ylabel` set.
 - `UpperLimitBenchmarkPlot`: a component compares the limit values of two
   datasets per benchmark, over the draw's `benchmarks=` selection; its keys
   are `reference`, `target`, `mode`, `compare_keys` (which limit curves,

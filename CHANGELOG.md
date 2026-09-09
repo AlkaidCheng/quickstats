@@ -297,6 +297,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Histogram1D division propagates the ratio error with the square of the denominator, not its fourth power; the error bars of every ratio comparison panel were too small by the square of the reference content. (!660)
 - The vertical statistical annotations of General1DPlot (AverageLineV, StdBandV) are computed from the x column they measure instead of the y column. (!651)
 - TwoAxis1DPlot registers each column's statistical annotations under that column, so annotating more than one column no longer fails with a duplicate legend entry. (!651)
 - TwoAxis1DPlot draws the shared x-axis label once, on the axes owning the x axis, instead of a second copy off the canvas. (!651)

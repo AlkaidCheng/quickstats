@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Histogram1D.comparison_reference_value gives the constant a comparison mode yields for the histogram compared with itself, or None. (!661)
 - MaskedSeries draws a series of points split by a mask condition into its visible and masked runs, as a curve, bars or error bars. (!658)
 - An offset_error option on TwoAxis1DPlot.draw, reading the error columns as offsets from the drawn values. (!651)
 - construct_categorized_pdf_dataset takes pdf_name and data_name for the categorized pdf and dataset it builds. (!642)
@@ -86,6 +87,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The comparison mode of PdfDistributionPlot accepts HistComparisonMode values and names, and the enum parses diff as an alias of difference. (!661)
+- The comparison panel of PdfDistributionPlot is computed by Histogram1D.compare, so its mode also takes a callable f(target, reference) of the two histograms, with the reference line drawn at the constant the mode gives for the reference compared with itself. (!661)
 - PdfDistributionPlot.draw masks by mask_condition, a range or a predicate f(x, y) as on the histogram plots, in place of blind_range. (!659)
 - The plotting design notes and the color and label lookup docstrings state the depth-first scope order and the current comparison-panel and forest-plot contracts. (!636)
 - DataModelingPlot kind-wide styles and configuration use the `DATA`, `MODEL`, and `COMPARISON` scopes; `DATA.*` / `MODEL.*` style scopes and `BINNED.*` / `ANALYTIC.*` configuration scopes no longer apply. (!631)

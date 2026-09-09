@@ -157,15 +157,19 @@ def bkg_histogram1d():
     return h
 
 
+@pytest.fixture(scope="module")
+def fitted_gauss():
+    """A fitted Gaussian as (the DataModelling instance, the object fit returned)."""
+    dm = _make_gauss_dm()
+    result = dm.fit(_gauss_samples)
+    return dm, result
+
+
 # ---------------------------------------------------------------------------
 # Section 1 — Model input variants
 # ---------------------------------------------------------------------------
 
 class TestModelInputVariants:
-
-    def test_string_model_name(self):
-        dm = _make_gauss_dm(model="Gaussian")
-        _assert_fit_success(dm.fit(_gauss_samples))
 
     def test_analytic_model_instance(self):
         model = GaussianModel(
@@ -292,11 +296,6 @@ class TestDataSourceVariants:
 # ---------------------------------------------------------------------------
 
 class TestFitRangeVariants:
-
-    def test_single_range(self):
-        _assert_fit_success(
-            _make_gauss_dm(fit_range=(_OBS_LO, _OBS_HI)).fit(_gauss_samples)
-        )
 
     def test_single_range_subset(self):
         dm = DataModelling(
@@ -454,42 +453,35 @@ class TestFitOptions:
         assert abs(dm.parameters["mean"].value - first_mean) < 0.05
 
 
-
 # ---------------------------------------------------------------------------
 # Section 5 — Fit result sanity checks
 # ---------------------------------------------------------------------------
 
 class TestFitResultSanity:
 
-    def test_gaussian_mean_near_truth(self):
-        dm = _make_gauss_dm()
-        dm.fit(_gauss_samples)
+    def test_gaussian_mean_near_truth(self, fitted_gauss):
+        dm, _ = fitted_gauss
         assert abs(dm.result.parameters["mean"].value - _GAUSS_MU) < 0.02
 
-    def test_gaussian_sigma_near_truth(self):
-        dm = _make_gauss_dm()
-        dm.fit(_gauss_samples)
+    def test_gaussian_sigma_near_truth(self, fitted_gauss):
+        dm, _ = fitted_gauss
         assert abs(dm.result.parameters["sigma"].value - _GAUSS_SIGMA) < 0.01
 
-    def test_chi2_reasonable_for_good_model(self):
-        dm = _make_gauss_dm()
-        dm.fit(_gauss_samples)
+    def test_chi2_reasonable_for_good_model(self, fitted_gauss):
+        dm, _ = fitted_gauss
         _assert_chi2_reasonable(dm.result, max_chi2_per_ndf=2.5)
 
-    def test_fit_stats_keys_present(self):
-        dm = _make_gauss_dm()
-        dm.fit(_gauss_samples)
+    def test_fit_stats_keys_present(self, fitted_gauss):
+        dm, _ = fitted_gauss
         for key in ("chi2/ndf", "chi2", "ndf", "pvalue", "nbins", "n_float_params"):
             assert key in dm.result.stats, f"Missing key '{key}' in fit stats"
 
-    def test_result_stored_on_dm(self):
-        dm = _make_gauss_dm()
-        result = dm.fit(_gauss_samples)
+    def test_result_stored_on_dm(self, fitted_gauss):
+        dm, result = fitted_gauss
         assert dm.result is result
 
-    def test_pvalue_in_range(self):
-        dm = _make_gauss_dm()
-        dm.fit(_gauss_samples)
+    def test_pvalue_in_range(self, fitted_gauss):
+        dm, _ = fitted_gauss
         pval = dm.result.stats["pvalue"]
         assert np.isfinite(pval)
         assert 0.0 <= pval <= 1.0
@@ -538,50 +530,43 @@ class TestCreateDataSourceDispatch:
 
 class TestCreateHistogram:
 
-    def test_returns_histogram1d(self):
-        dm = _make_gauss_dm()
-        dm.fit(_gauss_samples)
+    def test_returns_histogram1d(self, fitted_gauss):
+        dm, _ = fitted_gauss
         assert isinstance(dm.create_histogram(), Histogram1D)
 
-    def test_histogram_is_model(self):
+    def test_histogram_is_model(self, fitted_gauss):
         """create_histogram returns a model histogram with no bin errors."""
-        dm = _make_gauss_dm()
-        dm.fit(_gauss_samples)
+        dm, _ = fitted_gauss
         assert dm.create_histogram().bin_errors is None
 
-    def test_histogram_nbins_matches_observable(self):
-        dm = _make_gauss_dm()
-        dm.fit(_gauss_samples)
+    def test_histogram_nbins_matches_observable(self, fitted_gauss):
+        dm, _ = fitted_gauss
         assert dm.create_histogram().nbins == _NBINS
 
-    def test_histogram_content_positive_at_peak(self):
-        dm = _make_gauss_dm()
-        dm.fit(_gauss_samples)
+    def test_histogram_content_positive_at_peak(self, fitted_gauss):
+        dm, _ = fitted_gauss
         h = dm.create_histogram()
         peak = (h.bin_centers > 0.4) & (h.bin_centers < 0.6)
         assert np.all(h.bin_content[peak] > 0)
 
-    def test_histogram_custom_binning_nbins(self):
+    def test_histogram_custom_binning_nbins(self, fitted_gauss):
         """Passing a Binning with different nbins is respected."""
-        dm = _make_gauss_dm()
-        dm.fit(_gauss_samples)
+        dm, _ = fitted_gauss
         h = dm.create_histogram(binning=Binning(50, (_OBS_LO, _OBS_HI)))
         assert h.nbins == 50
 
-    def test_histogram_custom_binning_edges(self):
+    def test_histogram_custom_binning_edges(self, fitted_gauss):
         """Passing explicit bin edges is respected."""
-        dm = _make_gauss_dm()
-        dm.fit(_gauss_samples)
+        dm, _ = fitted_gauss
         edges = np.linspace(0.3, 0.7, 11)
         h = dm.create_histogram(binning=edges)
         assert h.nbins == 10
         assert h.bin_edges[0]  == pytest.approx(0.3)
         assert h.bin_edges[-1] == pytest.approx(0.7)
 
-    def test_histogram_default_uses_observable_binning(self):
+    def test_histogram_default_uses_observable_binning(self, fitted_gauss):
         """No binning argument → uses the observable's own nbins and range."""
-        dm = _make_gauss_dm()
-        dm.fit(_gauss_samples)
+        dm, _ = fitted_gauss
         h = dm.create_histogram()
         assert h.bin_edges[0]  == pytest.approx(_OBS_LO)
         assert h.bin_edges[-1] == pytest.approx(_OBS_HI)

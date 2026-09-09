@@ -23,6 +23,8 @@ _UNIFORM_NBINS  = 10
 _UNIFORM_LO     = 0.0
 _UNIFORM_HI     = 1.0
 _NONUNIFORM_EDGES = np.array([0.0, 0.1, 0.3, 0.6, 1.0])
+_WEIGHT         = 2.0
+_NAMED_BINNING  = "test_named_binning"
 
 
 # ---------------------------------------------------------------------------
@@ -34,14 +36,14 @@ def rng() -> np.random.Generator:
     return np.random.default_rng(_SEED)
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def x_obs() -> "ROOT.RooRealVar":
     x = ROOT.RooRealVar("x_ds", "x", 0.5, _UNIFORM_LO, _UNIFORM_HI)
     ROOT.SetOwnership(x, False)
     return x
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def x_obs_2d() -> tuple["ROOT.RooRealVar", "ROOT.RooRealVar"]:
     x = ROOT.RooRealVar("x_2d_ds", "x", 0.5, _UNIFORM_LO, _UNIFORM_HI)
     y = ROOT.RooRealVar("y_2d_ds", "y", 0.5, _UNIFORM_LO, _UNIFORM_HI)
@@ -50,7 +52,7 @@ def x_obs_2d() -> tuple["ROOT.RooRealVar", "ROOT.RooRealVar"]:
     return x, y
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def dataset_1d(x_obs, rng) -> "ROOT.RooDataSet":
     data_points = rng.uniform(_UNIFORM_LO, _UNIFORM_HI, _N_EVENTS)
     ds = ROOT.RooDataSet.from_numpy(
@@ -59,7 +61,7 @@ def dataset_1d(x_obs, rng) -> "ROOT.RooDataSet":
     return ds
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def dataset_2d(x_obs_2d, rng) -> "ROOT.RooDataSet":
     x, y = x_obs_2d
     data = {
@@ -67,6 +69,19 @@ def dataset_2d(x_obs_2d, rng) -> "ROOT.RooDataSet":
         "y_2d_ds": rng.uniform(_UNIFORM_LO, _UNIFORM_HI, _N_EVENTS),
     }
     ds = ROOT.RooDataSet.from_numpy(data, ROOT.RooArgSet(x, y))
+    return ds
+
+
+@pytest.fixture
+def weighted_dataset_1d(x_obs, rng) -> "ROOT.RooDataSet":
+    """A dataset whose every entry carries a weight of two."""
+    weight = ROOT.RooRealVar("w_ds", "w", 1.0, 0.0, 10.0)
+    ROOT.SetOwnership(weight, False)
+    variables = ROOT.RooArgSet(x_obs, weight)
+    ds = ROOT.RooDataSet("wds", "wds", variables, ROOT.RooFit.WeightVar(weight))
+    for value in rng.uniform(_UNIFORM_LO, _UNIFORM_HI, _N_EVENTS):
+        x_obs.setVal(float(value))
+        ds.add(ROOT.RooArgSet(x_obs), _WEIGHT)
     return ds
 
 
@@ -80,13 +95,13 @@ def nonuniform_binning() -> Binning:
     return Binning(_NONUNIFORM_EDGES)
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def named_binning(x_obs, nonuniform_binning) -> str:
     """Register a named binning on x_obs and return its name."""
     from quickstats.interface.root.RooAbsBinning import RooAbsBinning
     rbinning = RooAbsBinning.create(nonuniform_binning)
-    x_obs.setBinning(rbinning, "test_named_binning")
-    return "test_named_binning"
+    x_obs.setBinning(rbinning, _NAMED_BINNING)
+    return _NAMED_BINNING
 
 
 # ---------------------------------------------------------------------------
@@ -113,6 +128,14 @@ def _total_entries(dh: "ROOT.RooDataHist") -> float:
 class TestToRooDataHistNoBinning:
     """binning=None delegates to binnedClone with the observable's default binning."""
 
+    NAMING_SPECS = [
+        pytest.param({}, None, None, id="defaults_to_the_dataset_name"),
+        pytest.param({"name": "myname", "title": "mytitle"}, "myname", "mytitle",
+                     id="explicit_name_and_title"),
+        pytest.param({"name": "onlyname"}, "onlyname", "onlyname",
+                     id="title_defaults_to_name"),
+    ]
+
     def test_returns_roo_datahist(self, dataset_1d):
         from quickstats.interface.root.RooDataSet import RooDataSet
         dh = RooDataSet.to_RooDataHist(dataset_1d)
@@ -123,34 +146,34 @@ class TestToRooDataHistNoBinning:
         dh = RooDataSet.to_RooDataHist(dataset_1d)
         assert _total_entries(dh) == pytest.approx(dataset_1d.sumEntries())
 
-    def test_default_name(self, dataset_1d):
+    @pytest.mark.parametrize("kwargs, expected_name, expected_title", NAMING_SPECS)
+    def test_naming(self, dataset_1d, kwargs, expected_name, expected_title):
+        """The name falls back to the dataset name and the title to the name."""
         from quickstats.interface.root.RooDataSet import RooDataSet
-        dh = RooDataSet.to_RooDataHist(dataset_1d)
-        assert dh.GetName() == dataset_1d.GetName()
+        dh = RooDataSet.to_RooDataHist(dataset_1d, **kwargs)
+        assert dh.GetName()  == (expected_name or dataset_1d.GetName())
+        assert dh.GetTitle() == (expected_title or dataset_1d.GetName())
 
-    def test_custom_name_and_title(self, dataset_1d):
+
+class TestToRooDataHistBinningSpellings:
+    """A Binning, an array of edges, a list of edges and a registered binning name select the same binning."""
+
+    SPELLING_SPECS = [
+        pytest.param(lambda binning, name: binning, id="binning_object"),
+        pytest.param(lambda binning, name: binning.bin_edges, id="numpy_edges"),
+        pytest.param(lambda binning, name: binning.bin_edges.tolist(), id="edge_list"),
+        pytest.param(lambda binning, name: name, id="named_binning"),
+    ]
+
+    @pytest.mark.parametrize("as_argument", SPELLING_SPECS)
+    def test_every_spelling_gives_the_same_binning(
+        self, dataset_1d, nonuniform_binning, named_binning, as_argument
+    ):
+        """Every spelling of the same non-uniform binning gives the same bin count and edges."""
         from quickstats.interface.root.RooDataSet import RooDataSet
-        dh = RooDataSet.to_RooDataHist(dataset_1d, name="myname", title="mytitle")
-        assert dh.GetName()  == "myname"
-        assert dh.GetTitle() == "mytitle"
-
-    def test_title_defaults_to_name(self, dataset_1d):
-        from quickstats.interface.root.RooDataSet import RooDataSet
-        dh = RooDataSet.to_RooDataHist(dataset_1d, name="onlyname")
-        assert dh.GetTitle() == "onlyname"
-
-
-class TestToRooDataHistBinningObject:
-    """Passing a Binning object applies it to the observable."""
-
-    def test_nonuniform_binning_object_nbins(self, dataset_1d, nonuniform_binning):
-        from quickstats.interface.root.RooDataSet import RooDataSet
-        dh = RooDataSet.to_RooDataHist(dataset_1d, nonuniform_binning)
+        binning = as_argument(nonuniform_binning, named_binning)
+        dh = RooDataSet.to_RooDataHist(dataset_1d, binning)
         assert dh.numEntries() == nonuniform_binning.nbins
-
-    def test_nonuniform_binning_object_edges(self, dataset_1d, nonuniform_binning):
-        from quickstats.interface.root.RooDataSet import RooDataSet
-        dh = RooDataSet.to_RooDataHist(dataset_1d, nonuniform_binning)
         assert np.allclose(_bin_edges_from_datahist(dh), nonuniform_binning.bin_edges)
 
     def test_uniform_binning_object_nbins(self, dataset_1d, uniform_binning):
@@ -164,66 +187,24 @@ class TestToRooDataHistBinningObject:
         assert _total_entries(dh) == pytest.approx(dataset_1d.sumEntries())
 
 
-class TestToRooDataHistNumpyArray:
-    """Passing a numpy array of bin edges is equivalent to passing a Binning."""
+class TestToRooDataHistWeighted:
+    """Binning a weighted dataset preserves its weight total."""
 
-    def test_numpy_array_edges_match(self, dataset_1d, nonuniform_binning):
+    def test_the_weighted_sum_survives_the_binning(
+        self, weighted_dataset_1d, nonuniform_binning
+    ):
+        """A non-uniform binning redistributes the entries but keeps the weight total."""
         from quickstats.interface.root.RooDataSet import RooDataSet
-        dh = RooDataSet.to_RooDataHist(dataset_1d, nonuniform_binning.bin_edges)
-        assert np.allclose(_bin_edges_from_datahist(dh), nonuniform_binning.bin_edges)
-
-    def test_numpy_array_nbins(self, dataset_1d, nonuniform_binning):
-        from quickstats.interface.root.RooDataSet import RooDataSet
-        dh = RooDataSet.to_RooDataHist(dataset_1d, nonuniform_binning.bin_edges)
+        dh = RooDataSet.to_RooDataHist(weighted_dataset_1d, nonuniform_binning)
+        assert weighted_dataset_1d.sumEntries() == pytest.approx(_WEIGHT * _N_EVENTS)
+        assert _total_entries(dh) == pytest.approx(_WEIGHT * _N_EVENTS)
         assert dh.numEntries() == nonuniform_binning.nbins
 
-    def test_numpy_array_matches_binning_object(self, dataset_1d, nonuniform_binning):
+    def test_the_weighted_sum_survives_the_default_binning(self, weighted_dataset_1d):
+        """The weight total also survives the binnedClone path."""
         from quickstats.interface.root.RooDataSet import RooDataSet
-        dh_arr     = RooDataSet.to_RooDataHist(dataset_1d, nonuniform_binning.bin_edges)
-        dh_binning = RooDataSet.to_RooDataHist(dataset_1d, nonuniform_binning)
-        arr     = _bin_edges_from_datahist(dh_arr)
-        binning = _bin_edges_from_datahist(dh_binning)
-        assert np.allclose(arr, binning)
-
-
-class TestToRooDataHistEdgeList:
-    """Passing a plain Python list of floats is treated as bin edges."""
-
-    def test_list_edges_match(self, dataset_1d, nonuniform_binning):
-        from quickstats.interface.root.RooDataSet import RooDataSet
-        edge_list = nonuniform_binning.bin_edges.tolist()
-        dh = RooDataSet.to_RooDataHist(dataset_1d, edge_list)
-        assert np.allclose(_bin_edges_from_datahist(dh), nonuniform_binning.bin_edges)
-
-    def test_list_nbins(self, dataset_1d, nonuniform_binning):
-        from quickstats.interface.root.RooDataSet import RooDataSet
-        dh = RooDataSet.to_RooDataHist(dataset_1d, nonuniform_binning.bin_edges.tolist())
-        assert dh.numEntries() == nonuniform_binning.nbins
-
-    def test_list_matches_numpy_array(self, dataset_1d, nonuniform_binning):
-        from quickstats.interface.root.RooDataSet import RooDataSet
-        dh_list = RooDataSet.to_RooDataHist(
-            dataset_1d, nonuniform_binning.bin_edges.tolist()
-        )
-        dh_arr  = RooDataSet.to_RooDataHist(dataset_1d, nonuniform_binning.bin_edges)
-        assert np.allclose(
-            _bin_edges_from_datahist(dh_list),
-            _bin_edges_from_datahist(dh_arr),
-        )
-
-
-class TestToRooDataHistNamedBinning:
-    """Passing a string uses a pre-registered named binning."""
-
-    def test_named_binning_nbins(self, dataset_1d, named_binning, nonuniform_binning):
-        from quickstats.interface.root.RooDataSet import RooDataSet
-        dh = RooDataSet.to_RooDataHist(dataset_1d, named_binning)
-        assert dh.numEntries() == nonuniform_binning.nbins
-
-    def test_named_binning_edges(self, dataset_1d, named_binning, nonuniform_binning):
-        from quickstats.interface.root.RooDataSet import RooDataSet
-        dh = RooDataSet.to_RooDataHist(dataset_1d, named_binning)
-        assert np.allclose(_bin_edges_from_datahist(dh), nonuniform_binning.bin_edges)
+        dh = RooDataSet.to_RooDataHist(weighted_dataset_1d)
+        assert _total_entries(dh) == pytest.approx(_WEIGHT * _N_EVENTS)
 
 
 class TestToRooDataHistMultiObservable:

@@ -5,12 +5,15 @@ Usage:
     pytest test_roofitutils.py -v
 """
 
+import math
 import pytest
 import tempfile
 import os
 
-import quickstats.interface.root  # noqa: F401 — registers the macros
-import ROOT
+ROOT = pytest.importorskip("ROOT", reason="ROOT is not available in this environment")
+
+import quickstats.interface.root  # noqa: E402, F401 — registers the macros
+from quickstats.interface.root import RooAbsPdf  # noqa: E402
 
 RFU = ROOT.RooFitUtils
 
@@ -135,29 +138,21 @@ class TestExtractData:
 # ─────────────────────────────────────────────────────────────────────────────
 
 class TestParameterProximity:
-    def test_close_to_min(self, bounded_var):
-        bounded_var.setVal(0.5)
-        assert RFU.ParameterCloseToMin(bounded_var, 0.1) is True
+    PROXIMITY_CASES = [
+        pytest.param("ParameterCloseToMin", 0.5, True, id="min-at-the-bound"),
+        pytest.param("ParameterCloseToMin", 5.0, False, id="min-in-the-middle"),
+        pytest.param("ParameterCloseToMax", 9.5, True, id="max-at-the-bound"),
+        pytest.param("ParameterCloseToMax", 5.0, False, id="max-in-the-middle"),
+        pytest.param("ParameterCloseToBoundary", 0.5, True, id="boundary-near-min"),
+        pytest.param("ParameterCloseToBoundary", 9.5, True, id="boundary-near-max"),
+        pytest.param("ParameterCloseToBoundary", 5.0, False, id="boundary-in-the-middle"),
+    ]
 
-    def test_not_close_to_min(self, bounded_var):
-        bounded_var.setVal(5.0)
-        assert RFU.ParameterCloseToMin(bounded_var, 0.1) is False
-
-    def test_close_to_max(self, bounded_var):
-        bounded_var.setVal(9.5)
-        assert RFU.ParameterCloseToMax(bounded_var, 0.1) is True
-
-    def test_not_close_to_max(self, bounded_var):
-        bounded_var.setVal(5.0)
-        assert RFU.ParameterCloseToMax(bounded_var, 0.1) is False
-
-    def test_close_to_boundary_catches_both(self, bounded_var):
-        bounded_var.setVal(0.5)
-        assert RFU.ParameterCloseToBoundary(bounded_var, 0.1) is True
-        bounded_var.setVal(9.5)
-        assert RFU.ParameterCloseToBoundary(bounded_var, 0.1) is True
-        bounded_var.setVal(5.0)
-        assert RFU.ParameterCloseToBoundary(bounded_var, 0.1) is False
+    @pytest.mark.parametrize("func_name, value, expected", PROXIMITY_CASES)
+    def test_proximity(self, bounded_var, func_name, value, expected):
+        """A parameter counts as close to a bound only within the threshold."""
+        bounded_var.setVal(value)
+        assert getattr(RFU, func_name)(bounded_var, 0.1) is expected
 
     def test_no_bounds_returns_false(self):
         v = ROOT.RooRealVar("unb", "unb", 5.0)
@@ -174,28 +169,23 @@ class TestGetParametersProximity:
         p1 = ROOT.RooRealVar("pr1", "pr1", 0.5, 0.0, 10.0)   # close to min
         p2 = ROOT.RooRealVar("pr2", "pr2", 5.0, 0.0, 10.0)   # middle
         p3 = ROOT.RooRealVar("pr3", "pr3", 9.5, 0.0, 10.0)   # close to max
-        return ROOT.RooArgSet(p1, p2, p3), p1, p2, p3
+        for p in (p1, p2, p3):
+            ROOT.SetOwnership(p, False)
+        return ROOT.RooArgSet(p1, p2, p3)
 
-    def test_get_close_to_min(self):
-        args, p1, p2, p3 = self._make_set()
-        result = RFU.GetParametersCloseToMin(args, 0.1)
-        assert result.find("pr1")
-        assert not result.find("pr2")
-        assert not result.find("pr3")
+    SELECTION_CASES = [
+        pytest.param("GetParametersCloseToMin", {"pr1"}, id="min"),
+        pytest.param("GetParametersCloseToMax", {"pr3"}, id="max"),
+        pytest.param("GetParametersCloseToBoundary", {"pr1", "pr3"}, id="boundary"),
+    ]
 
-    def test_get_close_to_max(self):
-        args, p1, p2, p3 = self._make_set()
-        result = RFU.GetParametersCloseToMax(args, 0.1)
-        assert not result.find("pr1")
-        assert not result.find("pr2")
-        assert result.find("pr3")
-
-    def test_get_close_to_boundary(self):
-        args, p1, p2, p3 = self._make_set()
-        result = RFU.GetParametersCloseToBoundary(args, 0.1)
-        assert result.find("pr1")
-        assert not result.find("pr2")
-        assert result.find("pr3")
+    @pytest.mark.parametrize("func_name, selected", SELECTION_CASES)
+    def test_selection(self, func_name, selected):
+        """Only the parameters sitting near the requested bound are returned."""
+        args = self._make_set()
+        result = getattr(RFU, func_name)(args, 0.1)
+        for name in ("pr1", "pr2", "pr3"):
+            assert bool(result.find(name)) is (name in selected)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -463,3 +453,98 @@ class TestGetProdPdfBaseComponents:
         assert components.find("npgx")
         assert components.find("npgy")
         assert components.find("npgz")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# AbsPdf::GetExpectedEvents
+# ─────────────────────────────────────────────────────────────────────────────
+
+@pytest.fixture
+def extended_gaussian():
+    """An extended Gaussian on [-5, 5] with a yield of 1000 and a one-sigma range."""
+    x   = ROOT.RooRealVar("eex",   "eex",   0.0, -5.0, 5.0)
+    mu  = ROOT.RooRealVar("eemu",  "eemu",  0.0)
+    sig = ROOT.RooRealVar("eesig", "eesig", 1.0)
+    n   = ROOT.RooRealVar("een",   "een",   1000.0)
+    g   = ROOT.RooGaussian("eeg", "eeg", x, mu, sig)
+    pdf = ROOT.RooExtendPdf("eepdf", "eepdf", g, n)
+    for obj in (x, mu, sig, n, g, pdf):
+        ROOT.SetOwnership(obj, False)
+    x.setRange("onesigma", -1.0, 1.0)
+    return pdf, ROOT.RooArgSet(x), x, n
+
+
+class TestGetExpectedEvents:
+    def test_the_full_domain_gives_the_yield(self, extended_gaussian):
+        """Over the whole observable range the answer is the extended yield."""
+        pdf, obs, _, n = extended_gaussian
+        assert RFU.AbsPdf.GetExpectedEvents(pdf, obs) == pytest.approx(n.getVal())
+
+    def test_a_named_range_scales_by_its_integral(self, extended_gaussian):
+        """A named range returns the yield times the fraction of the PDF it holds."""
+        pdf, obs, _, n = extended_gaussian
+        expected = n.getVal() * math.erf(1.0 / math.sqrt(2))
+        assert RFU.AbsPdf.GetExpectedEvents(pdf, obs, "onesigma") == pytest.approx(
+            expected, rel=1e-3)
+
+    def test_explicit_bounds_match_the_named_range(self, extended_gaussian):
+        """The (lo, hi) overload gives what the named range covering it gives."""
+        pdf, obs, _, _ = extended_gaussian
+        assert RFU.AbsPdf.GetExpectedEvents(pdf, obs, -1.0, 1.0) == pytest.approx(
+            RFU.AbsPdf.GetExpectedEvents(pdf, obs, "onesigma"), rel=1e-6)
+
+    def test_a_non_extended_pdf_gives_one(self):
+        """A PDF with no yield contributes a single expected event."""
+        x   = ROOT.RooRealVar("neex",   "neex",   0.0, -5.0, 5.0)
+        mu  = ROOT.RooRealVar("neemu",  "neemu",  0.0)
+        sig = ROOT.RooRealVar("neesig", "neesig", 1.0)
+        pdf = ROOT.RooGaussian("neeg", "neeg", x, mu, sig)
+        for obj in (x, mu, sig, pdf):
+            ROOT.SetOwnership(obj, False)
+        assert RFU.AbsPdf.GetExpectedEvents(pdf, ROOT.RooArgSet(x)) == pytest.approx(1.0)
+
+
+class TestRangeGuards:
+    """The bounds overload installs a temporary range and hands the observable back."""
+
+    def test_the_default_range_is_restored(self, extended_gaussian):
+        """The observable keeps the range it had before the call."""
+        pdf, obs, x, _ = extended_gaussian
+        lo, hi = x.getMin(), x.getMax()
+        RFU.AbsPdf.GetExpectedEvents(pdf, obs, -1.0, 1.0)
+        assert x.getMin() == pytest.approx(lo)
+        assert x.getMax() == pytest.approx(hi)
+
+    def test_the_temporary_range_is_released(self, extended_gaussian):
+        """The range the call installs is left with infinite limits."""
+        pdf, obs, x, _ = extended_gaussian
+        RFU.AbsPdf.GetExpectedEvents(pdf, obs, -1.0, 1.0)
+        assert math.isinf(x.getMin("expevt")) and x.getMin("expevt") < 0
+        assert math.isinf(x.getMax("expevt")) and x.getMax("expevt") > 0
+
+    def test_a_pre_existing_named_range_survives(self, extended_gaussian):
+        """An unrelated named range keeps its bounds across the call."""
+        pdf, obs, x, _ = extended_gaussian
+        RFU.AbsPdf.GetExpectedEvents(pdf, obs, -2.0, 2.0)
+        assert x.getMin("onesigma") == pytest.approx(-1.0)
+        assert x.getMax("onesigma") == pytest.approx(1.0)
+
+    def test_repeated_calls_agree(self, extended_gaussian):
+        """Two identical calls give the same answer, as does the full-domain call."""
+        pdf, obs, _, _ = extended_gaussian
+        first = RFU.AbsPdf.GetExpectedEvents(pdf, obs, -1.0, 1.0)
+        second = RFU.AbsPdf.GetExpectedEvents(pdf, obs, -1.0, 1.0)
+        assert first == pytest.approx(second)
+        assert RFU.AbsPdf.GetExpectedEvents(pdf, obs) == pytest.approx(1000.0)
+
+
+class TestGetExpectedEventsOverRangeWrapper:
+    @pytest.mark.xfail(strict=True,
+                       reason="the wrapper calls RooFitUtils.GetExpectedEventsOverRange, "
+                              "a macro name that the interface does not define")
+    def test_the_wrapper_reaches_the_macro(self, extended_gaussian):
+        """The Python wrapper returns what the macro it wraps returns."""
+        pdf, obs, _, _ = extended_gaussian
+        assert RooAbsPdf.get_expected_events_over_range(
+            pdf, obs, -1.0, 1.0
+        ) == pytest.approx(RFU.AbsPdf.GetExpectedEvents(pdf, obs, -1.0, 1.0))

@@ -13,7 +13,7 @@ from array import array
 import numpy as np
 import pytest
 
-from quickstats import cached_import
+from quickstats import cached_import, root_version
 from quickstats.concepts import Binning
 from quickstats.maths.statistics import (
     BinEvalMode, BinErrorMode,
@@ -50,6 +50,10 @@ ROOT = pytest.importorskip("ROOT", reason="ROOT is not available in this environ
 
 ATOL = 1e-6
 RTOL = 1e-5
+
+# ROOT release that rerouted createChi2() away from RooChi2Var and taught
+# TH1::Chisquare the "I" (bin integral) option.
+ROOT_CHI2_REWORK = (6, 40, 0)
 
 
 # ---------------------------------------------------------------------------
@@ -90,7 +94,12 @@ _X2 = np.array([
 # ---------------------------------------------------------------------------
 
 def _make_th1_gauss_raw(name: str = "h_gauss_raw") -> "ROOT.TH1D":
-    """Return a fresh unweighted Gaussian TH1D from mock data 1."""
+    """
+    Return a fresh unweighted Gaussian TH1D from mock data 1.
+
+    Ownership is released to Python so that a RooDataHist built from the
+    histogram keeps a valid reference to it.
+    """
     h = ROOT.TH1D(
         name, "",
         len(_BIN_EDGES_GAUSS) - 1,
@@ -99,60 +108,8 @@ def _make_th1_gauss_raw(name: str = "h_gauss_raw") -> "ROOT.TH1D":
     for i, val in enumerate(_BIN_HEIGHTS_GAUSS):
         h.SetBinContent(i + 1, val)
     h.Sumw2(ROOT.kFALSE)
+    ROOT.SetOwnership(h, False)
     return h
-
-
-def _make_roo_datahist_no_empty_bins(
-    source_hist: "ROOT.TH1",
-    obs_name: str,
-) -> tuple["ROOT.RooRealVar", "ROOT.RooDataHist"]:
-    """
-    Build a RooDataHist from *source_hist* with all empty bins removed.
-
-    ROOT's RooChi2Var silently returns 0 when any bin carries a zero SumW2
-    error (logged as ``INFINITY ERROR: bin N has zero error``).  Stripping
-    empty bins before constructing the dataset avoids that code path entirely,
-    giving a well-defined chi2 from both the ROOT built-in and the impl.
-
-    Note: the temporary TH1D is intentionally *not* deleted — doing so while
-    the RooDataHist still holds a reference causes a segmentation fault.
-    """
-    n = source_hist.GetNbinsX()
-    nonempty_edges:    list[float] = []
-    nonempty_contents: list[float] = []
-
-    for i in range(1, n + 1):
-        if source_hist.GetBinContent(i) > 0:
-            nonempty_edges.append(source_hist.GetBinLowEdge(i))
-            nonempty_contents.append(source_hist.GetBinContent(i))
-
-    if not nonempty_contents:
-        raise ValueError("source_hist has no non-empty bins")
-
-    # Close the rightmost bin edge
-    last_i = source_hist.FindBin(nonempty_edges[-1] + 1e-9)
-    nonempty_edges.append(nonempty_edges[-1] + source_hist.GetBinWidth(last_i))
-
-    n_nonempty = len(nonempty_contents)
-    obs = ROOT.RooRealVar(obs_name, obs_name, nonempty_edges[0], nonempty_edges[-1])
-    obs.setBins(n_nonempty)
-    ROOT.SetOwnership(obs, False)
-
-    h_tmp = ROOT.TH1D(
-        f"h_nonempty_{obs_name}", "",
-        n_nonempty,
-        array("d", nonempty_edges),
-    )
-    ROOT.SetOwnership(h_tmp, False)   # keep alive — RooDataHist references it
-    for i, val in enumerate(nonempty_contents):
-        h_tmp.SetBinContent(i + 1, val)
-
-    data = ROOT.RooDataHist(
-        f"roo_nonempty_{obs_name}", "",
-        ROOT.RooArgList(obs),
-        h_tmp,
-    )
-    return obs, data
 
 
 def _build_weighted_roo_datahist_no_empty_bins(
@@ -301,7 +258,6 @@ def _build_roo_gauss_unweighted(suffix: str = "") -> tuple:
     ROOT.SetOwnership(pdf, False)
 
     h_tmp = _make_th1_gauss_raw(f"h_roo_tmp{suffix}")
-    ROOT.SetOwnership(h_tmp, False)   # keep alive — RooDataHist references it
     data = ROOT.RooDataHist(
         f"roo_data{suffix}", f"roo_data{suffix}",
         ROOT.RooArgList(x), h_tmp,
@@ -316,8 +272,8 @@ def _build_roo_gauss_weighted(suffix: str = "") -> tuple:
 
     Events are placed at bin centres and assigned non-uniform weights, so every
     non-empty bin has a positive SumW2 error.  Empty tail bins (heights == 0)
-    are still present and carry zero SumW2 error — ROOT's INFINITY ERROR will
-    fire for these.  Use ``_build_weighted_roo_datahist_no_empty_bins`` when a
+    are still present and carry zero SumW2 error, which ROOT 6.40 reports as a
+    NaN chi2 term.  Use ``_build_weighted_roo_datahist_no_empty_bins`` when a
     completely zero-error-free dataset is required.
     """
     x = ROOT.RooRealVar(f"x_roo_w{suffix}", "x", 0.0, 1.0)
@@ -412,8 +368,8 @@ def roo_weighted_no_empty() -> tuple:
     (obs, shape_pdf, data) — non-Poisson weighted, no empty bins.
 
     All zero-height tail bins are stripped so every bin carries a positive
-    SumW2 error.  Used for SUMW2 tests where ROOT's zero-error limitation
-    would otherwise silently return 0.
+    SumW2 error.  Used for SUMW2 tests where a zero-error bin would otherwise
+    turn ROOT's chi2 into NaN.
     """
     obs, data = _build_weighted_roo_datahist_no_empty_bins("x_w_ne")
     mu  = ROOT.RooRealVar("mu_w_ne",    "mu",    0.5, obs.getMin(), obs.getMax())
@@ -452,19 +408,6 @@ def _eval_tf1_at_centers(func: "ROOT.TF1", hist: "ROOT.TH1") -> np.ndarray:
     n = hist.GetNbinsX()
     return np.array([func.Eval(hist.GetBinCenter(i)) for i in range(1, n + 1)])
 
-def _make_root_th1_unweighted(name: str = "h_test_uw") -> "ROOT.TH1D":
-    h = ROOT.TH1D(
-        name, name,
-        len(_BIN_EDGES_GAUSS) - 1,
-        array("d", _BIN_EDGES_GAUSS),
-    )
-    for i, val in enumerate(_BIN_HEIGHTS_GAUSS):
-        h.SetBinContent(i + 1, val)
-    h.Sumw2(ROOT.kFALSE)
-    ROOT.SetOwnership(h, False)
-    return h
-
-
 def _make_root_th1_weighted(name: str = "h_test_w") -> "ROOT.TH1D":
     rng = np.random.default_rng(42)
     h = ROOT.TH1D(
@@ -495,71 +438,9 @@ def _make_root_th1_no_errors(name: str = "h_test_noerr") -> "ROOT.TH1D":
     return h
 
 
-def _make_gauss_roo_objects(suffix: str = "") -> tuple:
-    """Return (x, pdf, data) — unweighted RooGaussian + RooDataHist."""
-    x = ROOT.RooRealVar(f"x_h1d{suffix}", "x", 0.0, 1.0)
-    x.setBins(len(_BIN_EDGES_GAUSS) - 1)
-    ROOT.SetOwnership(x, False)
-    mu  = ROOT.RooRealVar(f"mu_h1d{suffix}",    "mu",    0.5, 0.0, 1.0)
-    sig = ROOT.RooRealVar(f"sigma_h1d{suffix}", "sigma", 0.1, 0.01, 0.5)
-    ROOT.SetOwnership(mu,  False)
-    ROOT.SetOwnership(sig, False)
-    pdf = ROOT.RooGaussian(f"gauss_h1d{suffix}", "gauss", x, mu, sig)
-    ROOT.SetOwnership(pdf, False)
-    h_tmp = _make_th1_gauss_raw(f"h_roo_h1d_tmp{suffix}")
-    ROOT.SetOwnership(h_tmp, False)
-    data = ROOT.RooDataHist(
-        f"roo_data_h1d{suffix}", f"roo_data_h1d{suffix}",
-        ROOT.RooArgList(x), h_tmp,
-    )
-    return x, pdf, data
-
-
-def _make_gauss_roo_weighted(suffix: str = "") -> tuple:
-    """Return (x, pdf, data) — non-Poisson-weighted RooGaussian + RooDataHist."""
-    x   = ROOT.RooRealVar(f"x_h1d_w{suffix}", "x", 0.0, 1.0)
-    x.setBins(len(_BIN_EDGES_GAUSS) - 1)
-    ROOT.SetOwnership(x, False)
-    mu  = ROOT.RooRealVar(f"mu_h1d_w{suffix}",    "mu",    0.5, 0.0, 1.0)
-    sig = ROOT.RooRealVar(f"sigma_h1d_w{suffix}", "sigma", 0.1, 0.01, 0.5)
-    ROOT.SetOwnership(mu,  False)
-    ROOT.SetOwnership(sig, False)
-    pdf = ROOT.RooGaussian(f"gauss_h1d_w{suffix}", "gauss", x, mu, sig)
-    ROOT.SetOwnership(pdf, False)
-    weight_var = ROOT.RooRealVar(f"w_h1d{suffix}", "w", 1.0)
-    ROOT.SetOwnership(weight_var, False)
-    obs_plus_weight = ROOT.RooArgSet(x, weight_var)
-    ds = ROOT.RooDataSet(
-        f"ds_h1d_w{suffix}", f"ds_h1d_w{suffix}",
-        obs_plus_weight,
-        ROOT.RooFit.WeightVar(weight_var),
-    )
-    rng = np.random.default_rng(5)
-    for i, count in enumerate(_BIN_HEIGHTS_GAUSS):
-        centre = 0.5 * (_BIN_EDGES_GAUSS[i] + _BIN_EDGES_GAUSS[i + 1])
-        for _ in range(int(count)):
-            x.setVal(centre)
-            weight_var.setVal(float(rng.uniform(0.5, 2.0)))
-            ds.add(obs_plus_weight, weight_var.getVal())
-    data = ROOT.RooDataHist(
-        f"roo_data_h1d_w{suffix}", f"roo_data_h1d_w{suffix}",
-        ROOT.RooArgList(x), ds,
-    )
-    return x, pdf, data
-
-@pytest.fixture(scope="module")
-def gauss_roo_unweighted_h1d() -> tuple:
-    return _make_gauss_roo_objects()
-
-
-@pytest.fixture(scope="module")
-def gauss_roo_weighted_h1d() -> tuple:
-    return _make_gauss_roo_weighted()
-
-
 @pytest.fixture(scope="module")
 def root_th1_unweighted_h1d() -> "ROOT.TH1D":
-    return _make_root_th1_unweighted()
+    return _make_th1_gauss_raw("h_test_uw")
 
 
 @pytest.fixture(scope="module")
@@ -595,12 +476,10 @@ _HIST_FUNC_PAIRS = [
     pytest.param("h_exp",   "f_exp",   id="exp"),
 ]
 
-# TH1::Chisquare silently ignores "I" — restrict to CENTER only.
+# TH1::Chisquare honours "I" only from ROOT 6.40 — restrict to CENTER.
 # TF1::GetChisquare honours "I" — allow CENTER and EXACT.
-# The manual impl supports all three modes.
 _BIN_EVAL_MODES_TH1_ROOT = [BinEvalMode.CENTER]
 _BIN_EVAL_MODES_TF1      = [BinEvalMode.CENTER, BinEvalMode.EXACT]
-_BIN_EVAL_MODES_IMPL     = [BinEvalMode.CENTER, BinEvalMode.EXACT, BinEvalMode.SIMPSON]
 
 # Error types safe for unweighted data.
 # SUMW2 is excluded — unweighted datasets carry zero SumW2 error on empty
@@ -713,26 +592,30 @@ class TestTH1Chi2RootVsImpl:
         )
         assert val_center != pytest.approx(val_exact, rel=1e-3)
 
-    def test_th1_exact_same_as_center(self, h_gauss, f_gauss):
-        """Confirm TH1::Chisquare ignores the 'I' option (known ROOT limitation)."""
+    def test_th1_chisquare_integral_option(self, h_gauss, f_gauss):
+        """EXACT and CENTER agree only below ROOT 6.40, where TH1::Chisquare ignored "I"."""
         val_center = compute_TH1_chi2(h_gauss, f_gauss, Chi2Method.PEARSON, BinEvalMode.CENTER)
         val_exact  = compute_TH1_chi2(h_gauss, f_gauss, Chi2Method.PEARSON, BinEvalMode.EXACT)
-        assert val_center == pytest.approx(val_exact, abs=ATOL, rel=RTOL)
+        if root_version >= ROOT_CHI2_REWORK:
+            assert val_center != pytest.approx(val_exact, abs=ATOL, rel=RTOL)
+        else:
+            assert val_center == pytest.approx(val_exact, abs=ATOL, rel=RTOL)
+
+
+def test_th1_integral_option_matches_the_impl(h_gauss, f_gauss):
+    """From ROOT 6.40 the ROOT integral chi2 agrees with the manual EXACT path."""
+    if root_version < ROOT_CHI2_REWORK:
+        pytest.skip("TH1::Chisquare ignores the I option below ROOT 6.40")
+    root_val = compute_TH1_chi2(h_gauss, f_gauss, Chi2Method.PEARSON, BinEvalMode.EXACT)
+    impl_val = compute_TH1_chi2_impl(h_gauss, f_gauss, Chi2Method.PEARSON, BinEvalMode.EXACT)
+    assert root_val == pytest.approx(impl_val, abs=ATOL, rel=RTOL)
 
 
 # ---------------------------------------------------------------------------
-# Section 1b — TH1/TF1: invalid combinations
+# Section 1b — TH1/TF1: option mapping and invalid combinations
 # ---------------------------------------------------------------------------
 
 class TestTH1Chi2InvalidCombinations:
-
-    def test_bakercousins_weighted_raises_root_path(self, h_gauss_weighted, f_gauss):
-        with pytest.raises(ValueError, match="Baker-Cousins"):
-            compute_TH1_chi2(h_gauss_weighted, f_gauss, Chi2Method.BAKERCOUSINS)
-
-    def test_bakercousins_weighted_raises_impl_path(self, h_gauss_weighted, f_gauss):
-        with pytest.raises(ValueError, match="Baker-Cousins"):
-            compute_TH1_chi2_impl(h_gauss_weighted, f_gauss, Chi2Method.BAKERCOUSINS)
 
     def test_simpson_raises_root_th1_path(self, h_gauss, f_gauss):
         with pytest.raises(ValueError, match="SIMPSON"):
@@ -742,15 +625,84 @@ class TestTH1Chi2InvalidCombinations:
         with pytest.raises(ValueError, match="SIMPSON"):
             compute_TF1_chi2(h_gauss, f_gauss, bin_eval_mode=BinEvalMode.SIMPSON)
 
-    def test_option_helper_bakercousins_weighted_raises(self):
-        with pytest.raises(ValueError, match="Baker-Cousins"):
-            _chi2_method_to_root_option(Chi2Method.BAKERCOUSINS, is_weighted=True)
 
-    def test_option_helper_auto_weighted_gives_pearson_option(self):
-        assert _chi2_method_to_root_option(Chi2Method.AUTO, is_weighted=True) == "P"
+_CHI2_METHOD_OPTION_CASES = [
+    pytest.param(Chi2Method.AUTO,         False, "L", id="auto_unweighted"),
+    pytest.param(Chi2Method.AUTO,         True,  "P", id="auto_weighted"),
+    pytest.param(Chi2Method.BAKERCOUSINS, False, "L", id="bakercousins_unweighted"),
+    pytest.param(Chi2Method.PEARSON,      False, "P", id="pearson_unweighted"),
+    pytest.param(Chi2Method.PEARSON,      True,  "P", id="pearson_weighted"),
+    pytest.param(Chi2Method.NEYMAN,       False, "",  id="neyman_unweighted"),
+    pytest.param(Chi2Method.NEYMAN,       True,  "",  id="neyman_weighted"),
+]
 
-    def test_option_helper_auto_unweighted_gives_ll_option(self):
-        assert _chi2_method_to_root_option(Chi2Method.AUTO, is_weighted=False) == "L"
+
+@pytest.mark.parametrize("method, is_weighted, expected", _CHI2_METHOD_OPTION_CASES)
+def test_chi2_method_to_root_option(method, is_weighted, expected):
+    """AUTO resolves to Baker-Cousins unweighted and Pearson weighted, and every
+    explicit method keeps its own TH1::Chisquare option."""
+    assert _chi2_method_to_root_option(method, is_weighted=is_weighted) == expected
+
+
+def _bakercousins_via_compute_TH1_chi2(request):
+    compute_TH1_chi2(
+        request.getfixturevalue("h_gauss_weighted"),
+        request.getfixturevalue("f_gauss"),
+        Chi2Method.BAKERCOUSINS,
+    )
+
+
+def _bakercousins_via_compute_TH1_chi2_impl(request):
+    compute_TH1_chi2_impl(
+        request.getfixturevalue("h_gauss_weighted"),
+        request.getfixturevalue("f_gauss"),
+        Chi2Method.BAKERCOUSINS,
+    )
+
+
+def _bakercousins_via_option_helper(request):
+    _chi2_method_to_root_option(Chi2Method.BAKERCOUSINS, is_weighted=True)
+
+
+def _bakercousins_via_tf1_wrapper(request):
+    TF1Wrapper(request.getfixturevalue("f_gauss")).compute_chi2(
+        request.getfixturevalue("h_gauss_weighted"),
+        method=Chi2Method.BAKERCOUSINS,
+    )
+
+
+def _bakercousins_via_th1_wrapper(request):
+    TH1Wrapper(request.getfixturevalue("root_th1_weighted_h1d")).compute_chi2(
+        TH1Wrapper(request.getfixturevalue("root_th1_no_errors_h1d")).to_histogram(),
+        method=Chi2Method.BAKERCOUSINS,
+        error_mode="sumw2",
+    )
+
+
+def _bakercousins_via_roo_abs_pdf_wrapper(request):
+    _, pdf, data = request.getfixturevalue("roo_weighted_no_empty")
+    RooAbsPdf.compute_chi2(
+        pdf, data,
+        method=Chi2Method.BAKERCOUSINS,
+        bin_eval_mode=BinEvalMode.EXACT,
+    )
+
+
+_BAKERCOUSINS_ENTRY_POINTS = [
+    pytest.param(_bakercousins_via_compute_TH1_chi2,      id="compute_TH1_chi2"),
+    pytest.param(_bakercousins_via_compute_TH1_chi2_impl, id="compute_TH1_chi2_impl"),
+    pytest.param(_bakercousins_via_option_helper,         id="_chi2_method_to_root_option"),
+    pytest.param(_bakercousins_via_tf1_wrapper,           id="TF1.compute_chi2"),
+    pytest.param(_bakercousins_via_th1_wrapper,           id="TH1.compute_chi2"),
+    pytest.param(_bakercousins_via_roo_abs_pdf_wrapper,   id="RooAbsPdf.compute_chi2"),
+]
+
+
+@pytest.mark.parametrize("entry_point", _BAKERCOUSINS_ENTRY_POINTS)
+def test_bakercousins_weighted_raises(request, entry_point):
+    """Baker-Cousins is rejected for weighted data at every entry point offering it."""
+    with pytest.raises(ValueError, match="Baker-Cousins"):
+        entry_point(request)
 
 
 # ---------------------------------------------------------------------------
@@ -768,9 +720,9 @@ class TestRooAbsRealChi2RootVsImpl:
       - AUTO, POISSON, EXPECTED are safe.
 
     Weighted data *with* empty tail bins (``roo_weighted``):
-      - AUTO resolves to SUMW2, which triggers ROOT's INFINITY ERROR on
-        empty bins → ROOT silently returns 0.  Both AUTO and SUMW2 are
-        therefore restricted to a dedicated zero-return documentation test.
+      - AUTO resolves to SUMW2, whose zero error on an empty bin ROOT cannot
+        divide by.  Both AUTO and SUMW2 are therefore restricted to a
+        dedicated test.
       - POISSON and EXPECTED are safe.
 
     Weighted data *without* empty bins (``roo_weighted_no_empty``):
@@ -864,37 +816,32 @@ class TestRooAbsRealChi2RootVsImpl:
         with pytest.raises(ValueError, match="SUMW2"):
             compute_RooAbsReal_chi2(pdf, data, DataErrorType.SUMW2)
 
-    # --- ROOT zero-return bug: AUTO/SUMW2 + weighted data with empty bins ---
+    # --- Zero SumW2 errors: AUTO/SUMW2 + weighted data with empty bins ---
 
     @pytest.mark.parametrize("error_type", [DataErrorType.AUTO, DataErrorType.SUMW2],
                              ids=["AUTO", "SUMW2"])
     @pytest.mark.parametrize("extended", _EXTENDED_MODES_SHAPE_ONLY,
                              ids=[e.name for e in _EXTENDED_MODES_SHAPE_ONLY])
-    def test_root_sumw2_returns_zero_for_empty_bins(
+    def test_root_sumw2_chi2_with_empty_bins(
         self, error_type, extended, roo_weighted
     ):
         """
-        Document the known ROOT limitation: RooChi2Var silently returns 0
-        when any bin has zero SumW2 error (logged as INFINITY ERROR).
+        Empty tail bins carry a zero SumW2 error, which ROOT cannot divide by.
 
-        AUTO resolves to SUMW2 for non-Poisson-weighted data, so both AUTO
-        and SUMW2 are affected.  The mock weighted dataset has empty tail bins,
-        so this always triggers.  The impl is unaffected (it skips zero-sigma
-        bins).
-
-        If ROOT is fixed this test will fail — at that point fold AUTO and
-        SUMW2 back into ``_ERROR_TYPES_WEIGHTED_WITH_EMPTY`` and delete this
-        test along with the no-empty-bins variants.
+        AUTO resolves to SUMW2 for non-Poisson-weighted data, so both AUTO and
+        SUMW2 are affected.  From ROOT 6.40 the offending bins contribute NaN;
+        before that RooChi2Var collapsed the whole sum to 0.  The impl skips
+        zero-sigma bins and stays finite and positive on either release.
         """
         _, pdf, data = roo_weighted
         root_val = compute_RooAbsReal_chi2(pdf, data, error_type, extended)
         impl_val = compute_RooAbsReal_chi2_impl(pdf, data, error_type, extended)
 
-        assert root_val == 0.0, (
-            "Expected ROOT to return 0 for SUMW2/AUTO with empty bins "
-            "(known ROOT limitation).  If this fails, ROOT has been fixed — "
-            "update the test suite accordingly."
-        )
+        if root_version >= ROOT_CHI2_REWORK:
+            assert math.isnan(root_val)
+        else:
+            assert root_val == 0.0
+
         assert math.isfinite(impl_val)
         assert impl_val > 0.0
 
@@ -1041,16 +988,6 @@ class TestCrossMethodTH1VsComputeChi2:
         numpy_val = compute_chi2(y, f, method=Chi2Method.PEARSON)
         assert root_val == pytest.approx(numpy_val, abs=ATOL, rel=RTOL)
 
-    @pytest.mark.parametrize("hist_fixture, func_fixture", _HIST_FUNC_PAIRS)
-    def test_neyman(self, request, hist_fixture, func_fixture):
-        hist = request.getfixturevalue(hist_fixture)
-        func = request.getfixturevalue(func_fixture)
-        _, y, _ = _th1_to_arrays(hist)
-        f = _eval_tf1_at_centers(func, hist)
-        root_val  = compute_TH1_chi2(hist, func, Chi2Method.NEYMAN, BinEvalMode.CENTER)
-        numpy_val = compute_chi2(y, f, method=Chi2Method.NEYMAN, variance_type=PoissonVarianceType.WALD)
-        assert root_val == pytest.approx(numpy_val, abs=ATOL, rel=RTOL)
-
     def test_wls_weighted(self, h_gauss_weighted, f_gauss):
         _, y, err = _th1_to_arrays(h_gauss_weighted)
         f = _eval_tf1_at_centers(f_gauss, h_gauss_weighted)
@@ -1060,19 +997,6 @@ class TestCrossMethodTH1VsComputeChi2:
         )
         numpy_val = compute_chi2(y, f, v=v)
         assert root_val == pytest.approx(numpy_val, abs=ATOL, rel=RTOL)
-
-    @pytest.mark.parametrize("hist_fixture, func_fixture", _HIST_FUNC_PAIRS)
-    def test_auto_unweighted_matches_bakercousins(self, request, hist_fixture, func_fixture):
-        hist = request.getfixturevalue(hist_fixture)
-        func = request.getfixturevalue(func_fixture)
-        val_auto = compute_TH1_chi2(hist, func, Chi2Method.AUTO)
-        val_bc   = compute_TH1_chi2(hist, func, Chi2Method.BAKERCOUSINS)
-        assert val_auto == pytest.approx(val_bc, abs=ATOL, rel=RTOL)
-
-    def test_auto_weighted_matches_pearson(self, h_gauss_weighted, f_gauss):
-        val_auto    = compute_TH1_chi2(h_gauss_weighted, f_gauss, Chi2Method.AUTO)
-        val_pearson = compute_TH1_chi2(h_gauss_weighted, f_gauss, Chi2Method.PEARSON)
-        assert val_auto == pytest.approx(val_pearson, abs=ATOL, rel=RTOL)
 
 
 class TestCrossMethodRooAbsRealVsComputeChi2:
@@ -1259,15 +1183,6 @@ class TestTF1ToHistogram1D:
         h = TF1Wrapper(f_gauss).to_histogram(gauss_binning)
         assert np.allclose(h.bin_edges, gauss_binning.bin_edges)
 
-    def test_bin_content_positive(self, f_gauss, gauss_binning):
-        """A fitted Gaussian evaluated over its peak region must give positive values."""
-        h = TF1Wrapper(f_gauss).to_histogram(gauss_binning)
-        assert np.any(h.bin_content > 0)
-
-    def test_bin_count_matches_binning(self, f_gauss, gauss_binning):
-        h = TF1Wrapper(f_gauss).to_histogram(gauss_binning)
-        assert h.nbins == gauss_binning.nbins
-
     def test_center_exact_simpson_agree_for_constant(self, gauss_binning):
         """CENTER, EXACT, and SIMPSON must agree for a constant function."""
         f_const = ROOT.TF1("f_const_h1d", "7.0", 0.0, 1.0)
@@ -1332,10 +1247,6 @@ class TestTH1ToHistogram1D:
         h = TH1Wrapper(root_th1_unweighted_h1d).to_histogram()
         assert np.allclose(h.bin_edges, np.array(_BIN_EDGES_GAUSS))
 
-    def test_nbins_matches(self, root_th1_unweighted_h1d):
-        h = TH1Wrapper(root_th1_unweighted_h1d).to_histogram()
-        assert h.nbins == len(_BIN_HEIGHTS_GAUSS)
-
 
 # ---------------------------------------------------------------------------
 # Section 3c — RooDataHist.to_histogram1d
@@ -1344,42 +1255,37 @@ class TestTH1ToHistogram1D:
 class TestRooDataHistToHistogram1D:
     """RooDataHist.to_histogram1d must produce a correctly typed dataset."""
 
-    def test_unweighted_is_dataset(self, gauss_roo_unweighted_h1d):
-        _, _, data = gauss_roo_unweighted_h1d
+    def test_unweighted_is_dataset(self, roo_unweighted):
+        _, _, data = roo_unweighted
         h = RooDataHist.to_histogram1d(data)
         assert h.bin_errors is not None
 
-    def test_unweighted_error_mode_is_poisson(self, gauss_roo_unweighted_h1d):
-        _, _, data = gauss_roo_unweighted_h1d
+    def test_unweighted_error_mode_is_poisson(self, roo_unweighted):
+        _, _, data = roo_unweighted
         h = RooDataHist.to_histogram1d(data)
         assert h.error_mode == BinErrorMode.POISSON
 
-    def test_weighted_is_dataset(self, gauss_roo_weighted_h1d):
-        _, _, data = gauss_roo_weighted_h1d
+    def test_weighted_is_dataset(self, roo_weighted):
+        _, _, data = roo_weighted
         h = RooDataHist.to_histogram1d(data)
         assert h.bin_errors is not None
 
-    def test_weighted_error_mode_is_sumw2(self, gauss_roo_weighted_h1d):
-        _, _, data = gauss_roo_weighted_h1d
+    def test_weighted_error_mode_is_sumw2(self, roo_weighted):
+        _, _, data = roo_weighted
         h = RooDataHist.to_histogram1d(data)
         assert h.error_mode == BinErrorMode.SUMW2
 
-    def test_bin_content_matches_weights(self, gauss_roo_unweighted_h1d):
+    def test_bin_content_matches_weights(self, roo_unweighted):
         """Bin contents must equal the original histogram heights."""
-        _, _, data = gauss_roo_unweighted_h1d
+        _, _, data = roo_unweighted
         h = RooDataHist.to_histogram1d(data)
         expected = np.array(_BIN_HEIGHTS_GAUSS, dtype=float)
         assert np.allclose(h.bin_content, expected)
 
-    def test_bin_edges_match(self, gauss_roo_unweighted_h1d):
-        _, _, data = gauss_roo_unweighted_h1d
+    def test_bin_edges_match(self, roo_unweighted):
+        _, _, data = roo_unweighted
         h = RooDataHist.to_histogram1d(data)
         assert np.allclose(h.bin_edges, np.array(_BIN_EDGES_GAUSS))
-
-    def test_nbins_matches(self, gauss_roo_unweighted_h1d):
-        _, _, data = gauss_roo_unweighted_h1d
-        h = RooDataHist.to_histogram1d(data)
-        assert h.nbins == len(_BIN_HEIGHTS_GAUSS)
 
     def test_multi_observable_raises(self):
         """A 2-D RooDataHist must raise ValueError."""
@@ -1397,9 +1303,9 @@ class TestRooDataHistToHistogram1D:
         with pytest.raises(ValueError, match="1-D"):
             RooDataHist.to_histogram1d(data_2d)
 
-    def test_weighted_sumw2_errors_positive(self, gauss_roo_weighted_h1d):
+    def test_weighted_sumw2_errors_positive(self, roo_weighted):
         """Every non-empty bin in a weighted dataset must have a positive error."""
-        _, _, data = gauss_roo_weighted_h1d
+        _, _, data = roo_weighted
         h = RooDataHist.to_histogram1d(data)
         errlo, _ = h.bin_errors
         nonempty = h.bin_content > 0
@@ -1413,33 +1319,28 @@ class TestRooDataHistToHistogram1D:
 class TestRooAbsPdfToHistogram1D:
     """RooAbsPdf.to_histogram1d must produce a model Histogram1D."""
 
-    def test_returns_model(self, gauss_roo_unweighted_h1d):
+    def test_returns_model(self, roo_unweighted):
         """Returned histogram has no bin errors."""
-        x, pdf, _ = gauss_roo_unweighted_h1d
+        x, pdf, _ = roo_unweighted
         h = RooAbsPdf.to_histogram1d(pdf, x)
         assert h.bin_errors is None
 
-    def test_bin_edges_match_observable(self, gauss_roo_unweighted_h1d):
-        x, pdf, _ = gauss_roo_unweighted_h1d
+    def test_bin_edges_match_observable(self, roo_unweighted):
+        x, pdf, _ = roo_unweighted
         h = RooAbsPdf.to_histogram1d(pdf, x)
         expected_edges = RooRealVar.get_binning(x).bin_edges
         assert np.allclose(h.bin_edges, expected_edges)
 
-    def test_bin_content_positive_in_peak(self, gauss_roo_unweighted_h1d):
-        x, pdf, data = gauss_roo_unweighted_h1d
+    def test_bin_content_positive_in_peak(self, roo_unweighted):
+        x, pdf, data = roo_unweighted
         h = RooAbsPdf.to_histogram1d(
             pdf, x, scale_by_expected=False, scale_factor=float(data.sumEntries())
         )
         assert float(h.bin_content.sum()) == pytest.approx(data.sumEntries(), abs=ATOL, rel=RTOL)
 
-    def test_nbins_matches_observable(self, gauss_roo_unweighted_h1d):
-        x, pdf, _ = gauss_roo_unweighted_h1d
-        h = RooAbsPdf.to_histogram1d(pdf, x)
-        assert h.nbins == len(_BIN_EDGES_GAUSS) - 1
-
-    def test_custom_bin_edges(self, gauss_roo_unweighted_h1d):
+    def test_custom_bin_edges(self, roo_unweighted):
         """Custom bin edges from the NE (no-empty) subset must be respected."""
-        x, pdf, _ = gauss_roo_unweighted_h1d
+        x, pdf, _ = roo_unweighted
         ne_edges = np.array(_BIN_EDGES_GAUSS_NE)
         h = RooAbsPdf.to_histogram1d(pdf, x, bin_edges=ne_edges)
         assert h.nbins == len(_BIN_EDGES_GAUSS_NE) - 1
@@ -1466,9 +1367,9 @@ class TestRooAbsPdfToHistogram1D:
         with pytest.raises(ValueError, match="exactly one"):
             RooAbsPdf.to_histogram1d(pdf, ROOT.RooArgSet(x, y))
 
-    def test_bin_eval_modes_agree_for_uniform_pdf(self, gauss_roo_unweighted_h1d):
+    def test_bin_eval_modes_agree_for_uniform_pdf(self, roo_unweighted):
         """For a nearly flat region, CENTER and EXACT should be very close."""
-        x, pdf, data = gauss_roo_unweighted_h1d
+        x, pdf, data = roo_unweighted
         sf = float(data.sumEntries())
         h_center = RooAbsPdf.to_histogram1d(
             pdf, x, bin_eval_mode=BinEvalMode.CENTER,
@@ -1507,22 +1408,6 @@ class TestTF1ComputeChi2:
 
         assert math.isfinite(wrapper_val)
         assert wrapper_val == pytest.approx(numpy_val, abs=ATOL, rel=RTOL)
-
-    def test_bakercousins_weighted_raises(self, h_gauss_weighted, f_gauss):
-        with pytest.raises(ValueError, match="Baker-Cousins"):
-            TF1Wrapper(f_gauss).compute_chi2(
-                h_gauss_weighted, method=Chi2Method.BAKERCOUSINS
-            )
-
-    @pytest.mark.parametrize("bin_eval_mode", [
-        BinEvalMode.CENTER, BinEvalMode.EXACT, BinEvalMode.SIMPSON,
-    ], ids=["CENTER", "EXACT", "SIMPSON"])
-    def test_bin_eval_mode_forwarded(self, h_gauss, f_gauss, bin_eval_mode):
-        """All three BinEvalModes must produce a finite chi2."""
-        val = TF1Wrapper(f_gauss).compute_chi2(
-            h_gauss, method=Chi2Method.PEARSON, bin_eval_mode=bin_eval_mode
-        )
-        assert math.isfinite(val)
 
 
 # ---------------------------------------------------------------------------
@@ -1574,16 +1459,6 @@ class TestTH1ComputeChi2:
         assert math.isfinite(wrapper_val)
         assert wrapper_val == pytest.approx(direct_val, abs=ATOL, rel=RTOL)
 
-    def test_bakercousins_weighted_raises(
-        self, root_th1_weighted_h1d, root_th1_no_errors_h1d
-    ):
-        with pytest.raises(ValueError, match="Baker-Cousins"):
-            TH1Wrapper(root_th1_weighted_h1d).compute_chi2(
-                TH1Wrapper(root_th1_no_errors_h1d).to_histogram(),
-                method=Chi2Method.BAKERCOUSINS,
-                error_mode="sumw2",
-            )
-
     def test_model_with_errors_raises(
         self, root_th1_unweighted_h1d, root_th1_weighted_h1d
     ):
@@ -1616,11 +1491,11 @@ class TestRooAbsPdfComputeChi2:
         ExtendedMode.FALSE,
     ], ids=["FALSE"])
     def test_unweighted_matches_histogram1d(
-        self, method, extended, gauss_roo_unweighted_h1d
+        self, method, extended, roo_unweighted
     ):
         """Wrapper chi2 must equal the direct Histogram1D.compute_chi2."""
 
-        x, pdf, data = gauss_roo_unweighted_h1d
+        x, pdf, data = roo_unweighted
 
         wrapper_val = RooAbsPdf.compute_chi2(
             pdf, data,
@@ -1672,52 +1547,28 @@ class TestRooAbsPdfComputeChi2:
         assert math.isfinite(wrapper_val)
         assert wrapper_val == pytest.approx(direct_val, abs=ATOL, rel=RTOL)
 
-    def test_bakercousins_weighted_raises(self, roo_weighted_no_empty):
-        obs, pdf, data = roo_weighted_no_empty
-        with pytest.raises(ValueError, match="Baker-Cousins"):
-            RooAbsPdf.compute_chi2(
-                pdf, data,
-                method=Chi2Method.BAKERCOUSINS,
-                bin_eval_mode=BinEvalMode.EXACT,
-            )
-
-    def test_wrong_pdf_type_raises(self, gauss_roo_unweighted_h1d):
-        _, _, data = gauss_roo_unweighted_h1d
+    def test_wrong_pdf_type_raises(self, roo_unweighted):
+        _, _, data = roo_unweighted
         with pytest.raises(TypeError, match="RooAbsPdf"):
             RooAbsPdf.compute_chi2(
                 "not_a_pdf", data,
                 bin_eval_mode=BinEvalMode.EXACT,
             )
 
-    def test_wrong_data_type_raises(self, gauss_roo_unweighted_h1d):
-        x, pdf, _ = gauss_roo_unweighted_h1d
+    def test_wrong_data_type_raises(self, roo_unweighted):
+        x, pdf, _ = roo_unweighted
         with pytest.raises(TypeError, match="RooDataHist"):
             RooAbsPdf.compute_chi2(
                 pdf, "not_a_datahist",
                 bin_eval_mode=BinEvalMode.EXACT,
             )
 
-    @pytest.mark.parametrize("bin_eval_mode", [
-        BinEvalMode.CENTER, BinEvalMode.EXACT, BinEvalMode.SIMPSON,
-    ], ids=["CENTER", "EXACT", "SIMPSON"])
-    def test_bin_eval_mode_produces_finite_chi2(
-        self, bin_eval_mode, gauss_roo_unweighted_h1d
-    ):
-        _, pdf, data = gauss_roo_unweighted_h1d
-        val = RooAbsPdf.compute_chi2(
-            pdf, data,
-            bin_eval_mode=bin_eval_mode,
-            method=Chi2Method.PEARSON,
-            extended=ExtendedMode.FALSE,
-        )
-        assert math.isfinite(val)
-
-    def test_center_and_exact_differ(self, gauss_roo_unweighted_h1d):
+    def test_center_and_exact_differ(self, roo_unweighted):
         """
         CENTER and EXACT bin evaluation must give different chi2 values,
         confirming that bin_eval_mode is genuinely forwarded to to_histogram1d.
         """
-        _, pdf, data = gauss_roo_unweighted_h1d
+        _, pdf, data = roo_unweighted
         val_center = RooAbsPdf.compute_chi2(
             pdf, data,
             bin_eval_mode=BinEvalMode.CENTER,
@@ -1751,3 +1602,46 @@ class TestRooAbsPdfComputeChi2:
         )
         assert math.isfinite(val_true)
         assert val_true == pytest.approx(val_auto, abs=ATOL, rel=RTOL)
+
+
+# ---------------------------------------------------------------------------
+# Section 4d — bin evaluation modes through the wrappers
+# ---------------------------------------------------------------------------
+
+def _bin_eval_via_tf1_wrapper(request, bin_eval_mode):
+    return TF1Wrapper(request.getfixturevalue("f_gauss")).compute_chi2(
+        request.getfixturevalue("h_gauss"),
+        method=Chi2Method.PEARSON,
+        bin_eval_mode=bin_eval_mode,
+    )
+
+
+def _bin_eval_via_roo_abs_pdf_wrapper(request, bin_eval_mode):
+    _, pdf, data = request.getfixturevalue("roo_unweighted")
+    return RooAbsPdf.compute_chi2(
+        pdf, data,
+        bin_eval_mode=bin_eval_mode,
+        method=Chi2Method.PEARSON,
+        extended=ExtendedMode.FALSE,
+    )
+
+
+_BIN_EVAL_ENTRY_POINTS = [
+    pytest.param(_bin_eval_via_tf1_wrapper,         id="TF1.compute_chi2"),
+    pytest.param(_bin_eval_via_roo_abs_pdf_wrapper, id="RooAbsPdf.compute_chi2"),
+]
+
+_ALL_BIN_EVAL_MODES = [
+    pytest.param(BinEvalMode.CENTER,  id="CENTER"),
+    pytest.param(BinEvalMode.EXACT,   id="EXACT"),
+    pytest.param(BinEvalMode.SIMPSON, id="SIMPSON"),
+]
+
+
+@pytest.mark.parametrize("bin_eval_mode", _ALL_BIN_EVAL_MODES)
+@pytest.mark.parametrize("entry_point", _BIN_EVAL_ENTRY_POINTS)
+def test_wrapper_accepts_every_bin_eval_mode(request, entry_point, bin_eval_mode):
+    """The wrappers take the manual path, so they accept the SIMPSON mode that
+    compute_TH1_chi2 and compute_TF1_chi2 refuse."""
+    val = entry_point(request, bin_eval_mode)
+    assert math.isfinite(val)

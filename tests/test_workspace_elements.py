@@ -31,7 +31,6 @@ class TestWorkspaceElements(unittest.TestCase):
         self.category_def = Category(Name="ChannelA", Type=AnalysisType.Counting, Data=self.valid_data)
         self.workspace_def = Workspace(WorkspaceName="TestWS")
         self.syst_asym_neg = Systematic(Name="SysAsymNeg", Constr="asym", Magnitude=(-2.0, 1.0), WhereTo="yield")
-        self.syst_gaus = Systematic(Name="SysGaus", Constr="gaus", Magnitude=0.1, WhereTo="yield")
 
     def tearDown(self):
         # Clean up temp files
@@ -549,8 +548,20 @@ class TestWorkspaceElements(unittest.TestCase):
         self.assertEqual(term['low'][0], self.syst_asym_neg.uncert_lo_name)
         self.assertEqual(term['high'][0], self.syst_asym_neg.uncert_hi_name)
 
+# ==============================================================================
+# 8. Response Configuration
+# ==============================================================================
+
+class TestResponseConfigInterpCode(unittest.TestCase):
+    """
+    Interpolation codes reported by SystematicDomain.get_response_config.
+    """
+
+    def setUp(self):
+        self.syst_gaus = Systematic(Name="SysGaus", Constr="gaus", Magnitude=0.1, WhereTo="yield")
+
     @patch('quickstats.workspace.elements.systematic_domain.root_version', (6, 32, 0))
-    def test_legacy_root_linear_code(self):
+    def test_legacy_root_keeps_the_linear_code(self):
         """
         [Compatibility] ROOT < 6.34.02: Code 0 should NOT convert to Code 6.
         """
@@ -558,12 +569,14 @@ class TestWorkspaceElements(unittest.TestCase):
         dom = SystematicDomain(Name="Dom", Systematics=(self.syst_gaus,))
         config = dom.get_response_config(use_piecewise_interp=True)
 
-        # Expectation: 1 term with code 0 (Separate term, not grouped)
+        # Expectation: 1 term with code 0, carried by a term of its own
         self.assertEqual(len(config['terms']), 1)
-        self.assertEqual(config['terms'][0]['code'][0], 0)
+        self.assertEqual(config['terms'][0]['codes'][0], 0)
+        self.assertEqual(config['terms'][0]['name'],
+                         dom.get_syst_pi_name(self.syst_gaus.nuis_name))
 
     @patch('quickstats.workspace.elements.systematic_domain.root_version', (6, 35, 0))
-    def test_modern_root_linear_code(self):
+    def test_modern_root_promotes_the_linear_code(self):
         """
         [Optimization] ROOT > 6.34.02: Code 0 SHOULD convert to Code 6.
         """
@@ -573,8 +586,92 @@ class TestWorkspaceElements(unittest.TestCase):
 
         # Expectation: 1 term (main grouped term) with code 6
         self.assertEqual(len(config['terms']), 1)
-        self.assertEqual(config['terms'][0]['code'][0], 6)
+        self.assertEqual(config['terms'][0]['codes'][0], 6)
         self.assertEqual(config['terms'][0]['name'], dom.main_pi_name)
+
+    def test_legacy_response_config_without_piecewise_interp(self):
+        """
+        Without piecewise interpolation the config describes the ResponseFunction
+        macro: the nuisance parameters, the nominal value and the two variations.
+        """
+        dom = SystematicDomain(Name="Dom", Systematics=(self.syst_gaus,))
+        config = dom.get_response_config(use_piecewise_interp=False)
+
+        self.assertEqual(config['type'], 'ResponseFunction')
+        self.assertEqual(config['params'], ['SysGaus'])
+        self.assertEqual(config['nominal'], [1.0])
+        self.assertEqual(config['low'], [self.syst_gaus.uncert_lo_name])
+        self.assertEqual(config['high'], [self.syst_gaus.uncert_hi_name])
+        self.assertEqual(config['codes'], [0])
+
+
+# ==============================================================================
+# 9. Serialization Round Trip
+# ==============================================================================
+
+class TestWorkspaceRoundTrip(unittest.TestCase):
+    """
+    A Workspace serializes to a plain dict and rebuilds from it, hierarchy included.
+    """
+
+    def build_workspace(self):
+        """Helper returning a Workspace with a fully populated category."""
+        return Workspace(
+            WorkspaceName="RoundTripWS",
+            POIs=["mu"],
+            ScaleLumi=2.0,
+            SystConvention=SystematicConvention.DIRECT,
+            Categories=[
+                Category(
+                    Name="SR",
+                    Type=AnalysisType.Counting,
+                    Data=CountingData(Type="counting", Observable="n_obs", NumData=10),
+                    Samples=[
+                        Sample(
+                            Name="Signal",
+                            Model=CountingModel(Type="counting"),
+                            Norm=5.0,
+                            NormFactors=[NormFactor(Name="mu[1,-5,5]")],
+                            Systematics=[
+                                Systematic(Name="Lumi", Constr="logn",
+                                           Magnitude=0.05, WhereTo="yield")
+                            ]
+                        )
+                    ]
+                )
+            ]
+        )
+
+    def test_round_trip_preserves_the_configuration(self):
+        """Rebuilding from the aliased dump reproduces every workspace setting."""
+        original = self.build_workspace()
+        rebuilt = Workspace(**original.model_dump(by_alias=True))
+
+        self.assertEqual(rebuilt.workspace_name, "RoundTripWS")
+        self.assertEqual(rebuilt.pois, ["mu"])
+        self.assertEqual(rebuilt.scale_lumi, 2.0)
+        self.assertEqual(rebuilt.syst_convention, SystematicConvention.DIRECT)
+        self.assertEqual(rebuilt.model_dump(), original.model_dump())
+
+    def test_round_trip_rebuilds_the_ownership_chain(self):
+        """The rebuilt category and sample are wired back to their owners."""
+        rebuilt = Workspace(**self.build_workspace().model_dump(by_alias=True))
+
+        category = rebuilt.categories[0]
+        sample = category.samples[0]
+
+        self.assertIs(category.owner, rebuilt)
+        self.assertIs(sample.owner, category)
+        self.assertIs(sample.get_workspace(), rebuilt)
+
+    def test_round_trip_keeps_the_nested_elements(self):
+        """The rebuilt sample keeps its norm factors and its systematics."""
+        rebuilt = Workspace(**self.build_workspace().model_dump(by_alias=True))
+        sample = rebuilt.categories[0].samples[0]
+
+        self.assertEqual(sample.name, "Signal")
+        self.assertEqual([nf.name for nf in sample.norm_factors], ["mu[1,-5,5]"])
+        self.assertEqual([s.name for s in sample.systematics], ["Lumi"])
 
 
 if __name__ == '__main__':

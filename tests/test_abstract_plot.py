@@ -1,3 +1,4 @@
+import copy
 import pathlib
 import pickle
 from collections.abc import Callable
@@ -1702,7 +1703,6 @@ class TestStylesPriorityContract:
     # --- no mutation of the class dicts ---
 
     def test_the_class_dicts_are_not_mutated(self):
-        import copy
         before_styles = copy.deepcopy(StylesPriorityPlot.STYLES)
         before_map = copy.deepcopy(StylesPriorityPlot.STYLES_MAP)
         StylesPriorityPlot(styles={'expected.errorbar': {'marker': 'user'}}).get_target_styles(
@@ -1720,6 +1720,47 @@ class TestStylesPriorityContract:
         # the STYLES dotted form still beats the (now sub) STYLES_MAP form
         assert styles['marker'] == 'class-dotted'
         assert styles['capsize'] == 3   # parent base kept
+
+
+class ClassDictPlot(AbstractPlot):
+    """A plot carrying one entry in each of its class-level mappings."""
+    STYLES = {'point': {'marker': 'o'}}
+    STYLES_MAP = {'expected': {'point': {'markersize': 8}}}
+    COLOR_MAP = {'expected': 'red'}
+    LABEL_MAP = {'expected': 'Expected'}
+    CONFIG = {'opt': 'default'}
+    CONFIG_MAP = {'expected': {'opt': 'scoped'}}
+
+
+CLASS_DICT_NAMES = ('STYLES', 'STYLES_MAP', 'COLOR_MAP', 'LABEL_MAP',
+                    'CONFIG', 'CONFIG_MAP')
+
+# Taken at import, before any test draws: a class dict a draw writes into
+# stays wrong for every later test, so the reference cannot be a snapshot
+# the test itself takes.
+CLASS_DICTS_AT_IMPORT = {
+    (owner, name): copy.deepcopy(getattr(owner, name))
+    for owner in (AbstractPlot, ClassDictPlot)
+    for name in CLASS_DICT_NAMES
+}
+
+
+class TestClassDictsSurviveADraw:
+    """A draw resolves from the class mappings and writes nothing back."""
+
+    def test_the_class_dicts_hold_their_import_values(self):
+        """Drawing with user overrides leaves every class mapping as it was."""
+        plot = ClassDictPlot(
+            styles={'point': {'marker': 'x'}},
+            color_map={'observed': 'blue'},
+            config={'opt': 'user'},
+        )
+        plot.add_point(0.5, 0.5, label='Expected', name='expected')
+        plot.draw()
+        plot.draw()
+
+        for (owner, name), snapshot in CLASS_DICTS_AT_IMPORT.items():
+            assert getattr(owner, name) == snapshot
 
 
 class ConfigPlot(AbstractPlot):
@@ -2067,7 +2108,9 @@ STORES = [
 class TestScopedStores:
     """styles and config are each one flat scoped store: a live first-level
     view, a nested update channel and a nested constructor form all address
-    the same entries."""
+    the same entries. The color and label maps are flat scoped stores of the
+    same kind with none of those channels; only their ownership is pinned
+    here."""
 
     @pytest.fixture(params=STORES)
     def spec(self, request):
@@ -2127,6 +2170,23 @@ class TestScopedStores:
         store = getattr(plot, spec.store)
         for key, value in spec.after_update.items():
             assert store[key] == value
+
+    @pytest.mark.parametrize('attribute, store, class_value', [
+        pytest.param('COLOR_MAP', 'color_map', 'red', id='color_map'),
+        pytest.param('LABEL_MAP', 'label_map', 'Expected', id='label_map'),
+    ])
+    def test_a_lookup_map_is_owned_by_the_plot(self, attribute, store, class_value):
+        """Writing through a plot's color_map or label_map leaves the class
+        dict and the caller's mapping alone."""
+        incoming = {'observed': 'caller'}
+        plot = ClassDictPlot(**{store: incoming})
+        lookup = getattr(plot, store)
+        assert dict(lookup) == {'expected': class_value, 'observed': 'caller'}
+
+        lookup['expected'] = 'reassigned'
+        lookup['observed'] = 'reassigned'
+        assert getattr(ClassDictPlot, attribute) == {'expected': class_value}
+        assert incoming == {'observed': 'caller'}
 
 
 class TemplatePlot(AbstractPlot):
@@ -2482,6 +2542,8 @@ class TestNamedDatasets:
             plot.resolve_datasets('a')
         with pytest.raises(ValueError, match='unknown dataset'):
             plot.resolve_datasets(['zzz'])
+        with pytest.raises(ValueError, match='must not contain duplicates'):
+            plot.resolve_datasets(['a', 'a'])
 
     def test_resolve_datasets_predominant_dataset(self):
         # a class built around one predominant dataset requires the

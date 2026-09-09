@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- MaskedSeries draws a series of points split by a mask condition into its visible and masked runs, as a curve, bars or error bars. (!658)
 - An offset_error option on TwoAxis1DPlot.draw, reading the error columns as offsets from the drawn values. (!651)
 - construct_categorized_pdf_dataset takes pdf_name and data_name for the categorized pdf and dataset it builds. (!642)
 - ScopeMap.resolve returns the first value for a domain, or retrieves the value of a stored scope directly when no domain is given, with a caller-defined default for missing values. (!635)

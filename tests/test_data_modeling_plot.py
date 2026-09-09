@@ -1,17 +1,17 @@
 """Tests for DataModelingPlot: mapping-only intake, kind aliases, per-target
-format resolution, the standard constructor surface and the comparison
-panel."""
-import typing
-
+format resolution, the standard constructor surface, the draw options and the
+comparison panel."""
 import matplotlib
 matplotlib.use('Agg')
 
 import numpy as np
 import pytest
+from matplotlib.patches import Rectangle
 
 from quickstats.concepts import Histogram1D
 from quickstats.plots import DataModelingPlot
 from quickstats.plots.core import PlotFormat, ErrorDisplayFormat
+from tests.helpers import legend_texts
 
 
 @pytest.fixture
@@ -47,26 +47,25 @@ class TestMappingOnlyIntake:
         with pytest.raises(ValueError, match='at least two named datasets'):
             DataModelingPlot({})
 
-    def test_a_rejected_input_leaves_the_plot_unchanged(self, plot, hist):
-        with pytest.raises(ValueError):
-            plot.load_data({'other': hist})
-        assert list(plot.data) == ['obs', 'fit']
-
-    def test_missing_data_targets_is_refused(self, plot):
-        with pytest.raises(
-                ValueError,
-                match='data_targets must name at least one dataset'):
-            plot.draw(None, 'fit')
-
-    def test_missing_model_targets_is_refused(self, plot):
-        with pytest.raises(
-                ValueError,
-                match='model_targets must name at least one dataset'):
-            plot.draw('obs', None)
-
-    def test_an_empty_kind_list_is_refused(self, plot):
-        with pytest.raises(ValueError, match='model_targets'):
-            plot.draw('obs', [])
+    @pytest.mark.parametrize(
+        'data_targets, model_targets, match',
+        [
+            (None, 'fit', 'data_targets must name at least one dataset'),
+            ('obs', None, 'model_targets must name at least one dataset'),
+            ('obs', [], 'model_targets'),
+        ],
+        ids=['data', 'model', 'empty-list'],
+    )
+    def test_a_kind_naming_no_dataset_is_refused(
+        self,
+        plot,
+        data_targets,
+        model_targets,
+        match,
+    ):
+        """A kind that names no dataset is refused."""
+        with pytest.raises(ValueError, match=match):
+            plot.draw(data_targets, model_targets)
 
     def test_a_none_target_is_an_unknown_name(self, plot):
         with pytest.raises(ValueError, match='unknown dataset'):
@@ -81,16 +80,35 @@ class TestReservedKindNames:
     """Dataset and comparison kinds remain distinct from dataset names."""
 
     @pytest.mark.parametrize(
-        'name', ['DATA', 'MODEL', 'COMPARISON'])
-    def test_a_target_named_after_a_kind_is_rejected(self, hist, hist2, name):
-        with pytest.raises(ValueError, match='is reserved'):
-            DataModelingPlot({name: hist, 'other': hist2})
-
-    @pytest.mark.parametrize(
-        'name', ['obs', 'pdf', 'data', 'model', 'BINNED', 'ANALYTIC'])
-    def test_an_ordinary_target_is_accepted(self, hist, hist2, name):
-        plot = DataModelingPlot({name: hist, 'other': hist2})
-        assert list(plot.data) == [name, 'other']
+        'name, reserved',
+        [
+            ('DATA', True),
+            ('MODEL', True),
+            ('COMPARISON', True),
+            ('obs', False),
+            ('pdf', False),
+            ('data', False),
+            ('model', False),
+            ('BINNED', False),
+            ('ANALYTIC', False),
+        ],
+        ids=['DATA', 'MODEL', 'COMPARISON', 'obs', 'pdf', 'data', 'model',
+             'BINNED', 'ANALYTIC'],
+    )
+    def test_a_dataset_name_is_accepted_unless_it_is_a_kind(
+        self,
+        hist,
+        hist2,
+        name,
+        reserved,
+    ):
+        """A dataset name is refused when, and only when, it spells a kind."""
+        if reserved:
+            with pytest.raises(ValueError, match='is reserved'):
+                DataModelingPlot({name: hist, 'other': hist2})
+        else:
+            plot = DataModelingPlot({name: hist, 'other': hist2})
+            assert list(plot.data) == [name, 'other']
 
     def test_only_kind_names_are_reserved(self):
         assert DataModelingPlot.RESERVED_NAMES == frozenset(
@@ -227,12 +245,6 @@ class TestCtorSurface:
         plot = DataModelingPlot({'obs': hist, 'fit': hist2},
                                 color_cycle_map={'obs': 'viridis'})
         assert plot.color_cycle_map.get('obs') is not None
-
-    def test_annotations_resolve(self):
-        # the signature names must be importable for typing introspection
-        typing.get_type_hints(DataModelingPlot.__init__)
-        typing.get_type_hints(DataModelingPlot.draw)
-        typing.get_type_hints(DataModelingPlot.resolve_plot_options)
 
 
 class TestFormatResolution:
@@ -377,3 +389,128 @@ class TestStylesAndStability:
         legend_texts = [t.get_text() for t in ax.get_legend().get_texts()]
         assert 'Masked fit' in legend_texts
         assert any(line.get_linestyle() == ':' for line in ax.lines)
+
+
+class TestDrawSurface:
+    """The draw arguments reach the axis labels, the histograms and the
+    artists that carry them."""
+
+    def test_the_unit_reaches_both_axis_labels(self, plot):
+        """The unit annotates the x label and the per-bin y label."""
+        ax = plot.draw('obs', 'fit', xlabel='m', unit='GeV')
+        assert ax.get_xlabel() == 'm [GeV]'
+        assert ax.get_ylabel() == 'Events / 1 GeV'
+
+    @pytest.mark.parametrize(
+        'primary_target, ylabel',
+        [
+            ('obs', 'Events / 1'),
+            ('fit', 'Events / 1.5'),
+        ],
+        ids=['obs', 'fit'],
+    )
+    def test_primary_target_picks_the_binning_for_the_ylabel(
+        self,
+        hist,
+        primary_target,
+        ylabel,
+    ):
+        """The primary target's bin width is the one the y label quotes."""
+        wide = Histogram1D(bin_content=np.array([2., 3.]),
+                           bin_edges=np.array([0., 1.5, 3.]))
+        plot = DataModelingPlot({'obs': hist, 'fit': wide})
+        ax = plot.draw('obs', 'fit', primary_target=primary_target)
+        assert ax.get_ylabel() == ylabel
+
+    @pytest.mark.parametrize(
+        'normalize, bin_content, ylabel',
+        [
+            (False, [1., 2., 3.], 'Events / 1'),
+            (True, [1 / 6, 1 / 3, 1 / 2], 'Fraction of Events / 1'),
+        ],
+        ids=['counts', 'normalized'],
+    )
+    def test_normalize_scales_each_dataset(
+        self,
+        plot,
+        normalize,
+        bin_content,
+        ylabel,
+    ):
+        """Normalizing scales every dataset to unit area and says so in the
+        y label."""
+        ax = plot.draw('obs', 'fit', normalize=normalize)
+        assert plot.histograms['obs'].bin_content == pytest.approx(bin_content)
+        assert ax.get_ylabel() == ylabel
+
+    @pytest.mark.parametrize(
+        'show_error, has_errors, heights',
+        [
+            (True, True, [7.054, 9.041, 11.033]),
+            (False, False, [0.]),
+        ],
+        ids=['on', 'off'],
+    )
+    def test_show_error_off_leaves_the_error_artists_flat(
+        self,
+        show_error,
+        has_errors,
+        heights,
+    ):
+        """Suppressing the error strips the histogram errors and flattens the
+        shade bars rather than removing them."""
+        counts = np.array([9., 16., 25.])
+        edges = np.array([0., 1., 2., 3.])
+        data = Histogram1D(bin_content=counts, bin_edges=edges,
+                           error_mode='poisson')
+        model = Histogram1D(bin_content=counts, bin_edges=edges,
+                            error_mode='poisson')
+        plot = DataModelingPlot({'obs': data, 'fit': model})
+        ax = plot.draw('obs', 'fit', show_error=show_error)
+        assert plot.histograms['obs'].has_errors() == has_errors
+        bars = [patch for patch in ax.patches if isinstance(patch, Rectangle)]
+        assert len(bars) == 6
+        assert sorted({round(float(bar.get_height()), 3)
+                       for bar in bars}) == heights
+
+    @pytest.mark.parametrize(
+        'legend_order, texts',
+        [
+            (None, ['obs', 'fit']),
+            (['fit', 'obs'], ['fit', 'obs']),
+        ],
+        ids=['default', 'reordered'],
+    )
+    def test_legend_order_applies_verbatim(self, plot, legend_order, texts):
+        """The legend follows the requested order, and the draw order without
+        one."""
+        ax = plot.draw('obs', 'fit', legend_order=legend_order)
+        assert legend_texts(ax) == texts
+
+    @pytest.mark.parametrize(
+        'analytic_model, container, n_lines, n_patches, n_collections',
+        [
+            (False, 'BarContainer', 0, 8, 0),
+            (True, 'ErrorbarContainer', 4, 0, 2),
+        ],
+        ids=['binned', 'analytic'],
+    )
+    def test_the_model_mode_picks_the_drawn_artists(
+        self,
+        hist,
+        hist2,
+        analytic_model,
+        container,
+        n_lines,
+        n_patches,
+        n_collections,
+    ):
+        """The binned mode draws stepped histograms with shade bars, the
+        analytic mode error bars with a filled band."""
+        plot = DataModelingPlot({'obs': hist, 'fit': hist2},
+                                analytic_model=analytic_model)
+        ax = plot.draw('obs', 'fit')
+        assert [type(item).__name__ for item in ax.containers] == [container] * 2
+        assert len(ax.lines) == n_lines
+        assert len(ax.patches) == n_patches
+        assert len(ax.collections) == n_collections

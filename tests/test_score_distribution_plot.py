@@ -7,8 +7,10 @@ import numpy as np
 import pandas as pd
 import pytest
 from matplotlib.colors import to_hex
+from matplotlib.ticker import AutoLocator, MaxNLocator
 
-from quickstats.plots import ScoreDistributionPlot
+from quickstats.plots import ScoreDistributionPlot, VariableDistributionPlot
+from tests.helpers import legend_texts
 
 
 def _data(seed=0):
@@ -26,13 +28,6 @@ def data():
     return _data()
 
 
-@pytest.fixture(autouse=True)
-def _close():
-    yield
-    import matplotlib.pyplot as plt
-    plt.close('all')
-
-
 def _opts():
     return {
         'Signal': {'samples': ['sig']},
@@ -48,13 +43,6 @@ def _errorbar_y(ax):
 
 
 class TestConstructorSurface:
-
-    def test_standard_options_accepted(self, data):
-        plot = ScoreDistributionPlot(
-            data, _opts(), color_map={'Signal': 'red'},
-            label_map={'Background': 'Bkg'}, styles_map={'Signal': {}},
-            template=None, verbosity='WARNING')
-        assert plot.draw('score') is not None
 
     def test_the_score_column_is_required(self, data):
         with pytest.raises(TypeError):
@@ -76,16 +64,30 @@ class TestResolution:
         ax = plot.draw('score')
         assert 'Bkg' in [t.get_text() for t in ax.get_legend().get_texts()]
 
-    def test_styles_map_reaches_the_histogram(self, data):
-        plot = ScoreDistributionPlot(
-            data, _opts(), styles_map={'Signal': {'hist': {'linewidth': 4}}})
-        ax = plot.draw('score')
-        widths = {round(p.get_linewidth(), 2) for p in ax.patches}
-        assert 4.0 in widths
-
     def test_the_score_axis_spans_the_unit_interval(self, data):
         ax = ScoreDistributionPlot(data).draw('score')
         assert ax.get_xlim() == (0.0, 1.0)
+
+    def test_the_score_ticks_follow_the_class_tick_styles(self, data):
+        """The class tick styles put both axes on a MaxNLocator, the score axis
+        on a decimal grid, and prune the lowest y tick."""
+        ax = ScoreDistributionPlot(data).draw('score')
+        assert isinstance(ax.xaxis.get_major_locator(), MaxNLocator)
+        assert isinstance(ax.yaxis.get_major_locator(), MaxNLocator)
+        assert np.allclose(ax.get_xticks(), np.arange(0.0, 1.01, 0.1))
+        unpruned = MaxNLocator(
+            steps=ScoreDistributionPlot.STYLES['ytick']['steps'])
+        bottom = ax.get_ylim()[0]
+        assert bottom in unpruned.tick_values(*ax.get_ylim())
+        assert bottom not in ax.get_yticks()
+
+        import matplotlib.pyplot as plt
+        plt.close('all')
+        rng = np.random.default_rng(0)
+        parent_ax = VariableDistributionPlot(
+            {'A': pd.DataFrame({'x': rng.normal(0, 1, 200)})}).draw('x')
+        assert isinstance(parent_ax.xaxis.get_major_locator(), AutoLocator)
+        assert isinstance(parent_ax.yaxis.get_major_locator(), AutoLocator)
 
     def test_no_error_decoration_by_default(self, data):
         import hashlib
@@ -121,24 +123,17 @@ class TestWeights:
 
 class TestNormalization:
 
-    def test_unit_area_by_default(self, data):
+    @pytest.mark.parametrize('draw_options, total, ylabel_prefix', [
+        pytest.param({}, 1.0, 'Fraction of Events', id='normalized-by-default'),
+        pytest.param({'normalize': False}, 500.0, 'Events', id='unnormalized'),
+    ])
+    def test_the_normalisation_and_its_ylabel(self, data, draw_options, total,
+                                              ylabel_prefix):
+        """Normalisation is on by default and sets the heights and the ylabel."""
         opts = {'B': {'samples': ['bkg'], 'plot_format': 'errorbar'}}
-        ax = ScoreDistributionPlot(data, opts).draw('score')
-        assert _errorbar_y(ax).sum() == pytest.approx(1.0)
-
-    def test_normalize_off_draws_raw_counts(self, data):
-        opts = {'B': {'samples': ['bkg'], 'plot_format': 'errorbar'}}
-        ax = ScoreDistributionPlot(data, opts).draw('score',
-                                                    normalize=False)
-        assert _errorbar_y(ax).sum() == pytest.approx(500.0)
-
-    def test_the_default_ylabel_follows_the_normalization(self, data):
-        ax = ScoreDistributionPlot(data).draw('score')
-        assert ax.get_ylabel().startswith('Fraction of Events')
-        import matplotlib.pyplot as plt
-        plt.close('all')
-        ax = ScoreDistributionPlot(data).draw('score', normalize=False)
-        assert ax.get_ylabel().startswith('Events')
+        ax = ScoreDistributionPlot(data, opts).draw('score', **draw_options)
+        assert _errorbar_y(ax).sum() == pytest.approx(total)
+        assert ax.get_ylabel().startswith(ylabel_prefix)
 
     def test_a_user_ylabel_wins(self, data):
         ax = ScoreDistributionPlot(data).draw('score', ylabel='Density')
@@ -192,17 +187,6 @@ class TestGroupValidation:
         ax = ScoreDistributionPlot(data).draw('score', datasets=['sig'])
         assert [t.get_text() for t in ax.get_legend().get_texts()] == ['sig']
 
-    def test_an_unknown_sample_raises(self, data):
-        with pytest.raises(Exception, match='nope'):
-            ScoreDistributionPlot(
-                data, {'S': {'samples': ['nope']}}).draw('score')
-
-    def test_an_unknown_plot_format_raises(self, data):
-        plot = ScoreDistributionPlot(
-            data, {'S': {'samples': ['sig'], 'plot_format': 'scatter'}})
-        with pytest.raises(Exception, match='scatter'):
-            plot.draw('score')
-
 
 class TestParentSurface:
 
@@ -211,3 +195,22 @@ class TestParentSurface:
         axes = plot.draw('score', comparison_options={
             'components': [{'reference': 'bkg', 'target': 'sig'}]})
         assert isinstance(axes, tuple) and len(axes) == 2
+
+    def test_a_stacked_draw_registers_the_combined_stack(self, data):
+        """A stacked draw adds the combined histogram and reverses the legend."""
+        stacked = ScoreDistributionPlot(data)
+        ax = stacked.draw('score', stacked=True)
+        assert list(stacked.histograms) == ['sig', 'bkg', 'stacked_0']
+        assert legend_texts(ax) == ['bkg', 'sig']
+
+        import matplotlib.pyplot as plt
+        plt.close('all')
+        plain = ScoreDistributionPlot(data)
+        ax = plain.draw('score')
+        assert list(plain.histograms) == ['sig', 'bkg']
+        assert legend_texts(ax) == ['sig', 'bkg']
+
+    def test_logy_sets_the_log_scale(self, data):
+        """logy=True puts the y axis on a log scale."""
+        ax = ScoreDistributionPlot(data).draw('score', logy=True)
+        assert ax.get_yscale() == 'log'

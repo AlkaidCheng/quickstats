@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 from quickstats.plots import VariableDistributionPlot
+from tests.helpers import visible_patch_colors
 
 
 def _frame(loc=0.0, n=200, seed=0):
@@ -18,15 +19,6 @@ def _frame(loc=0.0, n=200, seed=0):
 @pytest.fixture
 def data():
     return {'A': _frame(0.0, seed=0), 'B': _frame(0.5, seed=1)}
-
-
-class TestConstructorSurface:
-
-    def test_config_map_and_figure_index_accepted(self, data):
-        plot = VariableDistributionPlot(
-            data, config_map={'comparison': {'plot_format': 'errorbar'}},
-            figure_index=None)
-        assert plot.draw('x') is not None
 
 
 class TestResolution:
@@ -47,23 +39,83 @@ class TestResolution:
         assert tuple(np.round(matplotlib.colors.to_rgb('red'), 4)) in facecolors
 
 
+class TestDrawOptions:
+    """Draw arguments shape the histogram the plot records."""
+
+    @pytest.fixture
+    def counts(self):
+        return {'A': pd.DataFrame({'x': [0.5, 1.5, 2.5, 3.5, 4.5],
+                                   'w': [1.0, 2.0, 3.0, 4.0, 5.0]})}
+
+    @staticmethod
+    def _histogram(counts, **options):
+        plot = VariableDistributionPlot(counts)
+        plot.draw('x', **{'bins': 4, 'bin_range': (0, 4),
+                          'normalize': False, **options})
+        return plot.histograms['A']
+
+    @pytest.mark.parametrize('options, content, edges', [
+        ({}, [1, 1, 1, 1], [0, 1, 2, 3, 4]),
+        ({'weight_name': 'w'}, [1, 2, 3, 4], [0, 1, 2, 3, 4]),
+        ({'selection': 'x > 2'}, [0, 0, 1, 1], [0, 1, 2, 3, 4]),
+        ({'overflow': True}, [1, 1, 1, 2], [0, 1, 2, 3, 4]),
+        ({'bin_range': (1, 5)}, [1, 1, 1, 1], [1, 2, 3, 4, 5]),
+        ({'bin_range': (1, 5), 'underflow': True}, [2, 1, 1, 1], [1, 2, 3, 4, 5]),
+        ({'variable_scale': 2.0, 'bin_range': (0, 8)}, [1, 1, 1, 1], [0, 2, 4, 6, 8]),
+        ({'bins': [0, 1, 3, 4]}, [1, 2, 1], [0, 1, 3, 4]),
+    ], ids=['baseline', 'weight', 'selection', 'overflow', 'shifted-range',
+            'underflow', 'variable-scale', 'variable-bins'])
+    def test_a_draw_option_shapes_the_histogram(self, counts, options,
+                                                content, edges):
+        """Each draw option moves the bin contents and edges it is meant to move."""
+        histogram = self._histogram(counts, **options)
+        assert histogram.bin_content.tolist() == content
+        assert histogram.bin_edges.tolist() == edges
+
+    def test_clip_weight_sets_the_normalisation_denominator(self, counts):
+        """clip_weight decides whether out-of-range entries count in the norm."""
+        clipped = self._histogram(counts, normalize=True, clip_weight=True)
+        unclipped = self._histogram(counts, normalize=True, clip_weight=False)
+        assert clipped.bin_content.tolist() == [0.25] * 4
+        assert unclipped.bin_content.tolist() == [0.2] * 4
+
+    def test_show_error_off_leaves_the_error_artists_flat(self, counts):
+        """show_error=False leaves the histogram without errors and its bands flat."""
+        from matplotlib.patches import Rectangle
+        shown = VariableDistributionPlot(counts)
+        ax = shown.draw('x', bins=4, bin_range=(0, 4), normalize=False,
+                        show_error=True)
+        assert shown.histograms['A'].has_errors()
+        heights = [patch.get_height() for patch in ax.patches
+                   if isinstance(patch, Rectangle)]
+        assert heights and all(height > 0 for height in heights)
+        hidden = VariableDistributionPlot(counts)
+        ax = hidden.draw('x', bins=4, bin_range=(0, 4), normalize=False,
+                         show_error=False)
+        assert not hidden.histograms['A'].has_errors()
+        assert all(patch.get_height() == 0 for patch in ax.patches
+                   if isinstance(patch, Rectangle))
+
+
 class TestComparison:
 
     def test_per_component_mode_is_honored(self, data):
-        plot = VariableDistributionPlot(data)
+        plot = VariableDistributionPlot(
+            data, config_map={'comparison': {'plot_format': 'errorbar'}},
+            figure_index=None)
         result = plot.draw('x', comparison_options={'components': [
             {'reference': 'A', 'target': 'B', 'mode': 'difference'}]})
         assert isinstance(result, tuple) and len(result) == 2
 
-    def test_missing_target_raises_clearly(self, data):
-        with pytest.raises(ValueError, match='"target"'):
+    @pytest.mark.parametrize('component, match', [
+        ({'reference': 'A'}, '"target"'),
+        ({'target': 'B'}, '"reference"'),
+    ], ids=['target', 'reference'])
+    def test_a_component_missing_a_role_raises(self, data, component, match):
+        """A comparison component names both a target and a reference."""
+        with pytest.raises(ValueError, match=match):
             VariableDistributionPlot(data).draw(
-                'x', comparison_options={'components': [{'reference': 'A'}]})
-
-    def test_missing_reference_raises_clearly(self, data):
-        with pytest.raises(ValueError, match='"reference"'):
-            VariableDistributionPlot(data).draw(
-                'x', comparison_options={'components': [{'target': 'B'}]})
+                'x', comparison_options={'components': [component]})
 
 
 class TestDatasetSelection:
@@ -96,29 +148,18 @@ class TestSampleGroupAtoms:
     samples: a key naming a sample holds per-sample options; any other key
     names a group, registered as a naming atom under the 'group' role."""
 
-    def test_a_dotted_group_name_is_refused_with_the_fix(self, data):
-        # the message teaches the fix: a separator-free key, with the
-        # display string in a label_map value
-        with pytest.raises(
-                ValueError,
-                match=r"group name 'sig\.high' contains '\.'.*label_map"):
-            VariableDistributionPlot(
-                data, plot_options={'sig.high': {'samples': ['A']}})
-
-    def test_a_wildcard_group_name_is_refused(self, data):
-        with pytest.raises(
-                ValueError,
-                match=r"group name 'sig\*' contains '\*'.*wildcard"):
-            VariableDistributionPlot(
-                data, plot_options={'sig*': {'samples': ['A']}})
-
-    def test_a_group_reusing_a_sample_name_is_refused(self, data):
-        with pytest.raises(
-                ValueError,
-                match=r"'A' names a loaded sample.*may only be \['A'\], "
-                      r"got \['A', 'B'\].*label_map"):
-            VariableDistributionPlot(
-                data, plot_options={'A': {'samples': ['A', 'B']}})
+    @pytest.mark.parametrize('plot_options, match', [
+        ({'sig.high': {'samples': ['A']}},
+         r"group name 'sig\.high' contains '\.'.*label_map"),
+        ({'sig*': {'samples': ['A']}},
+         r"group name 'sig\*' contains '\*'.*wildcard"),
+        ({'A': {'samples': ['A', 'B']}},
+         r"'A' names a loaded sample.*may only be \['A'\], got \['A', 'B'\].*label_map"),
+    ], ids=['dotted', 'wildcard', 'sample-name'])
+    def test_an_invalid_group_key_is_refused(self, data, plot_options, match):
+        """A key that cannot be a naming atom is refused, with the fix in the message."""
+        with pytest.raises(ValueError, match=match):
+            VariableDistributionPlot(data, plot_options=plot_options)
 
     def test_the_per_sample_options_idiom_draws(self, data):
         # a key naming a loaded sample holds that sample's own options:
@@ -175,6 +216,19 @@ class TestSampleGroupAtoms:
         assert [t.get_text() for t in ax.get_legend().get_texts()] == ['sig']
 
 
+class TestSampleGroupOptions:
+    """The options of a sample group are validated when the group is drawn."""
+
+    @pytest.mark.parametrize('plot_options, match', [
+        ({'S': {'samples': ['nope']}}, 'nope'),
+        ({'S': {'samples': ['A'], 'plot_format': 'scatter'}}, 'scatter'),
+    ], ids=['unknown-sample', 'unknown-plot-format'])
+    def test_an_invalid_group_option_is_refused(self, data, plot_options, match):
+        """An unknown sample or plot format in a group's options raises."""
+        with pytest.raises(Exception, match=match):
+            VariableDistributionPlot(data, plot_options).draw('x')
+
+
 class TestStacked:
 
     def test_stacked_draws(self, data):
@@ -200,7 +254,6 @@ class TestStacked:
         assert VariableDistributionPlot.STYLES == before
 
 
-
 def _handle_colors(plot):
     """The colors of the legend handles, in draw order."""
     import matplotlib.colors as mcolors
@@ -214,27 +267,26 @@ def _handle_colors(plot):
 class TestColorCycleConsumption:
     """The cycle advances only for a target that takes a color from it."""
 
-    def test_a_mapped_target_does_not_consume_a_cycle_color(self, data):
-        options = {name: {'samples': [name]} for name in ('A', 'B')}
-        mapped = VariableDistributionPlot(data, plot_options=options,
-                                          color_map={'A': 'red'})
-        plain = VariableDistributionPlot(data, plot_options=options)
-        mapped.draw(column_name='x')
-        plain.draw(column_name='x')
-        # 'B' takes the first cycle color either way: mapping 'A' must not
-        # shift what the next unmapped target draws
-        assert _handle_colors(mapped)[1] == _handle_colors(plain)[0]
-
-    def test_a_styled_target_does_not_consume_a_cycle_color(self, data):
-        styled = VariableDistributionPlot(
-            data,
-            plot_options={'A': {'samples': ['A'], 'styles': {'color': 'red'}},
-                          'B': {'samples': ['B']}})
+    @pytest.mark.parametrize('build_first', [
+        lambda data: VariableDistributionPlot(
+            data, plot_options={name: {'samples': [name]} for name in ('A', 'B')},
+            color_map={'A': 'red'}),
+        lambda data: VariableDistributionPlot(
+            data, plot_options={'A': {'samples': ['A'], 'styles': {'color': 'red'}},
+                                'B': {'samples': ['B']}}),
+    ], ids=['mapped', 'styled'])
+    def test_a_target_with_its_own_colour_does_not_consume_a_cycle_colour(
+            self, data, build_first):
+        """Giving the first target its own colour leaves the cycle for the second."""
+        coloured = build_first(data)
         plain = VariableDistributionPlot(
             data, plot_options={name: {'samples': [name]} for name in ('A', 'B')})
-        styled.draw(column_name='x')
+        coloured.draw(column_name='x')
         plain.draw(column_name='x')
-        assert _handle_colors(styled)[1] == _handle_colors(plain)[0]
+        # 'B' takes the first cycle color either way: giving 'A' a color of
+        # its own must not shift what the next unmapped target draws
+        assert _handle_colors(coloured)[1] == _handle_colors(plain)[0]
+
 
 class TestCombinedStackedErrorColor:
     """A combined stacked error band without an explicit color inherits the
@@ -251,9 +303,7 @@ class TestCombinedStackedErrorColor:
         ax = plot.draw('v', stacked=True)
         import matplotlib.pyplot as plt
         from matplotlib.colors import to_hex
-        shade = {to_hex(patch.get_facecolor()) for patch in ax.patches
-                 if patch.get_facecolor()[3] > 0}
+        shade = visible_patch_colors(ax)
         # the band takes a stack color, not the base gray default
         assert to_hex('gray') not in shade
         plt.close('all')
-

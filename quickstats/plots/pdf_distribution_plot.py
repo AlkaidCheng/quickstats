@@ -24,12 +24,12 @@ class PdfDistributionPlot(AbstractPlot):
 
     An x range can be blinded: a curve drawn without error data keeps
     a dashed segment across the blinded range, with its own legend
-    entry, while a dataset drawn with error bars simply skips the
-    blinded bins. A comparison panel below the main axes shows the
-    ratio or difference of two datasets. In the typical use case a
-    fitted pdf is drawn over the observed data — a signal-plus-
-    background fit on a mass spectrum, say — with a ratio panel
-    underneath.
+    entry, as do histogram bars, which turn half-transparent there,
+    while a dataset drawn with error bars simply skips the blinded
+    bins. A comparison panel below the main axes shows the ratio or
+    difference of two datasets. In the typical use case a fitted pdf
+    is drawn over the observed data — a signal-plus-background fit on
+    a mass spectrum, say — with a ratio panel underneath.
 
     Examples
     --------
@@ -96,9 +96,10 @@ class PdfDistributionPlot(AbstractPlot):
         curve drawn without error data ``plot``, histogram bars
         ``bar``, and the 'fill' / 'shade' error bands
         ``fill_between``; each can be scoped to one dataset
-        (``'data.errorbar'``, ``'fit.plot'``). The blind segment's
-        line takes ``'blind.plot'`` (dashed by default), also per
-        dataset (``'data.blind.plot'``). The comparison panel's
+        (``'data.errorbar'``, ``'fit.plot'``). The blind segment
+        takes ``'blind.plot'`` for its line (dashed by default) and
+        ``'blind.bar'`` for its bars (half-transparent by default),
+        also per dataset (``'data.blind.plot'``). The comparison panel's
         horizontal reference line takes ``'reference_line'``, and its
         axis labels and ticks take entries such as
         ``'comparison.ylabel'``. The annotation text set with
@@ -152,10 +153,13 @@ class PdfDistributionPlot(AbstractPlot):
         "ratio_frame": {
             "height_ratios": (4, 1)
         },
-        # the blind segment's line overrides, merged over the resolved
-        # sideband options at the draw site
+        # the blind segment's overrides, merged over the resolved sideband
+        # options at the draw site
         'blind.plot': {
             'linestyle': '--'
+        },
+        'blind.bar': {
+            'alpha': 0.5
         },
         # the comparison panel's reference line; the inherited entry pins
         # zorder 0, the class keeps the line at the artist default
@@ -270,7 +274,25 @@ class PdfDistributionPlot(AbstractPlot):
             combined_options.setdefault('width', width)
             combined_options.setdefault('align', 'center')
             combined_options.setdefault('label', label)
-            handle = ax.bar(x, y, **combined_options)
+            if draw_blind:
+                # take one color off the cycle for both regions: an empty bar
+                # draw would otherwise consume a color of its own
+                if 'color' not in combined_options:
+                    combined_options['color'] = ax._get_patches_for_fill.get_next_color()
+                handle_sideband = ax.bar(x[pdata['sideband']], y[pdata['sideband']],
+                                         **combined_options)
+                blind_domain = 'blind' if name is None else f'{name}.blind'
+                combined_options.update(
+                    self.get_target_styles('bar', blind_domain, merge=False))
+                if label_blind is None:
+                    combined_options['label'] = f"{label} (blind)"
+                else:
+                    combined_options['label'] = label_blind
+                handle_blind = ax.bar(x[pdata['blind']], y[pdata['blind']],
+                                      **combined_options)
+                handle = (handle_sideband, handle_blind)
+            else:
+                handle = ax.bar(x, y, **combined_options)
         elif plot_type == PdfPlotType.ERRORBAR:
             if not has_errorbar:
                 combined_options = combine_dict(self.get_target_styles('plot', name), plot_options)
@@ -611,13 +633,16 @@ class PdfDistributionPlot(AbstractPlot):
         plot_type : PdfPlotType or str, default 'errorbar'
             Draw the distributions as points with error bars
             ('errorbar') or as histogram bars ('hist').
-        comparison_options : Optional[Dict[str, Any]], default None
+        comparison_options : Optional[Union[dict, list[dict]]], default None
             The comparison panel::
 
                 {'components': {'reference': 'data', 'target': 'fit',
                                 'error_styles': {'alpha': 0.3}},
                  'ylabel': 'Fit / Data'}
 
+            A list is read as the panel's components, so
+            ``[{'reference': 'data', 'target': 'fit'}]`` is the panel with
+            everything else left at its default.
             A component's options default from the target dataset's; its
             error options come from :meth:`set_error_options` on the
             target, and an explicit ``'error_format': None`` draws it
@@ -677,19 +702,26 @@ class PdfDistributionPlot(AbstractPlot):
             # pair. Its last element is the color-bearing artist. The exact
             # type check excludes a bare errorbar handle (ErrorbarContainer
             # subclasses tuple).
-            main_handle = handle[-1] if type(handle) is tuple else handle
+            is_pair = type(handle) is tuple
+            main_handle = handle[-1] if is_pair else handle
             if plot_type == PdfPlotType.HIST:
-                # a BarContainer: the visible color is the first bar's facecolor
-                self.colors[name] = main_handle[0].get_facecolor() if len(main_handle) else None
+                # a BarContainer: the visible color is the first bar's
+                # facecolor, from whichever region of a blind pair has bars
+                containers = handle if is_pair else (handle,)
+                drawn = next((c for c in containers if len(c)), None)
+                self.colors[name] = drawn[0].get_facecolor() if drawn is not None else None
             elif not main_handle.get_children():
                 self.colors[name] = main_handle.get_color()
             else:
                 self.colors[name] = main_handle[0].get_color()
-            # the blind line-draw returns a (sideband, blind) pair of plain lines
-            # (a tuple whose main handle has no child artists), which becomes two
-            # legend entries: the main line and a separate "(blind)" line. Every
-            # other tuple handle (fill + errorbar) is a single combined entry.
-            if type(handle) is tuple and not main_handle.get_children():
+            # the blind draw returns a (sideband, blind) pair — plain lines (a
+            # tuple whose main handle has no child artists) or bar containers —
+            # which becomes two legend entries: the main entry and a separate
+            # "(blind)" one. Every other tuple handle (fill + errorbar) is a
+            # single combined entry.
+            blind_pair = is_pair and (plot_type == PdfPlotType.HIST
+                                      or not main_handle.get_children())
+            if blind_pair:
                 blind_name = f"{name}_blind"
                 default_order.append(blind_name)
                 self.update_legend_handles({name: handle[0], blind_name: handle[1]})
@@ -706,7 +738,10 @@ class PdfDistributionPlot(AbstractPlot):
         self.draw_legend(ax)
 
         if comparison_options is not None:
-            comparison_options = dict(comparison_options)
+            if isinstance(comparison_options, list):
+                comparison_options = {'components': comparison_options}
+            else:
+                comparison_options = dict(comparison_options)
             if 'components' not in comparison_options:
                 raise ValueError(
                     "comparison_options is missing the 'components' key: a "

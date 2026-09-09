@@ -389,30 +389,6 @@ class RooAbsPdf(AbstractObject):
         }
         return result
 
-    # has precision issue since the histograms are always of type "float"
-    @semistaticmethod
-    def _get_histo_values_old(self, pdf:"ROOT.RooAbsPdf",
-                              obs_x:"ROOT.RooRealVar",
-                              obs_y:Optional["ROOT.RooRealVar"]=None,
-                              obs_z:Optional["ROOT.RooRealVar"]=None):
-        ROOT = cached_import("ROOT")
-        var_y = ROOT.RooFit.YVar(obs_y) if obs_y is not None else ROOT.RooCmdArg.none()
-        var_z = ROOT.RooFit.ZVar(obs_z) if obs_z is not None else ROOT.RooCmdArg.none()
-        rhist = pdf.createHistogram(f'{uuid.uuid4().hex}', obs_x, var_y, var_z)
-        ndim = rhist.GetDimension()
-        if ndim == 1:
-            result = TH1.GetBinContentArray(rhist).flatten()
-        elif ndim == 2:
-            # Convert to column-major with transpose
-            result = TH2.GetBinContentArray(rhist).T.flatten()
-        elif ndim == 3:
-            # Convert to column-major with transpose
-            result = TH3.GetBinContentArray(rhist).T.flatten()
-        else:
-            raise RuntimeError('histogram dimension must be 1, 2 or 3')
-        rhist.Delete()
-        return result
-
     @semistaticmethod
     def _get_histo_values(self, pdf:"ROOT.RooAbsPdf", observables:"ROOT.RooRealVar"):
         rhist = self.create_histogram(f'{uuid.uuid4().hex}', observables, 'double')

@@ -1,4 +1,5 @@
-"""Tests for HistogramPlot's input forms, draw options and colour resolution."""
+"""Tests for HistogramPlot's input forms, draw options and colour resolution,
+and for the histogram maths its bin-width division goes through."""
 import matplotlib
 matplotlib.use('Agg')
 
@@ -8,6 +9,7 @@ import pytest
 from matplotlib.colors import to_hex
 
 from quickstats.concepts import Histogram1D, StackedHistogram
+from quickstats.maths.histograms import histogram2d
 from quickstats.plots import HistogramPlot
 from tests.helpers import legend_texts, visible_patch_colors
 
@@ -88,6 +90,25 @@ class TestHistogramDraw:
         content = plot.histograms['a'].bin_content
         assert content == pytest.approx(np.arange(1.0, 6.0) / 30.0)
         assert (content * np.diff(edges)).sum() == pytest.approx(1.0)
+
+    def test_divide_bin_width_labels_the_unit(self):
+        """The default label of a density carries the unit in place of a bin
+        width, or a bare one when no unit is given."""
+        edges = np.linspace(0.0, 10.0, 6)
+
+        def plot():
+            return HistogramPlot({'a': Histogram1D(bin_content=np.arange(1.0, 6.0),
+                                                   bin_edges=edges)})
+
+        density = plot()
+        ax = density.draw(normalize=True, divide_bin_width=True)
+        assert ax.get_ylabel() == 'Fraction of Events / 1'
+        assert density.histograms['a'].bin_content == pytest.approx(
+            np.arange(1.0, 6.0) / 30.0)
+
+        assert plot().draw(normalize=True, divide_bin_width=True,
+                           unit='GeV').get_ylabel() == 'Fraction of Events / GeV'
+        assert plot().draw(divide_bin_width=True).get_ylabel() == 'Events / 1'
 
     def test_mask_condition_zeroes_the_matching_bins(self):
         """A masked bin keeps its place with zero content, by range or by predicate."""
@@ -290,3 +311,18 @@ class TestComparisonInheritColor:
         colors = self._visible_patch_colors(ax_ratio)
         assert to_hex('red') not in colors
         assert to_hex('gray') in colors
+
+
+def test_histogram2d_divides_by_bin_area():
+    """A 2D histogram divided by bin area scales its contents and its errors by
+    that area instead of failing on the per-bin norm factor."""
+    x = np.array([0.5, 0.5, 2.5, 2.5, 2.5])
+    y = np.array([0.5, 2.5, 0.5, 2.5, 2.5])
+    options = {'bins': 2, 'bin_range': [[0, 4], [0, 4]], 'evaluate_error': True}
+    counts, _, _, errors = histogram2d(x, y, **options)
+    content, x_edges, y_edges, density_errors = histogram2d(
+        x, y, divide_bin_width=True, **options)
+    assert x_edges.tolist() == [0.0, 2.0, 4.0]
+    assert y_edges.tolist() == [0.0, 2.0, 4.0]
+    assert content == pytest.approx(counts / 4.0)
+    assert density_errors[1] == pytest.approx(errors[1] / 4.0)

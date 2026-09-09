@@ -431,10 +431,14 @@ def _calculate_bin_errors(
     bin_range: RangeType,
     error_mode: Union[BinErrorMode, str],
     unweighted: bool,
-    norm_factor: float,
+    norm_factor: Union[float, np.ndarray],
     is_2d: bool = False
 ) -> Union[np.ndarray, tuple[np.ndarray, np.ndarray]]:
-    """Calculate bin errors for histogram."""
+    """Calculate bin errors for histogram.
+
+    The norm factor is a scalar, or one factor per bin when the bin
+    contents are divided by the bin width.
+    """
     error_mode = BinErrorMode.parse(error_mode)
 
     if error_mode == BinErrorMode.AUTO:
@@ -478,7 +482,7 @@ def _calculate_bin_errors(
                 bin_content_weight2 = weights
         errors = np.sqrt(bin_content_weight2)
 
-    if norm_factor != 1:
+    if np.any(norm_factor != 1):
         if isinstance(errors, tuple):
             errors = tuple(err / norm_factor for err in errors)
         else:
@@ -706,7 +710,7 @@ def histogram2d(
                 error_mode, unweighted, norm_factor, is_2d=True
             )
 
-        if norm_factor != 1:
+        if np.any(norm_factor != 1):
             bin_content = bin_content.astype(float, copy=False)
             bin_content /= norm_factor
 

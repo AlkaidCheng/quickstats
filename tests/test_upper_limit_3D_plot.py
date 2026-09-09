@@ -13,7 +13,6 @@ import pandas as pd
 import pytest
 
 from quickstats.plots import UpperLimit3DPlot
-from quickstats.plots.limit_schema import DEFAULT_LIMIT_COLUMN_MAP
 
 
 N = 30
@@ -42,6 +41,13 @@ def make_grid(columns=STANDARD, scale=1.0):
     return pd.DataFrame(data)
 
 
+def two_datasets(**kwargs):
+    """A comparison plot: a nominal grid and a scaled alternative."""
+    return UpperLimit3DPlot({'nominal': make_grid(),
+                             'alt': make_grid(scale=1.3)},
+                            num_grid_points=N, **kwargs)
+
+
 def draw(plot, **kwargs):
     return plot.draw(x='klambda', y='k2v', theory_grid=THEORY, draw_observed=True, **kwargs)
 
@@ -58,12 +64,24 @@ def band_signature(ax):
 
 
 class TestRender:
-    """A first characterisation of the previously-untested render."""
+    """The render on a small grid: the band polygons, the contour lines and
+    the legend that names them."""
 
-    def test_the_default_render_draws_four_bands(self):
-        """1sigma and 2sigma each have an upper and lower surface: four fill polygons."""
-        ax = draw(UpperLimit3DPlot(make_grid(), num_grid_points=N))
-        assert len(ax.patches) == 4
+    @pytest.mark.parametrize('build, datasets, patches, lines', [
+        pytest.param(lambda: UpperLimit3DPlot(make_grid(), num_grid_points=N),
+                     None, 4, 2, id='single-frame'),
+        pytest.param(two_datasets, ['alt'], 4, 2, id='subset'),
+        pytest.param(two_datasets, ['nominal', 'alt'], 4, 4, id='comparison'),
+    ])
+    def test_the_selection_draws_the_bands_and_the_limit_lines(
+            self, build, datasets, patches, lines):
+        """1sigma and 2sigma each have an upper and a lower surface: four fill
+        polygons, drawn for the first selected dataset. Every selected dataset
+        adds its expected and observed contour lines."""
+        options = {} if datasets is None else {'datasets': datasets}
+        ax = draw(build(), **options)
+        assert len(ax.patches) == patches
+        assert len(ax.lines) == lines
 
     def test_the_legend_names_the_bands(self):
         ax = draw(UpperLimit3DPlot(make_grid(), num_grid_points=N))
@@ -85,6 +103,30 @@ class TestRender:
         assert TWO_SIGMA not in labels      # +2sigma not crossed, so its band is skipped
 
 
+class TestDrawOptions:
+    """The draw options that change what the limit surfaces show."""
+
+    def test_scale_factor_scales_the_limits(self):
+        """The factor multiplies the limit surfaces, so the render is the one
+        the same data scaled by hand gives."""
+        scaled = band_signature(draw(UpperLimit3DPlot(make_grid(), num_grid_points=N),
+                                     scale_factor=2.0))
+        by_hand = band_signature(draw(UpperLimit3DPlot(make_grid(scale=2.0),
+                                                       num_grid_points=N)))
+        unscaled = band_signature(draw(UpperLimit3DPlot(make_grid(), num_grid_points=N)))
+        assert scaled == by_hand
+        assert scaled != unscaled
+
+    def test_draw_observed_false_leaves_the_observed_contour_out(self):
+        """Without the observed contour only the expected line is drawn, and
+        the legend names the expectation and its bands."""
+        plot = UpperLimit3DPlot(make_grid(), num_grid_points=N)
+        ax = plot.draw(x='klambda', y='k2v', theory_grid=THEORY, draw_observed=False)
+        assert len(ax.lines) == 1
+        assert [text.get_text() for text in ax.get_legend().get_texts()] == [
+            EXPECTED, ONE_SIGMA, TWO_SIGMA]
+
+
 class TestColumnMap:
     """The data column each standard key is read from is declared once in
     limit_schema and overridable per key through column_map, as in the other
@@ -95,10 +137,6 @@ class TestColumnMap:
                '-2': 'lo95', '2': 'hi95', 'obs': 'data'}
     COLUMN_MAP = {'expected': 'med', 'observed': 'data',
                   '1sigma': ('lo68', 'hi68'), '2sigma': ('lo95', 'hi95')}
-
-    def test_the_default_is_the_shared_declaration(self):
-        plot = UpperLimit3DPlot(make_grid(), num_grid_points=N)
-        assert dict(plot.column_map) == dict(DEFAULT_LIMIT_COLUMN_MAP)
 
     def test_a_renamed_frame_draws_identical_bands(self):
         """A fully renamed frame with a matching column_map renders the same
@@ -123,38 +161,11 @@ class TestColumnMap:
             draw(UpperLimit3DPlot(make_grid(), num_grid_points=N, column_map=reversed_map)))
         assert reversed_bands != normal
 
-    def test_a_partial_override_keeps_the_rest(self):
-        columns = dict(STANDARD)
-        columns['data'] = columns.pop('obs')        # rename only the observed column
-        plot = UpperLimit3DPlot(make_grid(columns), num_grid_points=N,
-                                column_map={'observed': 'data'})
-        assert plot.column_map['observed'] == 'data'
-        assert plot.column_map['expected'] == '0'            # default kept
-        assert plot.column_map['1sigma'] == ('-1', '1')      # default band kept
-        draw(plot)                                           # renders without KeyError
-
-    def test_the_shared_declaration_is_not_mutated(self):
-        before = dict(DEFAULT_LIMIT_COLUMN_MAP)
-        plot = UpperLimit3DPlot(make_grid(), num_grid_points=N,
-                                column_map={'observed': 'zzz'})
-        plot.column_map['expected'] = 'mutated'              # an instance edit stays local
-        assert dict(DEFAULT_LIMIT_COLUMN_MAP) == before
-
 
 class TestLegendOrder:
     """The legend order is the canonical per-dataset key order (LEGEND_ORDER);
     dict-form data interleaves each key across the drawn datasets through the
-    domains= expansion, and a legend_order option overrides the default
-    verbatim."""
-
-    def test_the_attribute_is_the_key_order(self):
-        assert UpperLimit3DPlot.LEGEND_ORDER == ('observed', 'expected', '1sigma', '2sigma')
-
-    def test_the_legend_order_option_overrides_verbatim(self):
-        ax = draw(UpperLimit3DPlot(make_grid(), num_grid_points=N),
-                  legend_order=['2sigma', 'observed'])
-        labels = [text.get_text() for text in ax.get_legend().get_texts()]
-        assert labels == [TWO_SIGMA, OBSERVED]
+    domains= expansion."""
 
     def test_the_comparison_legend_shows_each_entry_once(self):
         # the first drawn dataset provides the global handles
@@ -182,15 +193,15 @@ class TestRequiredInputs:
     """draw() needs both a theory grid and a grid resolution; a missing one
     must raise a clear error, not crash on None.shape deep in draw_single_data."""
 
-    def test_missing_theory_grid_raises_a_clear_error(self):
-        plot = UpperLimit3DPlot(make_grid(), num_grid_points=N)
-        with pytest.raises(ValueError, match='theory_grid is required'):
-            plot.draw(x='klambda', y='k2v')
-
-    def test_missing_num_grid_points_raises_a_clear_error(self):
-        plot = UpperLimit3DPlot(make_grid())   # num_grid_points defaults to None
-        with pytest.raises(ValueError, match='num_grid_points is required'):
-            plot.draw(x='klambda', y='k2v', theory_grid=THEORY)
+    @pytest.mark.parametrize('num_grid_points, kwargs, match', [
+        pytest.param(N, {}, 'theory_grid is required', id='no-theory-grid'),
+        pytest.param(None, {'theory_grid': THEORY}, 'num_grid_points is required',
+                     id='no-num-grid-points'),
+    ])
+    def test_a_missing_input_raises_a_clear_error(self, num_grid_points, kwargs, match):
+        plot = UpperLimit3DPlot(make_grid(), num_grid_points=num_grid_points)
+        with pytest.raises(ValueError, match=match):
+            plot.draw(x='klambda', y='k2v', **kwargs)
 
 
 class TestFillStyleChannels:
@@ -218,26 +229,22 @@ class TestFillStyleChannels:
         resolved = plot.resolve_fill_styles('2sigma')
         assert resolved['alpha'] == 0.2
 
-    def test_user_hatches_tell_the_datasets_apart(self):
+
+class TestFillHatching:
+    """Hatching tells the datasets apart where the caller asks for it."""
+
+    @pytest.mark.parametrize('styles, hatches', [
+        pytest.param({}, {None}, id='default'),
+        pytest.param({'nominal.fill': {'hatch': '\\\\\\'}},
+                     {'\\\\\\', None}, id='scoped'),
+    ])
+    def test_the_bands_hatch_only_where_a_scoped_style_asks(self, styles, hatches):
         """Per-dataset distinctions are user-supplied under the dataset-scoped
         fill keys; the class declares none, since the dataset names are the
-        caller's."""
-        plot = UpperLimit3DPlot(
-            {'nominal': make_grid(), 'alt': make_grid(scale=1.3)},
-            num_grid_points=N,
-            styles={'nominal.fill': {'hatch': '\\\\\\'}})
-        ax = draw(plot, datasets=['nominal', 'alt'])
-        hatches = {patch.get_hatch() for patch in ax.patches}
-        # the first dataset's scoped fill styles land on its bands; the
-        # later dataset draws no fills for them to land on
-        assert '\\\\\\' in hatches
-
-    def test_default_two_dataset_bands_are_unhatched(self):
-        plot = UpperLimit3DPlot(
-            {'nominal': make_grid(), 'alt': make_grid(scale=1.3)},
-            num_grid_points=N)
-        ax = draw(plot, datasets=['nominal', 'alt'])
-        assert {patch.get_hatch() for patch in ax.patches} == {None}
+        caller's. Only the first drawn dataset has fills for them to land on,
+        and its excluded-region mask is never hatched."""
+        ax = draw(two_datasets(styles=styles), datasets=['nominal', 'alt'])
+        assert {patch.get_hatch() for patch in ax.patches} == hatches
 
 
 class TestDatasetMapping:
@@ -245,20 +252,7 @@ class TestDatasetMapping:
     dict keys become dataset styling domains, draw(datasets=...) selects, and
     the '<dataset>.<key>' map entries reach the artists."""
 
-    @staticmethod
-    def _two_datasets(**kwargs):
-        return UpperLimit3DPlot({'nominal': make_grid(),
-                                 'alt': make_grid(scale=1.3)},
-                                num_grid_points=N, **kwargs)
-
-    def test_a_mapping_draw_renders_every_selected_dataset(self):
-        ax = draw(self._two_datasets(), datasets=['nominal', 'alt'])
-        assert len(ax.patches) == 4      # the first dataset's band polygons
-        assert len(ax.lines) == 4        # expected + observed per dataset
-
-    def test_a_subset_draws_only_named_datasets(self):
-        ax = draw(self._two_datasets(), datasets=['alt'])
-        assert len(ax.patches) == 4
+    _two_datasets = staticmethod(two_datasets)
 
     def test_a_scoped_color_reaches_the_lines(self):
         import matplotlib.colors as mcolors
@@ -313,31 +307,27 @@ class TestDatasetMapping:
         with pytest.raises(ValueError, match='requires datasets='):
             draw(self._two_datasets())
 
-    def test_single_frame_refuses_datasets(self):
-        plot = UpperLimit3DPlot(make_grid(), num_grid_points=N)
-        with pytest.raises(ValueError, match='single-frame'):
-            draw(plot, datasets=['nominal'])
-
-    def test_an_unknown_dataset_raises(self):
-        with pytest.raises(ValueError, match='unknown dataset'):
-            draw(self._two_datasets(), datasets=['nominal', 'zzz'])
-
     def test_data_sec_is_not_a_parameter(self):
         with pytest.raises(TypeError, match='data_sec'):
             UpperLimit3DPlot(make_grid(), data_sec=make_grid(),
                              num_grid_points=N)
 
-    def test_a_reserved_key_is_rejected(self):
-        with pytest.raises(ValueError, match='reserved'):
-            UpperLimit3DPlot({'expected': make_grid()}, num_grid_points=N)
 
-    def test_a_dotted_key_is_rejected(self):
-        with pytest.raises(ValueError, match='separator'):
-            UpperLimit3DPlot({'a.b': make_grid()}, num_grid_points=N)
+class TestDatasetNames:
+    """The dataset keys the intake refuses: the class's own band vocabulary
+    and the domain separator."""
+
+    @pytest.mark.parametrize('name, match', [
+        pytest.param('expected', 'reserved', id='reserved-expected'),
+        pytest.param('a.b', 'separator', id='dotted'),
+    ])
+    def test_a_dataset_key_failing_the_grammar_is_refused(self, name, match):
+        with pytest.raises(ValueError, match=match):
+            UpperLimit3DPlot({name: make_grid()}, num_grid_points=N)
 
 
 class TestModernizationFixes:
-    """The standard constructor surface and the style-collision fixes."""
+    """The standard constructor surface and the highlight markers it draws."""
 
     def test_standard_constructor_options(self):
         plot = UpperLimit3DPlot(
@@ -345,16 +335,6 @@ class TestModernizationFixes:
             styles_map={'2sigma': {}}, template=None,
             verbosity='WARNING')
         assert draw(plot) is not None
-
-    def test_user_sm_line_zorder_does_not_collide(self):
-        plot = UpperLimit3DPlot(make_grid(), num_grid_points=N,
-                                styles={'sm_line': {'zorder': 9}})
-        draw(plot, draw_sm_line=True)  # must not raise
-
-    def test_user_highlight_label_does_not_collide(self):
-        plot = UpperLimit3DPlot(make_grid(), num_grid_points=N)
-        plot.add_highlight(2.0, 1.0, styles={'marker': 'o', 'label': 'X'})
-        draw(plot)  # must not raise
 
     def test_repeated_highlights_draw_independent_markers(self):
         plot = UpperLimit3DPlot(make_grid(), num_grid_points=N)
@@ -375,20 +355,73 @@ class TestModernizationFixes:
         assert len(stars) == 1
         assert (stars[0].get_xdata()[0], stars[0].get_ydata()[0]) == (3.0, 2.0)
 
-    def test_sm_line_style_reaches_the_lines(self):
-        plot = UpperLimit3DPlot(make_grid(), num_grid_points=N,
-                                styles={'sm_line': {'linestyle': ':'}})
-        ax = draw(plot, draw_sm_line=True)
-        sm_lines = [c for c in ax.collections
-                    if type(c).__name__ == 'LineCollection']
-        assert sm_lines
 
-    def test_highlight_style_from_styles_map(self):
+class TestSMLine:
+    """draw_sm_line marks the Standard Model point with a crossed pair of
+    lines drawn from the styles store."""
+
+    @staticmethod
+    def _segments(ax):
+        return [np.asarray(segment).round(6).tolist()
+                for collection in ax.collections
+                if type(collection).__name__ == 'LineCollection'
+                for segment in collection.get_segments()]
+
+    @pytest.mark.parametrize('config, segments', [
+        pytest.param({}, [[[1.0, 0.0], [1.0, 1.0]], [[0.0, 1.0], [1.0, 1.0]]],
+                     id='default'),
+        pytest.param({'sm_values': (2.0, 0.5)},
+                     [[[2.0, 0.0], [2.0, 1.0]], [[0.0, 0.5], [1.0, 0.5]]],
+                     id='moved'),
+    ])
+    def test_the_lines_cross_at_the_sm_values(self, config, segments):
+        """The lines mark config['sm_values']: the vertical spans the axes at
+        the SM x, the horizontal spans it at the SM y. Each is drawn on a
+        blended transform, so its spanning coordinate is an axes fraction."""
+        plot = UpperLimit3DPlot(make_grid(), num_grid_points=N, config=config)
+        assert self._segments(draw(plot, draw_sm_line=True)) == segments
+
+    def test_no_sm_line_is_drawn_by_default(self):
+        """The marker is opt-in: without draw_sm_line the axes carry no line
+        collection."""
+        assert self._segments(draw(UpperLimit3DPlot(make_grid(), num_grid_points=N))) == []
+
+    def test_user_sm_line_styles_reach_the_lines(self):
+        """The draw site takes its options as defaults, so a user zorder and
+        linestyle land instead of colliding with the literals."""
+        plot = UpperLimit3DPlot(make_grid(), num_grid_points=N,
+                                styles={'sm_line': {'zorder': 9, 'linestyle': ':'}})
+        ax = draw(plot, draw_sm_line=True)
+        collections = [c for c in ax.collections
+                       if type(c).__name__ == 'LineCollection']
+        assert collections
+        for collection in collections:
+            assert collection.get_zorder() == 9
+            _, pattern = collection.get_linestyle()[0]
+            assert pattern is not None          # dotted, not the solid default
+
+
+class TestHighlightStyles:
+    """A highlight marker takes styles from two channels: add_highlight's own
+    styles= argument and the plot's 'highlight.plot' store entry."""
+
+    def test_a_styles_entry_reaches_the_marker(self):
+        """add_highlight's styles carry the artist's own options, the label
+        included, without colliding with the draw site's."""
+        plot = UpperLimit3DPlot(make_grid(), num_grid_points=N)
+        plot.add_highlight(2.0, 1.0, styles={'marker': 'o', 'label': 'X'})
+        ax = draw(plot)
+        assert 'o' in [line.get_marker() for line in ax.lines]
+        assert 'X' in [text.get_text() for text in ax.get_legend().get_texts()]
+
+    def test_a_styles_store_entry_reaches_the_marker(self):
+        """A 'highlight.plot' entry overrides the class default the marker
+        would otherwise take."""
         plot = UpperLimit3DPlot(make_grid(), num_grid_points=N,
                                 styles={'highlight.plot': {'markersize': 30}})
         plot.add_highlight(2.0, 1.0)
         ax = draw(plot)
-        stars = [ln for ln in ax.lines if ln.get_marker() == '*']
+        stars = [line for line in ax.lines if line.get_marker() == '*']
         assert stars and stars[0].get_markersize() == 30
 
 

@@ -385,7 +385,8 @@ class UpperLimit2DPlot(AbstractPlot):
         """The scan-parameter values of a dataset, and the dataset ordered
         along them.
 
-        The values are cast to float and the frame is sorted along them.
+        The values are cast to float and the frame is sorted along them. A
+        value that is not a number raises, naming the column and the value.
 
         Parameters
         ----------
@@ -405,7 +406,22 @@ class UpperLimit2DPlot(AbstractPlot):
                 f'scan-parameter column {column!r} not found; available '
                 f'columns: {list(data.columns)}'
             )
-        values = data[column].to_numpy(dtype=float)
+        try:
+            values = data[column].to_numpy(dtype=float)
+        except (TypeError, ValueError) as exc:
+            invalid = []
+            for value in data[column]:
+                try:
+                    float(value)
+                except (TypeError, ValueError):
+                    if value not in invalid:
+                        invalid.append(value)
+            if not invalid:
+                raise
+            raise ValueError(
+                f'scan-parameter column {column!r} must hold numbers, but '
+                f'holds the non-numeric value(s): {invalid}'
+            ) from exc
         if np.all(np.diff(values) >= 0):
             return values, data
         order = np.argsort(values, kind='stable')

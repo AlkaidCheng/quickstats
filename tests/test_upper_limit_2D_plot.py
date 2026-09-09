@@ -423,6 +423,17 @@ class TestScanValueTypes:
         xdata = np.asarray(ax.lines[0].get_xdata(), dtype=float)
         assert xdata.tolist() == limits['m'].tolist()
 
+    def test_a_non_numeric_scan_value_names_the_column_and_the_value(self, limits):
+        """A scan column that cannot be cast raises naming the column and the
+        offending values, not the bare cast failure."""
+        frame = limits.copy()
+        frame['m'] = ['a'] * len(frame)
+        with pytest.raises(
+                ValueError,
+                match=r"scan-parameter column 'm' must hold numbers") as excinfo:
+            UpperLimit2DPlot(frame).draw('m')
+        assert "'a'" in str(excinfo.value)
+
 
 class TestTheoryCurveSpan:
     """The auto-added theory curve spans the drawn datasets' scan range."""

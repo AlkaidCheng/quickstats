@@ -292,6 +292,35 @@ class TestComparisonMaths:
               if len(line.get_xdata()) == 1]
         assert ys and ys == pytest.approx([2.0] * len(ys))
 
+    @staticmethod
+    def _comparison_points(reference, target):
+        """The (x, y) of every point the comparison panel draws."""
+        plot = UpperLimitBenchmarkPlot({'nominal': reference, 'run2': target})
+        _, ax_ratio = plot.draw(
+            datasets=['nominal', 'run2'], data_keys=['expected'],
+            comparison_options={'components': [
+                {'reference': 'nominal', 'target': 'run2'}]})
+        return [(float(line.get_xdata()[0]), float(line.get_ydata()[0]))
+                for line in ax_ratio.lines if len(line.get_xdata()) == 1]
+
+    def test_rows_the_reference_lacks_warn_and_are_not_drawn(self, capsys):
+        """Matched by name, a target row the reference does not carry compares
+        against nothing: it is named in a warning and left out, rather than
+        drawn as an invisible NaN point."""
+        points = self._comparison_points(_frame(['A1', 'A2', 'A3']),
+                                         _frame(['B1', 'B2', 'B3']) * 2.0)
+        assert "['B1', 'B2', 'B3']" in capsys.readouterr().out
+        assert points == []
+
+    def test_the_rows_the_reference_carries_still_compare(self, capsys):
+        """Only the unmatched row is dropped; the shared one still compares, in
+        its own slot on the BM1/BM2/BM9 axis."""
+        points = self._comparison_points(_frame(['BM1', 'BM2']),
+                                         _frame(['BM2', 'BM9']) * 2.0)
+        assert "['BM9']" in capsys.readouterr().out
+        assert [x for x, _ in points] == [1.0, 1.0]
+        assert [y for _, y in points] == pytest.approx([4 / 3, 4 / 3])
+
 
 class TestDataKeys:
     """What is drawn is a set of keys: the legend follows LEGEND_ORDER whatever

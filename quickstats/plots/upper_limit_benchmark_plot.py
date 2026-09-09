@@ -630,7 +630,9 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             ``'ratio'`` divides the target by the reference, ``'difference'``
             subtracts it.
         ignore_index : bool, default False
-            Compare row by row, ignoring the benchmark index.
+            Compare row by row, ignoring the benchmark index. Left False,
+            the rows are matched by name and a target row the reference
+            does not carry is dropped with a warning.
         compare_keys : iterable of str, default ('expected', 'observed')
             The standard keys to compare, chosen from
             :attr:`LEGEND_ORDER`; ``None`` compares every key. The error
@@ -642,6 +644,25 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         comparison_data = target_data.copy()
         if ignore_index:
             comparison_data.index = reference_data.index
+        else:
+            # benchmarks are named by the string form of the index, so the
+            # rows are matched the same way; a row the reference has no
+            # counterpart for compares against nothing and is dropped rather
+            # than left as an invisible NaN point in the panel
+            reference_data = reference_data.set_axis(reference_data.index.map(str))
+            comparison_data.index = comparison_data.index.map(str)
+            unmatched = [row for row in comparison_data.index
+                         if row not in reference_data.index]
+            if unmatched:
+                scope = f'comparison for dataset {target!r}: ' if target else ''
+                self.stdout.warning(
+                    f'{scope}reference data does not contain the benchmark '
+                    f'point(s) {unmatched}; nothing is drawn for them in the '
+                    'comparison panel. Pass ignore_index=True to compare the '
+                    'datasets row by row instead.')
+                comparison_data = comparison_data.drop(index=unmatched)
+                if comparison_data.empty:
+                    return
         cols = self._value_columns()
         if mode == HistComparisonMode.RATIO:
             bands = keys & {'1sigma', '2sigma'}

@@ -166,6 +166,7 @@ class TwoAxis1DPlot(General1DPlot):
         logy_first: bool = False,
         logy_second: bool = False,
         draw_stats: bool = True,
+        offset_error: bool = False,
         legend_order: Optional[list[str]] = None,
     ):
         """
@@ -204,6 +205,9 @@ class TwoAxis1DPlot(General1DPlot):
         draw_stats : bool, default True
             Draw statistical annotations configured via
             ``configure_stats`` (by column name).
+        offset_error : bool, default False
+            Interpret the error columns as offsets from the nominal
+            values; by default they are absolute (lo, hi) positions.
         legend_order : list of str, optional
             Explicit order of the legend entries, by column name. When
             None, entries appear in drawing order (primary axis first,
@@ -288,12 +292,14 @@ class TwoAxis1DPlot(General1DPlot):
                     yerrloattrib=errlo,
                     yerrhiattrib=errhi,
                     draw_stats=draw_stats,
+                    offset_error=offset_error,
                 )
 
         # Per-axis component styling: the primary axis keeps its ticks/labels
         # on the left, the secondary on the right. The overrides live in
         # STYLES_MAP and are resolved into a fresh combined-styles copy, never
-        # mutating the shared styles.
+        # mutating the shared styles. The x axis belongs to the primary axes,
+        # so the shared x label is set there alone.
         self.draw_axis_components(
             ax1,
             xlabel=xlabel,
@@ -302,7 +308,6 @@ class TwoAxis1DPlot(General1DPlot):
         )
         self.draw_axis_components(
             ax2,
-            xlabel=xlabel,
             ylabel=ylabel_second,
             combined_styles=self.get_target_styles(target='secondary_axis'),
         )

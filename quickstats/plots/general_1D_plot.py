@@ -10,7 +10,7 @@ from quickstats.maths.histograms import bin_center_to_bin_width
 from .core import ErrorDisplayFormat
 from .colors import ColorType, ColormapType
 from .multi_data_plot import MultiDataPlot
-from .stat_plot_config import StatPlotConfig
+from .stat_plot_config import StatAxis, StatPlotConfig
 
 PlotStyles = dict[str, Any]
 StatConfigs = list[StatPlotConfig]
@@ -193,7 +193,9 @@ class General1DPlot(MultiDataPlot):
         Parameters
         ----------
         stat_configs : List[StatPlotConfig]
-            Statistical configurations to apply
+            Statistical configurations to apply. Each is computed from
+            the column of the axis it is drawn along: a horizontal
+            measure from the y column, a vertical one from the x column.
         datasets : Optional[Union[str, List[Optional[str]]]], default None
             Datasets to configure, by name; None applies to every dataset.
             A dataset configured by name keeps its own configurations
@@ -388,9 +390,13 @@ class General1DPlot(MultiDataPlot):
                 stat_configs = self.stat_configs.get(_ALL_DATASETS)
         if stat_configs:
             for i, stat_config in enumerate(stat_configs):
-                stat_config.set_data(y)
+                # a configuration measures the column of the axis it is drawn
+                # along: the x column for a vertical measure, the y column for
+                # a horizontal one
+                measured = x if stat_config.measured_axis == StatAxis.X else y
+                stat_config.set_data(measured)
                 stat_handle = stat_config.apply(ax, handles[key])
-                stat_target = self.legend_data.format(name, f"stat_handle_{i}")
+                stat_target = self.legend_data.format(identity, f"stat_handle_{i}")
                 handles[stat_target] = stat_handle
 
         self.update_legend_handles(handles, domain=domain, ax=ax)

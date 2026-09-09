@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- An offset_error option on TwoAxis1DPlot.draw, reading the error columns as offsets from the drawn values. (!651)
 - construct_categorized_pdf_dataset takes pdf_name and data_name for the categorized pdf and dataset it builds. (!642)
 - ScopeMap.resolve returns the first value for a domain, or retrieves the value of a stored scope directly when no domain is given, with a caller-defined default for missing values. (!635)
 - construct_categorized_pdf_dataset takes a binned dataset (RooDataHist), combined without a weight variable. (!632)
@@ -293,6 +294,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The vertical statistical annotations of General1DPlot (AverageLineV, StdBandV) are computed from the x column they measure instead of the y column. (!651)
+- TwoAxis1DPlot registers each column's statistical annotations under that column, so annotating more than one column no longer fails with a duplicate legend entry. (!651)
+- TwoAxis1DPlot draws the shared x-axis label once, on the axes owning the x axis, instead of a second copy off the canvas. (!651)
 - RooAbsPdf.get_distribution_1d bins through RooRealVar.parse_binning, which now returns the variable's own default binning when no range or bin count is given and keeps the nominal bin width over a sub-range. (!639)
 - Named records in TestStatisticDistributionPlot have distinct default legend labels. (!634)
 - The RooSimultaneous returned by construct_categorized_pdf_dataset no longer references a garbage-collected category, which crashed any use of the pdf after return. (!632)

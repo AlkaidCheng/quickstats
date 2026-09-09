@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 from quickstats.plots import TwoAxis1DPlot
+from quickstats.plots.stat_plot_config import AverageLineH
 from tests.helpers import legend_texts
 
 
@@ -76,6 +77,40 @@ class TestErrorColumns:
         assert (at_first.min(), at_first.max()) == edges
         assert legend_texts(axes[1]) == ['rate', 'eff']
 
+    def test_offset_errors_band_around_the_line(self, frame):
+        """offset_error reads the error columns as distances from the
+        drawn values instead of absolute band edges."""
+        axes = TwoAxis1DPlot(frame).draw(
+            'x', 'rate', 'eff',
+            yerrloattribs_first='rate_err', yerrhiattribs_first='rate_err',
+            offset_error=True)
+        band, = axes[0].collections
+        vertices = band.get_paths()[0].vertices
+        at_first = np.round(vertices[vertices[:, 0] == 1.0][:, 1], 3)
+        assert (at_first.min(), at_first.max()) == (8.7, 9.3)
+
+
+class TestStatConfigurations:
+    """Statistical annotations are configured by column name and draw on
+    the axis their column belongs to."""
+
+    def test_columns_register_their_own_stat_handles(self, frame):
+        plot = TwoAxis1DPlot(frame)
+        plot.configure_stats([AverageLineH()], datasets=['rate', 'eff'])
+        ax1, ax2 = plot.draw('x', 'rate', 'eff')
+        assert len(ax1.lines) == 2 and len(ax2.lines) == 2
+        assert ('rate.stat_handle_0' in plot.legend_data.domains
+                and 'eff.stat_handle_0' in plot.legend_data.domains)
+
+    def test_the_annotations_measure_their_own_column(self, frame):
+        plot = TwoAxis1DPlot(frame)
+        plot.configure_stats([AverageLineH()], datasets=['rate', 'eff'])
+        ax1, ax2 = plot.draw('x', 'rate', 'eff')
+        assert ax1.lines[1].get_ydata()[0] == \
+            pytest.approx(frame['rate'].values.mean())
+        assert ax2.lines[1].get_ydata()[0] == \
+            pytest.approx(frame['eff'].values.mean())
+
 
 class TestPerAxisOptions:
     """Labels, limits and scales are set per axis."""
@@ -91,6 +126,13 @@ class TestPerAxisOptions:
         assert ax1.get_ylim() == (0.0, 10.0)
         assert ax2.get_ylim() == (0.1, 1.0)
         assert (ax1.get_yscale(), ax2.get_yscale()) == ('linear', 'log')
+
+    def test_the_shared_x_label_is_drawn_once(self, frame):
+        """The x axis belongs to the primary axes, so only it carries the
+        shared label; a second copy would render off-canvas."""
+        ax1, ax2 = TwoAxis1DPlot(frame).draw('x', 'rate', 'eff',
+                                             xlabel='threshold')
+        assert (ax1.get_xlabel(), ax2.get_xlabel()) == ('threshold', '')
 
 
 class TestAxisTickSides:

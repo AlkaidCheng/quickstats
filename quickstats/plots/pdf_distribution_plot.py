@@ -1,4 +1,5 @@
 from typing import Optional, Union
+from collections.abc import Callable, Sequence
 import numbers
 
 import numpy as np
@@ -9,6 +10,7 @@ from quickstats.utils.common_utils import combine_dict
 
 from .core import ErrorDisplayFormat
 from .abstract_plot import AbstractPlot
+from .masked_series import MaskedSeries
 from .core import DataFormat, as_instance_of
 from .template import suggest_markersize, centralize_axis
 
@@ -22,12 +24,13 @@ class PdfDistributionPlot(AbstractPlot):
     Plot one or more binned distributions on a shared x axis, each as
     points with error bars or as histogram bars.
 
-    An x range can be blinded: a curve drawn without error data keeps
-    a dashed segment across the blinded range, with its own legend
-    entry, as do histogram bars, which turn half-transparent there,
-    while a dataset drawn with error bars simply skips the blinded
-    bins. A comparison panel below the main axes shows the ratio or
-    difference of two datasets. In the typical use case a fitted pdf
+    Part of the data can be masked, given as an x range or as a
+    condition on the points, in the typical use case to blind a signal
+    region: a curve drawn without error data keeps a dashed segment
+    across each masked run, with its own legend entry, as do histogram
+    bars, which turn half-transparent there, while a dataset drawn with
+    error bars simply skips the masked bins. A comparison panel below
+    the main axes shows the ratio or difference of two datasets. In the typical use case a fitted pdf
     is drawn over the observed data — a signal-plus-background fit on
     a mass spectrum, say — with a ratio panel underneath.
 
@@ -50,13 +53,18 @@ class PdfDistributionPlot(AbstractPlot):
                 'components': {'reference': 'data', 'target': 'fit'},
                 'ylabel': 'Fit / Data'})
 
-    The signal region blinded, with its own legend labels::
+    The signal region masked, with its own legend labels::
 
         plot = PdfDistributionPlot(
             {'data': {'x': x, 'y': np.exp(-x / 3) * 100}},
             label_map={'data': 'Sideband data',
-                       'data.blind': 'Blinded region'})
-        ax = plot.draw(blind_range=[4, 6])
+                       'data.masked': 'Blinded region'})
+        ax = plot.draw(mask_condition=[4, 6])
+
+    The same, masking every point above a threshold instead of a
+    range; the condition takes the x and y arrays of each dataset::
+
+        ax = plot.draw(mask_condition=lambda x, y: y > 30)
 
     Mapped colors, with the data points restyled on their own::
 
@@ -84,10 +92,11 @@ class PdfDistributionPlot(AbstractPlot):
         Colors by dataset name; unmapped datasets take the next color
         from the color cycle.
     label_map : dict, optional
-        Legend labels by dataset name (default: the name itself). An
-        entry like ``'data.blind'`` labels the blind segment of the
-        dataset ``'data'``, defaulting to the dataset label with
-        " (blind)" appended.
+        Legend labels by dataset name (default: the name itself). The
+        masked part of a dataset takes the ``'masked'`` entry, a template
+        in which ``%(label)s`` is the dataset label (default
+        ``'%(label)s (masked)'``), or its own entry per dataset such as
+        ``'data.masked'``, which overrides the template.
     color_cycle : str or list or Colormap, optional
         The color cycle for datasets without a mapped color: a
         colormap name, a Colormap instance, or a list of colors.
@@ -96,10 +105,10 @@ class PdfDistributionPlot(AbstractPlot):
         curve drawn without error data ``plot``, histogram bars
         ``bar``, and the 'fill' / 'shade' error bands
         ``fill_between``; each can be scoped to one dataset
-        (``'data.errorbar'``, ``'fit.plot'``). The blind segment
-        takes ``'blind.plot'`` for its line (dashed by default) and
-        ``'blind.bar'`` for its bars (half-transparent by default),
-        also per dataset (``'data.blind.plot'``). The comparison panel's
+        (``'data.errorbar'``, ``'fit.plot'``). The masked part
+        takes ``'masked.plot'`` for its line (dashed by default) and
+        ``'masked.bar'`` for its bars (half-transparent by default),
+        also per dataset (``'data.masked.plot'``). The comparison panel's
         horizontal reference line takes ``'reference_line'``, and its
         axis labels and ticks take entries such as
         ``'comparison.ylabel'``. The annotation text set with
@@ -131,6 +140,11 @@ class PdfDistributionPlot(AbstractPlot):
     parse_dataset = staticmethod(as_instance_of(dict))
     DATA_FORMAT = DataFormat.MAPPING
 
+    LABEL_MAP = {
+        # the masked part of a dataset; %(label)s is the dataset label
+        'masked': '%(label)s (masked)',
+    }
+
     STYLES = {
         'errorbar': {
             "marker": 'o',
@@ -153,12 +167,12 @@ class PdfDistributionPlot(AbstractPlot):
         "ratio_frame": {
             "height_ratios": (4, 1)
         },
-        # the blind segment's overrides, merged over the resolved sideband
-        # options at the draw site
-        'blind.plot': {
+        # the masked part's overrides, merged over the resolved dataset
+        # styles at the draw site
+        'masked.plot': {
             'linestyle': '--'
         },
-        'blind.bar': {
+        'masked.bar': {
             'alpha': 0.5
         },
         # the comparison panel's reference line; the inherited entry pins
@@ -251,144 +265,75 @@ class PdfDistributionPlot(AbstractPlot):
         else:
             return err[mask]
 
-    def draw_single_data(self, ax, data, label:str, label_blind:Optional[str]=None,
-                         blind_range:Optional[list[float]]=None,
+    def draw_single_data(self, ax, data, label:str, label_masked:Optional[str]=None,
+                         mask_condition:Optional[Union[Sequence[float], Callable]]=None,
                          plot_options:Optional[dict]=None, show_error:bool=True,
                          error_format:Union[ErrorDisplayFormat, str]="errorbar",
                          error_styles:Optional[dict]=None,
                          plot_type:Union[PdfPlotType, str]="errorbar",
                          name:Optional[str]=None):
         plot_type = PdfPlotType.parse(plot_type)
-        pdata = self.process_data(data, blind_range=blind_range)
-        has_errorbar = not ((pdata['xerr'] is None) and (pdata['yerr'] is None))
-        draw_blind = blind_range is not None
+        series = self._build_series(data, mask_condition)
+        has_errorbar = not ((series.xerr is None) and (series.yerr is None))
         if plot_type == PdfPlotType.HIST:
-            # a histogram is drawn as bars and does not use the error data
-            x = pdata['x']
-            y = pdata['y']
+            # a histogram is drawn as bars and does not use the error data;
             # a single bin has no np.diff; fall back to a unit bar width
-            width = np.diff(x)[0] if len(x) > 1 else 1.0
-            combined_options = combine_dict(self.get_target_styles('bar', name), plot_options)
-            # width/align assigned on the copy so a user 'width'/'align' in
-            # the bar styles cannot collide with a splatted literal
-            combined_options.setdefault('width', width)
-            combined_options.setdefault('align', 'center')
-            combined_options.setdefault('label', label)
-            if draw_blind:
-                # take one color off the cycle for both regions: an empty bar
-                # draw would otherwise consume a color of its own
-                if 'color' not in combined_options:
-                    combined_options['color'] = ax._get_patches_for_fill.get_next_color()
-                handle_sideband = ax.bar(x[pdata['sideband']], y[pdata['sideband']],
-                                         **combined_options)
-                blind_domain = 'blind' if name is None else f'{name}.blind'
-                combined_options.update(
-                    self.get_target_styles('bar', blind_domain, merge=False))
-                if label_blind is None:
-                    combined_options['label'] = f"{label} (blind)"
-                else:
-                    combined_options['label'] = label_blind
-                handle_blind = ax.bar(x[pdata['blind']], y[pdata['blind']],
-                                      **combined_options)
-                handle = (handle_sideband, handle_blind)
-            else:
-                handle = ax.bar(x, y, **combined_options)
+            defaults = {'width': np.diff(series.x)[0] if len(series.x) > 1 else 1.0,
+                        'align': 'center'}
+            styles, masked_styles = self._masked_styles(
+                'bar', name, plot_options, label, label_masked, series.has_mask, defaults)
+            handle = series.draw(ax, 'bar', styles, masked_styles)
         elif plot_type == PdfPlotType.ERRORBAR:
             if not has_errorbar:
-                combined_options = combine_dict(self.get_target_styles('plot', name), plot_options)
-                combined_options.setdefault('label', label)
-                if draw_blind:
-                    # draw sideband low
-                    handle_sblo = ax.plot(pdata['x'][pdata['sideband_lo']],
-                                          pdata['y'][pdata['sideband_lo']],
-                                          **combined_options)
-                    # avoid going through internal color cycle for the three regions
-                    combined_options['color'] = handle_sblo[0].get_color()
-                    # draw sideband high
-                    ax.plot(pdata['x'][pdata['sideband_hi']],
-                            pdata['y'][pdata['sideband_hi']],
-                            **combined_options)
-                    blind_domain = 'blind' if name is None else f'{name}.blind'
-                    combined_options.update(
-                        self.get_target_styles('plot', blind_domain, merge=False))
-                    if label_blind is None:
-                        combined_options['label'] = f"{label} (blind)"
-                    else:
-                        combined_options['label'] = label_blind
-                    # bridge the blind region to whichever sidebands exist so the
-                    # dashed line stays continuous; guard against an empty sideband
-                    # (a blind range at or beyond an edge of the data)
-                    x_blind = list(pdata['x'][pdata['blind']])
-                    y_blind = list(pdata['y'][pdata['blind']])
-                    x_lo, y_lo = pdata['x'][pdata['sideband_lo']], pdata['y'][pdata['sideband_lo']]
-                    x_hi, y_hi = pdata['x'][pdata['sideband_hi']], pdata['y'][pdata['sideband_hi']]
-                    if len(x_lo):
-                        x_blind = [x_lo[-1]] + x_blind
-                        y_blind = [y_lo[-1]] + y_blind
-                    if len(x_hi):
-                        x_blind = x_blind + [x_hi[0]]
-                        y_blind = y_blind + [y_hi[0]]
-                    handle_blind = ax.plot(x_blind, y_blind, **combined_options)
-                    handle = (handle_sblo[0], handle_blind[0])
-                else:
-                    handle = ax.plot(pdata['x'], pdata['y'], **combined_options)
-                    handle = handle[0]
+                styles, masked_styles = self._masked_styles(
+                    'plot', name, plot_options, label, label_masked, series.has_mask)
+                handle = series.draw(ax, 'plot', styles, masked_styles)
             else:
-                combined_options = combine_dict(plot_options, {"label": label})
-                if draw_blind:
-                    x = pdata['x'][pdata['sideband']]
-                    y = pdata['y'][pdata['sideband']]
-                    xerr = self._get_selected_err(pdata['xerr'], pdata['sideband'])
-                    yerr = self._get_selected_err(pdata['yerr'], pdata['sideband'])
-                else:
-                    x = pdata['x']
-                    y = pdata['y']
-                    xerr = pdata['xerr']
-                    yerr = pdata['yerr']
+                combined_options = mp.concat((plot_options, {'label': label}), copy=True)
+                # the visible points with content; an empty bin draws nothing
+                x, y, xerr, yerr = series.select(series.visible & (series.y != 0))
                 if not show_error:
                     error_format = None
-                y_nonzero = np.where(y != 0)
-                x, y = x[y_nonzero], y[y_nonzero]
-                if (xerr is not None):
-                    if isinstance(xerr, tuple):
-                        xerr = (xerr[0][y_nonzero], xerr[1][y_nonzero])
-                    else:
-                        xerr = xerr[y_nonzero]
-                if (yerr is not None):
-                    if isinstance(yerr, tuple):
-                        yerr = (yerr[0][y_nonzero], yerr[1][y_nonzero])
-                    else:
-                        yerr = yerr[y_nonzero]
                 handle = self._draw_data(ax, x, y, xerr, yerr,
                                          name=name,
                                          plot_options=combined_options,
                                          error_format=error_format,
                                          error_styles=error_styles,
-                                         nbins=len(pdata['x']))
+                                         nbins=len(series.x))
         else:
             # PdfPlotType.parse maps None to None
             raise ValueError(f"invalid plot_type: {plot_type}")
         return handle
 
-    def process_data(self, data, blind_range:Optional[list[float]]=None):
-        processed_data = {}
-        processed_data['x'] = data['x']
-        processed_data['y'] = data['y']
+    def _build_series(self, data,
+                mask_condition:Optional[Union[Sequence[float], Callable]]=None) -> MaskedSeries:
+        """Return a dataset as a :class:`MaskedSeries` with its error data
+        resolved and the mask condition applied."""
         error_data = self.get_error_data(data)
-        processed_data['xerr'] = error_data['xerr']
-        processed_data['yerr'] = error_data['yerr']
-        if blind_range is not None:
-            x = processed_data['x']
-            blind_min = blind_range[0]
-            blind_max = blind_range[1]
-            sideband_lo = (x <= blind_min)
-            sideband_hi = (x >= blind_max)
-            blind = (x > blind_min) & (x < blind_max)
-            processed_data['sideband_lo'] = sideband_lo
-            processed_data['sideband_hi'] = sideband_hi
-            processed_data['blind'] = blind
-            processed_data['sideband'] = ~blind
-        return processed_data
+        return MaskedSeries(data['x'], data['y'], mask_condition,
+                            xerr=error_data['xerr'], yerr=error_data['yerr'])
+
+    def _masked_styles(self, artist:str, name:Optional[str], plot_options:Optional[dict],
+                       label:str, label_masked:Optional[str]=None, masked:bool=False,
+                       defaults:Optional[dict]=None):
+        """Resolve the styles of `artist` for the dataset `name` and, when
+        masking, the styles of its masked part: the ``masked`` entry of the
+        dataset merged over the dataset styles, labelled by `label_masked`
+        or by the dataset's ``masked`` label entry. Returns the
+        ``(styles, masked_styles)`` pair, the second None when not masking."""
+        styles = mp.concat((self.get_target_styles(artist, name), plot_options), copy=True)
+        for key, value in (defaults or {}).items():
+            styles.setdefault(key, value)
+        styles.setdefault('label', label)
+        if not masked:
+            return styles, None
+        masked_domain = self.styles.join(name, 'masked')
+        masked_styles = mp.concat(
+            (styles, self.get_target_styles(artist, masked_domain, merge=False)), copy=True)
+        if label_masked is None:
+            label_masked = self.get_target_label('masked', name, values={'label': label})
+        masked_styles['label'] = label_masked
+        return styles, masked_styles
 
     def _draw_data(self, ax, x:np.ndarray, y:np.ndarray,
                    xerr:Optional[np.ndarray]=None,
@@ -467,7 +412,7 @@ class PdfDistributionPlot(AbstractPlot):
                         xlabel:Optional[str]=None,
                         ylabel:Optional[str]=None, mode:str="ratio",
                         plot_options:Optional[dict]=None, show_error:bool=True,
-                        blind_range:Optional[list[float]]=None,
+                        mask_condition:Optional[Union[Sequence[float], Callable]]=None,
                         error_format:Union[ErrorDisplayFormat, str]="errorbar",
                         error_styles:Optional[dict]=None,
                         name:Optional[str]=None):
@@ -475,45 +420,45 @@ class PdfDistributionPlot(AbstractPlot):
         or 'diff'/'difference' — and return the drawn handle; pass the
         target's dataset name as `name` so the drawn points take that
         dataset's styles and colors."""
-        pdata_ref = self.process_data(reference_data, blind_range=blind_range)
-        pdata_tgt = self.process_data(target_data, blind_range=blind_range)
-        if not np.allclose(pdata_tgt['x'], pdata_ref['x']):
+        pdata_ref = self._build_series(reference_data, mask_condition)
+        pdata_tgt = self._build_series(target_data, mask_condition)
+        if not np.allclose(pdata_tgt.x, pdata_ref.x):
             raise RuntimeError("cannot compare two distributions with different binnings")
         pdata_comp = {}
-        pdata_comp['x'] = pdata_ref['x']
+        pdata_comp['x'] = pdata_ref.x
         pdata_comp['yerr'] = 0
-        pdata_comp['xerr'] = pdata_ref['xerr']
-        if pdata_ref['yerr'] is None:
-            if isinstance(pdata_tgt['yerr'], tuple):
-                yerr_ref = (np.zeros(pdata_ref['y'].shape), np.zeros(pdata_ref['y'].shape))
+        pdata_comp['xerr'] = pdata_ref.xerr
+        if pdata_ref.yerr is None:
+            if isinstance(pdata_tgt.yerr, tuple):
+                yerr_ref = (np.zeros(pdata_ref.y.shape), np.zeros(pdata_ref.y.shape))
             else:
-                yerr_ref = np.zeros(pdata_ref['y'].shape)
+                yerr_ref = np.zeros(pdata_ref.y.shape)
         else:
-             yerr_ref = pdata_ref['yerr']
-        if pdata_tgt['yerr'] is None:
-            if isinstance(pdata_ref['yerr'], tuple):
-                yerr_tgt = (np.zeros(pdata_tgt['y'].shape), np.zeros(pdata_tgt['y'].shape))
+             yerr_ref = pdata_ref.yerr
+        if pdata_tgt.yerr is None:
+            if isinstance(pdata_ref.yerr, tuple):
+                yerr_tgt = (np.zeros(pdata_tgt.y.shape), np.zeros(pdata_tgt.y.shape))
             else:
-                yerr_tgt = np.zeros(pdata_tgt['y'].shape)
+                yerr_tgt = np.zeros(pdata_tgt.y.shape)
         else:
-             yerr_tgt = pdata_tgt['yerr']
+             yerr_tgt = pdata_tgt.yerr
         if mode == "ratio":
             vmode = 0
         elif mode in ["diff", "difference"]:
             vmode = 1
         else:
             raise ValueError(f"unsupported mode \"{mode}\", choose between \"ratio\" and \"difference\"")
-        valid_mask = (pdata_tgt['y'] > 0) & (pdata_ref['y'] > 0)
+        valid_mask = (pdata_tgt.y > 0) & (pdata_ref.y > 0)
         if vmode == 0:
-            pdata_comp['y'] = pdata_tgt['y'] / pdata_ref['y']
+            pdata_comp['y'] = pdata_tgt.y / pdata_ref.y
             if isinstance(yerr_ref, tuple):
-                errlo = np.sqrt((yerr_ref[0]/pdata_ref['y'])**2 + (yerr_tgt[0]/pdata_tgt['y'])**2)
-                errhi = np.sqrt((yerr_ref[1]/pdata_ref['y'])**2 + (yerr_tgt[1]/pdata_tgt['y'])**2)
+                errlo = np.sqrt((yerr_ref[0]/pdata_ref.y)**2 + (yerr_tgt[0]/pdata_tgt.y)**2)
+                errhi = np.sqrt((yerr_ref[1]/pdata_ref.y)**2 + (yerr_tgt[1]/pdata_tgt.y)**2)
                 pdata_comp['yerr'] = (errlo, errhi)
             else:
-                pdata_comp['yerr'] = np.sqrt((yerr_ref/pdata_ref['y'])**2 + (yerr_tgt/pdata_tgt['y'])**2)
+                pdata_comp['yerr'] = np.sqrt((yerr_ref/pdata_ref.y)**2 + (yerr_tgt/pdata_tgt.y)**2)
         elif vmode == 1:
-            pdata_comp['y'] = pdata_tgt['y'] - pdata_ref['y']
+            pdata_comp['y'] = pdata_tgt.y - pdata_ref.y
             if isinstance(yerr_ref, tuple):
                 errlo = np.sqrt(yerr_ref[0]**2 + yerr_tgt[0]**2)
                 errhi = np.sqrt(yerr_ref[1]**2 + yerr_tgt[1]**2)
@@ -523,9 +468,8 @@ class PdfDistributionPlot(AbstractPlot):
 
         combined_options = combine_dict(plot_options)
 
-        draw_blind = blind_range is not None
-        if draw_blind:
-            valid_mask &= pdata_ref['sideband']
+        if pdata_ref.has_mask:
+            valid_mask &= pdata_ref.visible
         if not valid_mask.any():
             raise ValueError(
                 'no bins to compare: the reference and target share no bins '
@@ -607,7 +551,7 @@ class PdfDistributionPlot(AbstractPlot):
     def draw(self, xlabel:Optional[str]=None, ylabel:Optional[str]=None,
              datasets:Optional[list[str]]=None,
              logx:bool=False, logy:bool=False,
-             blind_range:Optional[list[float]]=None,
+             mask_condition:Optional[Union[Sequence[float], Callable]]=None,
              show_error:bool=True,
              plot_type:Union[PdfPlotType, str]='errorbar',
              comparison_options:Optional[Union[dict, list[dict]]]=None,
@@ -616,7 +560,7 @@ class PdfDistributionPlot(AbstractPlot):
              ypad:Optional[float]=None,
              legend_order:Optional[list[str]]=None):
         """Draw the selected datasets (all by default), with optional
-        blinding and comparison panels.
+        masking and comparison panels.
 
         Parameters
         ----------
@@ -626,8 +570,10 @@ class PdfDistributionPlot(AbstractPlot):
             Datasets to draw, by name (default: all loaded datasets).
         logx, logy : bool, default False
             Use a logarithmic x/y-axis.
-        blind_range : Optional[list[float]], default None
-            A ``[min, max]`` range of x blinded on every dataset drawn.
+        mask_condition : sequence of float or callable, optional
+            The points masked on every dataset drawn: a ``[min, max]``
+            range of x, or a predicate ``f(x, y)`` taking the arrays of a
+            dataset and returning a boolean mask of its points.
         show_error : bool, default True
             Draw the error decoration of each dataset.
         plot_type : PdfPlotType or str, default 'errorbar'
@@ -654,7 +600,7 @@ class PdfDistributionPlot(AbstractPlot):
             Upper y-padding fraction of the main panel.
         legend_order : Optional[list[str]], default None
             Legend entry names, taken verbatim; defaults to the drawn
-            datasets with each blind entry appended as it is drawn.
+            datasets with each masked entry appended as it is drawn.
 
         Returns
         -------
@@ -671,15 +617,16 @@ class PdfDistributionPlot(AbstractPlot):
             ax_ratio = None
 
         # a caller's order is verbatim; the default is the drawn datasets
-        # with each blind entry appended as it is drawn
+        # with each masked entry appended as it is drawn
         if legend_order is not None:
             self.legend_order = list(legend_order)
         default_order = list(datasets)
         for name in datasets:
             data = self.get_dataset(name, copy=False)
             label = self.get_target_label(name) or name
-            # the blind segment's label is the dataset-scoped 'blind' entry
-            label_blind = self.get_target_label('blind', name)
+            # the masked part's label: the dataset-scoped 'masked' entry, a
+            # template taking the dataset label
+            label_masked = self.get_target_label('masked', name, values={'label': label})
             plot_options = self.plot_options.get(name, {})
             if (name not in self.error_options) or \
                (self.error_options[name]["display_format"] is None):
@@ -689,8 +636,8 @@ class PdfDistributionPlot(AbstractPlot):
                 error_format = self.error_options[name]["display_format"]
                 error_styles = self.error_options[name]["styles"]
             handle = self.draw_single_data(ax, data, label,
-                                           label_blind=label_blind,
-                                           blind_range=blind_range,
+                                           label_masked=label_masked,
+                                           mask_condition=mask_condition,
                                            plot_options=plot_options,
                                            show_error=show_error,
                                            error_format=error_format,
@@ -698,7 +645,7 @@ class PdfDistributionPlot(AbstractPlot):
                                            plot_type=plot_type,
                                            name=name)
             # a plain tuple handle groups several artists into one drawn entity:
-            # a (fill, errorbar) band+points, or the blind (sideband, blind) line
+            # a (fill, errorbar) band+points, or the (visible, masked) line
             # pair. Its last element is the color-bearing artist. The exact
             # type check excludes a bare errorbar handle (ErrorbarContainer
             # subclasses tuple).
@@ -706,7 +653,7 @@ class PdfDistributionPlot(AbstractPlot):
             main_handle = handle[-1] if is_pair else handle
             if plot_type == PdfPlotType.HIST:
                 # a BarContainer: the visible color is the first bar's
-                # facecolor, from whichever region of a blind pair has bars
+                # facecolor, from whichever part of a masked pair has bars
                 containers = handle if is_pair else (handle,)
                 drawn = next((c for c in containers if len(c)), None)
                 self.colors[name] = drawn[0].get_facecolor() if drawn is not None else None
@@ -714,17 +661,17 @@ class PdfDistributionPlot(AbstractPlot):
                 self.colors[name] = main_handle.get_color()
             else:
                 self.colors[name] = main_handle[0].get_color()
-            # the blind draw returns a (sideband, blind) pair — plain lines (a
+            # a masked draw returns a (visible, masked) pair — plain lines (a
             # tuple whose main handle has no child artists) or bar containers —
             # which becomes two legend entries: the main entry and a separate
-            # "(blind)" one. Every other tuple handle (fill + errorbar) is a
+            # masked one. Every other tuple handle (fill + errorbar) is a
             # single combined entry.
-            blind_pair = is_pair and (plot_type == PdfPlotType.HIST
-                                      or not main_handle.get_children())
-            if blind_pair:
-                blind_name = f"{name}_blind"
-                default_order.append(blind_name)
-                self.update_legend_handles({name: handle[0], blind_name: handle[1]})
+            masked_pair = is_pair and (plot_type == PdfPlotType.HIST
+                                       or not main_handle.get_children())
+            if masked_pair:
+                masked_name = f"{name}_masked"
+                default_order.append(masked_name)
+                self.update_legend_handles({name: handle[0], masked_name: handle[1]})
             else:
                 self.update_legend_handles({name: handle})
 
@@ -790,7 +737,7 @@ class PdfDistributionPlot(AbstractPlot):
                                      show_error=comparison_show_error,
                                      error_format=error_format,
                                      error_styles=error_styles,
-                                     blind_range=blind_range)
+                                     mask_condition=mask_condition)
             ax.set(xlabel=None)
             ax.tick_params(axis="x", labelbottom=False)
 
@@ -811,7 +758,7 @@ class PdfDistributionPlot(AbstractPlot):
                          bin_error:bool=True,
                          nbins_data:Optional[int]=None,
                          nbins_pdf:Optional[int]=1000,
-                         blind_range:Optional[list[float]]=None,
+                         mask_condition:Optional[Union[Sequence[float], Callable]]=None,
                          **kwargs):
         from quickstats.utils.roofit_utils import export_hist_data
         hist_data = export_hist_data(data, pdf,

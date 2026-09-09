@@ -106,15 +106,15 @@ class TestPdfDistributionPlot:
         heights = [bar.get_height() for bar in plain.draw(plot_type='hist').containers[0]]
 
         plot = _make(x, y)
-        ax = plot.draw(plot_type='hist', blind_range=[4, 6])
+        ax = plot.draw(plot_type='hist', mask_condition=[4, 6])
         sideband, blind = ax.containers
         blinded = (x > 4) & (x < 6)
         assert len(sideband) + len(blind) == len(heights)
         assert [bar.get_height() for bar in sideband] == pytest.approx(y[~blinded])
         assert [bar.get_height() for bar in blind] == pytest.approx(y[blinded])
         assert to_rgb(blind[0].get_facecolor()) == to_rgb(sideband[0].get_facecolor())
-        assert blind[0].get_alpha() == PdfDistributionPlot.STYLES['blind.bar']['alpha']
-        assert legend_texts(ax) == ['A', 'A (blind)']
+        assert blind[0].get_alpha() == PdfDistributionPlot.STYLES['masked.bar']['alpha']
+        assert legend_texts(ax) == ['A', 'A (masked)']
         assert plot.colors['A'] == sideband[0].get_facecolor()
 
     def test_the_blind_hist_entry_matches_the_line_path(self, gauss):
@@ -123,11 +123,11 @@ class TestPdfDistributionPlot:
         x, y = gauss
         drawn = {}
         for plot_type in ('hist', 'errorbar'):
-            plot = PdfDistributionPlot(_data(x, y), label_map={'A.blind': 'A_blind'})
-            ax = plot.draw(plot_type=plot_type, blind_range=[4, 6], show_error=False)
+            plot = PdfDistributionPlot(_data(x, y), label_map={'A.masked': 'A_masked'})
+            ax = plot.draw(plot_type=plot_type, mask_condition=[4, 6], show_error=False)
             drawn[plot_type] = (legend_texts(ax), list(plot.legend_order))
-        assert drawn['hist'] == drawn['errorbar'] == (['A', 'A_blind'],
-                                                      ['A', 'A_blind'])
+        assert drawn['hist'] == drawn['errorbar'] == (['A', 'A_masked'],
+                                                      ['A', 'A_masked'])
 
     @pytest.mark.parametrize('error, blind_range, handle_shape, blind_entry', [
         (False, [4, 6], 'pair', True),
@@ -144,7 +144,7 @@ class TestPdfDistributionPlot:
         if handle_shape is not None:
             plot = _make(x, y, error_format=error_format, **err)
             handle = plot.draw_single_data(ax, plot.data['A'], 'A',
-                                           blind_range=blind_range,
+                                           mask_condition=blind_range,
                                            show_error=False, plot_type='errorbar')
             if handle_shape == 'pair':
                 assert type(handle) is tuple and len(handle) == 2
@@ -152,8 +152,8 @@ class TestPdfDistributionPlot:
             else:
                 assert isinstance(handle, Line2D)
         plot = _make(x, y, error_format=error_format, **err)
-        plot.draw(blind_range=blind_range, plot_type='errorbar', show_error=error)
-        assert ('A_blind' in plot.legend_order) is blind_entry
+        plot.draw(mask_condition=blind_range, plot_type='errorbar', show_error=error)
+        assert ('A_masked' in plot.legend_order) is blind_entry
 
     @pytest.mark.parametrize('plot_type', ['errorbar', 'hist'])
     @pytest.mark.parametrize('blind_range', [[-1, 11], [100, 200], [-1, 5], [5, 100]])
@@ -161,9 +161,53 @@ class TestPdfDistributionPlot:
         # empty sideband(s): blind range at/over an edge of the data
         x, y = gauss
         plot = _make(x, y)
-        plot.draw(blind_range=blind_range, plot_type=plot_type, show_error=False)
+        plot.draw(mask_condition=blind_range, plot_type=plot_type, show_error=False)
         # the drawn region carries the color even when the other one is empty
         assert plot.colors['A'] is not None
+
+    def test_a_blind_condition_selects_the_points(self, gauss):
+        """A blind condition given as a predicate on (x, y) blinds exactly
+        the points it selects."""
+        x, y = gauss
+        blinded = y > 1.0
+        ax = _make(x, y).draw(plot_type='hist', mask_condition=lambda x, y: y > 1.0)
+        sideband, blind = ax.containers
+        assert [bar.get_height() for bar in blind] == pytest.approx(y[blinded])
+        assert [bar.get_height() for bar in sideband] == pytest.approx(y[~blinded])
+        assert legend_texts(ax) == ['A', 'A (masked)']
+
+    def test_a_blind_condition_with_several_runs_draws_each_run(self, gauss):
+        """Each blinded run of a curve is a dashed segment bridged to the
+        sideband points around it; every segment shares one color and the
+        legend keeps one entry per region."""
+        x, y = gauss
+
+        def condition(x, y):
+            return ((x > 2) & (x < 3)) | ((x > 7) & (x < 8))
+
+        blinded = condition(x, y)
+        ax = _make(x, y).draw(mask_condition=condition, show_error=False)
+        solid = [line for line in ax.lines if line.get_linestyle() == '-']
+        dashed = [line for line in ax.lines if line.get_linestyle() == '--']
+        assert len(solid) == 3 and len(dashed) == 2
+        assert len({to_hex(line.get_color()) for line in solid + dashed}) == 1
+        assert sum(len(line.get_xdata()) for line in solid) == (~blinded).sum()
+        first, second = np.split(np.flatnonzero(blinded), 2)
+        for line, run in zip(dashed, (first, second)):
+            assert line.get_xdata() == pytest.approx(x[run[0] - 1:run[-1] + 2])
+        assert legend_texts(ax) == ['A', 'A (masked)']
+
+    def test_a_blind_condition_reaches_the_comparison_panel(self, gauss):
+        """The comparison panel compares the sideband points only."""
+        x, y = gauss
+        plot = PdfDistributionPlot(
+            {'A': {'x': x, 'y': y, 'yerr': 0.1 * np.ones_like(y)},
+             'B': {'x': x, 'y': y * 1.02}})
+        _, ax_cmp = plot.draw(
+            mask_condition=lambda x, y: y > 1.0,
+            comparison_options={'components': {'reference': 'A', 'target': 'B'}})
+        drawn = ax_cmp.containers[0].lines[0].get_xdata()
+        assert drawn == pytest.approx(x[~(y > 1.0)])
 
     # ------------------------------------------------------------- error band
 
@@ -183,7 +227,7 @@ class TestPdfDistributionPlot:
         ax = plot.draw()
         if band:
             assert len(ax.collections) >= 1
-        assert 'A_blind' not in plot.legend_order
+        assert 'A_masked' not in plot.legend_order
 
     # ------------------------------------------------------ color extraction
 
@@ -387,14 +431,22 @@ class TestDrawSurface:
 
 
 class TestBlindLabelResolution:
-    """The blind segment's label is the dataset-scoped 'blind' entry."""
+    """The masked part's label is the dataset-scoped 'masked' entry, or the
+    class-wide 'masked' template filled with the dataset label."""
+
+    def test_the_masked_template_takes_the_dataset_label(self):
+        x = np.linspace(0, 10, 21)
+        plot = PdfDistributionPlot({'A': {'x': x, 'y': np.exp(-x / 3) * 100}},
+                                   label_map={'A': 'Data', 'masked': '%(label)s [blind]'})
+        ax = plot.draw(mask_condition=[3, 6], show_error=False)
+        assert legend_texts(ax) == ['Data', 'Data [blind]']
 
     def test_a_scoped_blind_entry_labels_the_segment(self):
         x = np.linspace(0, 10, 21)
         y = np.exp(-x / 5)
         plot = PdfDistributionPlot(_data(x, y),
-                                   label_map={'A.blind': 'A (masked)'})
-        ax = plot.draw(blind_range=[4.0, 6.0])
+                                   label_map={'A.masked': 'A (masked)'})
+        ax = plot.draw(mask_condition=[4.0, 6.0])
         labels = [line.get_label() for line in ax.lines]
         assert 'A (masked)' in labels
 
@@ -515,8 +567,8 @@ class TestDomainScopedStyles:
         x = np.linspace(0, 10, 21)
         data = {'A': {'x': x, 'y': np.exp(-x / 3) * 100}}
         plot = PdfDistributionPlot(
-            data, styles={'A.blind.plot': {'linestyle': ':'}})
-        ax = plot.draw(blind_range=[3, 6])
+            data, styles={'A.masked.plot': {'linestyle': ':'}})
+        ax = plot.draw(mask_condition=[3, 6])
         assert ':' in {line.get_linestyle() for line in ax.lines}
 
     def test_the_comparison_panel_scopes_to_its_target(self):

@@ -1834,18 +1834,23 @@ def get_axis_limits(
     ymin, ymax : Optional[float]
         Y-axis limits.
     xpadlo : Optional[float]
-        Lower x-padding fraction.
+        Lower x-padding fraction. On a linear scale it is the share of the
+        padded span that lies below the current lower limit, so it must be
+        non-negative and ``xpadlo + xpadhi`` must be less than 1; on a log
+        scale it is the share of the current span, in decades, added below
+        the lower limit.
     xpadhi : Optional[float]
-        Upper x-padding fraction.
+        Upper x-padding fraction, the counterpart of `xpadlo` above the
+        current upper limit.
     xpad : Optional[float or sequence of two floats]
         Upper x-padding fraction if scalar (equivalent to ``xpadhi``; cannot
         be combined with it), or a two-element sequence representing
         (lower, upper) x-padding. In the latter case, xpadlo and xpadhi must
         be None.
     ypadlo : Optional[float]
-        Lower y-padding fraction.
+        Lower y-padding fraction, following the `xpadlo` contract.
     ypadhi : Optional[float]
-        Upper y-padding fraction.
+        Upper y-padding fraction, following the `xpadlo` contract.
     ypad : Optional[float or sequence of two floats]
         Upper y-padding fraction if scalar (equivalent to ``ypadhi``; cannot
         be combined with it), or a two-element sequence representing
@@ -1860,7 +1865,9 @@ def get_axis_limits(
     Raises
     ------
     ValueError
-        If invalid padding values are provided.
+        If invalid padding values are provided, in particular a negative
+        fraction or a pair of fractions summing to 1 or more on a linear
+        scale, for which no padded span exists.
     """
     # Start with current limits
     xlim = list(ax.get_xlim())
@@ -1884,9 +1891,9 @@ def get_axis_limits(
         xpad_hi = xpadhi or 0
 
         if not (0 <= xpad_lo <= 1):
-            raise ValueError("'xpadlo' must be between 0 and 1")
+            raise ValueError(f"'xpadlo' must be between 0 and 1 (got {xpad_lo})")
         if not (0 <= xpad_hi <= 1):
-            raise ValueError("'xpadhi' must be between 0 and 1")
+            raise ValueError(f"'xpadhi' must be between 0 and 1 (got {xpad_hi})")
 
         # Handle logarithmic scale for x-axis
         if ax.get_xaxis().get_scale() == "log":
@@ -1895,6 +1902,11 @@ def get_axis_limits(
             new_xmin = xlim[1] / (xlim[1] / xlim[0]) ** (1 + xpad_lo)
             new_xmax = xlim[0] * (xlim[1] / xlim[0]) ** (1 + xpad_hi)
         else:
+            if (xpad_lo + xpad_hi) >= 1:
+                raise ValueError(
+                    "'xpadlo' and 'xpadhi' must sum to less than 1 on a linear "
+                    f"scale (got {xpad_lo} and {xpad_hi})"
+                )
             # Linear scale: compute the range and then add padding.
             x_range = xlim[1] - xlim[0]
             new_xmin = xlim[0] - x_range * xpad_lo / (1 - xpad_lo - xpad_hi)
@@ -1924,9 +1936,9 @@ def get_axis_limits(
         ypad_hi = ypadhi or 0
 
         if not (0 <= ypad_lo <= 1):
-            raise ValueError("'ypadlo' must be between 0 and 1")
+            raise ValueError(f"'ypadlo' must be between 0 and 1 (got {ypad_lo})")
         if not (0 <= ypad_hi <= 1):
-            raise ValueError("'ypadhi' must be between 0 and 1")
+            raise ValueError(f"'ypadhi' must be between 0 and 1 (got {ypad_hi})")
 
         # Handle logarithmic scale for y-axis
         if ax.get_yaxis().get_scale() == "log":
@@ -1935,6 +1947,11 @@ def get_axis_limits(
             new_ymin = ylim[1] / (ylim[1] / ylim[0]) ** (1 + ypad_lo)
             new_ymax = ylim[0] * (ylim[1] / ylim[0]) ** (1 + ypad_hi)
         else:
+            if (ypad_lo + ypad_hi) >= 1:
+                raise ValueError(
+                    "'ypadlo' and 'ypadhi' must sum to less than 1 on a linear "
+                    f"scale (got {ypad_lo} and {ypad_hi})"
+                )
             y_range = ylim[1] - ylim[0]
             new_ymin = ylim[0] - y_range * ypad_lo / (1 - ypad_lo - ypad_hi)
             new_ymax = ylim[1] + y_range * ypad_hi / (1 - ypad_lo - ypad_hi)

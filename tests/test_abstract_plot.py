@@ -24,6 +24,7 @@ from quickstats.plots.artists import AnalysisLabel, Ellipse, HLine, Point, Text,
 from quickstats.plots.core import (
     DataFormat, as_array, as_dataframe, as_instance_of,
 )
+from quickstats.plots.template import get_axis_limits
 
 class TestPlot(AbstractPlot):
     """Test implementation of AbstractPlot."""
@@ -247,6 +248,39 @@ class TestAbstractPlot:
         ax.set_xlim(0, 1)
         plot.set_axis_range(ax, **padding)
         assert ax.get_xlim() == pytest.approx(xlim)
+
+    def test_set_axis_range_keeps_a_large_pad_ordered(self, plot, ax):
+        """A pad just below the bound widens the axis on both sides."""
+        ax.set_xlim(0, 2)
+        plot.set_axis_range(ax, xpad=(0.45, 0.45))
+        low, high = ax.get_xlim()
+        assert low < high
+        assert (low, high) == pytest.approx((-9, 11))
+
+    @pytest.mark.parametrize('padding, name', [
+        pytest.param({'xpad': (0.5, 0.5)}, 'xpadlo', id='x-sum-one'),
+        pytest.param({'xpad': (0.6, 0.6)}, 'xpadlo', id='x-sum-above-one'),
+        pytest.param({'ypad': (0.7, 0.4)}, 'ypadlo', id='y-sum-above-one'),
+        pytest.param({'xpadlo': -0.1}, 'xpadlo', id='x-negative'),
+        pytest.param({'ypad': -0.1}, 'ypadhi', id='y-negative'),
+    ])
+    def test_set_axis_range_refuses_an_unusable_pad(self, plot, ax, padding, name):
+        """A pad that leaves no padded span, or a negative one, is refused with
+        a message naming the padding argument."""
+        ax.set_xlim(0, 2)
+        ax.set_ylim(0, 2)
+        with pytest.raises(PlottingError, match=name):
+            plot.set_axis_range(ax, **padding)
+        assert ax.get_xlim() == (0, 2)
+        assert ax.get_ylim() == (0, 2)
+
+    def test_get_axis_limits_refuses_an_unusable_pad(self, ax):
+        """The limit calculation itself raises ValueError for such a pad."""
+        ax.set_xlim(0, 2)
+        with pytest.raises(ValueError, match='xpadlo'):
+            get_axis_limits(ax, xpad=(0.5, 0.5))
+        with pytest.raises(ValueError, match='xpadlo'):
+            get_axis_limits(ax, xpadlo=-0.1)
 
     def test_get_axis_index_can_refuse_a_foreign_axes(self, plot):
         """get_axis_index returns None for a foreign axes unless asked to raise."""

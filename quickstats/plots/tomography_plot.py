@@ -134,6 +134,19 @@ class TomographyPlot(AbstractPlot):
             raise ValueError('`data` must contain at least one row (no segments to draw)')
         return data
 
+    @staticmethod
+    def _finite_column(data: pd.DataFrame, attrib: str) -> np.ndarray:
+        """Read `attrib` as floats, refusing a non-finite entry."""
+        values = np.asarray(data[attrib].values, dtype=float)
+        invalid = ~np.isfinite(values)
+        if invalid.any():
+            row = data.index.tolist()[int(np.argmax(invalid))]
+            raise ValueError(
+                f'column "{attrib}" holds a non-finite value at row '
+                f'{row!r}; every drawn value must be finite'
+            )
+        return values
+
     def draw(self,
              xloattrib: str,
              xhiattrib: str,
@@ -154,8 +167,10 @@ class TomographyPlot(AbstractPlot):
         ----------
         xloattrib, xhiattrib : str
             Column names for each segment's start and end x positions.
+            Every value must be finite.
         yattrib : str
-            Column name for each segment's y position.
+            Column name for each segment's y position. Every value must
+            be finite.
         xlabel, ylabel : Optional[str], default None
             Axis labels.
         xmin, xmax, ymin, ymax : Optional[float], default None
@@ -168,12 +183,17 @@ class TomographyPlot(AbstractPlot):
         Returns
         -------
         Axes
-        """
-        ax = self.draw_frame(logy=logy)
 
-        xlo_arr = self.data[xloattrib].values
-        xhi_arr = self.data[xhiattrib].values
-        y_arr = self.data[yattrib].values
+        Raises
+        ------
+        ValueError
+            If a drawn column holds a non-finite value.
+        """
+        xlo_arr = self._finite_column(self.data, xloattrib)
+        xhi_arr = self._finite_column(self.data, xhiattrib)
+        y_arr = self._finite_column(self.data, yattrib)
+
+        ax = self.draw_frame(logy=logy)
 
         segments = []
         for xlo, xhi, y in zip(xlo_arr, xhi_arr, y_arr):

@@ -128,13 +128,13 @@ class NPRankingPlot(AbstractPlot):
         name, so the names keep some breathing room, and ``None`` keeps
         the figure height of the ``figure`` style; ``autosize_row_labels``
         (True) widens the left margin to fit the NP names — the margin
-        may claim up to ``row_label_max_width`` (0.0) of the figure width
-        from the plotting area, leaving ``min_axes_width`` (1.0) inches
-        of axes, and past that the figure grows leftward, so the default
-        keeps the axes width and grows the figure; the shared
-        ``autofit_labels`` option (True) grows the margins to fit the
-        axis titles and tick labels, keeping ``margin_pad`` (0.0) extra
-        inches of clearance.
+        may claim up to ``row_label_max_width`` (0.0) of the figure
+        width, a fraction between 0 and 1, from the plotting area,
+        leaving ``min_axes_width`` (1.0) inches of axes, and past that
+        the figure grows leftward, so the default keeps the axes width
+        and grows the figure; the shared ``autofit_labels`` option
+        (True) grows the margins to fit the axis titles and tick labels,
+        keeping ``margin_pad`` (0.0) extra inches of clearance.
     figure_index : int, optional
         Index of the matplotlib figure to draw on.
     verbosity : int or str, optional
@@ -781,18 +781,23 @@ class NPRankingPlot(AbstractPlot):
         pad = self._label_margin_pad()
         if self.config['autosize_row_labels']:
             cap = float(self.config['row_label_max_width'])
-            if not np.isfinite(cap):
+            if not np.isfinite(cap) or not 0.0 <= cap <= 1.0:
                 raise ValueError(
                     f"config option 'row_label_max_width' must be a "
-                    f"finite fraction of the figure width; got {cap!r}"
+                    f"finite fraction of the figure width, between 0 "
+                    f"and 1; got {cap!r}"
+                )
+            min_axes = float(self.config['min_axes_width'])
+            if not np.isfinite(min_axes) or min_axes <= 0:
+                raise ValueError(
+                    f"config option 'min_axes_width' must be a positive "
+                    f"number of inches; got {min_axes!r}"
                 )
             layout.fit_ticklabels(
                 'left',
                 pad=pad,
-                max_margin=(
-                    max(cap, 0.0) * ax_pull.figure.get_size_inches()[0]
-                ),
-                min_axes=float(self.config['min_axes_width']),
+                max_margin=cap * ax_pull.figure.get_size_inches()[0],
+                min_axes=min_axes,
             )
         self.fit_axis_labels(ax_pull)
         self.fit_axis_labels(ax_impact)

@@ -33,7 +33,7 @@ class HypoTestInverterData:
     Attributes
     ----------
     poi_values : numpy.ndarray of float
-        The scanned parameter values, ascending.
+        The scanned parameter values, ascending and distinct.
     CLs, CLb, CLsplusb : numpy.ndarray of float
         The observed p-values at each scanned value.
     CLs_errors, CLb_errors, CLsplusb_errors : numpy.ndarray of float
@@ -86,6 +86,16 @@ class HypoTestInverterData:
                 )
             quantiles[int(level)] = values
         self.expected_CLs_quantiles = quantiles
+
+        for name in ('poi_values', 'expected_poi_values'):
+            unique, counts = np.unique(getattr(self, name),
+                                       return_counts=True)
+            repeated = unique[counts > 1]
+            if len(repeated):
+                raise ValueError(
+                    f'`{name}` must hold one row per scanned value: '
+                    f'repeated {", ".join(map(str, repeated))}.'
+                )
 
         order = np.argsort(self.poi_values)
         for name in ('poi_values', *observed):
@@ -179,7 +189,9 @@ class HypoTestInverterData:
         point. The expected CLs quantiles are reduced from each point's
         expected p-value sampling distribution; a point storing none (a
         result computed without stored toys) contributes no expected
-        row.
+        row. A re-scanned parameter value holds a single entry in the
+        result, its toys appended to the point already there, so the
+        values read here are distinct.
 
         Raises
         ------

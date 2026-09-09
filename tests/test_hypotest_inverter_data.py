@@ -64,6 +64,13 @@ class TestFromResult:
         data = HypoTestInverterData.from_result(result)
         assert data.two_sided == bool(result.IsTwoSided())
 
+    def test_a_rescanned_point_reads_as_one_row(self):
+        """A value scanned twice holds a single entry in the result — the
+        new toys are appended to the point already there — so the scan
+        reads back one row per value."""
+        data = HypoTestInverterData.from_result(make_result(mu=[1.0, 1.0, 2.0]))
+        assert list(data.poi_values) == [1.0, 2.0]
+
     def test_a_non_result_is_refused(self):
         with pytest.raises(TypeError, match='HypoTestInverterResult'):
             HypoTestInverterData.from_result(42)
@@ -90,6 +97,19 @@ class TestValidation:
                      'expected_CLs_quantiles', id='expected-quantiles'),
     ])
     def test_a_misaligned_array_is_refused(self, overrides, match):
+        with pytest.raises(ValueError, match=match):
+            HypoTestInverterData(**self._kwargs(**overrides))
+
+    @pytest.mark.parametrize('overrides, match', [
+        pytest.param({'poi_values': [1.0, 1.0]}, '`poi_values` must hold one',
+                     id='observed'),
+        pytest.param({'expected_poi_values': [1.0, 1.0],
+                      'expected_CLs_quantiles': {0: [0.5, 0.6]}},
+                     '`expected_poi_values` must hold one', id='expected'),
+    ])
+    def test_a_repeated_scan_point_is_refused(self, overrides, match):
+        """The per-value views key on the scanned value, so a repeated one
+        would drop a row silently."""
         with pytest.raises(ValueError, match=match):
             HypoTestInverterData(**self._kwargs(**overrides))
 

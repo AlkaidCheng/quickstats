@@ -154,11 +154,26 @@ class HypoTestData:
 
     @classmethod
     def from_result(cls, result: "ROOT.RooStats.HypoTestResult") -> HypoTestData:
-        """Read a ``ROOT.RooStats.HypoTestResult``."""
+        """Read a ``ROOT.RooStats.HypoTestResult``.
+
+        Raises
+        ------
+        ValueError
+            If the result stores no null or no alternative
+            test-statistic distribution.
+        """
         from quickstats.utils.roostats_utils import get_array_quantiles
         ROOT = cached_import('ROOT')
         null_dist = result.GetNullDistribution()
         alt_dist = result.GetAltDistribution()
+        missing = [name for name, dist in (('null', null_dist),
+                                           ('alternative', alt_dist))
+                   if not dist]
+        if missing:
+            raise ValueError(
+                'the hypothesis test result stores no '
+                f'{" and no ".join(missing)} test-statistic distribution'
+            )
         null_teststats = np.array(null_dist.GetSamplingDistribution().data())
         null_weights = np.array(null_dist.GetSampleWeights().data())
         alt_teststats = np.array(alt_dist.GetSamplingDistribution().data())

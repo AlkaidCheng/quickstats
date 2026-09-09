@@ -394,13 +394,15 @@ class ForestPlot(AbstractPlot):
         "row_height": "auto",
         # row height as a multiple of the label height when 'auto'
         "row_height_leading": 1.2,
-        # y-limit padding beyond the first and last row, in row gaps
+        # y-limit padding beyond the first and last row, in row gaps;
+        # must not be negative
         "row_pad": 0.5,
         # widen the left margin to fit the row names
         "autosize_row_labels": True,
         # cap on the row-name margin, as a fraction of the figure width
+        # between 0 and 1
         "row_label_max_width": 0.4,
-        # inches of plotting area the row-name margin must leave
+        # inches of plotting area the row-name margin must leave; positive
         "min_axes_width": 1.0,
         # grow the right margin to fit the value texts
         "autosize_value_texts": True,
@@ -1079,6 +1081,11 @@ class ForestPlot(AbstractPlot):
                 # pad in row-gap units: explicit limits bypass the
                 # fractional autoscale margin entirely
                 pad = float(self.config["row_pad"])
+                if not np.isfinite(pad) or pad < 0:
+                    raise ValueError(
+                        f"config option 'row_pad' must be a non-negative "
+                        f"number of row gaps; got {pad!r}."
+                    )
                 span = max(abs(offsets[0]), abs(offsets[-1])) if offsets else 0.0
                 ymin = float(y_positions[-1]) - span - pad * float(gaps[-1])
                 ymax = float(y_positions[0]) + span + pad * float(gaps[0])
@@ -1929,16 +1936,23 @@ class ForestPlot(AbstractPlot):
         that already fit leave the layout untouched.
         """
         cap = float(self.config["row_label_max_width"])
-        if not np.isfinite(cap):
+        if not np.isfinite(cap) or not 0.0 <= cap <= 1.0:
             raise ValueError(
                 f"config option 'row_label_max_width' must be a finite "
-                f"fraction of the figure width; got {cap!r}."
+                f"fraction of the figure width, between 0 and 1; "
+                f"got {cap!r}."
+            )
+        min_axes = float(self.config["min_axes_width"])
+        if not np.isfinite(min_axes) or min_axes <= 0:
+            raise ValueError(
+                f"config option 'min_axes_width' must be a positive "
+                f"number of inches; got {min_axes!r}."
             )
         AxesLayout(ax).fit_ticklabels(
             'left',
             pad=self._margin_pad_inches(),
-            max_margin=max(cap, 0.0) * ax.figure.get_size_inches()[0],
-            min_axes=float(self.config["min_axes_width"]),
+            max_margin=cap * ax.figure.get_size_inches()[0],
+            min_axes=min_axes,
         )
 
     def _apply_value_text_margin(self, ax: Axes) -> None:

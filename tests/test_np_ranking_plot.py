@@ -761,6 +761,22 @@ class TestPageGeometry:
 
         assert figure_width(0.0) > figure_width(0.3)
 
+    @pytest.mark.parametrize('config, match', [
+        pytest.param({'row_label_max_width': 1.5}, 'between 0 and 1',
+                     id='cap-above-one'),
+        pytest.param({'row_label_max_width': -0.2}, 'between 0 and 1',
+                     id='cap-negative'),
+        pytest.param({'min_axes_width': -1.0},
+                     "'min_axes_width' must be a positive",
+                     id='floor-negative'),
+    ])
+    def test_a_margin_setting_outside_its_range_is_refused(self, config,
+                                                           match):
+        """The cap is a fraction of the figure width and the floor a number
+        of inches of axes; a value outside that is refused at draw."""
+        with pytest.raises(ValueError, match=match):
+            NPRankingPlot(self._frame(3), config=config).draw()
+
     def test_min_axes_width_floors_the_plotting_area(self):
         """min_axes_width floors the plotting area in inches, the figure
         widening to absorb the row-name margin."""

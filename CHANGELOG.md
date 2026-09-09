@@ -297,6 +297,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The vertical statistical annotations of General1DPlot (AverageLineV, StdBandV) are computed from the x column they measure instead of the y column. (!651)
 - TwoAxis1DPlot registers each column's statistical annotations under that column, so annotating more than one column no longer fails with a duplicate legend entry. (!651)
 - TwoAxis1DPlot draws the shared x-axis label once, on the axes owning the x axis, instead of a second copy off the canvas. (!651)
+- A pair of padding fractions summing to 1 or more in set_axis_range is refused with a message naming the argument instead of inverting the axis limits. (!652)
 - RooAbsPdf.get_distribution_1d bins through RooRealVar.parse_binning, which now returns the variable's own default binning when no range or bin count is given and keeps the nominal bin width over a sub-range. (!639)
 - Named records in TestStatisticDistributionPlot have distinct default legend labels. (!634)
 - The RooSimultaneous returned by construct_categorized_pdf_dataset no longer references a garbage-collected category, which crashed any use of the pdf after return. (!632)

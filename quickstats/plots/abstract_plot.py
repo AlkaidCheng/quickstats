@@ -3295,19 +3295,31 @@ class AbstractPlot(AbstractObject):
         ymax : Optional[float], default None
             Maximum y-value
         xpadlo : Optional[float], default None
-            Lower x-padding fraction
+            Lower x-padding fraction. On a linear scale it is the share
+            of the padded span that lies below the current lower limit,
+            so it must be non-negative and ``xpadlo + xpadhi`` must be
+            less than 1; on a log scale it is the share of the current
+            span, in decades, added below the lower limit
         xpadhi : Optional[float], default None
-            Upper x-padding fraction
+            Upper x-padding fraction, the counterpart of `xpadlo` above
+            the current upper limit
         xpad : Optional[float], default None
             Upper x-padding fraction (shorthand for ``xpadhi``); a
             (lower, upper) pair sets both
         ypadlo : Optional[float], default None
-            Lower y-padding fraction
+            Lower y-padding fraction, following the `xpadlo` contract
         ypadhi : Optional[float], default None
-            Upper y-padding fraction
+            Upper y-padding fraction, following the `xpadlo` contract
         ypad : Optional[float], default None
             Upper y-padding fraction (shorthand for ``ypadhi``); a
             (lower, upper) pair sets both
+
+        Raises
+        ------
+        PlottingError
+            If the limits cannot be set, in particular for a negative
+            padding fraction or a pair of fractions summing to 1 or
+            more on a linear scale
         """
         try:
             xlim, ylim = get_axis_limits(

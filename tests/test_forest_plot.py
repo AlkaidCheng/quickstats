@@ -1234,6 +1234,23 @@ class TestHonestDefaults:
             'finite', id='row_label_max_width-nan'),
         pytest.param(
             lambda: ForestPlot(TestHonestDefaults._rows(3),
+                               config={'row_label_max_width': 1.5}),
+            'between 0 and 1', id='row_label_max_width-above-one'),
+        pytest.param(
+            lambda: ForestPlot(TestHonestDefaults._rows(3),
+                               config={'row_label_max_width': -0.2}),
+            'between 0 and 1', id='row_label_max_width-negative'),
+        pytest.param(
+            lambda: ForestPlot(TestHonestDefaults._rows(3),
+                               config={'min_axes_width': -1.0}),
+            "'min_axes_width' must be a positive",
+            id='min_axes_width-negative'),
+        pytest.param(
+            lambda: ForestPlot(TestHonestDefaults._rows(3),
+                               config={'row_pad': -2.0}),
+            "'row_pad' must be a non-negative", id='row_pad-negative'),
+        pytest.param(
+            lambda: ForestPlot(TestHonestDefaults._rows(3),
                                config_map={'err': {'error_artist': 'nope'}}),
             'unknown error artist', id='error_artist-unknown'),
     ])

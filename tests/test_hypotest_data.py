@@ -23,6 +23,29 @@ def record(**overrides):
     return HypoTestData(**fields)
 
 
+def make_result(null=None, alt=None, observed=2.3):
+    """A real RooStats hypothesis test carrying the given toy
+    distributions; one passed as ``None`` is not stored at all."""
+    ROOT = pytest.importorskip('ROOT')
+
+    def sampling(values, name):
+        vec = ROOT.std.vector('double')()
+        for value in values:
+            vec.push_back(float(value))
+        dist = ROOT.RooStats.SamplingDistribution(name, name, vec)
+        # the result stores raw pointers: let it delete them
+        ROOT.SetOwnership(dist, False)
+        return dist
+
+    result = ROOT.RooStats.HypoTestResult('result')
+    if null is not None:
+        result.SetNullDistribution(sampling(null, 'null'))
+    if alt is not None:
+        result.SetAltDistribution(sampling(alt, 'alt'))
+    result.SetTestStatisticData(observed)
+    return result
+
+
 class TestHypoTestPValues:
 
     def test_pmu_is_clsplusb_and_pb_is_one_minus_clb(self):
@@ -88,27 +111,10 @@ class TestHypoTestData:
             record().observd_teststat = 1.0
 
     def test_from_result_reads_a_synthesized_root_result(self):
-        ROOT = pytest.importorskip('ROOT')
         rng = np.random.default_rng(5)
-
-        def sampling(values, name):
-            vec = ROOT.std.vector('double')()
-            for value in values:
-                vec.push_back(float(value))
-            return ROOT.RooStats.SamplingDistribution(name, name, vec)
-
         null = rng.chisquare(1, 400)
         alt = rng.chisquare(1, 400) + 1.0
-        result = ROOT.RooStats.HypoTestResult('result')
-        # the result stores raw pointers: keep the distributions alive on
-        # the Python side and let the result delete them
-        null_dist, alt_dist = sampling(null, 'null'), sampling(alt, 'alt')
-        ROOT.SetOwnership(null_dist, False)
-        ROOT.SetOwnership(alt_dist, False)
-        result.SetNullDistribution(null_dist)
-        result.SetAltDistribution(alt_dist)
-        result.SetTestStatisticData(2.3)
-        data = HypoTestData.from_result(result)
+        data = HypoTestData.from_result(make_result(null=null, alt=alt))
         assert data.null_size == 400
         assert data.alt_size == 400
         assert data.observed_teststat == 2.3
@@ -116,3 +122,22 @@ class TestHypoTestData:
         assert data.expected_teststat(0) == pytest.approx(
             np.quantile(alt, 0.5))
         assert 0.0 <= data.observed_pvalues.pmu <= 1.0
+
+    @pytest.mark.parametrize('kwargs, match', [
+        pytest.param({'alt': None}, 'no alternative test-statistic',
+                     id='no-alt-distribution'),
+        pytest.param({'null': None}, 'no null test-statistic',
+                     id='no-null-distribution'),
+        pytest.param({'null': None, 'alt': None},
+                     'no null and no alternative', id='neither'),
+    ])
+    def test_from_result_refuses_a_missing_distribution(self, kwargs, match):
+        """A record holds both distributions — the expected quantities are
+        reduced from the alternative one — so a result missing either is
+        refused instead of dereferencing a null pointer."""
+        rng = np.random.default_rng(5)
+        fields = {'null': rng.chisquare(1, 50),
+                  'alt': rng.chisquare(1, 50) + 1.0}
+        fields.update(kwargs)
+        with pytest.raises(ValueError, match=match):
+            HypoTestData.from_result(make_result(**fields))

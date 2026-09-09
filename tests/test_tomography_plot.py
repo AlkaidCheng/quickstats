@@ -150,6 +150,23 @@ class TestValidation:
         with pytest.raises(ValueError, match='at least one row'):
             TomographyPlot(pd.DataFrame({'xlo': [], 'xhi': [], 'y': []}))
 
+    @pytest.mark.parametrize('column', ['xlo', 'xhi', 'y'])
+    @pytest.mark.parametrize('value', [np.nan, np.inf])
+    def test_a_non_finite_value_is_refused(self, data, column, value):
+        """A drawn column holding NaN or infinity is refused, naming the
+        column and the row it sits in."""
+        data.loc[2, column] = value
+        with pytest.raises(ValueError,
+                           match=f'"{column}" holds a non-finite value '
+                                 f'at row 2'):
+            TomographyPlot(data).draw('xlo', 'xhi', 'y')
+
+    def test_a_non_finite_value_outside_the_drawn_columns_is_kept(self, data):
+        """Only the columns being drawn are checked."""
+        data['unused'] = np.nan
+        ax = TomographyPlot(data).draw('xlo', 'xhi', 'y')
+        assert len(ax.collections[0].get_segments()) == len(data)
+
     def test_an_inverted_row_draws_right_to_left(self, data):
         """A row whose xlo exceeds its xhi draws as given, without reordering."""
         data.loc[0, ['xlo', 'xhi']] = [3.0, 1.0]

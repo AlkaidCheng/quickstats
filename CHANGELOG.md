@@ -86,6 +86,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- PdfDistributionPlot.draw masks by mask_condition, a range or a predicate f(x, y) as on the histogram plots, in place of blind_range. (!659)
 - The plotting design notes and the color and label lookup docstrings state the depth-first scope order and the current comparison-panel and forest-plot contracts. (!636)
 - DataModelingPlot kind-wide styles and configuration use the `DATA`, `MODEL`, and `COMPARISON` scopes; `DATA.*` / `MODEL.*` style scopes and `BINNED.*` / `ANALYTIC.*` configuration scopes no longer apply. (!631)
 - AbstractPlot exposes global and target-specific configuration through a flat PlotConfigMap, with base_config providing a live view of global options while config_map remains a nested input form. (!630)
@@ -244,6 +245,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- The blind.plot and blind.bar styles entries and the <dataset>.blind label of PdfDistributionPlot, replaced by masked.plot, masked.bar and <dataset>.masked. (!659)
 - The workspace argument of construct_categorized_pdf_dataset is removed; the weight variable comes from the dataset. (!641)
 - The unused top_margin config option of UpperLimit1DPlot. (!617)
 - The figscale argument of CorrelationPlot.draw; the cell_size config option sizes the matrix instead. (!610)

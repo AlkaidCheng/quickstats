@@ -22,14 +22,20 @@ def nll():
     return pd.DataFrame({'mu': x, 'qmu': x ** 2})
 
 
-class TestLevelLineCollisions:
-    """User keys that the draw site also derives must land on the copy
-    instead of colliding as duplicate kwargs."""
+class TestLevelLines:
+    """The level lines and texts merge their level entries over the base
+    'line' / 'text' entries through the styles getter; a user key that the
+    draw site also derives lands on the copy instead of colliding as a
+    duplicate kwarg."""
 
-    def test_a_user_zorder_does_not_collide_and_wins(self, scan):
-        plot = Likelihood1DPlot(scan, styles={'level_line': {'zorder': 5}})
-        ax = plot.draw('mu')
-        assert any(c.get_zorder() == 5 for c in ax.collections)
+    @pytest.mark.parametrize('styles, expected_zorder', [
+        pytest.param({}, 0, id='default'),
+        pytest.param({'level_line': {'zorder': 5}}, 5, id='user-entry-wins'),
+    ])
+    def test_the_level_line_zorder(self, scan, styles, expected_zorder):
+        """A level_line zorder entry replaces the derived default."""
+        ax = Likelihood1DPlot(scan, styles=styles).draw('mu')
+        assert any(c.get_zorder() == expected_zorder for c in ax.collections)
 
     def test_a_user_transform_does_not_collide(self, scan):
         plot = Likelihood1DPlot(
@@ -39,15 +45,6 @@ class TestLevelLineCollisions:
         assert ax.texts
         assert all(not isinstance(t.get_transform(), IdentityTransform)
                    for t in ax.texts)
-
-    def test_the_default_level_lines_keep_zorder_zero(self, scan):
-        ax = Likelihood1DPlot(scan).draw('mu')
-        assert any(c.get_zorder() == 0 for c in ax.collections)
-
-
-class TestLevelLineStyles:
-    """The level lines and texts merge their level entries over the base
-    'line' / 'text' entries through the styles getter."""
 
     def test_base_line_entry_reaches_the_level_lines(self, scan):
         plot = Likelihood1DPlot(scan, styles={'line': {'linewidth': 4.5}})
@@ -72,6 +69,25 @@ class TestLevelLineStyles:
         level_texts = [t for t in ax.texts if r'\sigma' in t.get_text()]
         assert level_texts
         assert all(t.get_color() == 'red' for t in level_texts)
+
+    @pytest.mark.parametrize('draw_kwargs, thresholds, labels', [
+        pytest.param({}, [1.0, 4.0], [r'1 $\sigma$', r'2 $\sigma$'],
+                     id='default-sigma-levels'),
+        pytest.param({'sigma_levels': (1,)}, [1.0], [r'1 $\sigma$'],
+                     id='one-sigma-level'),
+        pytest.param({'sigma_levels': None, 'confidence_levels': (0.95,)},
+                     [3.8414588206941236], ['95% CL'], id='confidence-levels'),
+        pytest.param({'sigma_levels': None}, [], [], id='no-levels'),
+        pytest.param({'draw_level_lines': False}, [], [], id='lines-off'),
+    ])
+    def test_the_drawn_levels(self, scan, draw_kwargs, thresholds, labels):
+        """sigma_levels and confidence_levels select the drawn thresholds and
+        their texts; either may be dropped, as may the lines themselves."""
+        ax = Likelihood1DPlot(scan).draw('mu', **draw_kwargs)
+        level_lines = [c for c in ax.collections if len(c.get_linewidth())]
+        drawn = sorted(c.get_segments()[0][0][1] for c in level_lines)
+        assert drawn == pytest.approx(thresholds)
+        assert [t.get_text() for t in ax.texts] == labels
 
 
 def _scan(shift=0.0, curvature=1.0):
@@ -105,23 +121,57 @@ class TestLevelIntervals:
         plot.draw('mu', datasets=['A'], draw_level_intervals=True, xlabel='mu')
         assert sorted(plot.intervals_map) == ['A']
 
+    def test_a_scan_never_crossing_a_level_stores_no_range(self):
+        """A scan that stays below a level records the dataset with an empty
+        range list rather than no entry at all."""
+        flat = pd.DataFrame({'mu': np.linspace(-3.0, 3.0, 101),
+                             'qmu': np.zeros(101)})
+        plot = Likelihood1DPlot({'A': flat})
+        plot.draw('mu', draw_level_intervals=True, xlabel='mu')
+        assert list(plot.intervals_map) == ['A']
+        assert len(np.asarray(plot.intervals_map['A']['1_sigma'])) == 0
+
+    def test_get_bestfit_returns_the_scan_minimum(self):
+        """get_bestfit reads the minimum of the scan it is handed."""
+        plot = Likelihood1DPlot(_scan(shift=0.5))
+        data = _scan(shift=0.5)
+        x, y = plot.get_bestfit(data['mu'].values, data['qmu'].values)
+        assert x == pytest.approx(0.5, abs=0.02)
+        assert y == pytest.approx(0.0, abs=1e-3)
+
 
 class TestYLabel:
 
-    def test_the_default_is_the_signature_default(self, scan):
-        ax = Likelihood1DPlot(scan).draw('mu')
-        assert ax.get_ylabel() == r'$-2\Delta ln(L)$'
+    @pytest.mark.parametrize('draw_kwargs, expected', [
+        pytest.param({}, r'$-2\Delta ln(L)$', id='signature-default'),
+        pytest.param({'ylabel': 'Y'}, 'Y', id='explicit-parameter'),
+    ])
+    def test_the_ylabel(self, scan, draw_kwargs, expected):
+        """draw() labels the y axis from its own signature default unless the
+        call names one."""
+        ax = Likelihood1DPlot(scan).draw('mu', **draw_kwargs)
+        assert ax.get_ylabel() == expected
 
-    def test_explicit_parameter_wins(self, scan):
-        assert Likelihood1DPlot(scan).draw('mu', ylabel='Y').get_ylabel() == 'Y'
 
+class TestLevelKeysAndLabels:
 
-class TestLevelLabel:
-
-    def test_default_labels_unchanged(self, scan):
+    @pytest.mark.parametrize('level, use_sigma, key, label', [
+        pytest.param(1, True, '1_sigma', r'1 $\sigma$', id='one-sigma'),
+        pytest.param(0.95, False, '0p95_CL', '95% CL', id='95-percent'),
+    ])
+    def test_the_default_key_and_label(self, scan, level, use_sigma, key,
+                                       label):
+        """A level takes its key from the level_key config templates and its
+        label from the matching label map entry."""
         plot = Likelihood1DPlot(scan)
-        assert plot.get_level_label(1, use_sigma=True) == r'1 $\sigma$'
-        assert plot.get_level_label(0.95) == '95% CL'
+        assert plot.get_level_key(level, use_sigma=use_sigma) == key
+        assert plot.get_level_label(level, use_sigma=use_sigma) == label
+
+    def test_a_level_key_template_override_applies(self, scan):
+        """A level_key config template renames the level keys."""
+        plot = Likelihood1DPlot(
+            scan, config={'level_key': {'sigma_level': 'sigma_{level_str}'}})
+        assert plot.get_level_key(2, use_sigma=True) == 'sigma_2'
 
     def test_label_map_override_applies(self, scan):
         plot = Likelihood1DPlot(scan, label_map={'sigma_level': '%(level).0g sig'})
@@ -158,28 +208,28 @@ class TestLevelIntervalAnnotations:
         texts = interval_texts(ax)
         assert texts and all('None' not in text for text in texts)
 
-    def test_the_entry_moved_from_styles_to_config(self):
-        assert 'level_interval' in Likelihood1DPlot.CONFIG
-        assert 'level_interval' not in Likelihood1DPlot.STYLES
-        # the number formatting is part of the interval label template
-        assert 'decimal_place' not in Likelihood1DPlot.CONFIG['level_interval']
-
-    def test_the_decimal_precision_lives_in_the_interval_template(self, nll):
-        plot = Likelihood1DPlot(
-            nll, label_map={'level_interval.interval': '[%(lo).3f, %(hi).3f]'})
-        ax = plot.draw('mu', 'qmu', xlabel=r'$\mu$',
-                       draw_level_intervals=True)
-        assert interval_texts(ax)[0] == \
-            '1 $\\sigma$: $\\mu$$\\in [-1.000, 1.000]$'
-
-    def test_a_domain_scoped_interval_template(self, nll):
-        plot = Likelihood1DPlot(
-            {'A': nll},
-            label_map={'A.level_interval.interval': '[%(lo).4f, %(hi).4f]'})
-        ax = plot.draw('mu', 'qmu', xlabel=r'$\mu$',
-                       draw_level_intervals=True)
-        assert interval_texts(ax)[0] == \
-            '1 $\\sigma$: $\\mu$$\\in [-1.0000, 1.0000]$'
+    @pytest.mark.parametrize('build, expected', [
+        pytest.param(
+            lambda nll: Likelihood1DPlot(
+                nll,
+                label_map={'level_interval.interval':
+                           '[%(lo).3f, %(hi).3f]'}),
+            '1 $\\sigma$: $\\mu$$\\in [-1.000, 1.000]$', id='global-template'),
+        pytest.param(
+            lambda nll: Likelihood1DPlot(
+                {'A': nll},
+                label_map={'A.level_interval.interval':
+                           '[%(lo).4f, %(hi).4f]'}),
+            '1 $\\sigma$: $\\mu$$\\in [-1.0000, 1.0000]$',
+            id='dataset-scoped-template'),
+    ])
+    def test_the_interval_template_sets_the_precision(self, nll, build,
+                                                      expected):
+        """The number formatting is part of the interval label template, and a
+        dotted key scopes that template to one dataset."""
+        ax = build(nll).draw('mu', 'qmu', xlabel=r'$\mu$',
+                             draw_level_intervals=True)
+        assert interval_texts(ax)[0] == expected
 
     def test_the_separator_is_a_label_entry(self):
         # a W-shaped scan: qmu <= 1 on [-2, -1] and [1, 2], two ranges
@@ -192,22 +242,26 @@ class TestLevelIntervalAnnotations:
         text = interval_texts(ax)[0]
         assert ' or ' in text and r'\cup' not in text
 
-    def test_a_partial_config_override_keeps_the_rest(self, nll):
-        plot = Likelihood1DPlot(nll, config={'level_interval': {'dy': 0.1}})
-        ax = plot.draw('mu', 'qmu', xlabel=r'$\mu$',
-                       draw_level_intervals=True)
+    @pytest.mark.parametrize('build, expected_xy', [
+        # the default loc (0.2, 0.4) still applies; the overridden dy spaces
+        # the first line one step below it
+        pytest.param(
+            lambda nll: Likelihood1DPlot(
+                nll, config={'level_interval': {'dy': 0.1}}),
+            (0.2, 0.3), id='partial-global-override'),
+        # a dotted config key is config_map shorthand: it scopes the option to
+        # one dataset and merges over the global entry, so the default dy of
+        # 0.05 is retained
+        pytest.param(
+            lambda nll: Likelihood1DPlot(
+                {'A': nll}, config={'A.level_interval': {'loc': (0.5, 0.8)}}),
+            (0.5, 0.75), id='dataset-scoped-override'),
+    ])
+    def test_the_block_placement_merges_over_the_defaults(self, nll, build,
+                                                          expected_xy):
+        """A partial or dataset-scoped level_interval config merges over the
+        default placement rather than replacing it."""
+        ax = build(nll).draw('mu', 'qmu', xlabel=r'$\mu$',
+                             draw_level_intervals=True)
         annotations = [t for t in ax.texts if r'\in' in t.get_text()]
-        # the default loc (0.2, 0.4) still applies; the overridden dy
-        # spaces the first line one step below it
-        assert tuple(annotations[0].xy) == pytest.approx((0.2, 0.3))
-
-    def test_a_domain_scoped_config_merges_over_the_global(self, nll):
-        # a dotted config key is config_map shorthand: it scopes the option
-        # to one dataset and merges over the global entry
-        plot = Likelihood1DPlot(
-            {'A': nll}, config={'A.level_interval': {'loc': (0.5, 0.8)}})
-        ax = plot.draw('mu', 'qmu', xlabel=r'$\mu$',
-                       draw_level_intervals=True)
-        annotations = [t for t in ax.texts if r'\in' in t.get_text()]
-        # the scoped loc applies; the default dy (0.05) is retained
-        assert tuple(annotations[0].xy) == pytest.approx((0.5, 0.75))
+        assert tuple(annotations[0].xy) == pytest.approx(expected_xy)

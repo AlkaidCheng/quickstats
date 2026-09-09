@@ -41,17 +41,24 @@ class TestHypoTestData:
         assert data.alt_size == 2
         assert data.observed_teststat == 2.3
 
-    def test_pvalues_must_be_containers(self):
-        with pytest.raises(TypeError, match='HypoTestPValues'):
-            record(observed_pvalues=dict(PVALUES))
-
-    def test_mismatched_weights_are_refused(self):
-        with pytest.raises(ValueError, match='same size'):
-            record(null_weights=np.ones(5))
-
-    def test_a_missing_median_is_refused(self):
-        with pytest.raises(ValueError, match='key 0'):
-            record(expected_teststats={1: 3.0})
+    @pytest.mark.parametrize('overrides, exception, match', [
+        pytest.param({'observed_pvalues': dict(PVALUES)}, TypeError,
+                     'HypoTestPValues', id='observed-pvalues-not-a-container'),
+        pytest.param({'expected_pvalues': dict(PVALUES)}, TypeError,
+                     'HypoTestPValues', id='expected-pvalues-not-a-container'),
+        pytest.param({'null_weights': np.ones(5)}, ValueError, 'same size',
+                     id='null-weights-mismatch'),
+        pytest.param({'alt_weights': np.ones(5)}, ValueError, 'same size',
+                     id='alt-weights-mismatch'),
+        pytest.param({'null_teststats': np.ones((2, 2)),
+                      'null_weights': np.ones((2, 2))}, ValueError,
+                     'one-dimensional', id='two-dimensional-distribution'),
+        pytest.param({'expected_teststats': {1: 3.0}}, ValueError, 'key 0',
+                     id='missing-median'),
+    ])
+    def test_a_refused_record(self, overrides, exception, match):
+        with pytest.raises(exception, match=match):
+            record(**overrides)
 
     def test_expected_teststat_lookup(self):
         data = record()

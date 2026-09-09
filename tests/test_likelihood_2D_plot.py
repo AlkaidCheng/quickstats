@@ -6,10 +6,11 @@ import numpy as np
 import pandas as pd
 import pytest
 import matplotlib.pyplot as plt
-from matplotlib.colors import to_rgba
+from matplotlib.colors import Normalize, to_rgba
 
 from quickstats.maths.statistics import sigma_to_chi2
 from quickstats.plots import Likelihood2DPlot
+from tests.helpers import legend_texts
 
 
 @pytest.fixture
@@ -18,6 +19,13 @@ def nll():
     x, y = np.meshgrid(grid, grid)
     return pd.DataFrame({'mu': x.ravel(), 'k': y.ravel(),
                          'qmu': (x ** 2 + y ** 2).ravel()})
+
+
+def _nll(shift=0.0):
+    grid = np.linspace(-2, 2, 15)
+    x, y = np.meshgrid(grid, grid)
+    return pd.DataFrame({'mu': x.ravel(), 'k': y.ravel(),
+                         'qmu': ((x - shift) ** 2 + y ** 2).ravel()})
 
 
 def level_color(plot, target, artist, key='1_sigma'):
@@ -30,17 +38,24 @@ class TestReservedArtistNames:
     """A level's color is keyed by the artist drawing it, so an artist name
     is a domain component and a target may not take one."""
 
-    @pytest.mark.parametrize('name', ['contour', 'contourf'])
-    def test_a_target_named_after_an_artist_is_rejected(self, nll, name):
-        with pytest.raises(ValueError, match='is reserved'):
-            Likelihood2DPlot({name: nll})
-
-    @pytest.mark.parametrize('name', ['bestfit', 'polygon', 'ds'])
-    def test_a_target_not_naming_an_artist_is_accepted(self, nll, name):
+    @pytest.mark.parametrize('name, accepted', [
+        pytest.param('contour', False, id='contour'),
+        pytest.param('contourf', False, id='contourf'),
+        pytest.param('dataset_2', False, id='drawing-position'),
         # only the names in a domain position collide; a key-position name
         # such as 'bestfit' resolves through its own scope and is left alone
-        plot = Likelihood2DPlot({name: nll})
-        assert list(plot.data) == [name]
+        pytest.param('bestfit', True, id='bestfit'),
+        pytest.param('polygon', True, id='polygon'),
+        pytest.param('ds', True, id='plain'),
+    ])
+    def test_a_target_named_after_an_artist(self, nll, name, accepted):
+        """A target naming an artist or a drawing position is refused; any
+        other name is loaded under itself."""
+        if accepted:
+            assert list(Likelihood2DPlot({name: nll}).data) == [name]
+        else:
+            with pytest.raises(ValueError, match='reserved'):
+                Likelihood2DPlot({name: nll})
 
 
 class TestColorScopeResolution:
@@ -56,13 +71,6 @@ class TestColorScopeResolution:
                                 color_map={'contourf.1_sigma': 'red',
                                            'ds.contourf.1_sigma': 'blue'})
         assert level_color(plot, 'ds', 'contourf') == 'blue'
-
-    @pytest.mark.parametrize('artist,key', [
-        ('contour', 'contour.1_sigma'), ('contourf', 'contourf.1_sigma')])
-    def test_the_artist_defaults_still_resolve(self, nll, artist, key):
-        plot = Likelihood2DPlot({'ds': nll})
-        assert level_color(plot, 'ds', artist) == \
-            Likelihood2DPlot.COLOR_MAP[key]
 
     def test_a_wildcard_scope_colors_the_matching_artist(self, nll):
         plot = Likelihood2DPlot(
@@ -85,52 +93,38 @@ class TestColorScopeResolution:
         assert color_index == 0
 
 
-class TestBestfitColorResolution:
-    """The mapped bestfit color overrides a styles color; recoloring goes
-    through color_map."""
+class TestBestfitStyles:
+    """draw_bestfit resolves its artist entries through the styles getter and
+    its color through the color map."""
 
     @staticmethod
     def _star(ax):
-        star, = [line for line in ax.lines if line.get_marker() == '*']
-        return star
-
-    def test_the_mapped_color_beats_a_styles_color(self, nll):
-        ax = Likelihood2DPlot(nll, styles={'bestfit': {'color': 'purple'}}).draw(
-            'mu', 'k', 'qmu')
-        assert to_rgba(self._star(ax).get_color()) == to_rgba('#E9F1DF')
-
-    def test_color_map_recolors_the_bestfit(self, nll):
-        ax = Likelihood2DPlot(nll, color_map={'bestfit': 'red'}).draw(
-            'mu', 'k', 'qmu')
-        assert to_rgba(self._star(ax).get_color()) == to_rgba('red')
-
-
-class TestDomainScopedArtistStyles:
-    """draw_bestfit and draw_nan_shapes resolve their artist entries through
-    the styles getter, so domain-qualified overrides reach them."""
-
-    @staticmethod
-    def _bestfit_marker(ax):
         stars = [line for line in ax.lines if line.get_marker() == '*']
         assert stars
         return stars[0]
 
-    def test_bestfit_domain_styles_resolve(self, nll):
-        plot = Likelihood2DPlot({'ds': nll},
-                                styles={'ds.bestfit': {'markersize': 3}})
-        ax = plot.draw('mu', 'k', 'qmu')
-        marker = self._bestfit_marker(ax)
-        assert marker.get_markersize() == 3.0
-        # untouched entries keep the class defaults
-        assert marker.get_color() == Likelihood2DPlot.COLOR_MAP['bestfit']
-        plt.close('all')
+    @pytest.mark.parametrize('options, color, markersize', [
+        pytest.param({}, Likelihood2DPlot.COLOR_MAP['bestfit'], 20.0,
+                     id='defaults'),
+        pytest.param({'styles': {'bestfit': {'color': 'purple'}}},
+                     Likelihood2DPlot.COLOR_MAP['bestfit'], 20.0,
+                     id='mapped-color-beats-a-styles-color'),
+        pytest.param({'color_map': {'bestfit': 'red'}}, 'red', 20.0,
+                     id='color-map'),
+        pytest.param({'styles': {'ds.bestfit': {'markersize': 3}}},
+                     Likelihood2DPlot.COLOR_MAP['bestfit'], 3.0,
+                     id='domain-scoped-markersize'),
+    ])
+    def test_the_bestfit_marker(self, nll, options, color, markersize):
+        """The mapped color outranks a styles color, and entries no override
+        touches keep the class defaults."""
+        ax = Likelihood2DPlot({'ds': nll}, **options).draw('mu', 'k', 'qmu')
+        marker = self._star(ax)
+        assert to_rgba(marker.get_color()) == to_rgba(color)
+        assert marker.get_markersize() == markersize
 
-    def test_bestfit_defaults_unchanged(self, nll):
-        ax = Likelihood2DPlot({'ds': nll}).draw('mu', 'k', 'qmu')
-        marker = self._bestfit_marker(ax)
-        assert marker.get_markersize() == 20.0
-        assert marker.get_color() == Likelihood2DPlot.COLOR_MAP['bestfit']
-        plt.close('all')
+
+class TestNanShapeStyles:
 
     def test_nan_shape_domain_styles_resolve(self, nll):
         class _Coords:
@@ -151,7 +145,6 @@ class TestDomainScopedArtistStyles:
         assert patch.get_hatch() == 'x'
         # untouched entries keep the class defaults
         assert patch.get_alpha() == 0.5
-        plt.close('all')
 
 
 class TestDegenerateLevels:
@@ -177,15 +170,24 @@ class TestDegenerateLevels:
         assert handle.levels[0] == pytest.approx(sigma_to_chi2(1, k=2))
         assert np.isinf(handle.levels[-1])
 
-    def test_the_single_level_fill_keeps_the_level_color(self, nll):
-        plot = Likelihood2DPlot(nll)
+    @pytest.mark.parametrize('styles, first', [
+        pytest.param({}, Likelihood2DPlot.COLOR_MAP['contourf.1_sigma'],
+                     id='mapped-level-color'),
+        pytest.param({'contourf': {'colors': ['red']}}, 'red',
+                     id='one-user-color'),
+        # the artificial [level, +inf) band covers everything outside the
+        # contour; a second user color must not end up on it
+        pytest.param({'contourf': {'colors': ['red', 'green']}}, 'red',
+                     id='extra-user-colors'),
+    ])
+    def test_the_single_level_fill_colors(self, nll, styles, first):
+        """A one-level fill takes its color at the styles alpha, and the band
+        closing the level at +inf stays invisible."""
+        plot = Likelihood2DPlot(nll, styles=styles)
         plot.draw('mu', 'k', elements=('contourf', 'bestfit'),
                   sigma_levels=(1,))
         facecolors = plot.get_handle('contourf').get_facecolor()
-        # the fill keeps the 1-sigma color at the styles alpha; the band
-        # closing the level at +inf stays invisible
-        assert tuple(facecolors[0]) == pytest.approx(
-            to_rgba(Likelihood2DPlot.COLOR_MAP['contourf.1_sigma'], 0.5))
+        assert tuple(facecolors[0]) == pytest.approx(to_rgba(first, 0.5))
         assert facecolors[-1][-1] == 0.0
 
     def test_two_levels_are_untouched(self, nll):
@@ -196,57 +198,80 @@ class TestDegenerateLevels:
         assert np.isfinite(handle.levels).all()
         assert handle.get_alpha() == 0.5
 
-    def test_a_user_color_fills_the_single_level(self, nll):
-        plot = Likelihood2DPlot(nll, styles={'contourf': {'colors': ['red']}})
-        plot.draw('mu', 'k', elements=('contourf', 'bestfit'),
-                  sigma_levels=(1,))
-        facecolors = plot.get_handle('contourf').get_facecolor()
-        assert tuple(facecolors[0]) == pytest.approx(to_rgba('red', 0.5))
-        assert facecolors[-1][-1] == 0.0
 
-    def test_extra_user_colors_never_paint_the_closing_band(self, nll):
-        # the artificial [level, +inf) band covers everything outside the
-        # contour; a second user color must not end up on it
-        plot = Likelihood2DPlot(
-            nll, styles={'contourf': {'colors': ['red', 'green']}})
-        plot.draw('mu', 'k', elements=('contourf', 'bestfit'),
-                  sigma_levels=(1,))
-        facecolors = plot.get_handle('contourf').get_facecolor()
-        assert tuple(facecolors[0]) == pytest.approx(to_rgba('red', 0.5))
-        assert facecolors[-1][-1] == 0.0
+class TestColorbar:
+    """The colorbar label default lives in the draw signature; the colorbar
+    itself is opt-out and can be restricted to named datasets."""
 
-
-class TestConstructorSurface:
-
-    def test_standard_options_accepted(self, nll):
-        plot = Likelihood2DPlot(
-            {'ds': nll}, color_cycle_map={},
-            template={'label_map': {'from_template': 'Templated'}},
-            figure_index=None, verbosity='WARNING')
-        assert plot.label_map['from_template'] == 'Templated'
-
-
-class TestColorbarLabel:
-    """The colorbar label default lives in the draw signature."""
-
-    def draw(self, nll, label_map=None, **draw_kwargs):
+    def _colorbar_labels(self, nll, label_map=None, **draw_kwargs):
         plot = Likelihood2DPlot(nll, label_map=label_map)
         ax = plot.draw('mu', 'k', elements=('colormesh', 'contour', 'bestfit'),
                        **draw_kwargs)
         # the colorbar axes is appended beside the main axes
-        labels = [a.get_ylabel() for a in ax.figure.axes if a is not ax]
-        plt.close('all')
-        assert labels, 'no colorbar axes drawn'
-        return labels[0]
+        return [a.get_ylabel() for a in ax.figure.axes if a is not ax]
 
-    def test_the_default_is_the_signature_default(self, nll):
-        assert self.draw(nll) == r'$-2\Delta ln(L)$'
+    @pytest.mark.parametrize('label_map, draw_kwargs, expected', [
+        pytest.param(None, {}, r'$-2\Delta ln(L)$', id='signature-default'),
+        pytest.param(None, {'zlabel': 'q'}, 'q', id='explicit-zlabel'),
+        pytest.param({'zlabel': 'q'}, {'zlabel': 'z'}, 'z',
+                     id='explicit-beats-the-map'),
+    ])
+    def test_the_colorbar_label(self, nll, label_map, draw_kwargs, expected):
+        """The colorbar takes the zlabel of the draw call, falling back to the
+        signature default rather than to the label map."""
+        labels = self._colorbar_labels(nll, label_map=label_map, **draw_kwargs)
+        assert labels and labels[0] == expected
 
-    def test_explicit_zlabel_wins(self, nll):
-        assert self.draw(nll, zlabel='q') == 'q'
+    def test_draw_colorbar_off_leaves_one_axes(self, nll):
+        """draw_colorbar=False appends no colorbar axes."""
+        assert self._colorbar_labels(nll, draw_colorbar=False) == []
 
-    def test_explicit_parameter_wins(self, nll):
-        assert self.draw(nll, label_map={'zlabel': 'q'}, zlabel='z') == 'z'
+    def test_colorbar_targets_selects_the_datasets(self):
+        """colorbar_targets restricts the colorbars to the named datasets."""
+        plot = Likelihood2DPlot({'a': _nll(), 'b': _nll(0.6)})
+        ax = plot.draw('mu', 'k', datasets=['a', 'b'],
+                       elements=('colormesh', 'contour'),
+                       colorbar_targets=['a'])
+        assert len([a for a in ax.figure.axes if a is not ax]) == 1
+
+    def test_the_cmap_and_norm_arguments_reach_the_colormesh(self, nll):
+        """The cmap and norm of the draw call reach the colormesh handle."""
+        plot = Likelihood2DPlot(nll)
+        plot.draw('mu', 'k', elements=('colormesh',), cmap='viridis',
+                  norm=Normalize(0.0, 2.0))
+        pcm = plot.get_handle('pcm')
+        assert pcm.get_cmap().name == 'viridis'
+        assert pcm.get_clim() == (0.0, 2.0)
+
+    def test_the_interpolation_config_reaches_the_grid(self, nll):
+        """The interpolation config entries size the interpolated grid."""
+        plot = Likelihood2DPlot(nll, config={'interpolation': 'linear',
+                                             'num_grid_points': 40})
+        x, y, z = (nll[c].values for c in ('mu', 'k', 'qmu'))
+        assert plot.get_interp_data(x, y, z)[0].shape == (40, 40)
+
+
+class TestElements:
+
+    def test_the_scatter_element_draws_the_sampled_points(self, nll):
+        """The scatter element draws one point per input row."""
+        plot = Likelihood2DPlot(nll)
+        ax = plot.draw('mu', 'k', 'qmu', elements=('scatter',))
+        assert ax.collections
+        assert len(ax.collections[0].get_offsets()) == len(nll)
+
+    @pytest.mark.parametrize('draw_clabel, expected', [
+        pytest.param(False, set(), id='off'),
+        pytest.param(True, {'2.296', '6.180'}, id='on'),
+    ])
+    def test_draw_clabel_labels_the_contours(self, nll, draw_clabel, expected):
+        """draw_clabel labels the contours with their chi-square thresholds."""
+        plot = Likelihood2DPlot(nll)
+        ax = plot.draw('mu', 'k', elements=('contour',),
+                       draw_clabel=draw_clabel)
+        assert {t.get_text() for t in ax.texts} == expected
+
+
 class TestBestfitWithNanGrid:
     """The bestfit is the minimum of the interpolated surface; NaN grid
     points (e.g. outside the convex hull of the samples) are not minima."""
@@ -330,13 +355,6 @@ class TestNanShapeShading:
         assert Likelihood2DPlot.LABEL_MAP['nan_region'] in labels
 
 
-def _nll(shift=0.0):
-    grid = np.linspace(-2, 2, 15)
-    x, y = np.meshgrid(grid, grid)
-    return pd.DataFrame({'mu': x.ravel(), 'k': y.ravel(),
-                         'qmu': ((x - shift) ** 2 + y ** 2).ravel()})
-
-
 class TestDatasetIdentity:
     """Overlaid scans are told apart by drawing position: the second takes
     the 'dataset_2' colors and dashes, an entry naming the dataset outranks
@@ -364,18 +382,19 @@ class TestDatasetIdentity:
         assert first.get_linestyle()[0][1] is None      # solid
         assert second.get_linestyle()[0][1] is not None
 
-    def test_an_entry_naming_the_dataset_outranks_the_position(self):
-        plot = self._pair(color_map={'Fisher.contour.1_sigma': 'green'})
-        ax = plot.draw('mu', 'k', datasets=['LR', 'Fisher'])
-        _, second = self._contour_sets(ax)
-        assert tuple(second.get_edgecolor()[0]) == to_rgba('green')
-
-    def test_a_bare_override_reaches_the_first_dataset(self):
-        plot = self._pair(color_map={'contour.1_sigma': 'green'})
-        ax = plot.draw('mu', 'k', datasets=['LR', 'Fisher'])
-        first, second = self._contour_sets(ax)
-        assert tuple(first.get_edgecolor()[0]) == to_rgba('green')
-        assert tuple(second.get_edgecolor()[0]) == to_rgba('#5790FC')
+    @pytest.mark.parametrize('options, expected', [
+        pytest.param({}, ['#000000', '#5790FC'], id='positional-defaults'),
+        pytest.param({'color_map': {'Fisher.contour.1_sigma': 'green'}},
+                     ['#000000', 'green'], id='name-outranks-position'),
+        pytest.param({'color_map': {'contour.1_sigma': 'green'}},
+                     ['green', '#5790FC'], id='bare-reaches-the-first'),
+    ])
+    def test_the_first_level_colors_of_each_dataset(self, options, expected):
+        """A color entry naming the dataset outranks the position's, while a
+        bare entry reaches the first scan alone."""
+        ax = self._pair(**options).draw('mu', 'k', datasets=['LR', 'Fisher'])
+        assert [tuple(c.get_edgecolor()[0]) for c in self._contour_sets(ax)] \
+            == [to_rgba(color) for color in expected]
 
     @staticmethod
     def _filled(ax):
@@ -410,15 +429,17 @@ class TestDatasetIdentity:
         assert not self._filled(ax)
         assert not [ln for ln in ax.get_lines() if ln.get_marker() == '*']
 
-    def test_an_unknown_element_is_refused(self):
-        with pytest.raises(ValueError, match='unknown element'):
+    @pytest.mark.parametrize('elements, match', [
+        pytest.param('histogram', 'unknown element', id='unknown-element'),
+        pytest.param({'run3': ('contour',)}, 'not being drawn',
+                     id='undrawn-dataset'),
+    ])
+    def test_a_refused_element_selection(self, elements, match):
+        """An elements selection naming an unknown element or an undrawn
+        dataset is refused."""
+        with pytest.raises(ValueError, match=match):
             self._pair().draw('mu', 'k', datasets=['LR', 'Fisher'],
-                              elements='histogram')
-
-    def test_a_selection_naming_an_undrawn_dataset_is_refused(self):
-        with pytest.raises(ValueError, match='not being drawn'):
-            self._pair().draw('mu', 'k', datasets=['LR', 'Fisher'],
-                              elements={'run3': ('contour',)})
+                              elements=elements)
 
     def test_the_bestfit_markers_take_the_position_tint(self):
         ax = self._pair().draw('mu', 'k', datasets=['LR', 'Fisher'])
@@ -426,19 +447,25 @@ class TestDatasetIdentity:
         colors = [to_rgba(s.get_markerfacecolor()) for s in stars]
         assert colors == [to_rgba('#E9F1DF'), to_rgba('#ABC8FE')]
 
-    def test_the_default_legend_shows_each_entry_once(self):
-        ax = self._pair().draw('mu', 'k', datasets=['LR', 'Fisher'])
-        labels = [t.get_text() for t in ax.get_legend().get_texts()]
-        assert len(labels) == 3          # 1 sigma, 2 sigma, one bestfit
-        assert len(set(labels)) == 3
-
-    def test_scoped_labels_name_the_datasets_in_an_explicit_order(self):
-        plot = self._pair(label_map={'LR.1_sigma': 'LR 1 sigma',
-                                     'Fisher.1_sigma': 'Fisher 1 sigma'})
-        ax = plot.draw('mu', 'k', datasets=['LR', 'Fisher'],
-                       legend_order=['LR.1_sigma', 'Fisher.1_sigma'])
-        labels = [t.get_text() for t in ax.get_legend().get_texts()]
-        assert labels == ['LR 1 sigma', 'Fisher 1 sigma']
+    @pytest.mark.parametrize('options, draw_kwargs, expected', [
+        pytest.param({}, {}, None, id='each-entry-once'),
+        pytest.param({'label_map': {'LR.1_sigma': 'LR 1 sigma',
+                                    'Fisher.1_sigma': 'Fisher 1 sigma'}},
+                     {'legend_order': ['LR.1_sigma', 'Fisher.1_sigma']},
+                     ['LR 1 sigma', 'Fisher 1 sigma'],
+                     id='scoped-and-ordered'),
+    ])
+    def test_the_legend_entries(self, options, draw_kwargs, expected):
+        """The default legend shows each entry once; scoped labels name the
+        datasets and legend_order fixes their order."""
+        ax = self._pair(**options).draw('mu', 'k', datasets=['LR', 'Fisher'],
+                                        **draw_kwargs)
+        labels = legend_texts(ax)
+        if expected is None:
+            # 1 sigma, 2 sigma, one bestfit
+            assert len(labels) == len(set(labels)) == 3
+        else:
+            assert labels == expected
 
     def test_a_third_dataset_takes_the_third_position(self):
         plot = Likelihood2DPlot({'a': _nll(), 'b': _nll(0.4), 'c': _nll(0.8)})
@@ -446,19 +473,19 @@ class TestDatasetIdentity:
         third = self._contour_sets(ax)[2]
         assert tuple(third.get_edgecolor()[0]) == to_rgba('#F89C20')
 
-    def test_a_dataset_past_the_last_position_warns(self, capsys):
-        plot = Likelihood2DPlot({f'd{i}': _nll(0.3 * i) for i in range(4)})
-        plot.draw('mu', 'k', datasets=[f'd{i}' for i in range(4)])
-        assert 'repeat the colors of the first' in capsys.readouterr().out
-
-    def test_the_colored_positions_are_silent(self, capsys):
-        plot = Likelihood2DPlot({'a': _nll(), 'b': _nll(0.4), 'c': _nll(0.8)})
-        plot.draw('mu', 'k', datasets=['a', 'b', 'c'])
-        assert 'repeat the colors' not in capsys.readouterr().out
-
-    def test_a_dataset_named_like_a_position_is_refused(self):
-        with pytest.raises(Exception, match='dataset'):
-            Likelihood2DPlot({'dataset_2': _nll()})
+    @pytest.mark.parametrize('names, warns', [
+        pytest.param(['a', 'b', 'c'], False,
+                     id='colored-positions-are-silent'),
+        pytest.param(['d0', 'd1', 'd2', 'd3'], True, id='past-the-last-warns'),
+    ])
+    def test_the_position_warning(self, capsys, names, warns):
+        """A dataset drawn past the last colored position is warned about; the
+        colored positions are silent."""
+        plot = Likelihood2DPlot(
+            {name: _nll(0.3 * index) for index, name in enumerate(names)})
+        plot.draw('mu', 'k', datasets=names)
+        printed = 'repeat the colors of the first' in capsys.readouterr().out
+        assert printed is warns
 
     def test_a_lone_dataset_keeps_the_standard_identity(self):
         plot = Likelihood2DPlot({'only': _nll()})

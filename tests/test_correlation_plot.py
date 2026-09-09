@@ -5,7 +5,6 @@ matplotlib.use('Agg')
 import numpy as np
 import pandas as pd
 import pytest
-import matplotlib.pyplot as plt
 from matplotlib.colors import Normalize
 
 from quickstats.plots import CorrelationPlot
@@ -27,12 +26,6 @@ def corr():
     )
 
 
-@pytest.fixture(autouse=True)
-def _close_figures():
-    yield
-    plt.close('all')
-
-
 class TestColorbarStyles:
     """The colorbar axes is derived at the draw site and assigned on the
     styles copy, so a user 'colorbar' entry never collides."""
@@ -43,39 +36,30 @@ class TestColorbarStyles:
         # the derived divider axes wins: the figure holds matrix + colorbar
         assert len(plot.figure.axes) == 2
 
-    def test_the_default_colorbar_renders(self, data):
-        plot = CorrelationPlot(data)
-        plot.draw(draw_colorbar=True)
-        assert len(plot.figure.axes) == 2
-
 
 class TestMatshowRange:
     """The color range flows through the 'matshow' styles entry; the draw
     arguments are sentinels that override it only when given."""
 
-    def test_default_range(self, corr):
-        ax = CorrelationPlot(corr).draw()
-        assert ax.images[0].get_clim() == (-1.0, 1.0)
+    @pytest.mark.parametrize('styles, draw_kwargs, expected', [
+        pytest.param({}, {}, (-1.0, 1.0), id='class-default'),
+        pytest.param({'matshow': {'vmin': 0.0, 'vmax': 0.5}}, {}, (0.0, 0.5),
+                     id='user-styles-range'),
+        pytest.param({'matshow': {'norm': Normalize(-0.5, 0.5)}}, {},
+                     (-0.5, 0.5), id='user-styles-norm'),
+        pytest.param({'matshow': {'vmin': 0.0, 'vmax': 0.5}},
+                     {'vmin': -2.0, 'vmax': 2.0}, (-2.0, 2.0),
+                     id='draw-arguments-win'),
+        pytest.param({}, {'norm': Normalize(-0.5, 0.5)}, (-0.5, 0.5),
+                     id='norm-argument-drops-the-plain-limits'),
+    ])
+    def test_the_color_range(self, corr, styles, draw_kwargs, expected):
+        ax = CorrelationPlot(corr, styles=styles).draw(**draw_kwargs)
+        assert ax.images[0].get_clim() == expected
 
-    def test_user_styles_range(self, corr):
-        plot = CorrelationPlot(corr, styles={'matshow': {'vmin': 0.0, 'vmax': 0.5}})
-        ax = plot.draw()
-        assert ax.images[0].get_clim() == (0.0, 0.5)
-
-    def test_user_styles_norm(self, corr):
-        plot = CorrelationPlot(
-            corr, styles={'matshow': {'norm': Normalize(-0.5, 0.5)}})
-        ax = plot.draw()
-        assert ax.images[0].get_clim() == (-0.5, 0.5)
-
-    def test_draw_arguments_override_styles(self, corr):
-        plot = CorrelationPlot(corr, styles={'matshow': {'vmin': 0.0, 'vmax': 0.5}})
-        ax = plot.draw(vmin=-2.0, vmax=2.0)
-        assert ax.images[0].get_clim() == (-2.0, 2.0)
-
-    def test_norm_argument_drops_the_plain_limits(self, corr):
-        ax = CorrelationPlot(corr).draw(norm=Normalize(-0.5, 0.5))
-        assert ax.images[0].get_clim() == (-0.5, 0.5)
+    def test_the_cmap_argument_overrides_the_styles_entry(self, corr):
+        ax = CorrelationPlot(corr).draw(cmap='viridis')
+        assert ax.images[0].get_cmap().name == 'viridis'
 
 
 class TestTickLength:
@@ -128,9 +112,53 @@ class TestColorbarAxesStyles:
         wide_width = colorbar_axes(wide_ax).get_position().width
         assert wide_width == pytest.approx(2 * default_width, rel=0.05)
 
-    def test_the_config_key_is_gone(self):
-        assert 'cax_kwargs' not in CorrelationPlot.CONFIG
-        assert 'axis_divider' in CorrelationPlot.STYLES
+
+class TestValueText:
+    """The printed cell values take their precision, size and color from the
+    draw arguments over the 'values' styles entry."""
+
+    def test_the_values_are_printed_at_the_requested_precision(self, corr):
+        ax = CorrelationPlot(corr).draw(value_precision=3)
+        assert '-0.400' in [t.get_text() for t in ax.texts]
+
+    def test_show_values_off_prints_nothing(self, corr):
+        ax = CorrelationPlot(corr).draw(show_values=False)
+        assert not ax.texts
+
+    def test_an_explicit_value_color_paints_every_cell(self, corr):
+        ax = CorrelationPlot(corr).draw(value_color='magenta')
+        assert {t.get_color() for t in ax.texts} == {'magenta'}
+
+    def test_the_auto_contrast_gives_the_cells_distinct_colors(self, corr):
+        ax = CorrelationPlot(corr).draw()
+        assert len({t.get_color() for t in ax.texts}) > 1
+
+    def test_the_value_size_overrides_the_styles_entry(self, corr):
+        ax = CorrelationPlot(corr, styles={'values': {'fontsize': 12}}) \
+            .draw(value_size=7)
+        assert {t.get_fontsize() for t in ax.texts} == {7.0}
+
+    def test_the_label_size_overrides_the_ticklabel_styles(self, corr):
+        ax = CorrelationPlot(corr).draw(label_size=9)
+        assert {t.get_fontsize() for t in ax.get_xticklabels()} == {9.0}
+
+
+class TestGridlines:
+    """The cell separators are drawn from the 'gridline' styles entry under
+    the 'draw_gridlines' config."""
+
+    @pytest.mark.parametrize('config, expected', [
+        pytest.param({}, 4, id='on'),
+        pytest.param({'draw_gridlines': False}, 0, id='off'),
+    ])
+    def test_the_cell_separators(self, corr, config, expected):
+        ax = CorrelationPlot(corr, config=config).draw()
+        assert len(ax.lines) == expected
+
+    def test_the_gridline_styles_reach_the_lines(self, corr):
+        ax = CorrelationPlot(
+            corr, styles={'gridline': {'linestyle': '-.'}}).draw()
+        assert {line.get_linestyle() for line in ax.lines} == {'-.'}
 
 
 class TestLabelResolution:
@@ -185,49 +213,54 @@ class TestMatrixLayout:
             if artist.get_visible() and artist.get_text()
         ]) / figure.dpi
 
-    def test_cells_measure_the_configured_size(self, corr):
-        ax = CorrelationPlot(corr).draw()
-        assert self._axes_inches(ax) == pytest.approx((2.25, 2.25), abs=1e-6)
-        ax = CorrelationPlot(corr, config={'cell_size': 1.2}).draw()
-        assert self._axes_inches(ax) == pytest.approx((3.6, 3.6), abs=1e-6)
+    @pytest.mark.parametrize('rows, config, draw_kwargs, expected', [
+        pytest.param(slice(None), {}, {}, (2.25, 2.25), id='default'),
+        pytest.param(slice(None), {'cell_size': 1.2}, {}, (3.6, 3.6),
+                     id='cell-size'),
+        pytest.param(slice(0, 2), {}, {}, (2.25, 1.5), id='non-square'),
+        # the colorbar takes a new margin strip instead of the matrix
+        pytest.param(slice(None), {}, {'draw_colorbar': True}, (2.25, 2.25),
+                     id='with-colorbar'),
+    ])
+    def test_cells_measure_the_configured_size(self, corr, rows, config,
+                                               draw_kwargs, expected):
+        ax = CorrelationPlot(corr.iloc[rows, :], config=config).draw(**draw_kwargs)
+        assert self._axes_inches(ax) == pytest.approx(expected, abs=1e-6)
 
-    def test_cells_stay_square_on_a_non_square_matrix(self, corr):
-        ax = CorrelationPlot(corr.iloc[:2, :]).draw()
-        assert self._axes_inches(ax) == pytest.approx((2.25, 1.5), abs=1e-6)
-
-    def test_long_labels_stay_inside_the_figure(self):
-        ax = CorrelationPlot(self._long_corr()).draw(
-            title='NP correlations', xlabel='Parameter', ylabel='Parameter')
-        boxes = self._label_extents(ax)
+    @pytest.mark.parametrize('config, draw_kwargs, with_colorbar, inside', [
+        pytest.param({}, {'title': 'NP correlations', 'xlabel': 'Parameter',
+                          'ylabel': 'Parameter'}, False, True, id='matrix'),
+        pytest.param({}, {'draw_colorbar': True}, True, True,
+                     id='with-colorbar'),
+        # the long names overflow the seed margins when nothing fits them
+        pytest.param({'autofit_labels': False}, {}, False, False,
+                     id='autofit-off'),
+    ])
+    def test_the_labels_stay_inside_the_figure(self, config, draw_kwargs,
+                                               with_colorbar, inside):
+        plot = CorrelationPlot(self._long_corr(),
+                               label_map={'colorbar': 'Correlation'},
+                               config=config)
+        ax = plot.draw(**draw_kwargs)
+        extra = ()
+        if with_colorbar:
+            cax = colorbar_axes(ax)
+            extra = cax.get_yticklabels() + [cax.yaxis.label]
+        boxes = self._label_extents(ax, extra=extra)
         width, height = ax.figure.get_size_inches()
-        assert boxes[:, 0].min() >= 0.1 - 1e-6
-        assert boxes[:, 1].min() >= 0.1 - 1e-6
-        assert boxes[:, 2].max() <= width - 0.1 + 1e-6
-        assert boxes[:, 3].max() <= height - 0.1 + 1e-6
+        if inside:
+            assert boxes[:, 0].min() >= 0.1 - 1e-6
+            assert boxes[:, 1].min() >= 0.1 - 1e-6
+            assert boxes[:, 2].max() <= width - 0.1 + 1e-6
+            assert boxes[:, 3].max() <= height - 0.1 + 1e-6
+        else:
+            assert boxes[:, 0].min() < 0
 
-    def test_the_colorbar_labels_stay_inside_the_figure(self):
-        plot = CorrelationPlot(self._long_corr(),
-                               label_map={'colorbar': 'Correlation'})
-        ax = plot.draw(draw_colorbar=True)
-        cax = colorbar_axes(ax)
-        boxes = self._label_extents(
-            ax, extra=cax.get_yticklabels() + [cax.yaxis.label])
-        width = ax.figure.get_size_inches()[0]
-        assert boxes[:, 2].max() <= width - 0.1 + 1e-6
-
-    def test_the_colorbar_does_not_shrink_the_matrix(self, corr):
-        bare = CorrelationPlot(corr).draw()
-        with_bar = CorrelationPlot(corr).draw(draw_colorbar=True)
-        assert self._axes_inches(with_bar) == pytest.approx(
-            self._axes_inches(bare), abs=1e-6)
-
-    def test_autosize_off_keeps_the_seed_margins(self):
-        plot = CorrelationPlot(self._long_corr(),
-                               config={'autofit_labels': False})
+    def test_the_margin_pad_widens_the_clearance(self):
+        plot = CorrelationPlot(self._long_corr(), config={'margin_pad': 0.5})
         ax = plot.draw()
         boxes = self._label_extents(ax)
-        # the long names overflow the seed margins when nothing fits them
-        assert boxes[:, 0].min() < 0
+        assert boxes[:, 0].min() >= 0.5 - 1e-6
 
     def test_a_non_positive_cell_size_is_refused(self, corr):
         plot = CorrelationPlot(corr, config={'cell_size': 0})

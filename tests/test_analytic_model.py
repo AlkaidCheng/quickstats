@@ -1,8 +1,12 @@
 import unittest
 import pickle
 
+import pytest
+
 from quickstats.components.modelling.predefined_models import GaussianModel
 from quickstats.utils.common_utils import execute_multi_tasks
+
+pytest.importorskip("ROOT", reason="ROOT is not available in this environment")
 
 def _dummy_worker(model):
     """

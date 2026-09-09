@@ -57,51 +57,32 @@ def roocurve_average(curve, x_first, x_last):
 
 class TestFindNearestBin:
 
-    def test_exact_bin_centre(self, uniform_hist):
+    # Uniform centres are [0.5, 1.5, ..., 9.5]; non-uniform ones [0.5, 2.0, 4.5, 8.0].
+    @pytest.mark.parametrize("hist_fixture, x, expected", [
+        pytest.param("uniform_hist", 0.5, 0, id="uniform_first_centre"),
+        pytest.param("uniform_hist", 9.5, 9, id="uniform_last_centre"),
+        pytest.param("uniform_hist", 1.0, 0, id="uniform_tie_takes_the_left_bin"),
+        pytest.param("uniform_hist", 1.4, 1, id="uniform_closer_to_the_right_centre"),
+        pytest.param("uniform_hist", 0.6, 0, id="uniform_closer_to_the_left_centre"),
+        pytest.param("uniform_hist", -5.0, 0, id="uniform_below_range"),
+        pytest.param("uniform_hist", 100.0, 9, id="uniform_above_range"),
+        pytest.param("uniform_hist", 0.0, 0, id="uniform_lower_edge"),
+        pytest.param("uniform_hist", 10.0, 9, id="uniform_upper_edge"),
+        pytest.param("nonuniform_hist", 0.4, 0, id="nonuniform_first_bin"),
+        pytest.param("nonuniform_hist", 1.5, 1, id="nonuniform_second_bin"),
+        pytest.param("nonuniform_hist", 6.0, 2, id="nonuniform_third_bin"),
+        pytest.param("nonuniform_hist", 9.0, 3, id="nonuniform_last_bin"),
+    ])
+    def test_find_nearest_bin(self, request, hist_fixture, x, expected):
+        """Returns the bin with the nearest centre, clamped for x outside the range."""
+        hist = request.getfixturevalue(hist_fixture)
+        assert hist.find_nearest_bin(x) == expected
+
+    def test_every_bin_centre_maps_to_its_own_bin(self, uniform_hist):
         """Returns the exact bin index when x falls on a bin centre."""
         centers = uniform_hist.bin_centers
         for i, x in enumerate(centers):
             assert uniform_hist.find_nearest_bin(x) == i
-
-    def test_midpoint_between_centres(self, uniform_hist):
-        """When x is equidistant between two centres, returns the left one."""
-        # Midpoint between centres 0.5 and 1.5 is 1.0; left bin wins on tie.
-        assert uniform_hist.find_nearest_bin(1.0) == 0
-
-    def test_closer_to_right_centre(self, uniform_hist):
-        """Returns the right bin index when x is closer to the right centre."""
-        # 1.4 is closer to centre 1.5 (bin 1) than to centre 0.5 (bin 0)
-        assert uniform_hist.find_nearest_bin(1.4) == 1
-
-    def test_closer_to_left_centre(self, uniform_hist):
-        """Returns the left bin index when x is closer to the left centre."""
-        # 1.1 is closer to centre 0.5... wait, 0.5->0.6, 1.5->0.4: bin 1
-        # 0.6 is closer to centre 0.5 (bin 0) than to centre 1.5 (bin 1)
-        assert uniform_hist.find_nearest_bin(0.6) == 0
-
-    def test_below_range(self, uniform_hist):
-        """Returns bin 0 when x is below the histogram range."""
-        assert uniform_hist.find_nearest_bin(-5.0) == 0
-
-    def test_above_range(self, uniform_hist):
-        """Returns the last bin index when x is above the histogram range."""
-        assert uniform_hist.find_nearest_bin(100.0) == uniform_hist.nbins - 1
-
-    def test_at_lower_edge(self, uniform_hist):
-        """Returns bin 0 when x is exactly at the lower histogram edge."""
-        assert uniform_hist.find_nearest_bin(0.0) == 0
-
-    def test_at_upper_edge(self, uniform_hist):
-        """Returns the last bin when x is exactly at the upper histogram edge."""
-        assert uniform_hist.find_nearest_bin(10.0) == uniform_hist.nbins - 1
-
-    def test_nonuniform_binning(self, nonuniform_hist):
-        """Correctly finds nearest bin for non-uniform bin widths."""
-        # Bin centres: [0.5, 2.0, 4.5, 8.0]
-        assert nonuniform_hist.find_nearest_bin(0.4) == 0
-        assert nonuniform_hist.find_nearest_bin(1.5) == 1
-        assert nonuniform_hist.find_nearest_bin(6.0) == 2
-        assert nonuniform_hist.find_nearest_bin(9.0) == 3
 
 
 # ---------------------------------------------------------------------------
@@ -196,10 +177,6 @@ class TestInterpolateBin:
         result = uniform_hist.interpolate_bin(-5.0, 15.0)
         assert np.isfinite(result)
 
-    @pytest.mark.skipif(
-        not pytest.importorskip("ROOT", reason="ROOT not available"),
-        reason="ROOT not available"
-    )
     def test_matches_roocurve_average(self, uniform_hist, root_curve):
         """Matches RooCurve::average for a range of intervals."""
         test_intervals = [
@@ -233,12 +210,6 @@ class TestInterpolateBins:
         """Raises ValueError when fewer than two edges are provided."""
         with pytest.raises(ValueError):
             uniform_hist.interpolate_bins([1.0])
-
-    def test_output_length_matches_n_target_bins(self, uniform_hist):
-        """Output array length equals the number of target bins."""
-        target_edges = np.linspace(0, 10, 6)   # 5 target bins
-        result = uniform_hist.interpolate_bins(target_edges)
-        assert len(result) == 5
 
     def test_same_binning_identity(self, uniform_hist):
         """
@@ -295,17 +266,6 @@ class TestInterpolateBins:
         result = nonuniform_hist.interpolate_bins(target_edges)
         npt.assert_array_almost_equal(result, np.full(7, 5.0), decimal=5)
 
-    def test_accepts_histogram1d_target(self, uniform_hist, nonuniform_hist):
-        """Accepts a Histogram1D as target and produces the correct shape."""
-        result = uniform_hist.interpolate_bins(nonuniform_hist)
-        assert len(result) == nonuniform_hist.nbins
-
-    def test_accepts_binning_target(self, uniform_hist):
-        """Accepts a Binning object as target."""
-        binning = Binning(np.linspace(0, 10, 6))
-        result  = uniform_hist.interpolate_bins(binning)
-        assert len(result) == binning.nbins
-
     def test_consistent_with_interpolate_bin(self, uniform_hist):
         """Each element matches the scalar interpolate_bin for the same interval."""
         target_edges = np.array([0.0, 2.5, 5.0, 7.5, 10.0])
@@ -322,10 +282,43 @@ class TestInterpolateBins:
         result = uniform_hist.interpolate_bins([-5.0, 0.0, 5.0, 15.0])
         assert np.all(np.isfinite(result))
 
-    @pytest.mark.skipif(
-        not pytest.importorskip("ROOT", reason="ROOT not available"),
-        reason="ROOT not available"
-    )
+
+# ---------------------------------------------------------------------------
+# interpolate_bins target spellings
+# ---------------------------------------------------------------------------
+
+class TestInterpolateBinsTargets:
+
+    @pytest.mark.parametrize("target, expected_nbins", [
+        pytest.param(np.linspace(0, 10, 6), 5, id="edges_array"),
+        pytest.param([0.0, 2.5, 5.0, 7.5, 10.0], 4, id="edges_list"),
+        pytest.param(Binning(np.linspace(0, 10, 6)), 5, id="binning"),
+        pytest.param("nonuniform_hist", 4, id="histogram1d"),
+    ])
+    def test_target_spellings_agree_on_the_bin_count(
+        self, request, uniform_hist, target, expected_nbins
+    ):
+        """An edge sequence, a Binning and a Histogram1D are all accepted as target."""
+        if isinstance(target, str):
+            target = request.getfixturevalue(target)
+        result = uniform_hist.interpolate_bins(target)
+        assert len(result) == expected_nbins
+
+    def test_a_binning_and_its_edges_agree(self, uniform_hist):
+        """A Binning target gives the same values as the edge array it wraps."""
+        edges = np.linspace(0, 10, 6)
+        npt.assert_array_almost_equal(
+            uniform_hist.interpolate_bins(edges),
+            uniform_hist.interpolate_bins(Binning(edges)),
+        )
+
+
+# ---------------------------------------------------------------------------
+# interpolate_bins cross-checked against RooCurve
+# ---------------------------------------------------------------------------
+
+class TestInterpolateBinsRootCrossCheck:
+
     def test_matches_roocurve_average_vectorised(self, uniform_hist, root_curve):
         """Each target bin matches RooCurve::average for the same interval."""
         target_edges = np.array([0.5, 1.5, 3.0, 5.5, 8.0, 9.5])

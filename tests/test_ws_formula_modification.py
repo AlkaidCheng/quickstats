@@ -1,6 +1,10 @@
 import unittest
-import ROOT
-from quickstats.components.workspaces import XMLWSModifier
+
+import pytest
+
+ROOT = pytest.importorskip("ROOT", reason="ROOT is not available in this environment")
+
+from quickstats.components.workspaces import XMLWSModifier  # noqa: E402
 
 
 def build_original_workspace():
@@ -31,145 +35,66 @@ def build_original_workspace():
 
 class TestXMLWSModifierRenameVariables(unittest.TestCase):
 
+    # (label, correct_formula)
+    RENAME_CASES = [
+        ("rename_only", False),
+        ("with_correct_formula", True),
+    ]
+
+    # (label, correct_formula, expected expression)
+    EXPRESSION_CASES = [
+        ("rename_only_keeps_the_named_expression", False, "x+y"),
+        ("correct_formula_switches_to_index_notation", True, "@0+@1"),
+    ]
+
     def setUp(self):
         self.ws_orig, self.mc_orig = build_original_workspace()
-        self.modifier = XMLWSModifier(source={})
+        self.modifier = XMLWSModifier(source={}, unlimited_stack=False)
         self.rename_map = {"y": "y_new"}
 
-    # ------------------------------------------------------------------
-    # Original workspace sanity checks
-    # ------------------------------------------------------------------
+    def _modify(self, name, correct_formula):
+        """Apply the rename map to a fresh workspace, correcting the formula
+        expressions beforehand when asked."""
+        ws_final = ROOT.RooWorkspace(name)
+        if correct_formula:
+            self.modifier.correct_formula(self.ws_orig, ws_final, self.rename_map)
+        self.modifier.rename_variables(self.mc_orig, ws_final, self.rename_map)
+        return ws_final
 
-    def test_original_workspace_variables(self):
-        """Original workspace should contain x, y, mean, sigma, cate_orig."""
-        ws = self.ws_orig
-        self.assertNotEqual(ws.var("x"),       ROOT.nullptr)
-        self.assertNotEqual(ws.var("y"),       ROOT.nullptr)
-        self.assertNotEqual(ws.var("mean"),    ROOT.nullptr)
-        self.assertNotEqual(ws.var("sigma"),   ROOT.nullptr)
-        self.assertNotEqual(ws.cat("cate_orig"), ROOT.nullptr)
+    def test_rename_variables(self):
+        """y becomes y_new, the other variables, the category and both pdfs
+        survive, and the formula picks up the new name -- whether or not the
+        expressions were corrected first."""
+        for label, correct_formula in self.RENAME_CASES:
+            with self.subTest(label):
+                ws_final = self._modify(f"final_{label}", correct_formula)
 
-    def test_original_workspace_has_no_y_new(self):
-        """Original workspace should not contain y_new before any renaming."""
-        self.assertEqual(self.ws_orig.var("y_new"), ROOT.nullptr)
+                self.assertNotEqual(ws_final.var("y_new"), ROOT.nullptr)
+                self.assertEqual(ws_final.var("y"), ROOT.nullptr)
 
-    def test_original_formula_var_expression(self):
-        """Original formula_var should use the formula 'x+y'."""
-        formula_var = self.ws_orig.function("formula_var")
-        self.assertNotEqual(formula_var, ROOT.nullptr)
-        self.assertEqual(formula_var.formula().Data(), "x+y")
+                self.assertNotEqual(ws_final.var("x"), ROOT.nullptr)
+                self.assertNotEqual(ws_final.var("mean"), ROOT.nullptr)
+                self.assertNotEqual(ws_final.var("sigma"), ROOT.nullptr)
+                self.assertNotEqual(ws_final.cat("cate_orig"), ROOT.nullptr)
 
-    def test_original_nuisance_parameters(self):
-        """ModelConfig nuisance parameters should include mean, sigma, and y."""
-        mc = self.ws_orig.obj("ModelConfig")
-        nuis_params = mc.GetNuisanceParameters()
-        param_names = {p.GetName() for p in nuis_params}
-        self.assertIn("mean", param_names)
-        self.assertIn("sigma", param_names)
-        self.assertIn("y", param_names)
+                self.assertNotEqual(ws_final.pdf("gauss_pdf"), ROOT.nullptr)
+                self.assertNotEqual(ws_final.pdf("pdf_orig"), ROOT.nullptr)
 
-    # ------------------------------------------------------------------
-    # Cell 2: rename_variables only
-    # ------------------------------------------------------------------
+                formula_var = ws_final.function("formula_var")
+                self.assertNotEqual(formula_var, ROOT.nullptr)
+                variable_names = {v.GetName() for v in formula_var.getVariables()}
+                self.assertIn("y_new", variable_names)
+                self.assertNotIn("y", variable_names)
 
-    def test_rename_variables_renames_y_to_y_new(self):
-        """After rename_variables, workspace should contain y_new not y."""
-        ws_final1 = ROOT.RooWorkspace("final1")
-        self.modifier.rename_variables(self.mc_orig, ws_final1, self.rename_map)
+    def test_formula_expression(self):
+        """rename_variables alone leaves the expression naming its variables;
+        correct_formula rewrites it to index notation first."""
+        self.assertEqual(self.ws_orig.function("formula_var").expression(), "x+y")
 
-        self.assertNotEqual(ws_final1.var("y_new"), ROOT.nullptr)
-        self.assertEqual(ws_final1.var("y"),        ROOT.nullptr)
-
-    def test_rename_variables_preserves_other_vars(self):
-        """rename_variables should preserve x, mean, sigma, and cate_orig."""
-        ws_final1 = ROOT.RooWorkspace("final1")
-        self.modifier.rename_variables(self.mc_orig, ws_final1, self.rename_map)
-
-        self.assertNotEqual(ws_final1.var("x"),        ROOT.nullptr)
-        self.assertNotEqual(ws_final1.var("mean"),     ROOT.nullptr)
-        self.assertNotEqual(ws_final1.var("sigma"),    ROOT.nullptr)
-        self.assertNotEqual(ws_final1.cat("cate_orig"), ROOT.nullptr)
-
-    def test_rename_variables_formula_still_uses_original_expression(self):
-        """After rename_variables only, formula expression remains 'x+y' (not corrected)."""
-        ws_final1 = ROOT.RooWorkspace("final1")
-        self.modifier.rename_variables(self.mc_orig, ws_final1, self.rename_map)
-
-        formula_var = ws_final1.function("formula_var")
-        self.assertNotEqual(formula_var, ROOT.nullptr)
-        self.assertEqual(formula_var.formula().Data(), "x+y")
-
-    def test_rename_variables_formula_uses_y_new_in_actual_vars(self):
-        """After rename_variables, formula_var's actual vars should include y_new."""
-        ws_final1 = ROOT.RooWorkspace("final1")
-        self.modifier.rename_variables(self.mc_orig, ws_final1, self.rename_map)
-
-        formula_var = ws_final1.function("formula_var")
-        actual_var_names = {v.GetName() for v in formula_var.actualVariables()}
-        self.assertIn("y_new", actual_var_names)
-        self.assertNotIn("y", actual_var_names)
-
-    def test_rename_variables_pdfs_present(self):
-        """After rename_variables, gauss_pdf and pdf_orig should still be present."""
-        ws_final1 = ROOT.RooWorkspace("final1")
-        self.modifier.rename_variables(self.mc_orig, ws_final1, self.rename_map)
-
-        self.assertNotEqual(ws_final1.pdf("gauss_pdf"), ROOT.nullptr)
-        self.assertNotEqual(ws_final1.pdf("pdf_orig"),  ROOT.nullptr)
-
-    # ------------------------------------------------------------------
-    # Cell 3: correct_formula + rename_variables
-    # ------------------------------------------------------------------
-
-    def test_correct_formula_and_rename_renames_y_to_y_new(self):
-        """After correct_formula + rename_variables, workspace should contain y_new not y."""
-        ws_final2 = ROOT.RooWorkspace("final")
-        self.modifier.correct_formula(self.ws_orig, ws_final2, self.rename_map)
-        self.modifier.rename_variables(self.mc_orig, ws_final2, self.rename_map)
-
-        self.assertNotEqual(ws_final2.var("y_new"), ROOT.nullptr)
-        self.assertEqual(ws_final2.var("y"),        ROOT.nullptr)
-
-    def test_correct_formula_updates_expression_to_index_notation(self):
-        """After correct_formula, formula_var expression should use index notation '@0+@1'."""
-        ws_final2 = ROOT.RooWorkspace("final")
-        self.modifier.correct_formula(self.ws_orig, ws_final2, self.rename_map)
-        self.modifier.rename_variables(self.mc_orig, ws_final2, self.rename_map)
-
-        formula_var = ws_final2.function("formula_var")
-        self.assertNotEqual(formula_var, ROOT.nullptr)
-        self.assertEqual(formula_var.formula().Data(), "@0+@1")
-
-    def test_correct_formula_preserves_other_vars(self):
-        """correct_formula + rename_variables should preserve x, mean, sigma, cate_orig."""
-        ws_final2 = ROOT.RooWorkspace("final")
-        self.modifier.correct_formula(self.ws_orig, ws_final2, self.rename_map)
-        self.modifier.rename_variables(self.mc_orig, ws_final2, self.rename_map)
-
-        self.assertNotEqual(ws_final2.var("x"),         ROOT.nullptr)
-        self.assertNotEqual(ws_final2.var("mean"),      ROOT.nullptr)
-        self.assertNotEqual(ws_final2.var("sigma"),     ROOT.nullptr)
-        self.assertNotEqual(ws_final2.cat("cate_orig"), ROOT.nullptr)
-
-    def test_correct_formula_pdfs_present(self):
-        """After correct_formula + rename_variables, gauss_pdf and pdf_orig should be present."""
-        ws_final2 = ROOT.RooWorkspace("final")
-        self.modifier.correct_formula(self.ws_orig, ws_final2, self.rename_map)
-        self.modifier.rename_variables(self.mc_orig, ws_final2, self.rename_map)
-
-        self.assertNotEqual(ws_final2.pdf("gauss_pdf"), ROOT.nullptr)
-        self.assertNotEqual(ws_final2.pdf("pdf_orig"),  ROOT.nullptr)
-
-    def test_correct_formula_formula_actual_vars_include_y_new(self):
-        """After correct_formula + rename_variables, formula_var's actual vars include y_new."""
-        ws_final2 = ROOT.RooWorkspace("final")
-        self.modifier.correct_formula(self.ws_orig, ws_final2, self.rename_map)
-        self.modifier.rename_variables(self.mc_orig, ws_final2, self.rename_map)
-
-        formula_var = ws_final2.function("formula_var")
-        actual_var_names = {v.GetName() for v in formula_var.actualVariables()}
-        self.assertIn("y_new", actual_var_names)
-        self.assertNotIn("y", actual_var_names)
+        for label, correct_formula, expected in self.EXPRESSION_CASES:
+            with self.subTest(label):
+                ws_final = self._modify(f"expr_{label}", correct_formula)
+                self.assertEqual(ws_final.function("formula_var").expression(), expected)
 
 
 if __name__ == "__main__":

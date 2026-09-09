@@ -1,8 +1,13 @@
 import math
-import pytest
+
 import numpy as np
-import ROOT
-import quickstats.interface.root  # noqa: F401 — registers the macros
+import pytest
+
+ROOT = pytest.importorskip("ROOT", reason="ROOT is not available in this environment")
+
+import quickstats.interface.root  # noqa: E402, F401 — registers the macros
+
+Method = ROOT.RooFitUtils.PdfBinner.Method
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -90,63 +95,108 @@ def gaussian_2d():
     return {"pdf": pdf, "x": x, "y": y, 'mx':mx, 'sx': sx, 'my': my, 'sy':sy, 'gx': gx, 'gy': gy}
 
 
+@pytest.fixture(scope="module")
+def nonuniform_1d():
+    """Gaussian PDF whose default binning has irregular edges."""
+    x   = ROOT.RooRealVar("x_nu",  "x",   0.0, -5.0, 5.0)
+    mu  = ROOT.RooRealVar("mu_nu", "mu",  0.0)
+    sig = ROOT.RooRealVar("sig_nu","sig", 1.0)
+    pdf = ROOT.RooGaussian("gauss_nu", "Gaussian", x, mu, sig)
+    ROOT.SetOwnership(pdf, False)
+    edges = np.array([-5.0, -3.0, -1.0, -0.5, 0.0, 0.5, 1.0, 3.0, 5.0])
+    x.setBinning(ROOT.RooBinning(len(edges) - 1, edges))
+    return {"pdf": pdf, "x": x, "mu": mu, "sig": sig, "edges": edges}
+
+
+# ---------------------------------------------------------------------------
+# Binning contracts shared by every PDF
+# ---------------------------------------------------------------------------
+
+LENGTH_CASES = [
+    pytest.param("gaussian_1d", ("x",), None, 100, id="gaussian_1d_default"),
+    pytest.param("gaussian_1d", ("x",), "coarse", 50, id="gaussian_1d_named"),
+    pytest.param("crystal_ball_1d", ("x",), "fine", 100, id="crystal_ball_named_fine"),
+    pytest.param("gaussian_2d", ("x", "y"), None, 20 * 15, id="gaussian_2d_default"),
+    pytest.param("gaussian_2d", ("x", "y"), "fine", 40 * 30, id="gaussian_2d_named"),
+]
+
+
+@pytest.mark.parametrize("fixture_name, observables, binning, expected", LENGTH_CASES)
+def test_output_length(request, fixture_name, observables, binning, expected):
+    """The output carries one value per bin of the requested binning."""
+    objs = request.getfixturevalue(fixture_name)
+    obs = ROOT.RooArgSet(*[objs[name] for name in observables])
+    args = (objs["pdf"], obs) if binning is None else (objs["pdf"], obs, binning)
+    assert len(ROOT.RooFitUtils.PdfBinner.compute(*args)) == expected
+
+
+NORMALIZATION_CASES = [
+    pytest.param("gaussian_1d", ("x",), None, Method.Center, 1.0, id="gaussian_1d_center"),
+    pytest.param("gaussian_1d", ("x",), None, Method.Simpson, 1.0, id="gaussian_1d_simpson"),
+    pytest.param("gaussian_1d", ("x",), None, Method.Exact, 1.0, id="gaussian_1d_exact"),
+    pytest.param("gaussian_1d", ("x",), None, Method.Simpson, 100.0, id="gaussian_1d_nevents_100"),
+    pytest.param("gaussian_1d", ("x",), None, Method.Simpson, 1e5, id="gaussian_1d_nevents_1e5"),
+    pytest.param("gaussian_1d", ("x",), "coarse", Method.Simpson, 1.0, id="gaussian_1d_named_coarse"),
+    pytest.param("crystal_ball_1d", ("x",), None, Method.Center, 1000.0, id="crystal_ball_center"),
+    pytest.param("crystal_ball_1d", ("x",), None, Method.Simpson, 1000.0, id="crystal_ball_simpson"),
+    pytest.param("crystal_ball_1d", ("x",), None, Method.Exact, 1000.0, id="crystal_ball_exact"),
+    pytest.param("crystal_ball_1d", ("x",), "fine", Method.Simpson, 1.0, id="crystal_ball_named_fine"),
+    pytest.param("gaussian_2d", ("x", "y"), None, Method.Center, 500.0, id="gaussian_2d_center"),
+    pytest.param("gaussian_2d", ("x", "y"), None, Method.Simpson, 500.0, id="gaussian_2d_simpson"),
+    pytest.param("gaussian_2d", ("x", "y"), None, Method.Exact, 500.0, id="gaussian_2d_exact"),
+]
+
+
+@pytest.mark.parametrize("fixture_name, observables, binning, method, n_events",
+                         NORMALIZATION_CASES)
+def test_normalization(request, fixture_name, observables, binning, method, n_events):
+    """The bin values sum to nEvents within 0.1%."""
+    objs = request.getfixturevalue(fixture_name)
+    obs = ROOT.RooArgSet(*[objs[name] for name in observables])
+    args = ((objs["pdf"], obs, method, False, n_events) if binning is None
+            else (objs["pdf"], obs, binning, method, False, n_events))
+    assert np.isclose(sum(ROOT.RooFitUtils.PdfBinner.compute(*args)), n_events, rtol=1e-3)
+
+
+SIMPSON_EXACT_CASES = [
+    pytest.param("gaussian_1d", ("x",), 0.0, id="gaussian_1d"),
+    pytest.param("crystal_ball_1d", ("x",), 1e-6, id="crystal_ball"),
+    pytest.param("gaussian_2d", ("x", "y"), 1e-4, id="gaussian_2d"),
+]
+
+
+@pytest.mark.parametrize("fixture_name, observables, atol_scale", SIMPSON_EXACT_CASES)
+def test_simpson_matches_exact(request, fixture_name, observables, atol_scale):
+    """Simpson's rule reproduces exact integration bin by bin."""
+    objs = request.getfixturevalue(fixture_name)
+    obs = ROOT.RooArgSet(*[objs[name] for name in observables])
+    v_simpson = np.array(ROOT.RooFitUtils.PdfBinner.compute(objs["pdf"], obs, Method.Simpson))
+    v_exact = np.array(ROOT.RooFitUtils.PdfBinner.compute(objs["pdf"], obs, Method.Exact))
+    np.testing.assert_allclose(v_simpson, v_exact, rtol=1e-3,
+                               atol=atol_scale * v_exact.max())
+
+
+NON_NEGATIVE_CASES = [
+    pytest.param("gaussian_1d", ("x",), id="gaussian_1d"),
+    pytest.param("gaussian_2d", ("x", "y"), id="gaussian_2d"),
+]
+
+
+@pytest.mark.parametrize("fixture_name, observables", NON_NEGATIVE_CASES)
+def test_all_bins_non_negative(request, fixture_name, observables):
+    """No bin of a valid PDF carries a negative value."""
+    objs = request.getfixturevalue(fixture_name)
+    obs = ROOT.RooArgSet(*[objs[name] for name in observables])
+    vals = list(ROOT.RooFitUtils.PdfBinner.compute(objs["pdf"], obs))
+    assert all(v >= 0.0 for v in vals)
+
+
 # ---------------------------------------------------------------------------
 # 1D tests — default binning
 # ---------------------------------------------------------------------------
 
 class TestPdfBinner1DDefaultBinning:
     """1D binning using each observable's default binning."""
-
-    def test_output_length(self, gaussian_1d):
-        """Output vector length equals the number of bins in the default binning."""
-        pdf, x = gaussian_1d["pdf"], gaussian_1d["x"]
-        obs = ROOT.RooArgSet(x)
-        vals = ROOT.RooFitUtils.PdfBinner.compute(pdf, obs)
-        assert len(vals) == 100
-
-    def test_normalization_sums_to_one(self, gaussian_1d):
-        """With nEvents=1.0, bin values sum to 1.0 within 0.1%."""
-        pdf, x = gaussian_1d["pdf"], gaussian_1d["x"]
-        obs = ROOT.RooArgSet(x)
-        for method in [ROOT.RooFitUtils.PdfBinner.Method.Center,
-                       ROOT.RooFitUtils.PdfBinner.Method.Simpson,
-                       ROOT.RooFitUtils.PdfBinner.Method.Exact]:
-            vals = ROOT.RooFitUtils.PdfBinner.compute(pdf, obs, method)
-            assert np.isclose(sum(vals), 1.0, rtol=1e-3), \
-                f"Method {method}: sum={sum(vals):.6f}"
-
-    def test_normalization_scales_with_nevents(self, gaussian_1d):
-        """Bin sum scales linearly with nEvents."""
-        pdf, x = gaussian_1d["pdf"], gaussian_1d["x"]
-        obs = ROOT.RooArgSet(x)
-        for n in [1.0, 100.0, 1e5]:
-            vals = ROOT.RooFitUtils.PdfBinner.compute(pdf, obs,
-                                                      ROOT.RooFitUtils.PdfBinner.Method.Simpson,
-                                                      False, n)
-            assert np.isclose(sum(vals), n, rtol=1e-3), \
-                f"nEvents={n}: sum={sum(vals):.6f}"
-
-    def test_all_bins_non_negative(self, gaussian_1d):
-        """No bin should contain a negative value for a valid PDF."""
-        pdf, x = gaussian_1d["pdf"], gaussian_1d["x"]
-        obs = ROOT.RooArgSet(x)
-        vals = list(ROOT.RooFitUtils.PdfBinner.compute(pdf, obs))
-        assert all(v >= 0.0 for v in vals)
-
-    def test_simpson_matches_exact(self, gaussian_1d):
-        """
-        For a smooth Gaussian, Simpson's rule should match exact integration
-        to within 0.1%.
-        Gaussian has an analytical integral in RooFit, so Exact is a strong
-        reference.
-        """
-        pdf, x = gaussian_1d["pdf"], gaussian_1d["x"]
-        obs = ROOT.RooArgSet(x)
-        v_simp = np.array(ROOT.RooFitUtils.PdfBinner.compute(
-            pdf, obs, ROOT.RooFitUtils.PdfBinner.Method.Simpson))
-        v_exact = np.array(ROOT.RooFitUtils.PdfBinner.compute(
-            pdf, obs, ROOT.RooFitUtils.PdfBinner.Method.Exact))
-        np.testing.assert_allclose(v_simp, v_exact, rtol=1e-3)
 
     def test_center_less_accurate_than_simpson(self, gaussian_1d):
         """
@@ -167,84 +217,52 @@ class TestPdfBinner1DDefaultBinning:
         assert err_center > err_simpson, \
             "Expected Center to be less accurate than Simpson"
 
-    def test_observable_state_restored_after_compute(self, gaussian_1d):
-        """Observable value and ranges are cleaned up after compute() returns."""
-        pdf, x = gaussian_1d["pdf"], gaussian_1d["x"]
-        obs = ROOT.RooArgSet(x)
-        ROOT.RooFitUtils.PdfBinner.compute(pdf, obs)
-        assert np.isneginf(x.getMin("pdfbinner_norm"))
-        assert np.isposinf(x.getMax("pdfbinner_norm"))
-
 
 # ---------------------------------------------------------------------------
-# 1D tests — named binning
+# 1D tests — irregular bin edges
 # ---------------------------------------------------------------------------
 
-class TestPdfBinner1DNamedBinning:
-    """1D binning using a named binning on the observable."""
+class TestPdfBinnerNonUniformBinning:
+    """1D binning over irregular bin edges."""
 
-    def test_named_binning_output_length(self, gaussian_1d):
-        """Output length reflects the named binning's bin count."""
-        pdf, x = gaussian_1d["pdf"], gaussian_1d["x"]
-        obs = ROOT.RooArgSet(x)
-        vals = ROOT.RooFitUtils.PdfBinner.compute(pdf, obs, "coarse")
-        assert len(vals) == 50
+    def test_output_length_matches_the_edge_count(self, nonuniform_1d):
+        """An irregular binning gives one value per bin."""
+        obs = ROOT.RooArgSet(nonuniform_1d["x"])
+        vals = ROOT.RooFitUtils.PdfBinner.compute(nonuniform_1d["pdf"], obs)
+        assert len(vals) == len(nonuniform_1d["edges"]) - 1
 
-    def test_named_vs_default_normalization(self, gaussian_1d):
-        """Both named and default binnings integrate to 1.0."""
-        pdf, x = gaussian_1d["pdf"], gaussian_1d["x"]
-        obs = ROOT.RooArgSet(x)
-        vals_default = ROOT.RooFitUtils.PdfBinner.compute(pdf, obs)
-        vals_named   = ROOT.RooFitUtils.PdfBinner.compute(pdf, obs, "coarse")
-        assert np.isclose(sum(vals_default), 1.0, rtol=1e-3)
-        assert np.isclose(sum(vals_named),   1.0, rtol=1e-3)
+    def test_exact_integration_normalises_on_irregular_bins(self, nonuniform_1d):
+        """Exact integration sums to 1.0 whatever the bin widths."""
+        obs = ROOT.RooArgSet(nonuniform_1d["x"])
+        vals = ROOT.RooFitUtils.PdfBinner.compute(
+            nonuniform_1d["pdf"], obs, Method.Exact, False, 1.0)
+        assert sum(vals) == pytest.approx(1.0, rel=1e-9)
 
-    def test_missing_named_binning_raises(self, gaussian_1d):
-        """Requesting a binning name that doesn't exist raises invalid_argument."""
-        pdf, x = gaussian_1d["pdf"], gaussian_1d["x"]
-        obs = ROOT.RooArgSet(x)
-        with pytest.raises(Exception, match="no binning named"):
-            ROOT.RooFitUtils.PdfBinner.compute(pdf, obs, "nonexistent_binning")
+    def test_accuracy_ordering_survives_wide_bins(self, nonuniform_1d):
+        """
+        Wide bins magnify the sampling error, so Center loses the most
+        probability while Simpson stays within 1% of the exact integral.
+        """
+        obs = ROOT.RooArgSet(nonuniform_1d["x"])
+        sums = {}
+        for name, method in [("center", Method.Center),
+                             ("simpson", Method.Simpson),
+                             ("exact", Method.Exact)]:
+            sums[name] = sum(ROOT.RooFitUtils.PdfBinner.compute(
+                nonuniform_1d["pdf"], obs, method, False, 1.0))
+        assert abs(sums["center"] - sums["exact"]) > abs(sums["simpson"] - sums["exact"])
+        assert sums["simpson"] == pytest.approx(sums["exact"], rel=1e-2)
 
-
-# ---------------------------------------------------------------------------
-# 1D tests — Crystal Ball (non-analytic integral)
-# ---------------------------------------------------------------------------
-
-class TestPdfBinner1DCrystalBall:
-    """1D tests for a PDF without a registered analytical integral."""
-
-    def test_normalization(self, crystal_ball_1d):
-        """Crystal Ball bin sum equals nEvents within 0.1% for all methods."""
-        pdf, x = crystal_ball_1d["pdf"], crystal_ball_1d["x"]
-        obs = ROOT.RooArgSet(x)
-        n = 1000.0
-        for method in [ROOT.RooFitUtils.PdfBinner.Method.Center,
-                       ROOT.RooFitUtils.PdfBinner.Method.Simpson,
-                       ROOT.RooFitUtils.PdfBinner.Method.Exact]:
-            vals = ROOT.RooFitUtils.PdfBinner.compute(pdf, obs, method, False, n)
-            assert np.isclose(sum(vals), n, rtol=1e-3), \
-                f"Method {method}: sum={sum(vals):.3f} != {n}"
-
-    def test_simpson_matches_exact_crystal_ball(self, crystal_ball_1d):
-        """Simpson's rule is accurate for the smooth Crystal Ball shape."""
-        pdf, x = crystal_ball_1d["pdf"], crystal_ball_1d["x"]
-        obs = ROOT.RooArgSet(x)
-        v_simp  = np.array(ROOT.RooFitUtils.PdfBinner.compute(
-            pdf, obs, ROOT.RooFitUtils.PdfBinner.Method.Simpson))
-        v_exact = np.array(ROOT.RooFitUtils.PdfBinner.compute(
-            pdf, obs, ROOT.RooFitUtils.PdfBinner.Method.Exact))
-        np.testing.assert_allclose(v_simp, v_exact, rtol=1e-3, atol=1e-6 * v_exact.max())
-
-    def test_fine_binning_integrates_to_one(self, crystal_ball_1d):
-        """Named fine binning (100 bins) also integrates to 1.0."""
-        pdf, x = crystal_ball_1d["pdf"], crystal_ball_1d["x"]
-        obs = ROOT.RooArgSet(x)
-        vals = ROOT.RooFitUtils.PdfBinner.compute(pdf, obs, "fine",
-                                                  ROOT.RooFitUtils.PdfBinner.Method.Simpson,
-                                                  False, 1.0)
-        assert len(vals) == 100
-        assert np.isclose(sum(vals), 1.0, rtol=1e-3)
+    def test_the_symmetric_bin_pair_carries_equal_probability(self, nonuniform_1d):
+        """
+        Bins mirrored about the peak carry the same probability, so the binner
+        integrates the PDF over each bin rather than sampling it once per bin.
+        """
+        obs = ROOT.RooArgSet(nonuniform_1d["x"])
+        vals = np.array(ROOT.RooFitUtils.PdfBinner.compute(
+            nonuniform_1d["pdf"], obs, Method.Exact))
+        assert vals[3] == pytest.approx(vals[4], rel=1e-6)
+        assert vals[1] == pytest.approx(vals[6], rel=1e-6)
 
 
 # ---------------------------------------------------------------------------
@@ -253,52 +271,6 @@ class TestPdfBinner1DCrystalBall:
 
 class TestPdfBinner2D:
     """2D binning using a product of two independent Gaussians."""
-
-    def test_output_length_default_binning(self, gaussian_2d):
-        """Flat output length equals nX * nY for default binnings."""
-        pdf, x, y = gaussian_2d["pdf"], gaussian_2d["x"], gaussian_2d["y"]
-        obs = ROOT.RooArgSet(x, y)
-        vals = ROOT.RooFitUtils.PdfBinner.compute(pdf, obs)
-        assert len(vals) == 20 * 15
-
-    def test_output_length_named_binning(self, gaussian_2d):
-        """Flat output length reflects the named binning bin counts."""
-        pdf, x, y = gaussian_2d["pdf"], gaussian_2d["x"], gaussian_2d["y"]
-        obs = ROOT.RooArgSet(x, y)
-        vals = ROOT.RooFitUtils.PdfBinner.compute(pdf, obs, "fine")
-        assert len(vals) == 40 * 30
-
-    def test_normalization_default_binning(self, gaussian_2d):
-        """2D bin sum equals nEvents for all methods."""
-        pdf, x, y = gaussian_2d["pdf"], gaussian_2d["x"], gaussian_2d["y"]
-        obs = ROOT.RooArgSet(x, y)
-        n = 500.0
-        for method in [ROOT.RooFitUtils.PdfBinner.Method.Center,
-                       ROOT.RooFitUtils.PdfBinner.Method.Simpson,
-                       ROOT.RooFitUtils.PdfBinner.Method.Exact]:
-            vals = ROOT.RooFitUtils.PdfBinner.compute(pdf, obs, method, False, n)
-            assert np.isclose(sum(vals), n, rtol=1e-3), \
-                f"Method {method}: sum={sum(vals):.3f} != {n}"
-
-    def test_simpson_matches_exact_2d(self, gaussian_2d):
-        """
-        2D Simpson's rule matches exact integration for independent Gaussians,
-        which have analytical integrals in RooFit.
-        """
-        pdf, x, y = gaussian_2d["pdf"], gaussian_2d["x"], gaussian_2d["y"]
-        obs = ROOT.RooArgSet(x, y)
-        v_simp  = np.array(ROOT.RooFitUtils.PdfBinner.compute(
-            pdf, obs, ROOT.RooFitUtils.PdfBinner.Method.Simpson))
-        v_exact = np.array(ROOT.RooFitUtils.PdfBinner.compute(
-            pdf, obs, ROOT.RooFitUtils.PdfBinner.Method.Exact))
-        np.testing.assert_allclose(v_simp, v_exact, rtol=1e-3, atol=1e-4 * v_exact.max())
-
-    def test_all_bins_non_negative_2d(self, gaussian_2d):
-        """No 2D bin should be negative."""
-        pdf, x, y = gaussian_2d["pdf"], gaussian_2d["x"], gaussian_2d["y"]
-        obs = ROOT.RooArgSet(x, y)
-        vals = list(ROOT.RooFitUtils.PdfBinner.compute(pdf, obs))
-        assert all(v >= 0.0 for v in vals)
 
     def test_flat_index_consistency(self, gaussian_2d):
         """
@@ -346,15 +318,98 @@ class TestPdfBinner2D:
         np.testing.assert_allclose(v2d.sum(axis=1), v1x, rtol=1e-3)
         np.testing.assert_allclose(v2d.sum(axis=0), v1y, rtol=1e-3)
 
-    def test_observable_state_restored_after_2d_compute(self, gaussian_2d):
-        """Observable values and norm ranges are cleaned up after 2D compute()."""
-        pdf, x, y = gaussian_2d["pdf"], gaussian_2d["x"], gaussian_2d["y"]
-        obs = ROOT.RooArgSet(x, y)
-        ROOT.RooFitUtils.PdfBinner.compute(pdf, obs)
-        assert np.isneginf(x.getMin("pdfbinner_norm"))
-        assert np.isposinf(x.getMax("pdfbinner_norm"))
-        assert np.isneginf(y.getMin("pdfbinner_norm"))
-        assert np.isposinf(y.getMax("pdfbinner_norm"))
+
+# ---------------------------------------------------------------------------
+# flatIndex tests
+# ---------------------------------------------------------------------------
+
+class TestPdfBinnerFlatIndex:
+    """Addressing of the flat output vector."""
+
+    def test_flat_index_is_row_major(self):
+        """The last index varies fastest."""
+        idx = ROOT.std.vector("size_t")([2, 3])
+        bins = ROOT.std.vector("size_t")([5, 7])
+        assert ROOT.RooFitUtils.PdfBinner.flatIndex(idx, bins) == 2 * 7 + 3
+
+    def test_first_and_last_index(self):
+        """The two corners map to the ends of the flat vector."""
+        bins = ROOT.std.vector("size_t")([5, 7])
+        assert ROOT.RooFitUtils.PdfBinner.flatIndex(
+            ROOT.std.vector("size_t")([0, 0]), bins) == 0
+        assert ROOT.RooFitUtils.PdfBinner.flatIndex(
+            ROOT.std.vector("size_t")([4, 6]), bins) == 34
+
+    @pytest.mark.xfail(strict=True,
+                       reason="flatIndex does not bounds-check its index: an "
+                              "index one past the last bin returns 35, which "
+                              "is past the end of the 35-element flat vector")
+    def test_an_index_beyond_the_bin_count_raises(self):
+        """An index outside the binning is rejected."""
+        idx = ROOT.std.vector("size_t")([5, 0])
+        bins = ROOT.std.vector("size_t")([5, 7])
+        with pytest.raises(Exception):
+            ROOT.RooFitUtils.PdfBinner.flatIndex(idx, bins)
+
+    @pytest.mark.xfail(strict=True,
+                       reason="flatIndex does not check that the index and the "
+                              "bin-count vectors have the same length")
+    def test_a_size_mismatch_raises(self):
+        """An index of the wrong dimensionality is rejected."""
+        idx = ROOT.std.vector("size_t")([1])
+        bins = ROOT.std.vector("size_t")([5, 7])
+        with pytest.raises(Exception):
+            ROOT.RooFitUtils.PdfBinner.flatIndex(idx, bins)
+
+
+# ---------------------------------------------------------------------------
+# Observable state after compute()
+# ---------------------------------------------------------------------------
+
+class TestPdfBinnerGuardRestore:
+    """State compute() borrows from the observables and gives back."""
+
+    GUARD_CASES = [
+        pytest.param("gaussian_1d", ("x",), id="gaussian_1d"),
+        pytest.param("gaussian_2d", ("x", "y"), id="gaussian_2d"),
+    ]
+
+    @pytest.mark.parametrize("fixture_name, observables", GUARD_CASES)
+    def test_the_guard_range_is_released(self, request, fixture_name, observables):
+        """The normalisation range compute() installs is cleared to infinities."""
+        objs = request.getfixturevalue(fixture_name)
+        variables = [objs[name] for name in observables]
+        ROOT.RooFitUtils.PdfBinner.compute(objs["pdf"], ROOT.RooArgSet(*variables))
+        for var in variables:
+            assert np.isneginf(var.getMin("pdfbinner_norm"))
+            assert np.isposinf(var.getMax("pdfbinner_norm"))
+
+    def test_the_default_range_is_restored(self, gaussian_1d):
+        """compute() leaves the observable's default range untouched."""
+        pdf, x = gaussian_1d["pdf"], gaussian_1d["x"]
+        lo, hi = x.getMin(), x.getMax()
+        ROOT.RooFitUtils.PdfBinner.compute(pdf, ROOT.RooArgSet(x))
+        assert x.getMin() == pytest.approx(lo)
+        assert x.getMax() == pytest.approx(hi)
+
+    def test_the_guard_is_released_after_a_failure(self, gaussian_1d):
+        """A rejected binning name leaves the observable untouched."""
+        pdf, x = gaussian_1d["pdf"], gaussian_1d["x"]
+        x.setVal(-2.25)
+        with pytest.raises(Exception, match="no binning named"):
+            ROOT.RooFitUtils.PdfBinner.compute(pdf, ROOT.RooArgSet(x), "absent")
+        assert x.getVal() == pytest.approx(-2.25)
+
+    @pytest.mark.xfail(strict=True,
+                       reason="compute() sweeps the observable across the bins "
+                              "and leaves it at the last one; only the ranges "
+                              "are restored")
+    def test_the_observable_value_is_restored(self, gaussian_1d):
+        """compute() leaves the observable at the value it was given."""
+        pdf, x = gaussian_1d["pdf"], gaussian_1d["x"]
+        x.setVal(1.75)
+        ROOT.RooFitUtils.PdfBinner.compute(pdf, ROOT.RooArgSet(x))
+        assert x.getVal() == pytest.approx(1.75)
 
 
 # ---------------------------------------------------------------------------
@@ -364,32 +419,44 @@ class TestPdfBinner2D:
 class TestPdfBinnerValidation:
     """Input validation and error handling."""
 
-    def test_empty_obs_raises(self):
-        """An empty RooArgSet should raise std::invalid_argument."""
+    def _empty_obs(self):
         x   = ROOT.RooRealVar("x_empty", "x", 0.0, -1.0, 1.0)
         pdf = ROOT.RooUniform("u_empty", "u", ROOT.RooArgSet(x))
-        obs = ROOT.RooArgSet()
-        with pytest.raises(Exception, match="non-empty"):
-            ROOT.RooFitUtils.PdfBinner.compute(pdf, obs)
+        ROOT.SetOwnership(x, False)
+        ROOT.SetOwnership(pdf, False)
+        return pdf, ROOT.RooArgSet(), None
 
-    def test_non_realvar_in_obs_raises(self):
-        """A RooCategory in obs should raise std::invalid_argument."""
+    def _category_obs(self):
         cat = ROOT.RooCategory("cat", "cat")
         cat.defineType("A")
-        obs = ROOT.RooArgSet(cat)
         x   = ROOT.RooRealVar("x_cat", "x", 0.0, -1.0, 1.0)
         pdf = ROOT.RooUniform("u_cat", "u", ROOT.RooArgSet(x))
-        with pytest.raises(Exception, match="non-RooRealVar"):
-            ROOT.RooFitUtils.PdfBinner.compute(pdf, obs)
+        ROOT.SetOwnership(cat, False)
+        ROOT.SetOwnership(x, False)
+        ROOT.SetOwnership(pdf, False)
+        return pdf, ROOT.RooArgSet(cat), None
 
-    def test_missing_named_binning_raises(self):
-        """A binning name absent from an observable raises std::invalid_argument."""
+    def _missing_binning(self):
         x   = ROOT.RooRealVar("x_miss", "x", 0.0, -1.0, 1.0)
         pdf = ROOT.RooUniform("u_miss", "u", ROOT.RooArgSet(x))
         x.setBinning(ROOT.RooBinning(10, -1.0, 1.0))
-        obs = ROOT.RooArgSet(x)
-        with pytest.raises(Exception, match="no binning named"):
-            ROOT.RooFitUtils.PdfBinner.compute(pdf, obs, "not_there")
+        ROOT.SetOwnership(x, False)
+        ROOT.SetOwnership(pdf, False)
+        return pdf, ROOT.RooArgSet(x), "not_there"
+
+    REJECTED_CASES = [
+        pytest.param("_empty_obs", "non-empty", id="empty_observable_set"),
+        pytest.param("_category_obs", "non-RooRealVar", id="category_observable"),
+        pytest.param("_missing_binning", "no binning named", id="unknown_binning_name"),
+    ]
+
+    @pytest.mark.parametrize("builder, match", REJECTED_CASES)
+    def test_rejected_inputs(self, builder, match):
+        """compute() refuses an input it cannot bin."""
+        pdf, obs, binning = getattr(self, builder)()
+        args = (pdf, obs) if binning is None else (pdf, obs, binning)
+        with pytest.raises(Exception, match=match):
+            ROOT.RooFitUtils.PdfBinner.compute(*args)
 
 # ---------------------------------------------------------------------------
 # Fixtures for extended PDFs
@@ -437,6 +504,62 @@ def extended_gaussian_2d():
 
 
 # ---------------------------------------------------------------------------
+# scaleByExpected contracts shared by the extended PDFs
+# ---------------------------------------------------------------------------
+
+EXTENDED_CASES = [
+    pytest.param("extended_gaussian_1d", ("x",), id="extended_1d"),
+    pytest.param("extended_gaussian_2d", ("x", "y"), id="extended_2d"),
+]
+
+
+@pytest.mark.parametrize("fixture_name, observables", EXTENDED_CASES)
+def test_sum_equals_expected_events(request, fixture_name, observables):
+    """With scaleByExpected the bin values sum to the yield of the PDF."""
+    objs = request.getfixturevalue(fixture_name)
+    obs = ROOT.RooArgSet(*[objs[name] for name in observables])
+    vals = np.array(ROOT.RooFitUtils.PdfBinner.compute(
+        objs["pdf"], obs, Method.Simpson, True))
+    assert np.isclose(sum(vals), objs["N"].getVal(), rtol=1e-3)
+
+
+@pytest.mark.parametrize("fixture_name, observables", EXTENDED_CASES)
+def test_scale_by_expected_proportional_to_yield(request, fixture_name, observables):
+    """Doubling the yield doubles every bin value."""
+    objs = request.getfixturevalue(fixture_name)
+    obs = ROOT.RooArgSet(*[objs[name] for name in observables])
+    N = objs["N"]
+    N_orig = N.getVal()
+
+    vals1 = np.array(ROOT.RooFitUtils.PdfBinner.compute(
+        objs["pdf"], obs, Method.Simpson, True))
+    N.setVal(N_orig * 2)
+    vals2 = np.array(ROOT.RooFitUtils.PdfBinner.compute(
+        objs["pdf"], obs, Method.Simpson, True))
+    N.setVal(N_orig)
+
+    np.testing.assert_allclose(vals2, vals1 * 2, rtol=1e-6)
+
+
+SCALE_FACTOR_CASES = [
+    pytest.param("extended_gaussian_1d", ("x",), 3.7, id="extended_1d-k=3.7"),
+    pytest.param("extended_gaussian_2d", ("x", "y"), 2.5, id="extended_2d-k=2.5"),
+]
+
+
+@pytest.mark.parametrize("fixture_name, observables, k", SCALE_FACTOR_CASES)
+def test_scale_factor_multiplies_result(request, fixture_name, observables, k):
+    """scaleFactor multiplies every bin, independently of scaleByExpected."""
+    objs = request.getfixturevalue(fixture_name)
+    obs = ROOT.RooArgSet(*[objs[name] for name in observables])
+    vals_base = np.array(ROOT.RooFitUtils.PdfBinner.compute(
+        objs["pdf"], obs, Method.Simpson, True, 1.0))
+    vals_scaled = np.array(ROOT.RooFitUtils.PdfBinner.compute(
+        objs["pdf"], obs, Method.Simpson, True, k))
+    np.testing.assert_allclose(vals_scaled, vals_base * k, rtol=1e-6)
+
+
+# ---------------------------------------------------------------------------
 # scaleByExpected tests
 # ---------------------------------------------------------------------------
 
@@ -448,23 +571,6 @@ class TestPdfBinnerScaleByExpected:
     by pdf.expectedEvents() * (integral fraction over binning range), so the
     sum of bins equals the expected event count within the binning range.
     """
-
-    # ── 1D: full range ───────────────────────────────────────────────────────
-
-    def test_1d_sum_equals_expected_events_full_range(self, extended_gaussian_1d):
-        """
-        With scaleByExpected=True over the full range [-5, 5], the bin sum
-        should equal N (the yield of the extended PDF) within 0.1%, since
-        essentially all of the Gaussian lies within 5 sigma.
-        """
-        pdf, x, N = extended_gaussian_1d["pdf"], extended_gaussian_1d["x"], extended_gaussian_1d["N"]
-        obs  = ROOT.RooArgSet(x)
-        vals = np.array(ROOT.RooFitUtils.PdfBinner.compute(
-            pdf, obs,
-            ROOT.RooFitUtils.PdfBinner.Method.Simpson,
-            True))
-        assert np.isclose(sum(vals), N.getVal(), rtol=1e-3), \
-            f"sum={sum(vals):.3f}, expected N={N.getVal():.3f}"
 
     def test_1d_sum_equals_expected_events_named_subrange(self, extended_gaussian_1d):
         """
@@ -500,48 +606,6 @@ class TestPdfBinnerScaleByExpected:
         assert np.isclose(sums[1], sums[2], rtol=1e-3), \
             f"Simpson={sums[1]:.3f} vs Exact={sums[2]:.3f}"
 
-    def test_1d_scale_by_expected_proportional_to_yield(self, extended_gaussian_1d):
-        """
-        Doubling the yield N should double every bin value.
-        """
-        pdf, x, N = extended_gaussian_1d["pdf"], extended_gaussian_1d["x"], extended_gaussian_1d["N"]
-        obs    = ROOT.RooArgSet(x)
-        N_orig = N.getVal()
-
-        vals1 = np.array(ROOT.RooFitUtils.PdfBinner.compute(
-            pdf, obs,
-            ROOT.RooFitUtils.PdfBinner.Method.Simpson,
-            True))
-
-        N.setVal(N_orig * 2)
-        vals2 = np.array(ROOT.RooFitUtils.PdfBinner.compute(
-            pdf, obs,
-            ROOT.RooFitUtils.PdfBinner.Method.Simpson,
-            True))
-        N.setVal(N_orig)  # restore
-
-        np.testing.assert_allclose(vals2, vals1 * 2, rtol=1e-6)
-
-    def test_1d_scale_factor_multiplies_result(self, extended_gaussian_1d):
-        """
-        scaleFactor=k should multiply every bin by k, independently of
-        scaleByExpected.
-        """
-        pdf, x = extended_gaussian_1d["pdf"], extended_gaussian_1d["x"]
-        obs = ROOT.RooArgSet(x)
-        k   = 3.7
-
-        vals_base = np.array(ROOT.RooFitUtils.PdfBinner.compute(
-            pdf, obs,
-            ROOT.RooFitUtils.PdfBinner.Method.Simpson,
-            True, 1.0))
-        vals_scaled = np.array(ROOT.RooFitUtils.PdfBinner.compute(
-            pdf, obs,
-            ROOT.RooFitUtils.PdfBinner.Method.Simpson,
-            True, k))
-
-        np.testing.assert_allclose(vals_scaled, vals_base * k, rtol=1e-6)
-
     def test_1d_scale_by_expected_false_sums_to_one(self, extended_gaussian_1d):
         """
         With scaleByExpected=False (default), the bin sum is 1.0 regardless
@@ -572,63 +636,3 @@ class TestPdfBinnerScaleByExpected:
             ROOT.RooFitUtils.PdfBinner.Method.Simpson,
             False))
         np.testing.assert_allclose(vals_true, vals_false, rtol=1e-9)
-
-    # ── 2D: full range ───────────────────────────────────────────────────────
-
-    def test_2d_sum_equals_expected_events(self, extended_gaussian_2d):
-        """
-        2D bin sum with scaleByExpected=True equals N within 0.1%.
-        """
-        pdf, x, y, N = (extended_gaussian_2d["pdf"], extended_gaussian_2d["x"],
-                        extended_gaussian_2d["y"],   extended_gaussian_2d["N"])
-        obs  = ROOT.RooArgSet(x, y)
-        vals = np.array(ROOT.RooFitUtils.PdfBinner.compute(
-            pdf, obs,
-            ROOT.RooFitUtils.PdfBinner.Method.Simpson,
-            True))
-        assert np.isclose(sum(vals), N.getVal(), rtol=1e-3), \
-            f"sum={sum(vals):.3f}, expected N={N.getVal():.3f}"
-
-    def test_2d_scale_by_expected_proportional_to_yield(self, extended_gaussian_2d):
-        """
-        Doubling the yield N doubles every 2D bin value.
-        """
-        pdf, x, y, N = (extended_gaussian_2d["pdf"], extended_gaussian_2d["x"],
-                        extended_gaussian_2d["y"],   extended_gaussian_2d["N"])
-        obs    = ROOT.RooArgSet(x, y)
-        N_orig = N.getVal()
-
-        vals1 = np.array(ROOT.RooFitUtils.PdfBinner.compute(
-            pdf, obs,
-            ROOT.RooFitUtils.PdfBinner.Method.Simpson,
-            True))
-        N.setVal(N_orig * 2)
-        vals2 = np.array(ROOT.RooFitUtils.PdfBinner.compute(
-            pdf, obs,
-            ROOT.RooFitUtils.PdfBinner.Method.Simpson,
-            True))
-        N.setVal(N_orig)  # restore
-
-        np.testing.assert_allclose(vals2, vals1 * 2, rtol=1e-6)
-
-    def test_2d_scale_factor_and_expected_events_combine(self, extended_gaussian_2d):
-        """
-        scaleFactor and scaleByExpected multiply independently:
-        result(scaleByExpected=True, scaleFactor=k) == k * result(scaleByExpected=True, scaleFactor=1).
-        """
-        pdf, x, y = (extended_gaussian_2d["pdf"],
-                     extended_gaussian_2d["x"],
-                     extended_gaussian_2d["y"])
-        obs = ROOT.RooArgSet(x, y)
-        k   = 2.5
-
-        vals_base   = np.array(ROOT.RooFitUtils.PdfBinner.compute(
-            pdf, obs,
-            ROOT.RooFitUtils.PdfBinner.Method.Simpson,
-            True, 1.0))
-        vals_scaled = np.array(ROOT.RooFitUtils.PdfBinner.compute(
-            pdf, obs,
-            ROOT.RooFitUtils.PdfBinner.Method.Simpson,
-            True, k))
-
-        np.testing.assert_allclose(vals_scaled, vals_base * k, rtol=1e-6)

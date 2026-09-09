@@ -79,6 +79,24 @@ class TestDrawOptions:
         assert clipped.bin_content.tolist() == [0.25] * 4
         assert unclipped.bin_content.tolist() == [0.2] * 4
 
+    def test_divide_bin_width_scales_the_contents_and_their_errors(self, counts):
+        """divide_bin_width divides the contents and the errors by the bin
+        width, under a default label carrying the unit alone."""
+        plain = VariableDistributionPlot(counts)
+        plain.draw('x', bins=2, bin_range=(0, 4))
+        density = VariableDistributionPlot(counts)
+        ax = density.draw('x', bins=2, bin_range=(0, 4), divide_bin_width=True)
+        assert ax.get_ylabel() == 'Fraction of Events / 1'
+        assert density.histograms['A'].bin_content == pytest.approx(
+            plain.histograms['A'].bin_content / 2.0)
+        assert density.histograms['A'].bin_errors[1] == pytest.approx(
+            np.asarray(plain.histograms['A'].bin_errors[1]) / 2.0)
+
+        labelled = VariableDistributionPlot(counts)
+        ax = labelled.draw('x', bins=2, bin_range=(0, 4), divide_bin_width=True,
+                           unit='GeV')
+        assert ax.get_ylabel() == 'Fraction of Events / GeV'
+
     def test_show_error_off_leaves_the_error_artists_flat(self, counts):
         """show_error=False leaves the histogram without errors and its bands flat."""
         from matplotlib.patches import Rectangle

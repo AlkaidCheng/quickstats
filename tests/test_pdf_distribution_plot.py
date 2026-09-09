@@ -98,6 +98,37 @@ class TestPdfDistributionPlot:
 
     # ------------------------------------------------------------------ blind
 
+    def test_a_blind_range_splits_the_bars(self, gauss):
+        """A blinded hist draw keeps the blinded bins out of the main bars and
+        gives them a container, a color and a legend entry of their own."""
+        x, y = gauss
+        plain = _make(x, y)
+        heights = [bar.get_height() for bar in plain.draw(plot_type='hist').containers[0]]
+
+        plot = _make(x, y)
+        ax = plot.draw(plot_type='hist', blind_range=[4, 6])
+        sideband, blind = ax.containers
+        blinded = (x > 4) & (x < 6)
+        assert len(sideband) + len(blind) == len(heights)
+        assert [bar.get_height() for bar in sideband] == pytest.approx(y[~blinded])
+        assert [bar.get_height() for bar in blind] == pytest.approx(y[blinded])
+        assert to_rgb(blind[0].get_facecolor()) == to_rgb(sideband[0].get_facecolor())
+        assert blind[0].get_alpha() == PdfDistributionPlot.STYLES['blind.bar']['alpha']
+        assert legend_texts(ax) == ['A', 'A (blind)']
+        assert plot.colors['A'] == sideband[0].get_facecolor()
+
+    def test_the_blind_hist_entry_matches_the_line_path(self, gauss):
+        """The blind entry of a hist draw is named and ordered as the line
+        path names and orders its own."""
+        x, y = gauss
+        drawn = {}
+        for plot_type in ('hist', 'errorbar'):
+            plot = PdfDistributionPlot(_data(x, y), label_map={'A.blind': 'A_blind'})
+            ax = plot.draw(plot_type=plot_type, blind_range=[4, 6], show_error=False)
+            drawn[plot_type] = (legend_texts(ax), list(plot.legend_order))
+        assert drawn['hist'] == drawn['errorbar'] == (['A', 'A_blind'],
+                                                      ['A', 'A_blind'])
+
     @pytest.mark.parametrize('error, blind_range, handle_shape, blind_entry', [
         (False, [4, 6], 'pair', True),
         (False, None, 'single', False),
@@ -124,11 +155,15 @@ class TestPdfDistributionPlot:
         plot.draw(blind_range=blind_range, plot_type='errorbar', show_error=error)
         assert ('A_blind' in plot.legend_order) is blind_entry
 
+    @pytest.mark.parametrize('plot_type', ['errorbar', 'hist'])
     @pytest.mark.parametrize('blind_range', [[-1, 11], [100, 200], [-1, 5], [5, 100]])
-    def test_blind_degenerate_ranges_no_crash(self, gauss, blind_range):
+    def test_blind_degenerate_ranges_no_crash(self, gauss, blind_range, plot_type):
         # empty sideband(s): blind range at/over an edge of the data
         x, y = gauss
-        _make(x, y).draw(blind_range=blind_range, plot_type='errorbar', show_error=False)
+        plot = _make(x, y)
+        plot.draw(blind_range=blind_range, plot_type=plot_type, show_error=False)
+        # the drawn region carries the color even when the other one is empty
+        assert plot.colors['A'] is not None
 
     # ------------------------------------------------------------- error band
 
@@ -311,6 +346,24 @@ class TestDrawSurface:
         assert plot.data['A']['y'].sum() == 1000.0
         assert plot.draw() is not None
 
+    def test_from_roofit_data_builds_the_datasets(self):
+        """from_roofit_data bins the observable of a RooDataSet into a drawable
+        dataset."""
+        ROOT = pytest.importorskip('ROOT',
+                                   reason='ROOT is not available in this environment')
+        observable = ROOT.RooRealVar('m', 'm', 0, 10)
+        observable.setBins(10)
+        variables = ROOT.RooArgSet(observable)
+        dataset = ROOT.RooDataSet('d', 'd', variables)
+        for value in [0.5, 1.5, 1.6, 2.5, 5.5, 5.6, 8.5]:
+            observable.setVal(value)
+            dataset.add(variables)
+        plot = PdfDistributionPlot.from_roofit_data(dataset, observable=observable)
+        assert list(plot.data) == ['data']
+        assert plot.data['data']['x'] == pytest.approx(np.arange(0.5, 10.0))
+        assert plot.data['data']['y'] == pytest.approx([1, 2, 1, 0, 0, 2, 0, 0, 1, 0])
+        assert plot.draw() is not None
+
     @pytest.mark.parametrize('err, expected', [
         ({'xerr': 0.2, 'yerr': 0.5}, (True, True)),
         ({'xerrlo': 0.1, 'xerrhi': 0.3}, (True, False)),
@@ -488,6 +541,20 @@ class TestComparisonEnvelope:
              'B': {'x': x, 'y': np.exp(-x / 5) * 80}})
         with pytest.raises(ValueError, match="'components'"):
             plot.draw(comparison_options={'reference': 'A', 'target': 'B'})
+
+    def test_a_list_of_components_is_the_panel(self):
+        """A bare list of components draws the panel the dict form draws."""
+        x = np.linspace(0, 10, 21)
+
+        def plot():
+            return PdfDistributionPlot({'A': {'x': x, 'y': np.exp(-x / 3) * 100},
+                                        'B': {'x': x, 'y': np.exp(-x / 5) * 80}})
+
+        components = [{'reference': 'A', 'target': 'B'}]
+        _, from_list = plot().draw(comparison_options=components)
+        _, from_dict = plot().draw(comparison_options={'components': components})
+        assert [np.asarray(line.get_ydata()).tolist() for line in from_list.lines] == \
+               [np.asarray(line.get_ydata()).tolist() for line in from_dict.lines]
 
     def test_comparison_scoped_styles_reach_the_panel_ylabel(self):
         x = np.linspace(0, 10, 21)

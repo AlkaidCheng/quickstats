@@ -106,7 +106,8 @@ class RooAbsData:
             py_h = TH2(h)
         else:
             raise RuntimeError(f"unsupported histogram type: {type(h)}")
-        h.Delete()
+        # the wrapper copies the bin arrays out; the histogram is owned by
+        # Python and freed when the local goes out of scope
         return py_h
 
 

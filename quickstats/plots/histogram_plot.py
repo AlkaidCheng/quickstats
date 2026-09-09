@@ -1159,7 +1159,8 @@ class HistogramPlot(MultiDataPlot):
         normalize : bool, default False
             Whether the histogram is normalized
         divide_bin_width : bool, default False
-            Whether the histogram is divided by bin width
+            Whether the histogram is divided by bin width, in which case
+            the label carries the unit in place of a bin width
         reference : str, optional
             Name of the reference histogram to take the binning from
 
@@ -1187,7 +1188,11 @@ class HistogramPlot(MultiDataPlot):
             return ylabel.format(unit=unit)
         space = ' ' if unit else ''
         if divide_bin_width:
-            return ylabel.format(unit=unit, bin_width='' if unit else '1', space=space)
+            # the contents are per unit of the observable, so the label carries
+            # the unit alone and no bin width to format
+            return remove_format_spec(ylabel, 'bin_width').format(
+                unit=unit, bin_width='' if unit else '1', space=''
+            )
 
         if not self.histograms:
             raise ValueError('Failed to deduce bin width for ylabel: histograms not initialized')

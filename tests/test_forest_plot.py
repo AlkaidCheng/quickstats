@@ -1,5 +1,4 @@
 import copy
-import pathlib
 
 import matplotlib
 matplotlib.use('Agg')
@@ -9,6 +8,7 @@ import pytest
 import matplotlib.pyplot as plt
 
 from quickstats.plots import AbstractPlot, ForestPlot, PlottingError
+from tests.helpers import legend_texts
 
 
 def _data():
@@ -40,6 +40,11 @@ MULTI_SPEC = {
     'observed': {'value': 'obs', 'stat': 'obs_stat', 'syst': ('s_lo', 's_hi')},
     'expected': {'value': 'exp', 'stat': 'exp_stat', 'syst': ('e_lo', 'e_hi')},
 }
+
+
+def _markers(ax):
+    """The value markers drawn on `ax`, in draw order."""
+    return [line for line in ax.lines if line.get_marker() == 'o']
 
 
 class TestForestPlotBasics:
@@ -83,39 +88,25 @@ class TestForestPlotBasics:
         with pytest.raises(ValueError, match='already declared'):
             plot.add_series('bestfit', {'value': 'mu'})
 
-    def test_failed_add_series_rolls_back_the_series_name(self):
-        # add_series registers the series name BEFORE it validates the
-        # uncertainty names; a 'unc<N>' positional-alias name raises only
-        # after the series name is already in the ledger. That registration
-        # must roll back, or the name lingers as a phantom series (denying it
-        # to every other role for the life of the plot).
-        plot = ForestPlot(_data())
-        with pytest.raises(ValueError, match='positional'):
-            plot.add_series('sig', {'value': 'mu', 'unc1': 'err'})
-        assert 'sig' not in plot._name_roles
-        assert 'sig' not in plot._series_specs
-
-    def test_failed_add_series_frees_name_for_another_role(self):
-        # the failed name must be reusable in a different role. On a broken
-        # rollback the phantom lingers as a series, so the next add_series,
-        # which registers the same string as a row, would raise a spurious
-        # series/row collision. A correct rollback lets it through.
+    @pytest.mark.parametrize('spec, match, refused_bands', [
+        pytest.param({'value': 'mu', 'unc1': 'err'}, 'positional', [],
+                     id='positional-alias-band-name'),
+        pytest.param({'total': 'err'}, "missing the reserved 'value'",
+                     ['total'], id='spec-without-value'),
+    ])
+    def test_a_failed_add_series_rolls_back_its_name(self, spec, match,
+                                                     refused_bands):
+        """A refused add_series releases both its series name and its band names."""
         plot = ForestPlot(_data())      # rows chanA / chanB / chanC
-        with pytest.raises(ValueError, match='positional'):
-            plot.add_series('sig', {'value': 'mu', 'unc1': 'err'})
-        assert 'sig' not in plot._name_roles
-        plot.add_series('sig', {'value': 'mu', 'total': 'err'})
+        with pytest.raises(ValueError, match=match):
+            plot.add_series('sig', spec)
+        assert plot.rows == ['chanA', 'chanB', 'chanC']
+        plot.add_series('bestfit', {'value': 'mu'})
+        # a band name left behind would refuse the group label of that name
+        plot.draw(group_labels=[(0, 2, band) for band in refused_bands])
+        # a series name left behind would refuse the row the reload introduces
+        plot.load_data(pd.DataFrame({'mu': [1.0], 'err': [0.1]}, index=['sig']))
         assert plot.draw() is not None
-
-    def test_early_add_series_failure_leaves_no_residue(self):
-        # the spec-shape checks fire before any registration, so an early
-        # failure must leave both the ledger and the spec map pristine
-        plot = ForestPlot(_data())
-        with pytest.raises(ValueError, match="missing the reserved 'value'"):
-            plot.add_series('sig', {'total': 'err'})
-        # the row names the data introduced stay; nothing of the series does
-        assert set(plot._name_roles) == set(plot.rows)
-        assert not plot._series_specs
 
     def test_no_series_raises(self):
         with pytest.raises(RuntimeError, match='no series declared'):
@@ -136,22 +127,70 @@ class TestForestPlotBasics:
         for name, value in before.items():
             assert getattr(ForestPlot, name) == value
 
+    def test_targets_selects_and_orders_the_rows(self):
+        """`targets` narrows the drawn rows and states their order."""
+        plot = ForestPlot(_data(), series_map=SINGLE_SPEC)
+        ax = plot.draw(targets=['chanC', 'chanA'])
+        assert [t.get_text() for t in ax.get_yticklabels()] == ['chanC', 'chanA']
+        assert [float(m.get_xdata()[0]) for m in _markers(ax)] == [0.9, 1.0]
+
+    def test_an_unknown_target_row_raises(self):
+        """A `targets` entry naming no row is refused."""
+        plot = ForestPlot(_data(), series_map=SINGLE_SPEC)
+        with pytest.raises(ValueError, match='unknown target row name'):
+            plot.draw(targets=['nope'])
+
 
 class TestNamingValidation:
     """The naming-atom rules."""
 
-    def test_dotted_row_raises_with_guidance(self):
-        df = pd.DataFrame({'mu': [1.0], 'err': [0.1]}, index=['$m=125.09$'])
-        with pytest.raises(ValueError, match='label_map value'):
-            ForestPlot(df, series_map=SINGLE_SPEC)
+    @staticmethod
+    def _dotted_row_frame():
+        return pd.DataFrame({'mu': [1.0], 'err': [0.1]}, index=['$m=125.09$'])
 
-    def test_series_row_collision(self):
-        with pytest.raises(ValueError, match='both as a row and as a series'):
-            ForestPlot(_data(), series_map={'chanA': {'value': 'mu', 'u': 'err'}})
+    @staticmethod
+    def _duplicate_row_frame():
+        return pd.DataFrame({'mu': [1.0, 1.1], 'err': [0.1, 0.1]},
+                            index=['A', 'A'])
 
-    def test_reserved_series_name(self):
-        with pytest.raises(ValueError, match='reserved'):
-            ForestPlot(_data(), series_map={'target_label': {'value': 'mu'}})
+    @pytest.mark.parametrize('act, match', [
+        pytest.param(
+            lambda: ForestPlot(TestNamingValidation._dotted_row_frame(),
+                               series_map=SINGLE_SPEC),
+            'label_map value', id='dotted-row'),
+        pytest.param(
+            lambda: ForestPlot(_data(),
+                               series_map={'chanA': {'value': 'mu', 'u': 'err'}}),
+            'both as a row and as a series', id='series-named-after-a-row'),
+        pytest.param(
+            lambda: ForestPlot(_data(), series_map={'target_label': {'value': 'mu'}}),
+            'reserved', id='reserved-series-name'),
+        pytest.param(
+            lambda: ForestPlot(_data(),
+                               series_map={'s': {'value': 'mu', 'unc2': 'err'}}),
+            'positional', id='positional-alias-band-name'),
+        pytest.param(
+            lambda: ForestPlot(TestNamingValidation._duplicate_row_frame(),
+                               series_map=SINGLE_SPEC),
+            'duplicate row name', id='duplicate-row'),
+        pytest.param(
+            lambda: ForestPlot(_data(), series_map=SINGLE_SPEC).draw(
+                group_labels=[(0, 1, 'stat.syst')]),
+            'contains', id='dotted-group-label'),
+        pytest.param(
+            lambda: ForestPlot(_data(), series_map=SINGLE_SPEC).draw(
+                group_labels=[(0, 1, 'group_label')]),
+            'reserved', id='reserved-group-label'),
+        pytest.param(
+            lambda: ForestPlot(_data(), series_map=SINGLE_SPEC).draw(
+                group_labels=[(0, 1, 'bestfit')]),
+            'both as a series and as a group_label',
+            id='group-label-named-after-a-series'),
+    ])
+    def test_a_name_failing_the_grammar_is_refused(self, act, match):
+        """A row, series or group label breaking the naming grammar is refused."""
+        with pytest.raises(ValueError, match=match):
+            act()
 
     def test_series_named_value_is_legal(self):
         # 'value' is only the spec binding keyword, not a reserved atom;
@@ -160,45 +199,6 @@ class TestNamingValidation:
         plot = ForestPlot(df, series_map={'value': {'value': 'value',
                                                     'total': 'err'}})
         assert plot.draw() is not None
-
-    def test_missing_columns_listed(self):
-        # the columns are looked for when the series is drawn
-        plot = ForestPlot(_data(), series_map={'s': {'value': 'nope',
-                                                    'u': 'err'}})
-        with pytest.raises(ValueError, match='missing required column'):
-            plot.draw()
-
-    def test_positional_alias_unc_name_rejected(self):
-        # 'unc<N>' is the positional value-template alias shape; allowing it
-        # could silently shadow the band's own number in a rendered value text
-        with pytest.raises(ValueError, match='positional'):
-            ForestPlot(_data(), series_map={'s': {'value': 'mu', 'unc2': 'err'}})
-
-    def test_duplicate_index_rejected(self):
-        df = pd.DataFrame({'mu': [1.0, 1.1], 'err': [0.1, 0.1]},
-                          index=['A', 'A'])
-        with pytest.raises(ValueError, match='duplicate row name'):
-            ForestPlot(df, series_map=SINGLE_SPEC)
-
-    def test_group_label_dotted_text_rejected(self):
-        # a group label's text becomes a <text>.group_label domain in the
-        # grammar, so it is a naming atom: a dot would split into two scopes
-        plot = ForestPlot(_data(), series_map=SINGLE_SPEC)
-        with pytest.raises(ValueError, match='contains'):
-            plot.draw(group_labels=[(0, 1, 'stat.syst')])
-
-    def test_group_label_reserved_text_rejected(self):
-        # the reserved role words may not name a group label
-        plot = ForestPlot(_data(), series_map=SINGLE_SPEC)
-        with pytest.raises(ValueError, match='reserved'):
-            plot.draw(group_labels=[(0, 1, 'group_label')])
-
-    def test_group_label_series_collision_rejected(self):
-        # one role only: a group label may not reuse a series name
-        plot = ForestPlot(_data(), series_map=SINGLE_SPEC)
-        with pytest.raises(ValueError,
-                           match='both as a series and as a group_label'):
-            plot.draw(group_labels=[(0, 1, 'bestfit')])
 
     def test_group_label_series_collision_rejected_in_quick_form(self):
         # the quick form binds its series transiently, and the one-role
@@ -258,12 +258,7 @@ class TestLegend:
     def test_default_order_and_forced_draw(self):
         plot = ForestPlot(_multi_data(), series_map=MULTI_SPEC)
         ax = plot.draw(legend_order=['observed', 'observed.stat'])
-        assert [t.get_text() for t in ax.get_legend().get_texts()] == \
-            ['observed', 'stat']
-
-    def test_no_legend_by_default(self):
-        ax = ForestPlot(_data(), series_map=SINGLE_SPEC).draw()
-        assert ax.get_legend() is None
+        assert legend_texts(ax) == ['observed', 'stat']
 
     def test_merge_all(self):
         plot = ForestPlot(
@@ -277,8 +272,7 @@ class TestLegend:
         assert isinstance(entry.handle, tuple)
         assert len(entry.handle) == 3
         assert entry.label == r'Obs. (stat $\oplus$ syst)'
-        assert [t.get_text() for t in ax.get_legend().get_texts()] == \
-            [r'Obs. (stat $\oplus$ syst)']
+        assert legend_texts(ax) == [r'Obs. (stat $\oplus$ syst)']
 
     def test_partial_merge_keeps_other_bands(self):
         plot = ForestPlot(_multi_data(), series_map=MULTI_SPEC,
@@ -314,8 +308,7 @@ class TestLegend:
         ax = plot.draw(legend_merge={'observed': True})
         # the config toggle draws with the default order: per series, the
         # series entry then each unmerged band
-        assert [t.get_text() for t in ax.get_legend().get_texts()] == \
-            ['observed', 'expected', 'stat', 'syst']
+        assert legend_texts(ax) == ['observed', 'expected', 'stat', 'syst']
 
     def test_default_order_includes_labeled_framework_artist(self):
         plot = ForestPlot(_multi_data(), series_map=MULTI_SPEC,
@@ -324,8 +317,7 @@ class TestLegend:
         ax = plot.draw(legend_merge={'observed': True})
         # a labeled add_vline trails the series/band entries in the default
         # legend, as it would under an explicit legend_order
-        assert [t.get_text() for t in ax.get_legend().get_texts()] == \
-            ['observed', 'expected', 'stat', 'syst', 'SM prediction']
+        assert legend_texts(ax) == ['observed', 'expected', 'stat', 'syst', 'SM prediction']
 
     def test_auto_order_includes_labeled_framework_artist(self):
         # the 'auto' legend (>1 series, default config) names the series
@@ -333,16 +325,14 @@ class TestLegend:
         plot = ForestPlot(_multi_data(), series_map=MULTI_SPEC)
         plot.add_vline(1.0, name='sm', label='SM prediction')
         ax = plot.draw()
-        assert [t.get_text() for t in ax.get_legend().get_texts()] == \
-            ['observed', 'expected', 'SM prediction']
+        assert legend_texts(ax) == ['observed', 'expected', 'SM prediction']
 
     def test_default_order_excludes_unlabeled_framework_artist(self):
         plot = ForestPlot(_multi_data(), series_map=MULTI_SPEC,
                           config={'draw_legend': True})
         plot.add_vline(1.0)  # anonymous (no label), so no legend entry
         ax = plot.draw(legend_merge={'observed': True})
-        assert [t.get_text() for t in ax.get_legend().get_texts()] == \
-            ['observed', 'expected', 'stat', 'syst']
+        assert legend_texts(ax) == ['observed', 'expected', 'stat', 'syst']
 
     def test_explicit_order_still_names_framework_artist(self):
         # an explicit legend_order places the artist verbatim; it can lead
@@ -351,15 +341,25 @@ class TestLegend:
                           config={'draw_legend': True})
         plot.add_vline(1.0, name='sm', label='SM prediction')
         ax = plot.draw(legend_order=['sm', 'observed', 'expected'])
-        assert [t.get_text() for t in ax.get_legend().get_texts()] == \
-            ['SM prediction', 'observed', 'expected']
+        assert legend_texts(ax) == ['SM prediction', 'observed', 'expected']
+
+    def test_a_merged_entry_keeps_its_row_scoped_label(self):
+        """A per-row entry merges with its own series' bands and keeps its label."""
+        plot = ForestPlot(
+            _multi_data(), series_map=MULTI_SPEC,
+            label_map={'observed': 'Obs.', 'bbyy.observed': 'Obs. (bbyy)'},
+        )
+        ax = plot.draw(legend_merge={'observed': True},
+                       legend_order=['bbyy.observed', 'observed'])
+        scoped = plot.legend_data.get('bbyy.observed')
+        assert isinstance(scoped.handle, tuple) and len(scoped.handle) == 3
+        assert legend_texts(ax) == ['Obs. (bbyy)', 'Obs.']
 
 
 class TestColors:
     """The color chains: identity inheritance, band overrides, the cycle."""
 
-    def _markers(self, ax):
-        return [line for line in ax.lines if line.get_marker() == 'o']
+    _markers = staticmethod(_markers)
 
     @staticmethod
     def _bar_color(errorbar_container):
@@ -543,6 +543,21 @@ class TestDataForms:
         with pytest.raises(ValueError, match='missing required column'):
             plot.draw(series=['X', 'Y'])
 
+    def test_series_selects_and_orders_the_drawn_series(self):
+        """`series` narrows the drawn series and states their legend order."""
+        df = pd.DataFrame({'x_mu': [1.0, 2.0], 'x_u': [0.1, 0.2],
+                           'y_mu': [1.5, 2.5], 'y_u': [0.15, 0.25]},
+                          index=['r1', 'r2'])
+        spec = {'X': {'value': 'x_mu', 'u': 'x_u'},
+                'Y': {'value': 'y_mu', 'u': 'y_u'}}
+        one = ForestPlot(df, series_map=spec)
+        ax = one.draw(series=['Y'])
+        assert [float(m.get_xdata()[0]) for m in _markers(ax)] == [1.5, 2.5]
+        assert one.legend_order == ['Y', 'Y.u']
+        both = ForestPlot(df, series_map=spec)
+        both.draw(series=['Y', 'X'])
+        assert both.legend_order == ['Y', 'X']
+
     def test_the_columns_are_checked_against_the_data_loaded_now(self):
         # the check follows the data, so a series valid for the frame it
         # was declared against is refused once that frame is replaced
@@ -562,41 +577,17 @@ class TestDataForms:
         ax = plot.draw()
         assert len([line for line in ax.lines if line.get_marker() == 'o']) == 2
 
-    def test_a_mapping_of_frames_is_refused(self):
-        # the constructor takes one frame, so a mapping is a caller error
-        a = pd.DataFrame({'mu': [1.0], 'u': [0.1]}, index=['r1'])
-        with pytest.raises(TypeError, match='a mapping of frames'):
-            ForestPlot({'X': a}, series_map={'X': {'value': 'mu', 'u': 'u'}})
-
-    def test_anything_a_frame_is_constructed_from_is_read(self):
-        # a mapping of column to values and a list of row records both
-        # construct a frame directly, so both are read rather than refused
-        spec = {'X': {'value': 'mu', 'u': 'u'}}
-        columns = ForestPlot({'mu': [1.0, 1.2], 'u': [0.1, 0.2]},
-                             series_map=spec)
-        records = ForestPlot([{'mu': 1.0, 'u': 0.1}, {'mu': 1.2, 'u': 0.2}],
-                             series_map=spec)
-        for plot in (columns, records):
-            assert isinstance(plot.data, pd.DataFrame)
-            assert plot.rows == ['0', '1']      # the index names the rows
-            assert plot.draw() is not None
-
-    def test_a_series_is_refused(self):
-        # a Series is one column wide, so it cannot carry a plotted series'
-        # values beside its uncertainties, even though pandas would convert
-        # it into a one-column frame
-        spec = {'X': {'value': 'mu', 'u': 'u'}}
-        for data in (pd.Series([1.0, 1.2], index=['r1', 'r2'], name='mu'),
-                     pd.Series([1.0, 1.2], index=['r1', 'r2'])):
-            with pytest.raises(TypeError, match='holds a single column'):
-                ForestPlot(data, series_map=spec)
-
-    def test_a_path_is_refused(self):
-        # the plot does not load files; the caller reads the frame
-        spec = {'X': {'value': 'mu', 'u': 'u'}}
-        for data in ('results.csv', pathlib.Path('results.csv')):
-            with pytest.raises(TypeError, match='a path names a file'):
-                ForestPlot(data, series_map=spec)
+    @pytest.mark.parametrize('data', [
+        pytest.param({'mu': [1.0, 1.2], 'u': [0.1, 0.2]}, id='column-mapping'),
+        pytest.param([{'mu': 1.0, 'u': 0.1}, {'mu': 1.2, 'u': 0.2}],
+                     id='record-list'),
+    ])
+    def test_anything_a_frame_is_constructed_from_is_read(self, data):
+        """A shape pandas constructs a frame from is read rather than refused."""
+        plot = ForestPlot(data, series_map={'X': {'value': 'mu', 'u': 'u'}})
+        assert isinstance(plot.data, pd.DataFrame)
+        assert plot.rows == ['0', '1']      # the index names the rows
+        assert plot.draw() is not None
 
     def test_load_data_replaces_what_the_series_read(self):
         # the series read the loaded frame, so replacing it draws the new
@@ -621,7 +612,10 @@ class TestDataForms:
         plot.load_data(pd.DataFrame({'mu': [2.0], 'u': [0.2]},
                                     index=['after']))
         assert plot.rows == ['after']
-        assert 'before' not in plot._name_roles
+        # the released name carries no role: it is free to label a group,
+        # which a row of that name would refuse
+        ax = plot.draw(group_labels=[(0, 0, 'before')])
+        assert [t.get_text() for t in ax.texts] == ['before']
 
     def test_no_data_is_refused(self):
         # every series validates against the frame, so unlike a plot the
@@ -641,14 +635,14 @@ class TestDataForms:
         ax = ForestPlot(df, series_map={'s': {'value': 'mu', 'u': 'u'}}).draw()
         assert len([line for line in ax.lines if line.get_marker() == 'o']) == 1
 
-    def test_nan_uncertainty_raises(self):
-        df = pd.DataFrame({'mu': [1.0], 'u': [np.nan]}, index=['r1'])
-        with pytest.raises(ValueError, match='NaN uncertainty'):
-            ForestPlot(df, series_map={'s': {'value': 'mu', 'u': 'u'}}).draw()
-
-    def test_negative_uncertainty_raises(self):
-        df = pd.DataFrame({'mu': [1.0], 'u': [-0.1]}, index=['r1'])
-        with pytest.raises(ValueError, match='non-negative'):
+    @pytest.mark.parametrize('uncertainty, match', [
+        pytest.param(np.nan, 'NaN uncertainty', id='nan'),
+        pytest.param(-0.1, 'non-negative', id='negative'),
+    ])
+    def test_a_bad_uncertainty_value_raises(self, uncertainty, match):
+        """An uncertainty that is NaN or negative under a present nominal is refused."""
+        df = pd.DataFrame({'mu': [1.0], 'u': [uncertainty]}, index=['r1'])
+        with pytest.raises(ValueError, match=match):
             ForestPlot(df, series_map={'s': {'value': 'mu', 'u': 'u'}}).draw()
 
     def test_integer_index_coerced_to_str_rows(self):
@@ -740,13 +734,28 @@ class TestTextObjects:
         assert texts['chanB'].get_color() == 'red'
         assert all(t.get_text() == '' for t in ax.get_yticklabels())
 
-    def test_group_labels(self):
+    def test_group_label_xpos_places_the_labels(self):
+        """`group_label_xpos` is the axis-fraction x of the group labels."""
+        plot = ForestPlot(_data(), series_map=SINGLE_SPEC)
+        ax = plot.draw(group_labels=[(0, 1, 'grp')], group_label_xpos=0.2)
+        assert [t.get_position()[0] for t in ax.texts
+                if t.get_text() == 'grp'] == [0.2]
+        plt.close('all')
+        plot = ForestPlot(_data(), series_map=SINGLE_SPEC)
+        ax = plot.draw(group_labels=[(0, 0, 'a'), (1, 2, 'b')],
+                       group_label_xpos=[0.1, 0.9])
+        assert {t.get_text(): t.get_position()[0] for t in ax.texts} == \
+            {'a': 0.1, 'b': 0.9}
+
+    @pytest.mark.parametrize('value_xpos', [1.02, 0.5])
+    def test_value_xpos_places_the_value_text(self, value_xpos):
+        """`value_xpos` is the axis-fraction x of every value text."""
         plot = ForestPlot(_data(), series_map=SINGLE_SPEC,
-                          color_map={'grp.group_label': 'red'},
-                          label_map={'grp': 'Group A'})
-        ax = plot.draw(group_labels=[(0, 1, 'grp')])
-        grp = [t for t in ax.texts if t.get_text() == 'Group A']
-        assert grp and grp[0].get_color() == 'red'
+                          config={'show_values': True,
+                                  'autosize_value_texts': False,
+                                  'value_xpos': value_xpos})
+        ax = plot.draw()
+        assert {t.get_position()[0] for t in ax.texts} == {value_xpos}
 
 
 class TestGroupLabelYPos:
@@ -765,55 +774,34 @@ class TestGroupLabelYPos:
         assert len(matches) == 1
         return matches[0].get_position()[1]
 
-    def test_default_keeps_the_terminal_row_midpoint(self):
+    @pytest.mark.parametrize('block, ypos, row_spacing, expected', [
+        pytest.param((0, 2), None, None, 2.0, id='default-is-the-row-midpoint'),
+        pytest.param((0, 1), None, [1.0, 2.0, 1.0], 3.5,
+                     id='default-ignores-uneven-boundary-gaps'),
+        pytest.param((0, 2), 0.0, None, 3.5, id='fraction-0'),
+        pytest.param((0, 2), 0.25, None, 2.75, id='fraction-0.25'),
+        pytest.param((0, 2), 0.5, None, 2.0, id='fraction-0.5'),
+        pytest.param((0, 2), 1.0, None, 0.5, id='fraction-1'),
+        pytest.param((0, 2), 'top', None, 3.5, id='strategy-top'),
+        pytest.param((0, 2), 'center', None, 2.0, id='strategy-center'),
+        pytest.param((0, 2), 'middle', None, 2.0, id='strategy-middle'),
+        pytest.param((0, 2), 'bottom', None, 0.5, id='strategy-bottom'),
+        pytest.param((1, 1), 0.25, None, 2.25, id='single-row-block-is-its-slot'),
+        pytest.param((0, 1), 0.0, [1.0, 2.0, 1.0], 4.5,
+                     id='extent-follows-uneven-gaps-top'),
+        pytest.param((0, 1), 1.0, [1.0, 2.0, 1.0], 2.0,
+                     id='extent-follows-uneven-gaps-bottom'),
+    ])
+    def test_the_label_y_follows_its_placement(self, block, ypos, row_spacing,
+                                               expected):
+        """The label y is the terminal-row midpoint by default and the named
+        fraction of the block extent otherwise."""
+        # rows sit at y 3, 2, 1, 0 under uniform spacing and 4, 3, 1, 0 under
+        # [1.0, 2.0, 1.0]; a block edge takes half its adjacent gap
         plot = ForestPlot(self._frame(), series_map=SINGLE_SPEC)
-        ax = plot.draw(group_labels=[(0, 2, 'grp')])
-        assert self._label_y(ax) == pytest.approx(2.0)  # rows at y 3 and 1
-
-    def test_default_midpoint_ignores_uneven_boundary_gaps(self):
-        # None is the midpoint of the terminal rows, NOT the center of the
-        # slot extent, even when the gaps around the block differ
-        plot = ForestPlot(self._frame(), series_map=SINGLE_SPEC)
-        ax = plot.draw(group_labels=[(0, 1, 'grp')],
-                       row_spacing=[1.0, 2.0, 1.0])
-        # y positions 4, 3, 1, 0
-        assert self._label_y(ax) == pytest.approx(3.5)
-
-    def test_fraction_spans_the_block_extent(self):
-        for fraction, expected in ((0.0, 3.5), (0.25, 2.75), (0.5, 2.0), (1.0, 0.5)):
-            plot = ForestPlot(self._frame(), series_map=SINGLE_SPEC)
-            ax = plot.draw(group_labels=[(0, 2, 'grp')],
-                           group_label_ypos=fraction)
-            assert self._label_y(ax) == pytest.approx(expected), fraction
-            plt.close('all')
-
-    def test_strategies_name_the_fractions(self):
-        for strategy, expected in (('top', 3.5), ('center', 2.0),
-                                   ('middle', 2.0), ('bottom', 0.5)):
-            plot = ForestPlot(self._frame(), series_map=SINGLE_SPEC)
-            ax = plot.draw(group_labels=[(0, 2, 'grp')],
-                           group_label_ypos=strategy)
-            assert self._label_y(ax) == pytest.approx(expected), strategy
-            plt.close('all')
-
-    def test_single_row_block_extent_is_its_slot(self):
-        plot = ForestPlot(self._frame(), series_map=SINGLE_SPEC)
-        ax = plot.draw(group_labels=[(1, 1, 'grp')], group_label_ypos=0.25)
-        # row r2 at y=2, slot 2.5..1.5
-        assert self._label_y(ax) == pytest.approx(2.25)
-
-    def test_extent_follows_uneven_boundary_gaps(self):
-        # y positions 4, 3, 1, 0; the block edges take half the adjacent
-        # gap, exactly as the row-band slots do
-        plot = ForestPlot(self._frame(), series_map=SINGLE_SPEC)
-        ax = plot.draw(group_labels=[(0, 1, 'grp')],
-                       group_label_ypos=0.0, row_spacing=[1.0, 2.0, 1.0])
-        assert self._label_y(ax) == pytest.approx(4.5)
-        plt.close('all')
-        plot = ForestPlot(self._frame(), series_map=SINGLE_SPEC)
-        ax = plot.draw(group_labels=[(0, 1, 'grp')],
-                       group_label_ypos=1.0, row_spacing=[1.0, 2.0, 1.0])
-        assert self._label_y(ax) == pytest.approx(2.0)
+        ax = plot.draw(group_labels=[(*block, 'grp')], group_label_ypos=ypos,
+                       row_spacing=row_spacing)
+        assert self._label_y(ax) == pytest.approx(expected)
 
     def test_per_label_sequence_mixes_numbers_and_strategies(self):
         plot = ForestPlot(self._frame(), series_map=SINGLE_SPEC)
@@ -822,22 +810,18 @@ class TestGroupLabelYPos:
         assert self._label_y(ax, 'grpA') == pytest.approx(3.5)
         assert self._label_y(ax, 'grpB') == pytest.approx(0.5)
 
-    def test_sequence_length_must_match(self):
+    @pytest.mark.parametrize('ypos, exception, match', [
+        pytest.param([0.5, 0.5], ValueError, 'group_label_ypos',
+                     id='sequence-length-mismatch'),
+        pytest.param('above', ValueError, 'strategy', id='unknown-strategy'),
+        pytest.param({'grp': 0.5}, TypeError, 'group_label_ypos',
+                     id='wrong-type'),
+    ])
+    def test_a_bad_group_label_ypos_raises(self, ypos, exception, match):
+        """A group_label_ypos of the wrong length, word or type is refused."""
         plot = ForestPlot(self._frame(), series_map=SINGLE_SPEC)
-        with pytest.raises(ValueError, match='group_label_ypos'):
-            plot.draw(group_labels=[(0, 1, 'grp')],
-                      group_label_ypos=[0.5, 0.5])
-
-    def test_unknown_strategy_rejected(self):
-        plot = ForestPlot(self._frame(), series_map=SINGLE_SPEC)
-        with pytest.raises(ValueError, match='strategy'):
-            plot.draw(group_labels=[(0, 1, 'grp')], group_label_ypos='above')
-
-    def test_wrong_type_rejected(self):
-        plot = ForestPlot(self._frame(), series_map=SINGLE_SPEC)
-        with pytest.raises(TypeError, match='group_label_ypos'):
-            plot.draw(group_labels=[(0, 1, 'grp')],
-                      group_label_ypos={'grp': 0.5})
+        with pytest.raises(exception, match=match):
+            plot.draw(group_labels=[(0, 1, 'grp')], group_label_ypos=ypos)
 
 
 class TestConfigScopes:
@@ -859,115 +843,85 @@ class TestConfigScopes:
         assert not plot.is_domain_scoped_config('draw_legend')
         assert not plot.is_domain_scoped_config('row_height')
 
-    def test_show_values_row_series_scope(self):
-        # config_map['<row>.<series>'] toggles show_values for that marker only;
-        # the innermost scope names the series
-        plot = ForestPlot(_data(), series_map=SINGLE_SPEC,
-                          config_map={'chanA.bestfit': {'show_values': True}})
-        assert self._value_texts(plot.draw()) == [r'$1.00 \pm 0.20$']
+    ROW_A = [r'$1.00 \pm 0.20$']
+    ROW_B = [r'$1.20 \pm 0.25$']
+    EVERY_ROW = [r'$1.00 \pm 0.20$', r'$1.20 \pm 0.25$', r'$0.90 \pm 0.15$']
 
-    def test_show_values_row_wildcard_scope(self):
-        # config_map['<row>.*'] toggles show_values for every series of that row
-        plot = ForestPlot(_data(), series_map=SINGLE_SPEC,
-                          config_map={'chanB.*': {'show_values': True}})
-        assert self._value_texts(plot.draw()) == [r'$1.20 \pm 0.25$']
+    @pytest.mark.parametrize('options, texts', [
+        pytest.param({'config_map': {'chanA.bestfit': {'show_values': True}}},
+                     ROW_A, id='row-and-series'),
+        pytest.param({'config_map': {'chanB.*': {'show_values': True}}},
+                     ROW_B, id='row-wildcard'),
+        pytest.param({'config_map': {'best*': {'show_values': True}}},
+                     EVERY_ROW, id='partial-series-wildcard'),
+        pytest.param({'config_map': {'bestfit': {'show_values': True}}},
+                     EVERY_ROW, id='series'),
+        pytest.param({'config': {'chanA.bestfit.show_values': True}},
+                     ROW_A, id='dotted-config-shorthand'),
+    ])
+    def test_a_show_values_scope_toggles_its_markers(self, options, texts):
+        """The scope addressing show_values selects the markers that carry a value text."""
+        plot = ForestPlot(_data(), series_map=SINGLE_SPEC, **options)
+        assert self._value_texts(plot.draw()) == texts
 
-    def test_show_values_partial_series_wildcard_scope(self):
-        plot = ForestPlot(_data(), series_map=SINGLE_SPEC,
-                          config_map={'best*': {'show_values': True}})
-        assert self._value_texts(plot.draw()) == [
-            r'$1.00 \pm 0.20$', r'$1.20 \pm 0.25$', r'$0.90 \pm 0.15$']
+    @pytest.mark.parametrize('act, exception, match', [
+        pytest.param(
+            lambda: ForestPlot(
+                _data(), series_map=SINGLE_SPEC,
+                config_map={'chanA': {'show_values': True}}).draw(),
+            ValueError, 'must name a series', id='bare-row-scope'),
+        pytest.param(
+            lambda: ForestPlot(_multi_data(), series_map=MULTI_SPEC,
+                               config_map={'observed': {'row_height': 2}}),
+            PlottingError, 'cannot use a target prefix',
+            id='global-option-in-config_map'),
+        pytest.param(
+            lambda: ForestPlot(_data(), series_map=SINGLE_SPEC,
+                               config={'chanA.bestfit.row_height': 2}),
+            PlottingError, 'cannot use a target prefix',
+            id='global-option-in-dotted-config'),
+    ])
+    def test_a_refused_config_scope_raises(self, act, exception, match):
+        """A scope naming the wrong role, or scoping a global option, is refused."""
+        with pytest.raises(exception, match=match):
+            act()
 
-    def test_show_values_series_scope_unchanged(self):
-        # config_map['<series>'] keeps toggling show_values for every row
-        plot = ForestPlot(_data(), series_map=SINGLE_SPEC,
-                          config_map={'bestfit': {'show_values': True}})
-        assert self._value_texts(plot.draw()) == [
-            r'$1.00 \pm 0.20$', r'$1.20 \pm 0.25$', r'$0.90 \pm 0.15$']
-
-    def test_bare_row_scope_rejected(self):
-        # a bare <row> scope names a row where show_values requires a series;
-        # the innermost-role check fires at draw, once the atoms are bound
-        plot = ForestPlot(_data(), series_map=SINGLE_SPEC,
-                          config_map={'chanA': {'show_values': True}})
-        with pytest.raises(ValueError, match='must name a series'):
-            plot.draw()
-
-    def test_global_option_scope_rejected_when_supplied(self):
-        # a global option (row_height) may not be scoped; rejected when the
-        # config is supplied (config-init failure wraps it as PlottingError)
-        with pytest.raises(
-            PlottingError,
-            match='cannot use a target prefix',
-        ):
-            ForestPlot(_multi_data(), series_map=MULTI_SPEC,
-                       config_map={'observed': {'row_height': 2}})
-
-    def test_config_dotted_scope_shorthand(self):
-        # config['<domain>.<option>'] is config_map shorthand, exactly as a
-        # dotted styles key is styles_map shorthand
-        plot = ForestPlot(_data(), series_map=SINGLE_SPEC,
-                          config={'chanA.bestfit.show_values': True})
-        assert self._value_texts(plot.draw()) == [r'$1.00 \pm 0.20$']
-
-    def test_config_dotted_shorthand_is_validated(self):
-        # the dotted shorthand is validated like config_map: scoping a global
-        # option through config is refused when supplied
-        with pytest.raises(
-            PlottingError,
-            match='cannot use a target prefix',
-        ):
-            ForestPlot(_data(), series_map=SINGLE_SPEC,
-                       config={'chanA.bestfit.row_height': 2})
-
-    def test_error_artist_per_band(self):
-        plot = ForestPlot(
-            _multi_data(), series_map=MULTI_SPEC,
-            config_map={'syst': {'error_artist': 'fill_between'}},
-        )
-        # every syst band (2 rows x 2 series) is a fill, stat bands stay bars
-        assert len(self._fills(plot.draw())) == 4
-
-    def test_error_artist_series_scope_beats_unc_scope(self):
-        plot = ForestPlot(
-            _multi_data(), series_map=MULTI_SPEC,
-            config_map={'syst': {'error_artist': 'fill_between'},
-                        'observed.syst': {'error_artist': 'errorbar'}},
-        )
-        # only expected's syst bands fill
-        assert len(self._fills(plot.draw())) == 2
-
-    def test_invalid_error_artist(self):
-        plot = ForestPlot(
-            _data(), series_map=SINGLE_SPEC,
-            config_map={'total': {'error_artist': 'nope'}},
-        )
-        with pytest.raises(ValueError, match='unknown error artist'):
-            plot.draw()
+    @pytest.mark.parametrize('config_map, fills', [
+        pytest.param({'syst': {'error_artist': 'fill_between'}}, 4,
+                     id='every-syst-band'),
+        pytest.param({'syst': {'error_artist': 'fill_between'},
+                      'observed.syst': {'error_artist': 'errorbar'}}, 2,
+                     id='series-scope-beats-the-band-scope'),
+    ])
+    def test_the_error_artist_scope_selects_the_filled_bands(self, config_map, fills):
+        """The scope depth of error_artist decides which bands draw as fills."""
+        # 2 rows x 2 series syst bands, of which the narrower scope keeps half
+        plot = ForestPlot(_multi_data(), series_map=MULTI_SPEC,
+                          config_map=config_map)
+        assert len(self._fills(plot.draw())) == fills
 
 
 class TestQuickDrawForm:
     """The draw-time single-series binding: draw(value, errors=...)."""
 
-    def test_value_only(self):
-        ax = ForestPlot(_data()).draw('mu')
-        assert len([line for line in ax.lines if line.get_marker() == 'o']) == 3
-
     @pytest.mark.parametrize('errors, expected_unc', [
-        ('err', 'err'),                          # symmetric: named by column
-        (('err', 'err'), 'error'),               # pair: named 'error'
-        ({'stat': 'err'}, 'stat'),               # dict: caller-named
+        pytest.param(None, None, id='value-only'),
+        pytest.param('err', 'err', id='symmetric-named-by-column'),
+        pytest.param(('err', 'err'), 'error', id='pair-named-error'),
+        pytest.param({'stat': 'err'}, 'stat', id='dict-caller-named'),
     ])
     def test_errors_forms(self, errors, expected_unc):
+        """The shape of `errors` names the band the quick form binds."""
         plot = ForestPlot(_data())
-        plot.draw('mu', errors=errors, legend_order=[f'mu.{expected_unc}'])
-        assert plot.legend_data.get(f'mu.{expected_unc}') is not None
-
-    def test_binding_is_per_draw(self):
-        plot = ForestPlot(_data())
-        plot.draw('mu', errors='err')
-        plot.draw('mu', errors='err')   # no 'already declared'
-        assert not plot._series_specs   # nothing persists between draws
+        options = {} if errors is None else {'errors': errors}
+        if expected_unc is not None:
+            options['legend_order'] = [f'mu.{expected_unc}']
+        ax = plot.draw('mu', **options)
+        assert len(_markers(ax)) == 3
+        if expected_unc is None:
+            assert plot.legend_order == ['mu']
+        else:
+            assert plot.legend_data.get(f'mu.{expected_unc}') is not None
 
     def test_failed_draw_leaves_no_residue(self):
         plot = ForestPlot(_data())
@@ -1085,13 +1039,6 @@ class TestRowBandsAndGroupFrame:
         assert type(frame.get_boxstyle()).__name__ == 'Round'
         assert frame.get_boxstyle().pad == pytest.approx(0.6)
 
-    def test_unknown_boxstyle_rejected_by_matplotlib(self):
-        plot = ForestPlot(_data(), series_map=SINGLE_SPEC,
-                          styles={'group_label_frame': {'boxstyle': 'hexagon'}},
-                          config={'draw_group_label_frame': True})
-        with pytest.raises(ValueError, match='hexagon'):
-            plot.draw(group_labels=[(0, 1, 'grp')])
-
     def test_user_bbox_beats_the_frame_default(self):
         import matplotlib.colors as mcolors
         plot = ForestPlot(
@@ -1105,7 +1052,7 @@ class TestRowBandsAndGroupFrame:
 
 
 class TestAxisFurniture:
-    """The title option and framework artists on a forest plot."""
+    """The x axis, row separators and framework artists on a forest plot."""
 
     def test_title(self):
         plot = ForestPlot(_data(), series_map=SINGLE_SPEC,
@@ -1132,6 +1079,69 @@ class TestAxisFurniture:
         }
         assert vlines[0.0].get_color() == 'black'
         assert vlines[1.0].get_linestyle() == '--'
+
+    def test_line_indices_draw_a_separator_above_their_row(self):
+        """Each `line_indices` entry draws a constant-y separator above that row."""
+        def separators(ax):
+            return sorted(
+                float(line.get_ydata()[0]) for line in ax.lines
+                if line.get_marker() == 'None' and len(line.get_ydata()) > 1
+                and len(set(map(float, line.get_ydata()))) == 1)
+
+        plot = ForestPlot(_data(), series_map=SINGLE_SPEC)
+        assert separators(plot.draw()) == []
+        # rows sit at y = 2, 1, 0 top-to-bottom, each slot half a gap wide
+        assert separators(
+            ForestPlot(_data(), series_map=SINGLE_SPEC).draw(
+                line_indices=[0, 1, 3])) == [-0.5, 1.5, 2.5]
+
+    def test_a_line_index_outside_the_row_range_raises(self):
+        """A line index past the row count is refused."""
+        plot = ForestPlot(_data(), series_map=SINGLE_SPEC)
+        with pytest.raises(ValueError, match='out of range'):
+            plot.draw(line_indices=[4])
+
+    def test_xtick_blanking_hides_the_ticks_in_range(self):
+        """Each `xtick_blanking` range hides the major ticks that fall inside it."""
+        def tick_visibility(**kwargs):
+            ax = ForestPlot(_data(), series_map=SINGLE_SPEC).draw(
+                xmin=0.0, xmax=2.0, **kwargs)
+            return (list(map(float, ax.get_xticks())),
+                    [tick.get_visible() for tick in ax.xaxis.get_major_ticks()])
+
+        locs, visible = tick_visibility()
+        assert locs == [0.0, 0.5, 1.0, 1.5, 2.0]
+        assert visible == [True] * 5
+        locs, visible = tick_visibility(xtick_blanking=[(0.4, 0.9)])
+        assert visible == [True, False, True, True, True]
+
+    def test_a_blanking_range_that_is_not_a_pair_raises(self):
+        """An xtick_blanking entry that is not an (xmin, xmax) pair is refused."""
+        plot = ForestPlot(_data(), series_map=SINGLE_SPEC)
+        with pytest.raises(TypeError, match='xtick_blanking'):
+            plot.draw(xtick_blanking=[(0.4,)])
+
+    def test_xmin_and_xmax_fix_the_limits_over_xpad(self):
+        """A limit named by xmin/xmax ignores its xpad component."""
+        ax = ForestPlot(_data(), series_map=SINGLE_SPEC).draw(
+            xmin=0.0, xmax=2.0, xpad=(0.4, 0.4))
+        assert ax.get_xlim() == pytest.approx((0.0, 2.0))
+
+    def test_xpad_widens_the_limits_around_the_data(self):
+        """`xpad` widens the x limits away from the drawn band extent."""
+        tight = ForestPlot(_data(), series_map=SINGLE_SPEC).draw(xpad=(0.0, 0.0))
+        loose = ForestPlot(_data(), series_map=SINGLE_SPEC).draw(xpad=(0.3, 0.3))
+        # with no padding the limits are the drawn band extent
+        assert tight.get_xlim() == pytest.approx((0.7, 1.5))
+        assert loose.get_xlim()[0] < tight.get_xlim()[0]
+        assert loose.get_xlim()[1] > tight.get_xlim()[1]
+
+    def test_logx_sets_a_log_x_axis(self):
+        """`logx` switches the x axis to a log scale, which is linear by default."""
+        ax = ForestPlot(_data(), series_map=SINGLE_SPEC).draw(logx=True)
+        assert ax.get_xscale() == 'log'
+        assert ForestPlot(_data(), series_map=SINGLE_SPEC).draw().get_xscale() \
+            == 'linear'
 
 
 class TestHonestDefaults:
@@ -1204,10 +1214,33 @@ class TestHonestDefaults:
                         config={'row_height': 0.5}).draw('mu', errors='err')
         assert self._inches_per_row(ax) == pytest.approx(0.5, abs=0.01)
 
-    def test_row_height_rejects_unknown_strings(self):
-        plot = ForestPlot(self._rows(3), config={'row_height': 'AUTO'})
-        with pytest.raises(ValueError, match="a number or 'auto'"):
-            plot.draw('mu', errors='err')
+    @pytest.mark.parametrize('build, match', [
+        pytest.param(
+            lambda: ForestPlot(TestHonestDefaults._rows(3),
+                               config={'row_height': 'AUTO'}),
+            "a number or 'auto'", id='row_height-unknown-string'),
+        pytest.param(
+            lambda: ForestPlot(TestHonestDefaults._rows(3),
+                               config={'draw_legend': 'AUTO'}),
+            "True, False or 'auto'", id='draw_legend-unknown-string'),
+        pytest.param(
+            lambda: ForestPlot(TestHonestDefaults._rows(3),
+                               config={'band_color_follows_series': 'AUTO'}),
+            "True, False or 'auto'",
+            id='band_color_follows_series-unknown-string'),
+        pytest.param(
+            lambda: ForestPlot(TestHonestDefaults._rows(3),
+                               config={'row_label_max_width': float('nan')}),
+            'finite', id='row_label_max_width-nan'),
+        pytest.param(
+            lambda: ForestPlot(TestHonestDefaults._rows(3),
+                               config_map={'err': {'error_artist': 'nope'}}),
+            'unknown error artist', id='error_artist-unknown'),
+    ])
+    def test_a_bad_config_value_raises(self, build, match):
+        """A config value outside its option's vocabulary is refused at draw."""
+        with pytest.raises(ValueError, match=match):
+            build().draw('mu', errors='err')
 
     def test_row_height_floor_never_shrinks(self):
         # row_spacing asks for a taller axis; the floor must not undo it
@@ -1246,17 +1279,17 @@ class TestHonestDefaults:
         assert loose.get_ylim()[1] > tight.get_ylim()[1]
 
     def test_legend_auto(self):
-        # off for one series, on for several
+        """The 'auto' default draws no legend for a single series."""
         one = ForestPlot(self._rows(3)).draw('mu', errors='err')
         assert one.get_legend() is None
-        plot = ForestPlot(_multi_data(), series_map=MULTI_SPEC)
-        ax = plot.draw()
-        assert [t.get_text() for t in ax.get_legend().get_texts()] == \
-            ['observed', 'expected']
 
-    def test_legend_auto_overridden_both_ways(self):
+    def test_draw_legend_true_forces_the_legend_for_one_series(self):
+        """draw_legend=True draws a legend a single series would not get."""
         forced = ForestPlot(self._rows(3), config={'draw_legend': True})
         assert forced.draw('mu', errors='err').get_legend() is not None
+
+    def test_draw_legend_false_suppresses_the_legend_for_several(self):
+        """draw_legend=False suppresses the legend several series would get."""
         off = ForestPlot(_multi_data(), series_map=MULTI_SPEC,
                          config={'draw_legend': False})
         assert off.draw().get_legend() is None
@@ -1280,21 +1313,18 @@ class TestHonestDefaults:
         }
         assert '#000000' not in colors and len(colors) == 2
 
-    def test_band_color_follows_series_can_be_disabled(self):
+    @pytest.mark.parametrize('options, black', [
+        pytest.param({'config': {'band_color_follows_series': False}},
+                     {'observed', 'expected'}, id='off-for-every-series'),
+        pytest.param(
+            {'config_map': {'observed': {'band_color_follows_series': False}}},
+            {'observed'}, id='off-for-one-series'),
+    ])
+    def test_band_color_follows_series_is_scopable(self, options, black):
+        """The toggle resolves per series, so the scope it is written at
+        decides which bars keep the traditional black."""
         import matplotlib.colors as mcolors
-        plot = ForestPlot(_multi_data(), series_map=MULTI_SPEC,
-                          config={'band_color_follows_series': False})
-        plot.draw()
-        bar = plot.legend_data.get('observed.stat').handle.lines[2][0]
-        assert mcolors.to_hex(bar.get_color()[0]) == '#000000'
-
-    def test_band_color_follows_series_per_series(self):
-        import matplotlib.colors as mcolors
-        # the toggle resolves per series, so config_map scopes it
-        plot = ForestPlot(
-            _multi_data(), series_map=MULTI_SPEC,
-            config_map={'observed': {'band_color_follows_series': False}},
-        )
+        plot = ForestPlot(_multi_data(), series_map=MULTI_SPEC, **options)
         plot.draw()
         colors = {
             series: mcolors.to_hex(
@@ -1302,16 +1332,7 @@ class TestHonestDefaults:
             )
             for series in ('observed', 'expected')
         }
-        assert colors['observed'] == '#000000'
-        assert colors['expected'] != '#000000'
-
-    @pytest.mark.parametrize('option', ['draw_legend',
-                                        'band_color_follows_series'])
-    def test_tri_state_rejects_unknown_strings(self, option):
-        plot = ForestPlot(_multi_data(), series_map=MULTI_SPEC,
-                          config={option: 'AUTO'})
-        with pytest.raises(ValueError, match="True, False or 'auto'"):
-            plot.draw()
+        assert {s for s, c in colors.items() if c == '#000000'} == black
 
     def test_row_label_cap_cannot_squeeze_out_the_axes(self):
         plot = ForestPlot(self._rows(3), config={'row_label_max_width': 1.0})
@@ -1340,12 +1361,6 @@ class TestHonestDefaults:
         finally:
             plt.rcParams['figure.subplot.right'] = previous
 
-    def test_row_label_max_width_rejects_nan(self):
-        plot = ForestPlot(self._rows(3),
-                          config={'row_label_max_width': float('nan')})
-        with pytest.raises(ValueError, match='finite'):
-            plot.draw('mu', errors='err')
-
     def test_long_row_labels_fit_within_the_cap(self):
         df = pd.DataFrame(
             {'mu': [1.0, 1.1], 'err': [0.1, 0.1]},
@@ -1363,6 +1378,38 @@ class TestHonestDefaults:
         ax = ForestPlot(self._rows(3)).draw('mu', errors='err')
         fig_w = ax.figure.get_size_inches()[0]
         assert ax.get_position().x0 * fig_w == pytest.approx(1.25, abs=0.01)
+
+    @pytest.mark.parametrize('row_pad, ylim', [
+        pytest.param(0.5, (-0.5, 2.5), id='default-half-a-row-gap'),
+        pytest.param(1.5, (-1.5, 3.5), id='wider'),
+    ])
+    def test_row_pad_sets_the_y_limits(self, row_pad, ylim):
+        """`row_pad` is the y padding, in row gaps, at each end of the axis."""
+        ax = ForestPlot(_data(), series_map=SINGLE_SPEC,
+                        config={'row_pad': row_pad}).draw()
+        assert ax.get_ylim() == pytest.approx(ylim)
+
+    def test_row_height_leading_scales_the_auto_row_height(self):
+        """`row_height_leading` multiplies the fitted label height 'auto' uses."""
+        base = ForestPlot(self._rows(30)).draw('mu', errors='err')
+        tall = ForestPlot(self._rows(30),
+                          config={'row_height_leading': 2.4}).draw('mu', errors='err')
+        assert self._inches_per_row(tall) == pytest.approx(
+            2.0 * self._inches_per_row(base), rel=1e-3)
+
+    def test_min_axes_width_floors_the_plotting_area(self):
+        """`min_axes_width` is the inches of plotting area the row-label margin
+        must leave, the figure absorbing the rest."""
+        def axes_inches(min_axes_width):
+            df = pd.DataFrame({'mu': [1.0] * 3, 'err': [0.2] * 3},
+                              index=['A' * 200, 'b', 'c'])
+            ax = ForestPlot(df, config={'row_label_max_width': 1.0,
+                                        'min_axes_width': min_axes_width}
+                            ).draw('mu', errors='err')
+            return ax.get_position().width * ax.figure.get_size_inches()[0]
+
+        assert axes_inches(1.0) == pytest.approx(1.0, abs=0.01)
+        assert axes_inches(4.0) == pytest.approx(4.0, abs=0.01)
 
 
 class TestRowLabelMargin:

@@ -155,6 +155,14 @@ class TestAddReferenceLimit:
         assert [t.get_text() for t in ax.get_legend().get_texts()] == STANDARD_LEGEND
         assert [line for line in ax.lines if line.get_label() == 'SM'] == []
 
+    def test_reset_reference_limits_releases_the_name(self):
+        """The reset releases the name the reference limit was registered
+        under, so a later draw may use it for a row of that name."""
+        plot = UpperLimit1DPlot(_rows(['ref', 'chanB']))
+        plot.add_reference_limit(1.2, label='SM', name='ref')
+        plot.reset_reference_limits()
+        assert [t.get_text() for t in plot.draw().get_yticklabels()] == ['ref', 'chanB']
+
 
 class TestMapKeysAreTargetKeyed:
     """The maps are keyed by the target, not by a legacy prefix."""

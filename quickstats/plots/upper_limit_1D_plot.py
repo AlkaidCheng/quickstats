@@ -316,8 +316,10 @@ class UpperLimit1DPlot(AbstractPlot):
         self._reference_limit_artists.clear()
 
     def reset_reference_limits(self) -> None:
+        """Remove the reference limits, releasing the names they were
+        registered under so a later draw may reuse them for a row."""
         for name in self._reference_limit_artists:
-            self._artists.pop(name, None)
+            self.remove_artist(name)
         self._reference_limit_artists.clear()
 
     def _update_reference_limit_data(self, n_targets: int):

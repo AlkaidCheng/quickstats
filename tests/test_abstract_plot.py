@@ -1646,6 +1646,26 @@ class TestPolygonLegendBorder:
             plot.draw_legend(ax)
 
 
+class TestDrawLegendGate:
+    """``config['draw_legend']`` gates the legend the base ``draw`` adds."""
+
+    @staticmethod
+    def _plot(**config):
+        plot = TestPlot(config=config)
+        plot.add_point(0.5, 0.5, label='Test Label')
+        return plot
+
+    def test_the_default_draws_the_legend(self):
+        ax = self._plot().draw()
+        assert ax.get_legend() is not None
+        plt.close(ax.figure)
+
+    def test_the_gate_turns_the_legend_off(self):
+        ax = self._plot(draw_legend=False).draw()
+        assert ax.get_legend() is None
+        plt.close(ax.figure)
+
+
 class StylesPriorityPlot(AbstractPlot):
     """A base artist and two class-level per-object defaults, one written as a
     dotted STYLES key and one as a STYLES_MAP entry."""

@@ -306,6 +306,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - TomographyPlot refuses a non-finite value in a column it draws, naming the column and the row, instead of failing inside matplotlib. (!654)
 - HypoTestData.from_result refuses a result that stores no null or no alternative test-statistic distribution instead of dereferencing a null pointer. (!654)
 - HypoTestInverterData refuses a repeated scanned parameter value, which its per-value views silently dropped. (!654)
+- A subclass drawing through the inherited AbstractPlot.draw honours the draw_legend config option. (!656)
 - RooAbsPdf.get_distribution_1d bins through RooRealVar.parse_binning, which now returns the variable's own default binning when no range or bin count is given and keeps the nominal bin width over a sub-range. (!639)
 - Named records in TestStatisticDistributionPlot have distinct default legend labels. (!634)
 - The RooSimultaneous returned by construct_categorized_pdf_dataset no longer references a garbage-collected category, which crashed any use of the pdf after return. (!632)

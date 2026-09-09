@@ -371,6 +371,7 @@ class AbstractPlot(AbstractObject):
     CONFIG: dict[str, Any] = {
         "xlabellinebreak": 50,
         "ylabellinebreak": 50,
+        # whether the plot draws a legend, applied by draw
         'draw_legend': True,
         'draw_grid': False,
         'draw_reference_line': True,
@@ -3532,7 +3533,8 @@ class AbstractPlot(AbstractObject):
         legend_order:Optional[list[str]]=None,
     ):
         """Draw the plot: create the frame, render the registered artists,
-        decorate the axes, and draw the legend. Returns the created axes."""
+        decorate the axes, and draw the legend when the ``draw_legend``
+        config option is true. Returns the created axes."""
         self.reset_metadata()
         ax = self.draw_frame(logx=logx, logy=logy)
 
@@ -3545,6 +3547,7 @@ class AbstractPlot(AbstractObject):
         else:
             self.legend_order = list(legend_order)
 
-        self.draw_legend(ax, targets=legend_order)
+        if self.config['draw_legend']:
+            self.draw_legend(ax, targets=legend_order)
 
         return ax

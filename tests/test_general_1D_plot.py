@@ -1,4 +1,5 @@
-"""Tests for General1DPlot's stats configuration and legend registration."""
+"""Tests for General1DPlot's stats configuration, draw options and legend
+registration."""
 import matplotlib
 matplotlib.use('Agg')
 import numpy as np
@@ -6,7 +7,7 @@ import pandas as pd
 import pytest
 
 from quickstats.plots import General1DPlot
-from quickstats.plots.stat_plot_config import AverageLineH
+from quickstats.plots.stat_plot_config import AverageLineH, StdBandH
 from tests.helpers import legend_texts
 
 
@@ -47,12 +48,6 @@ class TestConfigureStats:
         assert len(plot.stat_configs['b']) == 1
         assert len(configs) == 1
 
-    def test_configured_stats_draw(self):
-        plot = General1DPlot({'a': _data(), 'b': _data(1.2)})
-        plot.configure_stats([_mean_line()], datasets=['a', 'b'])
-        ax = plot.draw('x', 'y')
-        assert len(_mean_lines(ax)) == 2
-
     def test_the_default_selection_covers_every_dataset(self):
         """configure_stats with no datasets= configures every dataset of
         dict-form data, so the stats draw without an explicit selection."""
@@ -79,6 +74,19 @@ class TestConfigureStats:
         # 'a' keeps the one default line; 'b' takes its own two
         assert len(_mean_lines(ax)) == 3
 
+    def test_a_band_configuration_spans_the_standard_deviation(self):
+        """A configuration measuring a spread draws its own band, spanning
+        the mean of the drawn column plus and minus one standard
+        deviation."""
+        frame = _data()
+        plot = General1DPlot({'a': frame})
+        plot.configure_stats([StdBandH(alpha=0.2)])
+        ax = plot.draw('x', 'y')
+        band, = ax.patches
+        y = frame['y'].values
+        assert (band.get_y(), band.get_y() + band.get_height()) == \
+            pytest.approx((y.mean() - y.std(), y.mean() + y.std()))
+
     def test_drawing_without_data_is_refused(self):
         plot = General1DPlot(None)
         with pytest.raises(RuntimeError, match='no data loaded'):
@@ -97,31 +105,39 @@ class TestSingleFrameLegend:
     """A single (un-named) DataFrame registers its curve under the stable
     name 'plot', so the entry renders in the legend when labeled."""
 
-    def test_label_map_labels_the_curve(self, frame):
-        plot = General1DPlot(frame, label_map={'plot': 'my data'})
+    @pytest.mark.parametrize('options, read, expected', [
+        pytest.param({'label_map': {'plot': 'my data'}},
+                     legend_texts, ['my data'], id='label_map'),
+        pytest.param({'styles': {'plot': {'label': 'via styles'}}},
+                     legend_texts, ['via styles'], id='styles_label'),
+        pytest.param({'color_map': {'plot': '#123456'}},
+                     lambda ax: ax.lines[0].get_color(), '#123456',
+                     id='color_map'),
+    ])
+    def test_the_plot_key_addresses_the_single_curve(
+            self, frame, options, read, expected):
+        """A store entry keyed 'plot' reaches the lone curve, whichever
+        store it is written to."""
+        plot = General1DPlot(frame, **options)
         ax = plot.draw('x', 'y')
-        assert legend_texts(ax) == ['my data']
+        assert read(ax) == expected
         assert 'plot' in plot.legend_data.domains
 
-    def test_styles_label_labels_the_curve(self, frame):
-        plot = General1DPlot(frame, styles={'plot': {'label': 'via styles'}})
-        ax = plot.draw('x', 'y')
-        assert legend_texts(ax) == ['via styles']
-
-    def test_unlabeled_draw_renders_no_legend(self, frame):
-        plot = General1DPlot(frame)
+    @pytest.mark.parametrize('options, expected', [
+        pytest.param({}, None, id='unlabeled'),
+        pytest.param({'label_map': {'plot': 'my data'}}, ['my data'],
+                     id='labeled'),
+    ])
+    def test_the_error_band_joins_the_curves_legend_entry(
+            self, frame, options, expected):
+        """The band shares the curve's entry, so a labeled draw legends one
+        entry and an unlabeled one renders no legend at all."""
+        plot = General1DPlot(frame, **options)
         ax = plot.draw('x', 'y', yerrloattrib='lo', yerrhiattrib='hi')
-        assert ax.get_legend() is None
-
-    def test_labeled_curve_with_error_band(self, frame):
-        plot = General1DPlot(frame, label_map={'plot': 'my data'})
-        ax = plot.draw('x', 'y', yerrloattrib='lo', yerrhiattrib='hi')
-        assert legend_texts(ax) == ['my data']
-
-    def test_color_map_colors_the_curve(self, frame):
-        plot = General1DPlot(frame, color_map={'plot': '#123456'})
-        ax = plot.draw('x', 'y')
-        assert ax.lines[0].get_color() == '#123456'
+        if expected is None:
+            assert ax.get_legend() is None
+        else:
+            assert legend_texts(ax) == expected
 
     def test_isolated_error_legends_curve_and_error(self, frame):
         plot = General1DPlot(frame, label_map={'plot': 'curve'},
@@ -140,12 +156,78 @@ class TestSingleFrameLegend:
 class TestMultiFrameLegend:
     """Named datasets keep their dataset-name legend keys."""
 
-    def test_datasets_legend_by_name(self, frame):
+    def test_each_dataset_legends_its_curve_and_error_under_its_name(self, frame):
+        """Each curve legends under its dataset name, and its error band
+        takes the same name."""
         plot = General1DPlot({'a': frame, 'b': frame})
         ax = plot.draw('x', 'y', yerrloattrib='lo', yerrhiattrib='hi')
         assert legend_texts(ax) == ['a', 'b']
+        assert [coll.get_label() for coll in ax.collections] == ['a', 'b']
 
-    def test_error_inherits_dataset_label(self, frame):
-        plot = General1DPlot({'a': frame})
-        ax = plot.draw('x', 'y', yerrloattrib='lo', yerrhiattrib='hi')
-        assert [coll.get_label() for coll in ax.collections] == ['a']
+
+class TestErrorColumns:
+    """Error columns named at draw time decorate the curve."""
+
+    def test_x_errors_draw_as_error_bars(self, frame):
+        """The errorbar format reads the x-error columns as positions,
+        drawing one horizontal bar per point."""
+        frame = frame.assign(xlo=frame['x'] - 0.2, xhi=frame['x'] + 0.2)
+        plot = General1DPlot(frame, config={'error_format': 'errorbar'})
+        ax = plot.draw('x', 'y', xerrloattrib='xlo', xerrhiattrib='xhi')
+        container, = ax.containers
+        assert container.has_xerr and not container.has_yerr
+        bars = container[2][0].get_segments()
+        assert [tuple(np.round(bar[:, 0], 3)) for bar in bars] == [
+            (0.8, 1.2), (1.8, 2.2), (2.8, 3.2)]
+
+    def test_the_fill_format_refuses_x_errors(self, frame):
+        """The filled band has no x extent, so naming x-error columns is
+        refused rather than silently dropped."""
+        frame = frame.assign(xlo=frame['x'] - 0.2, xhi=frame['x'] + 0.2)
+        plot = General1DPlot(frame)
+        with pytest.raises(RuntimeError, match='xerr does not support'):
+            plot.draw('x', 'y', xerrloattrib='xlo', xerrhiattrib='xhi')
+
+    def test_offset_error_bands_the_line(self, frame):
+        """offset_error reaches the band built from the named columns, which
+        are then read as distances from the curve rather than positions."""
+        frame = frame.assign(elo=[0.1] * 3, ehi=[0.2] * 3)
+        plot = General1DPlot(frame)
+        ax = plot.draw('x', 'y', yerrloattrib='elo', yerrhiattrib='ehi',
+                       offset_error=True)
+        band = ax.collections[0].get_paths()[0].vertices
+        first = np.round(band[band[:, 0] == 1.0][:, 1], 3)
+        assert (first.min(), first.max()) == (0.9, 1.2)
+
+
+class TestDrawOptions:
+    """The draw arguments reach the axes they configure."""
+
+    def test_draw_stats_false_leaves_the_annotations_out(self):
+        plot = General1DPlot({'a': _data()})
+        plot.configure_stats([_mean_line()])
+        assert len(_mean_lines(plot.draw('x', 'y', draw_stats=False))) == 0
+        plot = General1DPlot({'a': _data()})
+        plot.configure_stats([_mean_line()])
+        assert len(_mean_lines(plot.draw('x', 'y'))) == 1
+
+    def test_log_scales_apply_to_both_axes(self, frame):
+        ax = General1DPlot(frame).draw('x', 'y', logx=True, logy=True)
+        assert (ax.get_xscale(), ax.get_yscale()) == ('log', 'log')
+
+    def test_explicit_limits_are_taken_verbatim(self, frame):
+        """Explicit limits are not padded."""
+        ax = General1DPlot(frame).draw('x', 'y', xmin=0.5, xmax=3.5,
+                                       ymin=0.0, ymax=20.0)
+        assert ax.get_xlim() == (0.5, 3.5)
+        assert ax.get_ylim() == (0.0, 20.0)
+
+    def test_ypad_clears_room_above_the_data(self, frame):
+        tight = General1DPlot(frame).draw('x', 'y', ypad=0.0).get_ylim()
+        padded = General1DPlot(frame).draw('x', 'y', ypad=0.5).get_ylim()
+        assert padded[1] > tight[1]
+
+    def test_legend_order_reorders_the_legend(self, frame):
+        plot = General1DPlot({'a': frame, 'b': frame})
+        ax = plot.draw('x', 'y', legend_order=['b', 'a'])
+        assert legend_texts(ax) == ['b', 'a']

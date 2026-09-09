@@ -1,7 +1,8 @@
-"""Tests for TwoAxis1DPlot's column model and combined legend."""
+"""Tests for TwoAxis1DPlot's column model, per-axis options and combined legend."""
 import matplotlib
 matplotlib.use('Agg')
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -22,10 +23,6 @@ class TestColumnModel:
     """Each axis draws its own columns of the one table; every drawn
     column is a legend entry under its name."""
 
-    def test_one_column_per_axis(self, frame):
-        ax1, ax2 = TwoAxis1DPlot(frame).draw('x', 'rate', 'eff')
-        assert len(ax1.lines) == 1 and len(ax2.lines) == 1
-
     def test_lists_draw_one_line_per_column(self, frame):
         ax1, ax2 = TwoAxis1DPlot(frame).draw('x', ['rate'],
                                              ['eff', 'purity'])
@@ -45,18 +42,79 @@ class TestColumnModel:
         assert ax2.lines[0].get_linestyle() == '--'
         assert legend_texts(ax2) == ['rate', 'Efficiency']
 
-    def test_error_columns_decorate_the_data(self, frame):
-        plot = TwoAxis1DPlot(frame)
-        ax1, _ = plot.draw('x', 'rate', 'eff',
-                           yerrloattribs_first='rate_err',
-                           yerrhiattribs_first='rate_err')
-        assert ax1.collections or len(ax1.containers)
-
     def test_a_mapping_of_frames_is_rejected(self, frame):
         # a dict input is read as one dataset built from its columns
         # (DataFormat.SINGLE), so a dict of DataFrames is unreadable
         with pytest.raises(TypeError, match='cannot read a mapping of frames'):
             TwoAxis1DPlot({'a': frame, 'b': frame})
+
+
+class TestErrorColumns:
+    """The error columns of one axis band that axis alone, under the label
+    of the column they belong to."""
+
+    @pytest.mark.parametrize('kwargs, banded, bare, label, edges', [
+        pytest.param({'yerrloattribs_first': 'rate_lo',
+                      'yerrhiattribs_first': 'rate_hi'},
+                     0, 1, 'rate', (8.5, 9.5), id='first-axis'),
+        pytest.param({'yerrloattribs_second': 'eff_lo',
+                      'yerrhiattribs_second': 'eff_hi'},
+                     1, 0, 'eff', (0.85, 0.95), id='second-axis'),
+    ])
+    def test_the_error_columns_band_their_own_axis(
+            self, frame, kwargs, banded, bare, label, edges):
+        frame = frame.assign(rate_lo=frame['rate'] - 0.5,
+                             rate_hi=frame['rate'] + 0.5,
+                             eff_lo=frame['eff'] - 0.05,
+                             eff_hi=frame['eff'] + 0.05)
+        axes = TwoAxis1DPlot(frame).draw('x', 'rate', 'eff', **kwargs)
+        assert not axes[bare].collections
+        band, = axes[banded].collections
+        assert band.get_label() == label
+        vertices = band.get_paths()[0].vertices
+        at_first = np.round(vertices[vertices[:, 0] == 1.0][:, 1], 3)
+        assert (at_first.min(), at_first.max()) == edges
+        assert legend_texts(axes[1]) == ['rate', 'eff']
+
+
+class TestPerAxisOptions:
+    """Labels, limits and scales are set per axis."""
+
+    def test_each_axis_takes_its_own_label_limits_and_scale(self, frame):
+        ax1, ax2 = TwoAxis1DPlot(frame).draw(
+            'x', 'rate', 'eff',
+            ylabel_first='Rate', ylabel_second='Efficiency',
+            ymin_first=0.0, ymax_first=10.0,
+            ymin_second=0.1, ymax_second=1.0,
+            logy_second=True)
+        assert (ax1.get_ylabel(), ax2.get_ylabel()) == ('Rate', 'Efficiency')
+        assert ax1.get_ylim() == (0.0, 10.0)
+        assert ax2.get_ylim() == (0.1, 1.0)
+        assert (ax1.get_yscale(), ax2.get_yscale()) == ('linear', 'log')
+
+
+class TestAxisTickSides:
+    """The two y-axes keep their ticks apart through the ``primary_axis``
+    and ``secondary_axis`` entries of STYLES_MAP."""
+
+    @staticmethod
+    def _sides(ax):
+        tick = ax.yaxis.get_major_ticks()[0]
+        return (tick.tick1line.get_visible(), tick.label1.get_visible(),
+                tick.tick2line.get_visible(), tick.label2.get_visible())
+
+    def test_the_axes_take_opposite_sides_by_default(self, frame):
+        ax1, ax2 = TwoAxis1DPlot(frame).draw('x', 'rate', 'eff')
+        assert self._sides(ax1) == (True, True, False, False)
+        assert self._sides(ax2) == (False, False, True, True)
+
+    def test_a_styles_map_entry_moves_the_secondary_ticks(self, frame):
+        plot = TwoAxis1DPlot(frame, styles_map={
+            'secondary_axis': {'axis': {'y_axis_styles': {
+                'left': True, 'labelleft': True,
+                'right': False, 'labelright': False}}}})
+        _, ax2 = plot.draw('x', 'rate', 'eff')
+        assert self._sides(ax2) == (True, True, False, False)
 
 
 class TestCombinedLegend:
@@ -78,21 +136,19 @@ class TestColumnAssignment:
     """A column belongs to exactly one axis, once, and must be a column
     of the data; a bad assignment raises before anything is drawn."""
 
-    def test_a_column_on_both_axes_raises(self, frame):
-        with pytest.raises(ValueError, match='both axes'):
-            TwoAxis1DPlot(frame).draw('x', 'rate', 'rate')
-
-    def test_a_duplicated_column_raises(self, frame):
-        with pytest.raises(ValueError,
-                           match='duplicated column.*yattribs_first'):
-            TwoAxis1DPlot(frame).draw('x', ['rate', 'rate'], 'eff')
-
-    def test_an_unknown_column_raises(self, frame):
-        with pytest.raises(ValueError, match="unknown column.*nope"):
-            TwoAxis1DPlot(frame).draw('x', 'rate', 'nope')
-
-    def test_a_mismatched_error_list_raises(self, frame):
-        with pytest.raises(ValueError,
-                           match='yerrloattribs_first.*one entry per'):
-            TwoAxis1DPlot(frame).draw('x', 'rate', 'eff',
-                                      yerrloattribs_first=['a', 'b'])
+    @pytest.mark.parametrize('kwargs, match', [
+        pytest.param({'yattribs_first': 'rate', 'yattribs_second': 'rate'},
+                     'both axes', id='one-column-on-both-axes'),
+        pytest.param({'yattribs_first': ['rate', 'rate'],
+                      'yattribs_second': 'eff'},
+                     r'duplicated column.*yattribs_first', id='duplicated-column'),
+        pytest.param({'yattribs_first': 'rate', 'yattribs_second': 'nope'},
+                     'unknown column.*nope', id='unknown-column'),
+        pytest.param({'yattribs_first': 'rate', 'yattribs_second': 'eff',
+                      'yerrloattribs_first': ['a', 'b']},
+                     r'yerrloattribs_first.*one entry per',
+                     id='mismatched-error-list'),
+    ])
+    def test_a_bad_assignment_raises(self, frame, kwargs, match):
+        with pytest.raises(ValueError, match=match):
+            TwoAxis1DPlot(frame).draw('x', **kwargs)

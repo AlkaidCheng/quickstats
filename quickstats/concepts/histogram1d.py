@@ -605,6 +605,7 @@ class Histogram1D(ROOTObjectMixin):
 
         Uses the error propagation formula:
             σ(a/b)² = (a/b)² * ( (σ_a/a)² + (σ_b/b)² )
+                    = ( σ_a² b² + σ_b² a² ) / b⁴
 
         Parameters
         ----------
@@ -625,12 +626,12 @@ class Histogram1D(ROOTObjectMixin):
         den_sq = den * den
         errlo = safe_div(
             np.sqrt(num_errs[0]**2 * den_sq + den_errs[0]**2 * num * num),
-            den_sq * den_sq,
+            den_sq,
             False
         )
         errhi = safe_div(
             np.sqrt(num_errs[1]**2 * den_sq + den_errs[1]**2 * num * num),
-            den_sq * den_sq,
+            den_sq,
             False
         )
         return errlo, errhi

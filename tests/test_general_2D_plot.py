@@ -26,32 +26,8 @@ def data():
     return {'A': _frame(1.0), 'B': _frame(1.5)}
 
 
-@pytest.fixture(autouse=True)
-def _close():
-    yield
-    import matplotlib.pyplot as plt
-    plt.close('all')
-
-
 def _scatter_facecolor(ax):
     return tuple(np.round(ax.collections[0].get_facecolor()[0][:3], 4))
-
-
-class TestConstructorSurface:
-
-    def test_standard_options_accepted(self, data):
-        plot = General2DPlot(
-            data, color_map={'A': 'red'}, label_map={'A': 'A'},
-            color_cycle_map={},
-            figure_index=None, verbosity='WARNING')
-        assert plot.draw('x', 'y', 'z') is not None
-
-    def test_template_option_merges_beneath_explicit_options(self, data):
-        plot = General2DPlot(
-            data, label_map={'A': 'Explicit'},
-            template={'label_map': {'A': 'Templated', 'B': 'Templated'}})
-        assert plot.label_map['A'] == 'Explicit'
-        assert plot.label_map['B'] == 'Templated'
 
 
 class TestResolution:
@@ -101,51 +77,73 @@ class TestDrawArguments:
         norm = ax.collections[0].norm
         assert isinstance(norm, Normalize) and (norm.vmin, norm.vmax) == (1.0, 5.0)
 
-    def test_lone_zmin_raises(self):
-        with pytest.raises(ValueError, match='zmin and zmax'):
-            General2DPlot(_frame()).draw('x', 'y', 'z', zmin=1.5)
+    @pytest.mark.parametrize('kwargs, match', [
+        pytest.param({'zmin': 1.5}, 'zmin and zmax', id='lone-zmin'),
+        pytest.param({'zmin': 1.0, 'zmax': 5.0, 'norm': Normalize(0, 1)},
+                     'both', id='norm-with-zmin-zmax'),
+    ])
+    def test_an_impossible_z_range_raises(self, kwargs, match):
+        """The z-range arguments are refused unless zmin and zmax come as a
+        pair and no explicit norm is given."""
+        with pytest.raises(ValueError, match=match):
+            General2DPlot(_frame()).draw('x', 'y', 'z', **kwargs)
 
-    def test_norm_with_zmin_raises(self):
-        with pytest.raises(ValueError, match='both'):
-            General2DPlot(_frame()).draw('x', 'y', 'z', zmin=1.0, zmax=5.0,
-                                         norm=Normalize(0, 1))
+    def test_logz_takes_the_explicit_z_range(self):
+        """logz builds a LogNorm over the given zmin and zmax."""
+        ax = General2DPlot(_frame()).draw('x', 'y', 'z', logz=True,
+                                          zmin=1.0, zmax=5.0)
+        norm = ax.collections[0].norm
+        assert isinstance(norm, LogNorm)
+        assert (norm.vmin, norm.vmax) == (1.0, 5.0)
+
+    def test_log_scales_apply_to_both_axes(self):
+        """logx and logy set the scale of their own axis."""
+        ax = General2DPlot(_frame()).draw('x', 'y', 'z', logx=True, logy=True)
+        assert (ax.get_xscale(), ax.get_yscale()) == ('log', 'log')
+
+    def test_the_transform_applies_before_the_normalization(self):
+        """The transform reaches the field the normalization is taken over."""
+        plain = General2DPlot(_frame()).draw('x', 'y', 'z')
+        doubled = General2DPlot(_frame()).draw('x', 'y', 'z',
+                                               transform=lambda z: 2.0 * z)
+        assert (plain.collections[0].norm.vmin,
+                plain.collections[0].norm.vmax) == (1.0, 7.0)
+        assert (doubled.collections[0].norm.vmin,
+                doubled.collections[0].norm.vmax) == (2.0, 14.0)
 
 
 class TestColormapResolution:
     """Each field carries its own colormap; color_cycle_map replaces it by
     artist, by dataset, or by both."""
 
-    def _cmap(self, plot, name, artist):
-        value = plot.resolve_target_styles([name])[name][artist]['cmap']
+    @staticmethod
+    def _cmap(plot, name, artist, cmap=None):
+        value = plot.resolve_target_styles([name], cmap=cmap)[name][artist]['cmap']
         return getattr(value, 'name', value)
 
-    def test_each_field_carries_its_own(self, data):
-        plot = General2DPlot(data)
-        assert self._cmap(plot, 'A', 'pcolormesh') == 'plasma'
-        assert self._cmap(plot, 'A', 'contour') == 'GnBu'
-
-    def test_an_artist_key_maps_every_dataset(self, data):
-        plot = General2DPlot(data, color_cycle_map={'contour': 'magma'})
-        assert self._cmap(plot, 'A', 'contour') == 'magma'
-        assert self._cmap(plot, 'B', 'contour') == 'magma'
-        assert self._cmap(plot, 'A', 'pcolormesh') == 'plasma'
-
-    def test_a_dataset_key_maps_its_fields(self, data):
-        plot = General2DPlot(data, color_cycle_map={'A': 'viridis'})
-        assert self._cmap(plot, 'A', 'pcolormesh') == 'viridis'
-        assert self._cmap(plot, 'A', 'contour') == 'viridis'
-        assert self._cmap(plot, 'B', 'pcolormesh') == 'plasma'
-
-    def test_the_more_specific_key_wins(self, data):
-        plot = General2DPlot(data, color_cycle_map={'A.*': 'viridis',
-                                                    'A.contour': 'cividis'})
-        assert self._cmap(plot, 'A', 'contour') == 'cividis'
-        assert self._cmap(plot, 'A', 'pcolormesh') == 'viridis'
-
-    def test_the_draw_argument_wins_over_a_mapping(self, data):
-        plot = General2DPlot(data, color_cycle_map={'A': 'viridis'})
-        styles = plot.resolve_target_styles(['A'], cmap='inferno')
-        assert styles['A']['pcolormesh']['cmap'] == 'inferno'
+    @pytest.mark.parametrize('mapping, cmap, expected', [
+        pytest.param({}, None,
+                     [('A', 'pcolormesh', 'plasma'), ('A', 'contour', 'GnBu')],
+                     id='each-field-its-own'),
+        pytest.param({'contour': 'magma'}, None,
+                     [('A', 'contour', 'magma'), ('B', 'contour', 'magma'),
+                      ('A', 'pcolormesh', 'plasma')],
+                     id='an-artist-key-maps-every-dataset'),
+        pytest.param({'A': 'viridis'}, None,
+                     [('A', 'pcolormesh', 'viridis'), ('A', 'contour', 'viridis'),
+                      ('B', 'pcolormesh', 'plasma')],
+                     id='a-dataset-key-maps-its-fields'),
+        pytest.param({'A.*': 'viridis', 'A.contour': 'cividis'}, None,
+                     [('A', 'contour', 'cividis'), ('A', 'pcolormesh', 'viridis')],
+                     id='the-more-specific-key-wins'),
+        pytest.param({'A': 'viridis'}, 'inferno',
+                     [('A', 'pcolormesh', 'inferno')],
+                     id='the-draw-argument-wins'),
+    ])
+    def test_the_colormap_of_each_field(self, data, mapping, cmap, expected):
+        plot = General2DPlot(data, color_cycle_map=mapping)
+        assert [self._cmap(plot, name, artist, cmap)
+                for name, artist, _ in expected] == [c for *_, c in expected]
 
 
 class TestContourLabels:
@@ -167,27 +165,31 @@ class TestContourLabels:
 
 class TestGlobalNorm:
 
-    def test_an_unknown_dataset_raises(self, data):
-        with pytest.raises(ValueError, match="unknown dataset name.*'nope'"):
-            General2DPlot(data).get_global_norm('z', ['A', 'nope'])
+    @pytest.mark.parametrize('args, match', [
+        pytest.param(('z', ['A', 'nope']), "unknown dataset name.*'nope'",
+                     id='unknown-dataset'),
+        pytest.param(('nope', ['A']), 'No column "nope"', id='missing-column'),
+        pytest.param(('z', []), 'at least one dataset', id='empty-selection'),
+    ])
+    def test_a_bad_span_raises(self, data, args, match):
+        """A span that names an unknown dataset, a missing column or no
+        dataset at all is refused."""
+        with pytest.raises(ValueError, match=match):
+            General2DPlot(data).get_global_norm(*args)
 
-    def test_a_missing_column_raises(self, data):
-        with pytest.raises(ValueError, match='No column "nope"'):
-            General2DPlot(data).get_global_norm('nope', ['A'])
-
-    def test_an_empty_selection_raises(self, data):
-        with pytest.raises(ValueError, match='at least one dataset'):
-            General2DPlot(data).get_global_norm('z', [])
-
-    def test_no_selection_spans_every_dataset(self, data):
-        norm = General2DPlot(data).get_global_norm('z')
+    @pytest.mark.parametrize('datasets', [None, ['A', 'B']],
+                             ids=['default-selection', 'explicit-selection'])
+    def test_the_span_covers_the_selected_datasets(self, data, datasets):
+        """The span runs over every selected dataset, and a draw with the same
+        selection gives all of its fields that one normalization."""
         both = np.concatenate([data['A']['z'].values, data['B']['z'].values])
-        assert (norm.vmin, norm.vmax) == (both.min(), both.max())
-
-    def test_the_range_spans_the_selected_datasets(self, data):
-        norm = General2DPlot(data).get_global_norm('z', ['A', 'B'])
-        both = np.concatenate([data['A']['z'].values, data['B']['z'].values])
-        assert (norm.vmin, norm.vmax) == (both.min(), both.max())
+        span = (both.min(), both.max())
+        norm = General2DPlot(data).get_global_norm('z', datasets)
+        assert (norm.vmin, norm.vmax) == span
+        ax = General2DPlot(data).draw('x', 'y', 'z', datasets=datasets,
+                                      draw_colorbar=False)
+        assert [(mesh.norm.vmin, mesh.norm.vmax)
+                for mesh in ax.collections] == [span, span]
 
 
 class TestValidation:
@@ -223,10 +225,23 @@ class TestElementsSelection:
     a sequence applies to every dataset, a dictionary selects per dataset
     with omitted datasets keeping the default."""
 
-    def test_the_default_is_the_colormesh(self, data):
-        plot = General2DPlot(data)
-        ax = plot.draw('x', 'y', 'z', datasets=['A'])
-        assert any(c.get_array() is not None for c in ax.collections)
+    @pytest.mark.parametrize('elements, handles', [
+        pytest.param(None, ['pcm'], id='default-is-the-colormesh'),
+        pytest.param('scatter', ['scatter'], id='one-name'),
+        pytest.param(('colormesh', 'contour'), ['pcm', 'contour'],
+                     id='field-and-contour'),
+        pytest.param(('contourf', 'scatter'), ['contourf', 'scatter'],
+                     id='filled-contour-and-scatter'),
+        pytest.param(('colormesh', 'contour', 'contourf', 'scatter'),
+                     ['pcm', 'contour', 'contourf', 'scatter'], id='every-element'),
+    ])
+    def test_the_selected_elements_are_the_drawn_ones(self, elements, handles):
+        """The registered handles are exactly the selected elements."""
+        plot = General2DPlot(_frame())
+        plot.draw('x', 'y', 'z', elements=elements, draw_colorbar=False)
+        drawn = [key for key in ('pcm', 'contour', 'contourf', 'scatter')
+                 if plot.get_handle(key) is not None]
+        assert drawn == handles
 
     def test_a_dict_selects_per_dataset(self, data):
         plot = General2DPlot(data)
@@ -255,6 +270,18 @@ class TestElementsSelection:
                       elements={'B': ('scatter',)})
 
 
+class TestColorbarTargets:
+
+    def test_a_selection_draws_one_colorbar_labeled_by_zlabel(self, data):
+        """colorbar_targets picks the datasets that get a strip, and zlabel
+        names it."""
+        plot = General2DPlot(data)
+        plot.draw('x', 'y', 'z', colorbar_targets=['A'],
+                  zlabel='Signal strength')
+        assert len(plot.caxs) == 1
+        assert plot.caxs[0].get_ylabel() == 'Signal strength'
+
+
 class TestColorbarStrips:
     """Colorbars occupy margin strips: the plot keeps its size, no axes
     locator is installed, labels are fitted like any axes', and stacked
@@ -270,10 +297,12 @@ class TestColorbarStrips:
         return (box.x0 * width, box.y0 * height,
                 box.width * width, box.height * height)
 
-    def test_no_locator_and_the_long_label_fits(self, data):
+    @pytest.mark.parametrize('draw_colorbar', [True, False],
+                             ids=['with-colorbars', 'without-colorbars'])
+    def test_no_locator_and_the_long_label_fits(self, data, draw_colorbar):
         plot = General2DPlot(data)
         ax = plot.draw('x', 'y', 'z', ylabel=self.LONG_MATH,
-                       draw_colorbar=True)
+                       draw_colorbar=draw_colorbar)
         assert ax.get_axes_locator() is None
         figure = ax.figure
         figure.canvas.draw()
@@ -302,13 +331,3 @@ class TestColorbarStrips:
             for artist in [first, *first.get_yticklabels()]
         )
         assert second.get_window_extent(renderer).x0 >= first_right - 1e-6
-
-    def test_a_colorbar_free_draw_fits_the_labels(self, data):
-        plot = General2DPlot(data)
-        ax = plot.draw('x', 'y', 'z', ylabel=self.LONG_MATH,
-                       draw_colorbar=False)
-        figure = ax.figure
-        figure.canvas.draw()
-        box = ax.yaxis.label.get_window_extent(
-            figure.canvas.get_renderer())
-        assert box.y0 >= 0

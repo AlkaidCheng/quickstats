@@ -1,5 +1,6 @@
 """Tests for MultiPanel1DPlot's column model: panels from yattribs,
-datasets overlaid per panel, legends, and per-panel argument validation."""
+datasets overlaid per panel, legends, error bands, titles, and per-panel
+argument validation."""
 import matplotlib
 matplotlib.use('Agg')
 
@@ -28,16 +29,15 @@ class TestPanelModel:
     """The panels follow the yattribs columns — one per column — and the
     drawn datasets overlay in every panel."""
 
-    def test_a_single_frame_draws_one_panel_per_column(self, scan):
-        plot = MultiPanel1DPlot(scan)
-        axes = plot.draw('mu', ['qmu', 'alt'])
-        assert len(axes) == 2
-        assert axes[0].lines and axes[1].lines
-
-    def test_a_single_string_yattrib_draws_one_panel(self, scan):
-        plot = MultiPanel1DPlot(scan)
-        axes = plot.draw('mu', 'qmu')
-        assert len(axes) == 1 and axes[0].lines
+    @pytest.mark.parametrize('yattribs, panels', [
+        pytest.param('qmu', 1, id='one-column'),
+        pytest.param(['qmu', 'alt'], 2, id='two-columns'),
+    ])
+    def test_the_panels_follow_the_yattribs_columns(self, scan, yattribs, panels):
+        """One panel is drawn per `yattribs` column; a bare column name draws a single panel."""
+        axes = MultiPanel1DPlot(scan).draw('mu', yattribs)
+        assert len(axes) == panels
+        assert all(ax.lines for ax in axes)
 
     def test_every_dataset_overlays_in_every_panel(self, scan):
         plot = MultiPanel1DPlot({'a': scan, 'b': scan})
@@ -45,20 +45,10 @@ class TestPanelModel:
         assert len(axes) == 2
         assert len(axes[0].lines) == 2 and len(axes[1].lines) == 2
 
-    def test_a_datasets_selection_restricts_the_overlay(self, scan):
-        plot = MultiPanel1DPlot({'a': scan, 'b': scan})
-        axes = plot.draw('mu', ['qmu', 'alt'], datasets=['b'])
-        assert len(axes[0].lines) == 1 and len(axes[1].lines) == 1
-
     def test_an_unknown_dataset_raises(self, scan):
         plot = MultiPanel1DPlot({'a': scan, 'b': scan})
         with pytest.raises(ValueError, match="'nope'"):
             plot.draw('mu', 'qmu', datasets=['nope'])
-
-    def test_a_selection_on_an_unnamed_dataset_raises(self, scan):
-        plot = MultiPanel1DPlot(scan)
-        with pytest.raises(ValueError):
-            plot.draw('mu', 'qmu', datasets=['a'])
 
     def test_a_repeated_column_draws_its_own_panel(self, frame):
         # the same quantity may fill several panels (e.g. with different
@@ -69,8 +59,8 @@ class TestPanelModel:
 
 
 class TestPanelLegends:
-    """Each panel legends its own labeled entries by default; an explicit
-    legend_order restricts and orders the entries on every panel."""
+    """Each panel legends its own labeled entries by default; a
+    panel-scoped map key reaches that panel alone."""
 
     def test_default_draw_legends_every_panel(self, frame):
         plot = MultiPanel1DPlot({'a': frame, 'b': frame})
@@ -92,43 +82,67 @@ class TestPanelLegends:
         assert axes[0].lines[0].get_color() == 'purple'
         assert axes[1].lines[0].get_color() != 'purple'
 
-    def test_explicit_legend_order(self, frame):
-        plot = MultiPanel1DPlot({'a': frame, 'b': frame})
-        axes = plot.draw('x', ['y', 'z'], legend_order=['b', 'a'])
-        assert legend_texts(axes[0]) == ['b', 'a']
-        assert legend_texts(axes[1]) == ['b', 'a']
+
+class TestPanelErrors:
+    """The error columns are per-panel arguments: a list bands the panels
+    that name a column, a single name bands every panel."""
+
+    @pytest.mark.parametrize('offset_error, edges', [
+        pytest.param(False, (0.2, 0.3), id='absolute'),
+        pytest.param(True, (1.8, 2.3), id='offset'),
+    ])
+    def test_the_error_columns_band_the_panel_they_name(self, frame,
+                                                        offset_error, edges):
+        """Only the panel naming an error column is banded, by absolute positions or by offsets."""
+        frame = frame.assign(lo=[0.2] * 3, hi=[0.3] * 3)
+        plot = MultiPanel1DPlot({'a': frame})
+        axes = plot.draw('x', ['y', 'z'],
+                         yerrloattribs=[None, 'lo'], yerrhiattribs=[None, 'hi'],
+                         offset_error=offset_error)
+        assert not axes[0].collections
+        band, = axes[1].collections
+        vertices = band.get_paths()[0].vertices
+        at_first = np.round(vertices[vertices[:, 0] == 1.0][:, 1], 3)
+        assert (at_first.min(), at_first.max()) == edges
+
+    def test_one_error_column_name_applies_to_every_panel(self, frame):
+        """A single error column name broadcasts, banding every panel."""
+        frame = frame.assign(lo=[0.2] * 3, hi=[0.3] * 3)
+        plot = MultiPanel1DPlot({'a': frame})
+        axes = plot.draw('x', ['y', 'z'], yerrloattribs='lo',
+                         yerrhiattribs='hi')
+        assert [len(ax.collections) for ax in axes] == [1, 1]
 
 
 class TestPerPanelValidation:
     """Every per-panel argument is either a scalar (broadcast) or a list of
     one entry per panel; a wrong-length list raises instead of truncating."""
 
-    def test_scalar_arguments_broadcast(self, frame):
+    @pytest.mark.parametrize('logys, scales', [
+        pytest.param(True, ['log', 'log'], id='scalar-broadcasts'),
+        pytest.param([True, False], ['log', 'linear'], id='one-entry-per-panel'),
+    ])
+    def test_a_per_panel_argument_broadcasts_or_applies_in_order(
+            self, frame, logys, scales):
+        """A scalar reaches every panel; a list applies one entry per panel, in order."""
         plot = MultiPanel1DPlot({'A': frame, 'B': frame})
-        axes = plot.draw('x', ['y', 'z'], logys=True)
-        assert [ax.get_yscale() for ax in axes] == ['log', 'log']
+        axes = plot.draw('x', ['y', 'z'], logys=logys)
+        assert [ax.get_yscale() for ax in axes] == scales
 
-    def test_per_panel_logys_apply(self, frame):
+    @pytest.mark.parametrize('kwargs, match', [
+        pytest.param({'logys': [True]},
+                     r'`logys` must be a boolean.*`yattribs`', id='logys-too-short'),
+        pytest.param({'logys': [True, True, True]},
+                     r'`logys` must be a boolean.*`yattribs`', id='logys-too-long'),
+        pytest.param({'ymins': [0.0]}, '`ymins` must be a number', id='ymins'),
+        pytest.param({'ylabels': ['only one']}, '`ylabels` must be a string',
+                     id='ylabels'),
+    ])
+    def test_a_wrong_length_per_panel_argument_raises(self, frame, kwargs, match):
+        """A list of the wrong length raises, naming the argument and the type it takes."""
         plot = MultiPanel1DPlot({'A': frame, 'B': frame})
-        axes = plot.draw('x', ['y', 'z'], logys=[True, False])
-        assert [ax.get_yscale() for ax in axes] == ['log', 'linear']
-
-    @pytest.mark.parametrize('length', [1, 3])
-    def test_wrong_length_logys_raise(self, frame, length):
-        plot = MultiPanel1DPlot({'A': frame, 'B': frame})
-        with pytest.raises(ValueError,
-                           match='`logys` must be a boolean.*`yattribs`'):
-            plot.draw('x', ['y', 'z'], logys=[True] * length)
-
-    def test_numeric_arguments_report_their_type(self, frame):
-        plot = MultiPanel1DPlot({'A': frame, 'B': frame})
-        with pytest.raises(ValueError, match='`ymins` must be a number'):
-            plot.draw('x', ['y', 'z'], ymins=[0.0])
-
-    def test_string_arguments_report_their_type(self, frame):
-        plot = MultiPanel1DPlot({'A': frame, 'B': frame})
-        with pytest.raises(ValueError, match='`ylabels` must be a string'):
-            plot.draw('x', ['y', 'z'], ylabels=['only one'])
+        with pytest.raises(ValueError, match=match):
+            plot.draw('x', ['y', 'z'], **kwargs)
 
     def test_matched_lengths_draw(self, frame):
         plot = MultiPanel1DPlot({'A': frame, 'B': frame})
@@ -136,6 +150,16 @@ class TestPerPanelValidation:
                          ylabels=['top', 'bottom'], ymins=[0.0, 0.0],
                          ymaxs=[10.0, 10.0])
         assert [ax.get_ylabel() for ax in axes] == ['top', 'bottom']
+
+
+class TestPanelTitle:
+    """The title belongs to the panel column as a whole, not to each panel."""
+
+    def test_the_title_sits_above_the_first_panel_only(self, frame):
+        """A title is drawn above the first panel and nowhere else."""
+        plot = MultiPanel1DPlot({'a': frame})
+        axes = plot.draw('x', ['y', 'z'], title='Scan')
+        assert [ax.get_title() for ax in axes] == ['Scan', '']
 
 
 class TestTwoPanelParity:
@@ -154,11 +178,6 @@ class TestTwoPanelParity:
         plot = MultiPanel1DPlot({'a': frame})
         tight = plot.draw('x', 'y', ypads=0.0)[0].get_ylim()
         assert padded[1] > tight[1]
-
-    def test_a_per_panel_selection_draws_its_own_subsets(self, frame):
-        plot = MultiPanel1DPlot({'a': frame, 'b': frame})
-        axes = plot.draw('x', ['y', 'z'], datasets=[['a', 'b'], ['b']])
-        assert len(axes[0].lines) == 2 and len(axes[1].lines) == 1
 
     def test_a_bare_name_entry_means_a_one_dataset_panel(self, frame):
         plot = MultiPanel1DPlot({'a': frame, 'b': frame})

@@ -14,7 +14,9 @@ from quickstats.core.logger import (
     Logger,
     ContextLoggerWrapper,
     switch_verbosity,
-    set_default_log_format
+    set_default_log_format,
+    set_verbosity,
+    _LOGGER_
 )
 from quickstats.core.mixins import LoggingMixin
 
@@ -165,6 +167,30 @@ class TestLogger(unittest.TestCase):
         self.assertEqual(copy._formatter._fmt, self.printer._formatter._fmt)
         self.assertEqual(copy._name, self.printer._name)
 
+class TestLoggerCopy(unittest.TestCase):
+    """Test the context of a copied logger."""
+
+    def setUp(self):
+        self.printer = Logger(
+            verbosity=Verbosity.WARNING,
+            fmt="context",
+            name="src",
+            context="Original"
+        )
+
+    def test_copy_keeps_the_context_by_default(self):
+        """Test that a copy inherits the context of its source."""
+        self.assertEqual(self.printer.copy().context, "Original")
+
+    def test_copy_context_replaces_it(self):
+        """Test that a context given to copy() applies to the copy alone."""
+        clone = self.printer.copy(context="Replaced")
+        self.assertEqual(clone.context, "Replaced")
+        self.assertEqual(self.printer.context, "Original")
+        with captured_output() as out:
+            clone.warning("through the copy")
+        self.assertEqual(out.getvalue(), "[WARNING] (Replaced) through the copy\n")
+
 class TestVerbositySwitch(unittest.TestCase):
     """Test verbosity switching context manager."""
 
@@ -209,6 +235,110 @@ class TestDefaultFormat(unittest.TestCase):
             printer._formatter._fmt,
             Logger.FORMATS["basic"]
         )
+
+class TestGlobalSetVerbosity(unittest.TestCase):
+    """Test the module-level verbosity setter."""
+
+    def setUp(self):
+        self.addCleanup(setattr, _LOGGER_, 'verbosity', _LOGGER_.verbosity)
+
+    def test_set_verbosity_changes_the_global_logger(self):
+        """Test that the global logger takes a name, a Verbosity and a level."""
+        set_verbosity("DEBUG")
+        self.assertEqual(_LOGGER_.verbosity, Verbosity.DEBUG)
+        set_verbosity(Verbosity.WARNING)
+        self.assertEqual(_LOGGER_.verbosity, Verbosity.WARNING)
+        set_verbosity(30)
+        self.assertEqual(_LOGGER_.verbosity, Verbosity.WARNING)
+
+    def test_default_argument_is_info(self):
+        """Test the default verbosity of the setter."""
+        set_verbosity()
+        self.assertEqual(_LOGGER_.verbosity, Verbosity.INFO)
+
+    def test_unknown_verbosity_rejected(self):
+        """Test rejection of an unknown verbosity name."""
+        with self.assertRaises(ValueError):
+            set_verbosity("INVALID")
+
+class _Source(LoggingMixin):
+    """LoggingMixin object carrying a context of its own."""
+
+    def __init__(self, name, logger=None):
+        self.name = name
+        super().__init__(logger=logger)
+
+    @property
+    def log_context(self):
+        return f"Source[{self.name}]"
+
+class TestContextLoggerWrapper(unittest.TestCase):
+    """Test message forwarding and context injection in ContextLoggerWrapper."""
+
+    @unittest.expectedFailure
+    def test_level_methods_carry_the_source_context(self):
+        """A level method called on the wrapper logs under the source's context."""
+        logger = Logger(verbosity=Verbosity.INFO, fmt="context", context="Shared")
+        wrapper = ContextLoggerWrapper(logger, _Source("A"))
+        with captured_output() as out:
+            wrapper.info("forwarded")
+        self.assertEqual(out.getvalue(), "[INFO] (Source[A]) forwarded\n")
+
+    def test_reads_reach_the_wrapped_logger(self):
+        """Test that attribute reads follow later changes to the logger."""
+        logger = Logger(verbosity=Verbosity.WARNING, fmt="context")
+        wrapper = ContextLoggerWrapper(logger, _Source("A"))
+        self.assertEqual(wrapper.verbosity, Verbosity.WARNING)
+        logger.verbosity = Verbosity.DEBUG
+        self.assertEqual(wrapper.verbosity, Verbosity.DEBUG)
+
+    def test_a_logging_mixin_object_gets_a_wrapper(self):
+        """Test that a LoggingMixin object gets a wrapper pointing back at it."""
+        source = _Source("C", logger=Logger(verbosity=Verbosity.INFO, fmt="context"))
+        self.assertIsInstance(source.logger, ContextLoggerWrapper)
+        self.assertIs(source.logger._source, source)
+
+    @unittest.expectedFailure
+    def test_calling_the_wrapper_injects_the_source_context(self):
+        """A call through the wrapper logs under the context of its source."""
+        logger = Logger(verbosity=Verbosity.INFO, fmt="context", context="Shared")
+        wrapper = ContextLoggerWrapper(logger, _Source("A"))
+        with captured_output() as out:
+            wrapper("from the wrapper", Verbosity.INFO)
+        self.assertEqual(out.getvalue(), "[INFO] (Source[A]) from the wrapper\n")
+
+    @unittest.expectedFailure
+    def test_the_wrapped_logger_context_is_restored_after_the_call(self):
+        """The logger keeps its own context once the call returns."""
+        logger = Logger(verbosity=Verbosity.INFO, fmt="context", context="Shared")
+        wrapper = ContextLoggerWrapper(logger, _Source("A"))
+        with captured_output():
+            wrapper("from the wrapper", Verbosity.INFO)
+        self.assertEqual(logger.context, "Shared")
+
+    @unittest.expectedFailure
+    def test_two_sources_share_one_logger_with_their_own_context(self):
+        """Two wrappers over one logger each log under their own context."""
+        logger = Logger(verbosity=Verbosity.INFO, fmt="context")
+        first = ContextLoggerWrapper(logger, _Source("A"))
+        second = ContextLoggerWrapper(logger, _Source("B"))
+        with captured_output() as out:
+            first("one", Verbosity.INFO)
+            second("two", Verbosity.INFO)
+        self.assertEqual(
+            out.getvalue(),
+            "[INFO] (Source[A]) one\n[INFO] (Source[B]) two\n",
+        )
+
+class TestLoggerContextAssignment(unittest.TestCase):
+    """Test assignment to the context of a logger."""
+
+    @unittest.expectedFailure
+    def test_context_can_be_assigned_on_a_fresh_logger(self):
+        """A context can be assigned to a logger that has not logged yet."""
+        logger = Logger(verbosity=Verbosity.INFO, fmt="context")
+        logger.context = "Assigned"
+        self.assertEqual(logger.context, "Assigned")
 
 # ---------------------------------------------------------------------------
 # Pickling and multiprocessing

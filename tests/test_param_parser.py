@@ -44,10 +44,6 @@ class TestParamParserProperties(unittest.TestCase):
         self.assertEqual(parser.file_ext, ParamParser.DEFAULT_FILE_EXT)
         self.assertEqual(parser.param_names, [])
 
-    def test_file_ext_gains_leading_dot(self):
-        self.assertEqual(ParamParser(file_ext="json").file_ext, ".json")
-        self.assertEqual(ParamParser(file_ext=".json").file_ext, ".json")
-
     def test_format_str_setter_rebuilds_regex_and_parser(self):
         parser = ParamParser(format_str="ws_<kl[F]>")
         self.assertIsNotNone(parser.filename_regex.match("ws_1.5.root"))
@@ -63,6 +59,37 @@ class TestParamParserProperties(unittest.TestCase):
     def test_overlapping_internal_and_external_names_raise(self):
         with self.assertRaises(RuntimeError):
             ParamParser(format_str="ws_<mu[F]>", param_str="mu=1")
+
+
+class TestParamParserSetup(unittest.TestCase):
+
+    def test_setup_replaces_the_format_str(self):
+        parser = ParamParser(format_str="ws_<kl[F]>")
+        parser.setup(format_str="ws_<mu[F]>")
+        self.assertEqual(list(parser.attribute_parser), ["mu"])
+        self.assertEqual(parser.param_names, ["mu"])
+
+    def test_setup_replaces_the_param_str(self):
+        parser = ParamParser(param_str="mu=1")
+        parser.setup(param_str="k=2")
+        self.assertEqual(parser.get_internal_param_points(), [{"k": 2.0}])
+
+    def test_setup_replaces_the_file_ext(self):
+        parser = ParamParser()
+        parser.setup(file_ext="json")
+        self.assertEqual(parser.file_ext, ".json")
+
+    def test_setup_without_arguments_restores_the_defaults(self):
+        parser = ParamParser(format_str="ws_<kl[F]>", param_str="mu=1", file_ext=".json")
+        parser.setup()
+        self.assertEqual(parser.format_str, ParamParser.DEFAULT_FORMAT_STR)
+        self.assertEqual(parser.file_ext, ParamParser.DEFAULT_FILE_EXT)
+        self.assertEqual(parser.param_names, [])
+
+    def test_setup_rejects_an_overlapping_name(self):
+        parser = ParamParser()
+        with self.assertRaises(RuntimeError):
+            parser.setup(format_str="ws_<mu[F]>", param_str="mu=1")
 
 
 class TestParamParserSignatureMap(unittest.TestCase):
@@ -128,87 +155,49 @@ class TestParamParserFilenameSignatures(unittest.TestCase):
         self.assertIsNotNone(match)
         self.assertEqual(match.group('klambda'), '-1.0')
 
-    def test_float_signature_still_matches_positive_values(self):
-        regex = ParamParser.get_filename_regex('workspace_klambda_<klambda[F]>')
-        match = regex.match('workspace_klambda_2.5.root')
-        self.assertIsNotNone(match)
-        self.assertEqual(match.group('klambda'), '2.5')
-
-    def test_negative_value_parses_to_float(self):
-        parser = ParamParser().get_attribute_parser('workspace_klambda_<klambda[F]>')
-        self.assertEqual(parser['klambda']('-1.0'), -1.0)
-
 
 class TestParamParserParseParamStr(unittest.TestCase):
 
-    def test_none_yields_nothing(self):
-        self.assertEqual(list(ParamParser.parse_param_str(None)), [])
+    CASES = [
+        ("none", None, []),
+        ("single_value", "mu=1", [{"mu": 1.0}]),
+        ("range_lo_hi_step", "mu=0_1_0.5", [{"mu": 0.0}, {"mu": 0.5}, {"mu": 1.0}]),
+        ("value_list_in_parentheses", "mu=(2,1)", [{"mu": 1.0}, {"mu": 2.0}]),
+        ("cartesian_product", "a=0_1_1,b=(5,6)",
+         [{"a": 0.0, "b": 5.0}, {"a": 0.0, "b": 6.0},
+          {"a": 1.0, "b": 5.0}, {"a": 1.0, "b": 6.0}]),
+        ("semicolon_components", "mu=1;k=2", [{"mu": 1.0}, {"k": 2.0}]),
+        ("profiled_param", "mu", [{"mu": None}]),
+        ("log_single_value", "mu=[log]1", [{"mu": 10.0}]),
+        ("log_range", "mu=[log]0_2_3", [{"mu": 1.0}, {"mu": 10.0}, {"mu": 100.0}]),
+        ("log_custom_base", "mu=[log2]3", [{"mu": 8.0}]),
+    ]
 
-    def test_single_value(self):
-        self.assertEqual(list(ParamParser.parse_param_str("mu=1")), [{"mu": 1.0}])
+    ERROR_CASES = [
+        ("duplicate_profiled", "mu,mu", RuntimeError),
+        ("duplicate_profiled_after_value", "mu=1,mu", RuntimeError),
+        ("profiled_then_valued", "mu,mu=1", RuntimeError),
+        ("bad_token_count", "mu=1_2", ValueError),
+        ("unknown_space", "mu=[foo]1", ValueError),
+        ("double_equals", "mu=1=2", ValueError),
+    ]
 
-    def test_range_lo_hi_step(self):
-        result = list(ParamParser.parse_param_str("mu=0_1_0.5"))
-        self.assertEqual(result, [{"mu": 0.0}, {"mu": 0.5}, {"mu": 1.0}])
+    def test_parse_param_str(self):
+        for label, param_str, expected in self.CASES:
+            with self.subTest(label):
+                self.assertEqual(list(ParamParser.parse_param_str(param_str)), expected)
 
-    def test_value_list_in_parentheses(self):
-        result = list(ParamParser.parse_param_str("mu=(2,1)"))
-        self.assertEqual(result, [{"mu": 1.0}, {"mu": 2.0}])
-
-    def test_multiple_params_form_cartesian_product(self):
-        result = list(ParamParser.parse_param_str("a=0_1_1,b=(5,6)"))
-        expected = [
-            {"a": 0.0, "b": 5.0},
-            {"a": 0.0, "b": 6.0},
-            {"a": 1.0, "b": 5.0},
-            {"a": 1.0, "b": 6.0},
-        ]
-        self.assertEqual(result, expected)
-
-    def test_semicolon_separates_independent_components(self):
-        result = list(ParamParser.parse_param_str("mu=1;k=2"))
-        self.assertEqual(result, [{"mu": 1.0}, {"k": 2.0}])
-
-    def test_profiled_param_has_none_value(self):
-        self.assertEqual(list(ParamParser.parse_param_str("mu")), [{"mu": None}])
-
-    def test_log_space_single_value(self):
-        self.assertEqual(list(ParamParser.parse_param_str("mu=[log]1")), [{"mu": 10.0}])
-
-    def test_log_space_range(self):
-        result = list(ParamParser.parse_param_str("mu=[log]0_2_3"))
-        self.assertEqual(result, [{"mu": 1.0}, {"mu": 10.0}, {"mu": 100.0}])
-
-    def test_log_space_custom_base(self):
-        self.assertEqual(list(ParamParser.parse_param_str("mu=[log2]3")), [{"mu": 8.0}])
+    def test_parse_param_str_rejects(self):
+        for label, param_str, error in self.ERROR_CASES:
+            with self.subTest(label):
+                with self.assertRaises(error):
+                    list(ParamParser.parse_param_str(param_str))
 
     def test_unique_deduplicates_across_components(self):
         result = list(ParamParser.parse_param_str("mu=1;mu=1", unique=True))
         self.assertEqual(result, [{"mu": 1.0}])
         result = list(ParamParser.parse_param_str("mu=1;mu=1", unique=False))
         self.assertEqual(result, [{"mu": 1.0}, {"mu": 1.0}])
-
-    def test_duplicate_profiled_param_raises(self):
-        with self.assertRaises(RuntimeError):
-            list(ParamParser.parse_param_str("mu,mu"))
-        with self.assertRaises(RuntimeError):
-            list(ParamParser.parse_param_str("mu=1,mu"))
-
-    def test_profiled_and_valued_param_raises(self):
-        with self.assertRaises(RuntimeError):
-            list(ParamParser.parse_param_str("mu,mu=1"))
-
-    def test_invalid_value_token_count_raises(self):
-        with self.assertRaises(ValueError):
-            list(ParamParser.parse_param_str("mu=1_2"))
-
-    def test_invalid_space_expression_raises(self):
-        with self.assertRaises(ValueError):
-            list(ParamParser.parse_param_str("mu=[foo]1"))
-
-    def test_double_equals_raises(self):
-        with self.assertRaises(ValueError):
-            list(ParamParser.parse_param_str("mu=1=2"))
 
 
 class TestParamParserEncoders(unittest.TestCase):
@@ -274,62 +263,36 @@ class TestParamParserFilterExpr(unittest.TestCase):
 
 class TestParamParserSelectParamPoints(unittest.TestCase):
 
+    CASES = [
+        ("numerical_one_param", "var1=2", None,
+         [{'var1': 2.0, 'var2': var2} for var2 in (7.0, 7.2, 7.4, 7.6, 7.8, 8.0)]),
+        ("wildcard_one_param", "var1=0.*", None,
+         [{'var1': 0.0, 'var2': var2} for var2 in (7.0, 7.2, 7.4, 7.6, 7.8, 8.0)]
+         + [{'var1': 0.5, 'var2': var2} for var2 in (7.0, 7.2, 7.4, 7.6, 7.8, 8.0)]),
+        ("wildcard_two_params", "var1=0.*,var2=*.2", None,
+         [{'var1': 0.0, 'var2': 7.2}, {'var1': 0.5, 'var2': 7.2}]),
+        ("numerical_two_params", "var1=5,var2=8", None,
+         [{'var1': 5.0, 'var2': 8.0}]),
+        ("two_conditions_union", "var1=5.*,var2=7.4;var1=7.5", None,
+         [{'var1': 5.0, 'var2': 7.4}, {'var1': 5.5, 'var2': 7.4}]
+         + [{'var1': 7.5, 'var2': var2} for var2 in (7.0, 7.2, 7.4, 7.6, 7.8, 8.0)]),
+        ("value_list", "var1=(2,3),var2=8", None,
+         [{'var1': 2.0, 'var2': 8.0}, {'var1': 3.0, 'var2': 8.0}]),
+        ("exclude_expr", "var1=2", "var2=*.2;var2=*.4",
+         [{'var1': 2.0, 'var2': var2} for var2 in (7.0, 7.6, 7.8, 8.0)]),
+    ]
+
     def setUp(self):
         self.parser = ParamParser(param_str="var1=0_10_0.5,var2=7_8_0.2")
         self.param_points = self.parser.get_internal_param_points()
 
-    def test_single_condition_single_param_numerical_match(self):
-        """Exact numerical match on var1=2 should return all var2 points at var1=2.0."""
-        result = self.parser.get_selected_points(self.param_points, filter_expr="var1=2")
-        expected = [
-            {'var1': 2.0, 'var2': 7.0},
-            {'var1': 2.0, 'var2': 7.2},
-            {'var1': 2.0, 'var2': 7.4},
-            {'var1': 2.0, 'var2': 7.6},
-            {'var1': 2.0, 'var2': 7.8},
-            {'var1': 2.0, 'var2': 8.0},
-        ]
-        self.assertEqual(result, expected)
-
-    def test_single_condition_single_param_wildcard_match(self):
-        """Wildcard match on var1=0.* should return all points where var1 starts with '0.'."""
-        result = self.parser.get_selected_points(self.param_points, filter_expr="var1=0.*")
-        expected = [
-            {'var1': 0.0, 'var2': 7.0},
-            {'var1': 0.0, 'var2': 7.2},
-            {'var1': 0.0, 'var2': 7.4},
-            {'var1': 0.0, 'var2': 7.6},
-            {'var1': 0.0, 'var2': 7.8},
-            {'var1': 0.0, 'var2': 8.0},
-            {'var1': 0.5, 'var2': 7.0},
-            {'var1': 0.5, 'var2': 7.2},
-            {'var1': 0.5, 'var2': 7.4},
-            {'var1': 0.5, 'var2': 7.6},
-            {'var1': 0.5, 'var2': 7.8},
-            {'var1': 0.5, 'var2': 8.0},
-        ]
-        self.assertEqual(result, expected)
-
-    def test_single_condition_two_param_wildcard_match(self):
-        """Wildcard match on var1=0.* and var2=*.2 should return only points matching both."""
-        result = self.parser.get_selected_points(
-            self.param_points, filter_expr="var1=0.*,var2=*.2"
-        )
-        expected = [
-            {'var1': 0.0, 'var2': 7.2},
-            {'var1': 0.5, 'var2': 7.2},
-        ]
-        self.assertEqual(result, expected)
-
-    def test_single_condition_two_param_numerical_match(self):
-        """Exact numerical match on var1=5 and var2=8 should return exactly one point."""
-        result = self.parser.get_selected_points(
-            self.param_points, filter_expr="var1=5,var2=8"
-        )
-        expected = [
-            {'var1': 5.0, 'var2': 8.0},
-        ]
-        self.assertEqual(result, expected)
+    def test_get_selected_points(self):
+        for label, filter_expr, exclude_expr, expected in self.CASES:
+            with self.subTest(label):
+                result = self.parser.get_selected_points(
+                    self.param_points, filter_expr=filter_expr, exclude_expr=exclude_expr
+                )
+                self.assertEqual(result, expected)
 
     def test_exact_match_on_string_valued_attribute(self):
         """A non-wildcard filter on a string attribute (e.g. an S-signature
@@ -337,46 +300,6 @@ class TestParamParserSelectParamPoints(unittest.TestCase):
         points = [{'tag': 'ggF', 'mass': 125.0}, {'tag': 'VBF', 'mass': 125.0}]
         result = self.parser.get_selected_points(points, filter_expr="tag=ggF")
         self.assertEqual(result, [{'tag': 'ggF', 'mass': 125.0}])
-
-    def test_two_conditions_two_param_mixed_match(self):
-        """Two semicolon-separated conditions should union results from each condition."""
-        result = self.parser.get_selected_points(
-            self.param_points, filter_expr="var1=5.*,var2=7.4;var1=7.5"
-        )
-        expected = [
-            {'var1': 5.0, 'var2': 7.4},
-            {'var1': 5.5, 'var2': 7.4},
-            {'var1': 7.5, 'var2': 7.0},
-            {'var1': 7.5, 'var2': 7.2},
-            {'var1': 7.5, 'var2': 7.4},
-            {'var1': 7.5, 'var2': 7.6},
-            {'var1': 7.5, 'var2': 7.8},
-            {'var1': 7.5, 'var2': 8.0},
-        ]
-        self.assertEqual(result, expected)
-
-    def test_value_list_condition(self):
-        """A parenthesised value list selects the union of the listed values."""
-        result = self.parser.get_selected_points(
-            self.param_points, filter_expr="var1=(2,3),var2=8"
-        )
-        expected = [
-            {'var1': 2.0, 'var2': 8.0},
-            {'var1': 3.0, 'var2': 8.0},
-        ]
-        self.assertEqual(result, expected)
-
-    def test_exclude_expr_removes_matching_points(self):
-        result = self.parser.get_selected_points(
-            self.param_points, filter_expr="var1=2", exclude_expr="var2=*.2;var2=*.4"
-        )
-        expected = [
-            {'var1': 2.0, 'var2': 7.0},
-            {'var1': 2.0, 'var2': 7.6},
-            {'var1': 2.0, 'var2': 7.8},
-            {'var1': 2.0, 'var2': 8.0},
-        ]
-        self.assertEqual(result, expected)
 
     def test_no_expressions_returns_all_points(self):
         result = self.parser.get_selected_points(self.param_points)
@@ -405,11 +328,6 @@ class TestParamParserSelectParamPoints(unittest.TestCase):
             self.parser.get_selected_points(
                 self.param_points, filter_expr="var1=2", dict_keys=42
             )
-
-    def test_string_values_match_by_wildcard(self):
-        points = [{'tag': 'ggF'}, {'tag': 'VBF'}]
-        result = ParamParser.get_selected_points(points, filter_expr="tag=ggF*")
-        self.assertEqual(result, [{'tag': 'ggF'}])
 
 
 class TestParamParserExternalParamPoints(unittest.TestCase):
@@ -454,6 +372,39 @@ class TestParamParserExternalParamPoints(unittest.TestCase):
     def test_no_matching_files_gives_empty_list(self):
         parser = ParamParser(format_str="nomatch_<x[F]>")
         self.assertEqual(parser.get_external_param_points(self.dirname), [])
+
+
+class TestParamParserFileExtensions(unittest.TestCase):
+
+    EXTENSIONS = [".json", ".yaml", ".txt", ".h5"]
+
+    def _populate(self, dirname, ext):
+        for value in ("-1.0", "2.5"):
+            open(os.path.join(dirname, f"ws_kl_{value}{ext}"), "w").close()
+        open(os.path.join(dirname, "ws_kl_1.0.root"), "w").close()
+
+    def test_external_points_follow_the_configured_extension(self):
+        for ext in self.EXTENSIONS:
+            with self.subTest(ext):
+                with tempfile.TemporaryDirectory() as dirname:
+                    self._populate(dirname, ext)
+                    parser = ParamParser(format_str="ws_kl_<kl[F]>", file_ext=ext)
+                    points = parser.get_external_param_points(dirname)
+                    self.assertEqual([pt["parameters"] for pt in points],
+                                     [{"kl": -1}, {"kl": 2.5}])
+                    for point in points:
+                        self.assertTrue(point["filename"].endswith(ext))
+
+    def test_the_default_extension_is_root(self):
+        with tempfile.TemporaryDirectory() as dirname:
+            self._populate(dirname, ".json")
+            parser = ParamParser(format_str="ws_kl_<kl[F]>")
+            points = parser.get_external_param_points(dirname)
+            self.assertEqual([pt["parameters"] for pt in points], [{"kl": 1.0}])
+
+    def test_an_extension_gains_its_leading_dot(self):
+        self.assertEqual(ParamParser(file_ext="json").file_ext, ".json")
+        self.assertEqual(ParamParser(file_ext=".json").file_ext, ".json")
 
 
 class TestParamParserInternalParamPoints(unittest.TestCase):

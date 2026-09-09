@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import unittest
 from typing import (
-    Union, Optional, TypeVar, Any, Generic
+    Union, Optional, Any, Literal
 )
-from dataclasses import dataclass
 
 from quickstats.core.type_validation import (
     ValidatorFactory,
@@ -15,159 +14,110 @@ from quickstats.core.type_validation import (
     ValidationError
 )
 
-T = TypeVar('T')
 
-@dataclass
-class MockGeneric(Generic[T]):
-    value: T
+class TestCheckType(unittest.TestCase):
+    """Test suite for value validation against a type hint."""
 
+    CASES = [
+        ('int', 42, int, True),
+        ('str', 'hello', str, True),
+        ('float', 3.14, float, True),
+        ('bool', True, bool, True),
+        ('int_as_str', 42, str, False),
+        ('str_as_int', '42', int, False),
+        ('float_as_int', 3.14, int, False),
+        ('list_of_int', [1, 2, 3], list[int], True),
+        ('list_of_mixed', [1, '2', 3], list[int], False),
+        ('dict_str_int', {'a': 1, 'b': 2}, dict[str, int], True),
+        ('dict_wrong_value', {'a': '1'}, dict[str, int], False),
+        ('set_of_int', {1, 2, 3}, set[int], True),
+        ('set_of_mixed', {1, '2'}, set[int], False),
+        ('list_is_not_set', [1, 2, 3], set[int], False),
+        ('frozenset_of_int', frozenset({1, 2}), frozenset[int], True),
+        ('heterogeneous_tuple', (1, '2', 3.0), tuple[int, str, float], True),
+        ('variadic_tuple', (1, 2), tuple[int, ...], True),
+        ('optional_none', None, Optional[int], True),
+        ('optional_value', 42, Optional[int], True),
+        ('optional_wrong', 'hello', Optional[int], False),
+        ('optional_list_none', None, Optional[list[int]], True),
+        ('optional_list_value', [1, 2, 3], Optional[list[int]], True),
+        ('optional_list_wrong', [1, '2'], Optional[list[int]], False),
+        ('union_int', 42, Union[int, str], True),
+        ('union_str', 'hello', Union[int, str], True),
+        ('union_wrong', 3.14, Union[int, str], False),
+        ('union_container_list', [1, 2], Union[list[int], dict[str, int]], True),
+        ('union_container_dict', {'a': 1}, Union[list[int], dict[str, int]], True),
+        ('union_container_wrong', {1: 'a'}, Union[list[int], dict[str, int]], False),
+        ('nested_dict_list', {'a': [1, 2], 'b': [3, 4]}, dict[str, list[int]], True),
+        ('nested_dict_list_wrong', {'a': [1, '2']}, dict[str, list[int]], False),
+        ('nested_list_list', [[1, 2], [3, 4]], list[list[int]], True),
+        ('nested_dict_dict_list', {'a': {'b': [1, 2]}}, dict[str, dict[str, list[int]]], True),
+        ('any_int', 42, Any, True),
+        ('any_str', 'hello', Any, True),
+        ('any_list', [1, 2], Any, True),
+        ('any_dict', {'a': 1}, Any, True),
+        ('any_set', {1, 2}, Any, True),
+        ('any_tuple', (1, 2), Any, True),
+        ('any_none', None, Any, True),
+        ('literal_member', 'a', Literal['a', 'b'], True),
+        ('literal_non_member', 'c', Literal['a', 'b'], False),
+        ('literal_int_member', 2, Literal[1, 2, 3], True),
+        ('literal_mixed_none', None, Literal['a', None], True),
+        ('literal_in_container', ['a', 'b'], list[Literal['a', 'b']], True),
+        ('literal_in_container_wrong', ['a', 'c'], list[Literal['a', 'b']], False),
+    ]
 
-class TestTypeValidation(unittest.TestCase):
-    """Test suite for type validation functionality."""
-
-    def test_basic_types(self) -> None:
-        """Test validation of basic Python types."""
-        cases = [
-            (42, int, True),
-            ("hello", str, True),
-            (3.14, float, True),
-            (True, bool, True),
-            (42, str, False),
-            ("42", int, False),
-            (3.14, int, False),
-        ]
-
-        for value, type_hint, expected in cases:
-            with self.subTest(value=value, type=type_hint):
-                self.assertEqual(
-                    check_type(value, type_hint),
-                    expected,
-                    f"Failed for value {value} of type {type(value)}"
-                )
-
-    def test_container_types(self) -> None:
-        """Test validation of container types."""
-        cases = [
-            ([1, 2, 3], list[int], True),
-            ([1, "2", 3], list[int], False),
-            ({"a": 1, "b": 2}, dict[str, int], True),
-            ({"a": "1"}, dict[str, int], False),
-            ({1, 2, 3}, set[int], True),
-            ((1, "2", 3.0), tuple[int, str, float], True),
-            ((1, 2), tuple[int, ...], True),
-        ]
-
-        for value, type_hint, expected in cases:
-            with self.subTest(value=value, type=type_hint):
+    def test_check_type(self) -> None:
+        """Test validation of basic, container, optional, union, nested,
+        Any and Literal type hints."""
+        for label, value, type_hint, expected in self.CASES:
+            with self.subTest(label):
                 self.assertEqual(check_type(value, type_hint), expected)
 
-    def test_optional_types(self) -> None:
-        """Test validation of Optional types."""
-        cases = [
-            (None, Optional[int], True),
-            (42, Optional[int], True),
-            ("hello", Optional[int], False),
-            (None, Optional[list[int]], True),
-            ([1, 2, 3], Optional[list[int]], True),
-            ([1, "2"], Optional[list[int]], False),
-        ]
+    def test_validation_errors(self) -> None:
+        """Test error handling during validation."""
+        with self.assertRaises(ValidationError):
+            check_type("hello", int, raise_error=True)
 
-        for value, type_hint, expected in cases:
-            with self.subTest(value=value, type=type_hint):
-                self.assertEqual(check_type(value, type_hint), expected)
+        with self.assertRaises(ValidationError):
+            check_type([1, "2"], list[int], raise_error=True)
 
-    def test_union_types(self) -> None:
-        """Test validation of Union types."""
-        cases = [
-            (42, Union[int, str], True),
-            ("hello", Union[int, str], True),
-            (3.14, Union[int, str], False),
-            ([1, 2], Union[list[int], dict[str, int]], True),
-            ({"a": 1}, Union[list[int], dict[str, int]], True),
-            ({1: "a"}, Union[list[int], dict[str, int]], False),
-        ]
+        # Test error message content
+        try:
+            check_type(42, str, raise_error=True)
+        except ValidationError as e:
+            self.assertIn("str", str(e))
+            self.assertIn("int", str(e))
 
-        for value, type_hint, expected in cases:
-            with self.subTest(value=value, type=type_hint):
-                self.assertEqual(check_type(value, type_hint), expected)
 
-    def test_nested_types(self) -> None:
-        """Test validation of nested type structures."""
-        cases = [
-            (
-                {"a": [1, 2], "b": [3, 4]},
-                dict[str, list[int]],
-                True
-            ),
-            (
-                {"a": [1, "2"]},
-                dict[str, list[int]],
-                False
-            ),
-            (
-                [[1, 2], [3, 4]],
-                list[list[int]],
-                True
-            ),
-            (
-                {"a": {"b": [1, 2]}},
-                dict[str, dict[str, list[int]]],
-                True
-            ),
-        ]
+class TestGetTypeHintStr(unittest.TestCase):
+    """Test suite for the human-readable rendering of type hints."""
 
-        for value, type_hint, expected in cases:
-            with self.subTest(value=value, type=type_hint):
-                self.assertEqual(check_type(value, type_hint), expected)
+    CASES = [
+        ('int', int, 'int'),
+        ('list', list[int], 'List[int]'),
+        ('dict', dict[str, int], 'Dict[str, int]'),
+        ('set', set[int], 'Set[int]'),
+        ('optional', Optional[int], 'Optional[int]'),
+        ('union', Union[int, str], 'int | str'),
+        ('nested', list[dict[str, int]], 'List[Dict[str, int]]'),
+        ('variadic_tuple', tuple[int, ...], 'Tuple[int, ...]'),
+    ]
 
-    def test_generic_types(self) -> None:
-        """Test validation of generic types."""
-        int_generic = MockGeneric[int](42)
-        str_generic = MockGeneric[str]("hello")
-
-        self.assertTrue(check_type(int_generic.value, int))
-        self.assertTrue(check_type(str_generic.value, str))
-        self.assertFalse(check_type(int_generic.value, str))
-        self.assertFalse(check_type(str_generic.value, int))
-
-    def test_type_hint_str(self) -> None:
+    def test_get_type_hint_str(self) -> None:
         """Test string representation of type hints."""
-        cases = [
-            (int, "int"),
-            (list[int], "List[int]"),
-            (dict[str, int], "Dict[str, int]"),
-            (Optional[int], "Optional[int]"),
-            (Union[int, str], "int | str"),
-            (list[dict[str, int]], "List[Dict[str, int]]"),
-            (tuple[int, ...], "Tuple[int, ...]"),
-        ]
-
-        for type_hint, expected in cases:
-            with self.subTest(type=type_hint):
+        for label, type_hint, expected in self.CASES:
+            with self.subTest(label):
                 self.assertEqual(get_type_hint_str(type_hint), expected)
 
-    def test_type_hint_str_pep585_equivalence(self) -> None:
-        """PEP 585 builtin generics and their typing aliases render identically."""
-        cases = [
-            (list[int], list[int], "List[int]"),
-            (dict[str, int], dict[str, int], "Dict[str, int]"),
-            (tuple[int, ...], tuple[int, ...], "Tuple[int, ...]"),
-            (set[int], set[int], "Set[int]"),
-            (list[dict[str, int]], list[dict[str, int]], "List[Dict[str, int]]"),
-        ]
-        for builtin_hint, typing_hint, expected in cases:
-            with self.subTest(type=builtin_hint):
-                self.assertEqual(get_type_hint_str(builtin_hint), expected)
-                self.assertEqual(get_type_hint_str(typing_hint), expected)
+    @unittest.expectedFailure
+    def test_literal_renders_its_values(self) -> None:
+        """A Literal renders its values comma-separated, as every other generic does."""
+        self.assertEqual(get_type_hint_str(Literal['a', 'b']), "Literal['a', 'b']")
 
-    def test_set_validation(self) -> None:
-        """set / frozenset validate their element type, in both spellings."""
-        self.assertTrue(check_type({1, 2, 3}, set[int]))
-        self.assertTrue(check_type({1, 2, 3}, set[int]))
-        self.assertFalse(check_type({1, "2"}, set[int]))
-        self.assertTrue(check_type(frozenset({1, 2}), frozenset[int]))
-        self.assertTrue(check_type(frozenset({1, 2}), frozenset[int]))
-        self.assertFalse(check_type([1, 2, 3], set[int]))
+
+class TestPEP604Unions(unittest.TestCase):
+    """Test suite for the `X | Y` union spelling."""
 
     def test_pep604_unions(self) -> None:
         """PEP 604 `X | Y` unions validate and render like typing.Union / Optional."""
@@ -190,20 +140,9 @@ class TestTypeValidation(unittest.TestCase):
         self.assertEqual(get_type_hint_str(str | None), "Optional[str]")
         self.assertEqual(get_type_hint_str(int | str), "int | str")
 
-    def test_validation_errors(self) -> None:
-        """Test error handling during validation."""
-        with self.assertRaises(ValidationError):
-            check_type("hello", int, raise_error=True)
 
-        with self.assertRaises(ValidationError):
-            check_type([1, "2"], list[int], raise_error=True)
-
-        # Test error message content
-        try:
-            check_type(42, str, raise_error=True)
-        except ValidationError as e:
-            self.assertIn("str", str(e))
-            self.assertIn("int", str(e))
+class TestValidatorFactory(unittest.TestCase):
+    """Test suite for the validator factory."""
 
     def test_validator_factory_cache(self) -> None:
         """Test caching behavior of ValidatorFactory."""
@@ -217,14 +156,6 @@ class TestTypeValidation(unittest.TestCase):
         # Test with different types
         validator3 = ValidatorFactory.get_validator(dict[str, int])
         self.assertIsNot(validator1, validator3)
-
-    def test_any_type(self) -> None:
-        """Test validation with Any type."""
-        cases = [42, "hello", [1, 2], {"a": 1}, {1, 2}, (1, 2), None]
-
-        for value in cases:
-            with self.subTest(value=value):
-                self.assertTrue(check_type(value, Any))
 
 
 if __name__ == '__main__':

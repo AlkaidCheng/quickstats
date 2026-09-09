@@ -9,6 +9,14 @@ from quickstats.maths.interpolation import (
     get_minimum_1d,
     get_intervals_between_curves,
     interpolate_2d,
+    additive_piecewise_linear,
+    additive_polynomial_linear_extrapolation,
+    additive_quadratic_linear_extrapolation,
+    multiplicative_piecewise_exponential,
+    multiplicative_polynomial_exponential_extrapolation,
+    multiplicative_polynomial_linear_extrapolation,
+    piecewise_interp_func_map,
+    piecewise_interpolate,
 )
 
 
@@ -121,68 +129,48 @@ class TestGetMinimum1D(unittest.TestCase):
 
 
 class TestGetIntervalsBetweenCurves(unittest.TestCase):
-    def test_no_intersection(self):
-        """
-        Curves: y1=0, y2=1 => no intersection => empty array.
-        """
-        x1 = np.array([0, 1])
-        y1 = np.array([0, 0])
-        x2 = np.array([0, 1])
-        y2 = np.array([1, 1])
-        intervals = get_intervals_between_curves(x1, y1, x2, y2)
-        self.assertEqual(intervals.size, 0)
 
-    def test_one_intersection(self):
-        """
-        Lines y1=x, y2=1-x => intersect once at x=0.5 => two-element array
-        with either [-inf, 0.5] or [0.5, inf].
-        """
-        x1 = np.array([0, 1])
-        y1 = np.array([0, 1])
-        x2 = np.array([0, 1])
-        y2 = np.array([1, 0])
-        intervals = get_intervals_between_curves(x1, y1, x2, y2)
-        self.assertEqual(intervals.size, 2)  # shape (2,)
+    # label, x1, y1, x2, y2, either the expected bounds or the expected size
+    CASES = [
+        ('no_intersection',
+         np.array([0, 1]), np.array([0, 0]),
+         np.array([0, 1]), np.array([1, 1]), 0),
+        ('one_intersection',
+         np.array([0, 1]), np.array([0, 1]),
+         np.array([0, 1]), np.array([1, 0]), 2),
+        ('two_intersections',
+         np.array([0, 1, 2]), np.array([0, 1, 0]),
+         np.array([0, 1, 2]), np.array([1, 0, 1]), 2),
+        ('exact_touch_crossing_counts_once',
+         np.array([0.0, 1.0, 2.0]), np.array([0.0, 1.0, 2.0]),
+         np.array([0.0, 1.0, 2.0]), np.ones(3), [1.0, np.inf]),
+        ('exact_touch_without_crossing',
+         np.array([0.0, 1.0, 2.0]), np.array([0.0, 1.0, 0.0]),
+         np.array([0.0, 1.0, 2.0]), np.ones(3), 0),
+        ('exact_touch_at_both_crossings',
+         np.array([0.0, 1.0, 2.0, 3.0, 4.0]), np.array([0.0, 1.0, 2.0, 1.0, 0.0]),
+         np.array([0.0, 1.0, 2.0, 3.0, 4.0]), np.ones(5), [1.0, 3.0]),
+        ('touch_at_the_lower_edge',
+         np.linspace(1.0, 5.0, 9), np.linspace(1.0, 5.0, 9),
+         np.linspace(1.0, 5.0, 9), np.ones(9), [1.0, np.inf]),
+        ('touch_at_the_upper_edge',
+         np.linspace(1.0, 5.0, 9), 6.0 - np.linspace(1.0, 5.0, 9),
+         np.linspace(1.0, 5.0, 9), np.ones(9), [-np.inf, 5.0]),
+        ('coincident_curves',
+         np.linspace(0.0, 4.0, 5), np.ones(5),
+         np.linspace(0.0, 4.0, 5), np.ones(5), 0),
+    ]
 
-    def test_two_intersections(self):
-        """
-        Curves with exactly two intersections => returns shape (2,)
-        or possibly a 2-element array. We'll confirm the size.
-        """
-        x1 = np.array([0, 1, 2])
-        y1 = np.array([0, 1, 0])
-        x2 = np.array([0, 1, 2])
-        y2 = np.array([1, 0, 1])
-        intervals = get_intervals_between_curves(x1, y1, x2, y2)
-        # Should return two intersection points => array of length 2
-        self.assertEqual(len(intervals), 2)
-
-    def test_exact_touch_crossing_counts_once(self):
-        """
-        The difference is exactly zero at a sample and flips sign across it
-        (diff = [-1, 0, 1]) => a single crossing at the touch, not a
-        discontinuity error.
-        """
-        x = np.array([0.0, 1.0, 2.0])
-        intervals = get_intervals_between_curves(x, x, x, np.ones(3))
-        np.testing.assert_allclose(intervals, [1.0, np.inf])
-
-    def test_exact_touch_without_crossing_is_no_intersection(self):
-        """
-        The curves touch at a sample without crossing (diff = [-1, 0, -1])
-        => no interval.
-        """
-        x = np.array([0.0, 1.0, 2.0])
-        y1 = np.array([0.0, 1.0, 0.0])
-        intervals = get_intervals_between_curves(x, y1, x, np.ones(3))
-        self.assertEqual(intervals.size, 0)
-
-    def test_exact_touch_at_both_crossings(self):
-        """Both crossings landing exactly on samples => [x_left, x_right]."""
-        x = np.array([0.0, 1.0, 2.0, 3.0, 4.0])
-        y1 = np.array([0.0, 1.0, 2.0, 1.0, 0.0])
-        intervals = get_intervals_between_curves(x, y1, x, np.ones(5))
-        np.testing.assert_allclose(intervals, [1.0, 3.0])
+    def test_intervals_between_curves(self):
+        """One crossing opens an interval to infinity, two close it, and a
+        touch counts as a crossing only where the difference changes sign."""
+        for label, x1, y1, x2, y2, expected in self.CASES:
+            with self.subTest(label):
+                intervals = get_intervals_between_curves(x1, y1, x2, y2)
+                if isinstance(expected, int):
+                    self.assertEqual(intervals.size, expected)
+                else:
+                    np.testing.assert_allclose(intervals, expected)
 
     def test_more_than_two_intersections_raises(self):
         """Curves crossing more than twice still raise RuntimeError."""
@@ -190,31 +178,6 @@ class TestGetIntervalsBetweenCurves(unittest.TestCase):
         y1 = np.array([0.0, 2.0, 0.0, 2.0, 0.0, 2.0, 0.0])
         with self.assertRaises(RuntimeError):
             get_intervals_between_curves(x, y1, x, np.ones(7))
-
-    def test_touch_at_the_lower_edge_is_a_crossing(self):
-        """
-        The difference is exactly zero at the first sample and positive
-        after (diff = [0, 1, 2, ...]) => the crossing is the edge sample.
-        """
-        x = np.linspace(1.0, 5.0, 9)
-        intervals = get_intervals_between_curves(x, x, x, np.ones(9))
-        np.testing.assert_allclose(intervals, [1.0, np.inf])
-
-    def test_touch_at_the_upper_edge_is_a_crossing(self):
-        """
-        The difference falls to exactly zero at the last sample
-        (diff = [..., 2, 1, 0]) => the crossing is the edge sample.
-        """
-        x = np.linspace(1.0, 5.0, 9)
-        y1 = 6.0 - x
-        intervals = get_intervals_between_curves(x, y1, x, np.ones(9))
-        np.testing.assert_allclose(intervals, [-np.inf, 5.0])
-
-    def test_coincident_curves_have_no_intersection(self):
-        """An everywhere-zero difference is no crossing at all."""
-        x = np.linspace(0.0, 4.0, 5)
-        intervals = get_intervals_between_curves(x, np.ones(5), x, np.ones(5))
-        self.assertEqual(intervals.size, 0)
 
 class TestInterpolate2D(unittest.TestCase):
     def test_predictable_linear_values(self):
@@ -250,6 +213,139 @@ class TestInterpolate2D(unittest.TestCase):
         # This corner is within the convex hull, so we expect ~7
         self.assertTrue(np.isfinite(z_corner))
         self.assertAlmostEqual(z_corner, 7.0, places=5)
+
+
+class TestPiecewiseInterpolation(unittest.TestCase):
+    """The six piecewise modifiers and the code-keyed dispatcher.
+
+    Each modifier returns the modification relative to the nominal value, so it
+    is zero at x = 0 and reproduces high - nominal (low - nominal) at x = +1 (-1).
+    """
+
+    NOMINAL, LOW, HIGH, BOUNDARY = 1.0, 0.8, 1.3, 1.0
+
+    FUNCTIONS = [
+        ('additive_piecewise_linear', 0, additive_piecewise_linear),
+        ('multiplicative_piecewise_exponential', 1,
+         multiplicative_piecewise_exponential),
+        ('additive_quadratic_linear_extrapolation', 2,
+         additive_quadratic_linear_extrapolation),
+        ('additive_polynomial_linear_extrapolation', 4,
+         additive_polynomial_linear_extrapolation),
+        ('multiplicative_polynomial_exponential_extrapolation', 5,
+         multiplicative_polynomial_exponential_extrapolation),
+        ('multiplicative_polynomial_linear_extrapolation', 6,
+         multiplicative_polynomial_linear_extrapolation),
+    ]
+
+    HALF_SIGMA_VALUES = [
+        ('additive_piecewise_linear', 0, 0.15),
+        ('multiplicative_piecewise_exponential', 1, 0.1401754251),
+        ('additive_quadratic_linear_extrapolation', 2, 0.1375),
+        ('additive_polynomial_linear_extrapolation', 4, 0.1448242188),
+        ('multiplicative_polynomial_linear_extrapolation', 6, 0.1448242188),
+    ]
+
+    OUTSIDE_BOUNDARY_VALUES = [
+        ('additive_piecewise_linear', 0, [-0.4, 0.6]),
+        ('multiplicative_piecewise_exponential', 1, [-0.36, 0.69]),
+        ('additive_quadratic_linear_extrapolation', 2, [-0.35, 0.65]),
+        ('additive_polynomial_linear_extrapolation', 4, [-0.4, 0.6]),
+        ('multiplicative_polynomial_exponential_extrapolation', 5, [-0.36, 0.69]),
+        ('multiplicative_polynomial_linear_extrapolation', 6, [-0.4, 0.6]),
+    ]
+
+    def _call(self, func, x):
+        return np.asarray(func(x, self.NOMINAL, self.LOW, self.HIGH, self.BOUNDARY))
+
+    def test_zero_at_the_nominal_point(self):
+        """No variation is no modification."""
+        for label, _, func in self.FUNCTIONS:
+            with self.subTest(label):
+                np.testing.assert_allclose(
+                    self._call(func, np.array([0.0])), [0.0], atol=1e-12
+                )
+
+    def test_unit_variations_reproduce_the_inputs(self):
+        """A one-sigma variation reproduces the low and high inputs."""
+        for label, _, func in self.FUNCTIONS:
+            with self.subTest(label):
+                np.testing.assert_allclose(
+                    self._call(func, np.array([-1.0, 1.0])),
+                    [self.LOW - self.NOMINAL, self.HIGH - self.NOMINAL],
+                    atol=1e-12,
+                )
+
+    def test_monotonic_in_the_variation(self):
+        """Each modifier increases with the variation over [-2, 2]."""
+        x = np.linspace(-2.0, 2.0, 41)
+        for label, _, func in self.FUNCTIONS:
+            with self.subTest(label):
+                values = self._call(func, x)
+                self.assertTrue(np.all(np.diff(values) > 0))
+
+    def test_values_at_half_a_sigma(self):
+        """Inside the boundary each modifier follows its own polynomial or exponential shape."""
+        for label, code, expected in self.HALF_SIGMA_VALUES:
+            with self.subTest(label):
+                func = piecewise_interp_func_map[code]
+                np.testing.assert_allclose(
+                    self._call(func, np.array([0.5])), [expected], rtol=1e-8
+                )
+
+    @unittest.expectedFailure
+    def test_polynomial_exponential_value_at_half_a_sigma(self):
+        """Inside the boundary the exponential polynomial matches the RooFit reference."""
+        func = piecewise_interp_func_map[5]
+        np.testing.assert_allclose(
+            self._call(func, np.array([0.5])), [0.1382825994], rtol=1e-8
+        )
+
+    def test_values_outside_the_boundary(self):
+        """Beyond the boundary the linear modifiers extrapolate linearly and the
+        exponential ones exponentially."""
+        for label, code, expected in self.OUTSIDE_BOUNDARY_VALUES:
+            with self.subTest(label):
+                func = piecewise_interp_func_map[code]
+                np.testing.assert_allclose(
+                    self._call(func, np.array([-2.0, 2.0])), expected, rtol=1e-8
+                )
+
+    def test_res_rescales_the_multiplicative_modifier(self):
+        """res replaces the nominal value as the scale of the modification."""
+        base = multiplicative_piecewise_exponential(
+            1.0, self.NOMINAL, self.LOW, self.HIGH, self.BOUNDARY
+        )
+        scaled = multiplicative_piecewise_exponential(
+            1.0, self.NOMINAL, self.LOW, self.HIGH, self.BOUNDARY, res=2.0
+        )
+        np.testing.assert_allclose(scaled, 2.0 * base)
+
+    def test_piecewise_interpolate_dispatches_on_the_code(self):
+        """Every registered code reaches the function it is mapped to."""
+        x = np.array([-2.0, -0.5, 0.0, 0.5, 2.0])
+        for label, code, func in self.FUNCTIONS:
+            with self.subTest(label):
+                self.assertIs(piecewise_interp_func_map[code], func)
+                np.testing.assert_allclose(
+                    piecewise_interpolate(x, self.NOMINAL, self.LOW, self.HIGH,
+                                          self.BOUNDARY, code=code),
+                    self._call(func, x),
+                )
+
+    def test_piecewise_interpolate_default_code_is_four(self):
+        """The default code is 4, additive_polynomial_linear_extrapolation."""
+        x = np.array([-0.5, 0.5])
+        np.testing.assert_allclose(
+            piecewise_interpolate(x, self.NOMINAL, self.LOW, self.HIGH, self.BOUNDARY),
+            self._call(additive_polynomial_linear_extrapolation, x),
+        )
+
+    def test_unknown_code_raises(self):
+        """Code 3 is not registered."""
+        with self.assertRaises(KeyError):
+            piecewise_interpolate(np.array([0.5]), self.NOMINAL, self.LOW,
+                                  self.HIGH, self.BOUNDARY, code=3)
 
 
 if __name__ == "__main__":

@@ -902,6 +902,23 @@ class Histogram1D(ROOTObjectMixin):
         return (self._bin_errors[0].copy(), self._bin_errors[1].copy())
 
     @property
+    def bin_content_raw(self) -> np.ndarray:
+        """Return a copy of the bin content before any mask was applied, or
+        of the bin content itself when no mask is applied."""
+        source = self._bin_content_raw if self._bin_content_raw is not None else self._bin_content
+        return source.copy()
+
+    @property
+    def bin_errors_raw(self) -> BinErrors:
+        """Return a copy of the bin errors before any mask was applied, or of
+        the bin errors themselves when no mask is applied; None without
+        errors."""
+        source = self._bin_errors_raw if self._bin_errors_raw is not None else self._bin_errors
+        if source is None:
+            return None
+        return (source[0].copy(), source[1].copy())
+
+    @property
     def bin_errlo(self) -> Optional[np.ndarray]:
         """Return a copy of the lower bin errors array."""
         if self._bin_errors is None:

@@ -94,3 +94,29 @@ class TestComparisonReferenceValue:
         masked = _hist([3, 5, 7])
         masked.mask([0.5, 1.5])
         assert masked.comparison_reference_value('ratio') == 1.0
+
+
+class TestRawData:
+    """bin_content_raw and bin_errors_raw read the data as it was before a
+    mask was applied; without a mask they read the data itself."""
+
+    def test_masked_bins_keep_their_raw_values(self):
+        hist = _hist([3, 5, 7], errors=[1, 2, 3])
+        hist.mask([1, 2])
+        assert hist.bin_content == pytest.approx([3, 0, 7])
+        assert hist.bin_content_raw == pytest.approx([3, 5, 7])
+        assert hist.bin_errors[0] == pytest.approx([1, 0, 3])
+        assert hist.bin_errors_raw[0] == pytest.approx([1, 2, 3])
+
+    def test_without_a_mask_they_read_the_data(self):
+        hist = _hist([3, 5, 7], errors=[1, 2, 3])
+        assert hist.bin_content_raw == pytest.approx(hist.bin_content)
+        assert hist.bin_errors_raw[1] == pytest.approx(hist.bin_errors[1])
+
+    def test_they_return_copies(self):
+        hist = _hist([3, 5, 7], errors=[1, 2, 3])
+        hist.mask([1, 2])
+        hist.bin_content_raw[:] = 0
+        hist.bin_errors_raw[0][:] = 0
+        assert hist.bin_content_raw == pytest.approx([3, 5, 7])
+        assert hist.bin_errors_raw[0] == pytest.approx([1, 2, 3])

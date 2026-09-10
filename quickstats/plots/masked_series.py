@@ -5,10 +5,9 @@ from collections.abc import Callable, Sequence
 import numpy as np
 
 from quickstats.maths.histograms import get_histogram_mask
+from .core import ArtistHandle, ErrorType
 
 __all__ = ['MaskedSeries']
-
-ErrorType = Optional[Union[np.ndarray, tuple[np.ndarray, np.ndarray]]]
 
 
 def _select_error(error: ErrorType, selection) -> ErrorType:
@@ -95,7 +94,8 @@ class MaskedSeries:
         return [slice(max(start - bridge, 0), min(stop + bridge, size))
                 for start, stop in zip(edges[::2], edges[1::2])]
 
-    def draw(self, ax, artist: str, styles: dict, masked_styles: Optional[dict] = None):
+    def draw(self, ax, artist: str, styles: dict, masked_styles: Optional[dict] = None
+             ) -> ArtistHandle:
         """Draw the series onto `ax` with the matplotlib `artist` ``'plot'``,
         ``'bar'`` or ``'errorbar'`` and return its handle.
 

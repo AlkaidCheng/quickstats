@@ -51,6 +51,88 @@ def get_artist_color_keys(
     return artist.color_keys if artist is not None else default
 
 
+# the styles keys, besides 'color', that pin the color an artist reads as,
+# by matplotlib artist name: the marker edge and face of a line, the edge
+# and face of a patch or collection, the 'colors' of a line collection
+IDENTITY_COLOR_KEYS: dict[str, tuple[str, ...]] = {
+    'plot': ('markeredgecolor', 'markerfacecolor'),
+    'errorbar': ('markeredgecolor', 'markerfacecolor'),
+    'step': ('markeredgecolor', 'markerfacecolor'),
+    'axhline': ('markeredgecolor', 'markerfacecolor'),
+    'axvline': ('markeredgecolor', 'markerfacecolor'),
+    'bar': ('edgecolor', 'facecolor'),
+    'barh': ('edgecolor', 'facecolor'),
+    'hist': ('edgecolor', 'facecolor'),
+    'stairs': ('edgecolor', 'facecolor'),
+    'fill': ('edgecolor', 'facecolor'),
+    'fill_between': ('edgecolor', 'facecolor'),
+    'fill_betweenx': ('edgecolor', 'facecolor'),
+    'scatter': ('edgecolor', 'facecolor'),
+    'hlines': ('colors', 'edgecolor'),
+    'vlines': ('colors', 'edgecolor'),
+    'text': (),
+    'annotate': (),
+}
+
+# matplotlib's short color aliases, read as their long names
+COLOR_KEY_ALIASES: dict[str, str] = {
+    'c': 'color',
+    'fc': 'facecolor',
+    'ec': 'edgecolor',
+    'mfc': 'markerfacecolor',
+    'mec': 'markeredgecolor',
+}
+
+
+def has_color_specification(
+    styles: StylesType,
+    artist: Optional[str] = None
+) -> bool:
+    """
+    Return whether a styles dict pins the color an artist reads as.
+
+    ``color`` sets every component of any artist and always counts. So does
+    a key the identity of `artist` is read from (:data:`IDENTITY_COLOR_KEYS`):
+    the marker edge or face of a line or error bar, the edge or face of a
+    bar, histogram, fill or scatter, ``colors`` of a line collection. A key
+    that colors another component only, such as ``ecolor`` on an error bar,
+    is not a specification: the artist's own color stays open to be taken
+    from the color cycle or inherited from another artist. matplotlib's
+    short aliases (``c``, ``fc``, ``ec``, ``mfc``, ``mec``) read as their
+    long names.
+
+    Parameters
+    ----------
+    styles : StylesType
+        The styles the artist is drawn with.
+    artist : str, optional
+        The matplotlib artist name the styles are for. Without it, or for a
+        name not listed, any of the identity keys counts.
+
+    Returns
+    -------
+    bool
+        True if the styles name the artist's color.
+
+    Examples
+    --------
+    >>> has_color_specification({'ecolor': 'k'}, 'errorbar')
+    False
+    >>> has_color_specification({'mec': 'k'}, 'errorbar')
+    True
+    >>> has_color_specification({'facecolor': 'red'}, 'fill_between')
+    True
+    """
+    keys = {COLOR_KEY_ALIASES.get(key, key) for key in styles}
+    if 'color' in keys:
+        return True
+    if artist in IDENTITY_COLOR_KEYS:
+        identity = IDENTITY_COLOR_KEYS[artist]
+    else:
+        identity = {key for keys_ in IDENTITY_COLOR_KEYS.values() for key in keys_}
+    return not keys.isdisjoint(identity)
+
+
 # The matplotlib artists that color a scalar field through a colormap
 # (``cmap`` and ``norm``) instead of taking a discrete color: a mesh, an
 # image, a contour set. A mapped color has no key to fill on one; a mapped

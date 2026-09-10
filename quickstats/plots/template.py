@@ -54,7 +54,7 @@ from matplotlib.legend_handler import (
 from quickstats import DescriptiveEnum
 from quickstats.core import mappings as mp
 from quickstats.core.typing import is_indexable_sequence
-from .colors import ColorType, is_transparent_color
+from .colors import ColorType, select_visible_colors
 from .settings import AXES_DOMAIN_FMT
 from .core import AxisType
 from . import template_styles
@@ -1419,7 +1419,8 @@ def draw_hatches(
 
 def get_artist_colors(
     artist: Artist,
-    index: int = 0
+    index: int = 0,
+    skip_transparent: bool = False,
 ) -> dict[str, Optional[ColorType]]:
     """
     Get color properties of an artist.
@@ -1430,6 +1431,9 @@ def get_artist_colors(
         The artist to analyze
     index : int
         Index for collections
+    skip_transparent : bool, default False
+        Leave out the properties whose color does not show: unspecified,
+        not a color, or fully transparent.
 
     Returns
     -------
@@ -1445,7 +1449,7 @@ def get_artist_colors(
             colors["ecolor"] = artist[2][0].get_color()
         elif artist.has_xerr:
             colors["ecolor"] = artist[1][0].get_color()
-        return colors
+        return select_visible_colors(colors) if skip_transparent else colors
 
     if isinstance(artist, Container):
         children = artist.get_children()
@@ -1491,7 +1495,7 @@ def get_artist_colors(
     elif isinstance(artist, Text):
         colors["textcolor"] = artist.get_color()
 
-    return colors
+    return select_visible_colors(colors) if skip_transparent else colors
 
 
 # the color attributes an artist's identity is read from, keyed by
@@ -1561,7 +1565,8 @@ def resolve_artist_color(
         artist = artist[0]
 
     try:
-        colors = get_artist_colors(artist, index=index)
+        colors = get_artist_colors(artist, index=index,
+                                   skip_transparent=skip_transparent)
     except (IndexError, TypeError):
         return None
 
@@ -1574,11 +1579,8 @@ def resolve_artist_color(
 
     for key in priority:
         color = colors.get(key)
-        if color is None:
-            continue
-        if skip_transparent and is_transparent_color(color):
-            continue
-        return color
+        if color is not None:
+            return color
     return None
 
 

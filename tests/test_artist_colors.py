@@ -6,8 +6,8 @@ import pytest
 import matplotlib.pyplot as plt
 from matplotlib.colors import to_hex
 
-from quickstats.plots.colors import is_transparent_color
-from quickstats.plots.template import resolve_artist_color
+from quickstats.plots.colors import is_transparent_color, select_visible_colors
+from quickstats.plots.template import get_artist_colors, resolve_artist_color
 
 
 @pytest.fixture
@@ -100,6 +100,15 @@ class TestAdaptability:
         assert kept is not None and is_transparent_color(kept)
         assert resolve_artist_color(patches, priority=('facecolor',)) is None
 
+    def test_skip_transparent_keeps_only_the_colors_that_show(self, ax):
+        _, _, patches = ax.hist([1, 2, 2, 3], bins=3, histtype='step',
+                                color='purple')
+        colors = get_artist_colors(patches[0])
+        assert is_transparent_color(colors['facecolor'])
+        shown = get_artist_colors(patches[0], skip_transparent=True)
+        assert set(shown) == {'edgecolor'}
+        assert to_hex(shown['edgecolor']) == to_hex('purple')
+
     def test_a_collection_reads_as_its_face(self, ax):
         collection = ax.scatter([0, 1], [0, 1], c=['red', 'red'])
         assert to_hex(resolve_artist_color(collection)) == to_hex('red')
@@ -123,3 +132,14 @@ class TestTransparencyPredicate:
         else:
             assert is_transparent_color(color) is expected
 
+
+
+class TestVisibleColors:
+    """select_visible_colors keeps the entries whose color shows."""
+
+    def test_transparent_and_unspecified_entries_are_left_out(self):
+        colors = {'facecolor': '#00000000', 'edgecolor': 'k', 'color': None}
+        assert select_visible_colors(colors) == {'edgecolor': 'k'}
+
+    def test_a_value_that_is_not_a_color_is_left_out(self):
+        assert select_visible_colors({'cmap': plt.get_cmap('viridis')}) == {}

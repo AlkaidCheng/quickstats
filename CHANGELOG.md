@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- StylesType, ErrorType and ArtistHandle in plots.core name the styles dict, the errors of a series and the drawn handle the plot classes share. (!664)
 - Histogram1D.bin_content_raw and bin_errors_raw return the content and errors before any mask was applied. (!663)
 - Histogram1D.comparison_reference_value gives the constant a comparison mode yields for the histogram compared with itself, or None. (!661)
 - MaskedSeries draws a series of points split by a mask condition into its visible and masked runs, as a curve, bars or error bars. (!658)

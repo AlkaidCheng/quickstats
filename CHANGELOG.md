@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Histogram1D.bin_content_raw and bin_errors_raw return the content and errors before any mask was applied. (!663)
 - Histogram1D.comparison_reference_value gives the constant a comparison mode yields for the histogram compared with itself, or None. (!661)
 - MaskedSeries draws a series of points split by a mask condition into its visible and masked runs, as a curve, bars or error bars. (!658)
 - An offset_error option on TwoAxis1DPlot.draw, reading the error columns as offsets from the drawn values. (!651)

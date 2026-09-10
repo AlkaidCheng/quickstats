@@ -8,6 +8,7 @@ from quickstats.core import mappings as mp
 from quickstats.core.decorators import enhanced_dataclass
 from quickstats.core.registries import get_registry, create_registry_metaclass
 from quickstats.core.typing import ArrayLike, Real
+from .core import StylesType
 from .template import (
     PlottingError,
     ResultStatus,
@@ -17,7 +18,6 @@ from .template import (
     draw_text
 )
 
-StylesType = dict[str, Any]
 StylesMapType = dict[str, StylesType]
 
 # Registry of the plot artists, keyed by name: the matplotlib artist name

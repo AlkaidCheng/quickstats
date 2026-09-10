@@ -2,11 +2,12 @@
 
 
 import os
-from typing import Any
+from typing import Any, Optional, Union
 from collections.abc import Callable
 
 import numpy as np
 import pandas as pd
+from matplotlib.artist import Artist
 
 import quickstats
 from quickstats import DescriptiveEnum
@@ -18,7 +19,16 @@ from .colors import (
     get_color_cycle
 )
 
-__all__ = ["ErrorDisplayFormat", "PlotFormat", "DataFormat",
+#: Artist options by name, the form every styles entry takes.
+StylesType = dict[str, Any]
+#: Errors of a series of points: one array, a (low, high) pair, or none.
+ErrorType = Optional[Union[np.ndarray, tuple[np.ndarray, np.ndarray]]]
+#: The handle a draw returns: a single artist, or a tuple of artists that
+#: together form one composite handle.
+ArtistHandle = Union[Artist, tuple[Artist, ...]]
+
+__all__ = ["StylesType", "ErrorType", "ArtistHandle",
+           "ErrorDisplayFormat", "PlotFormat", "DataFormat",
            "as_dataframe", "as_array", "as_instance_of",
            "reload_styles", "use_style",
            "register_colors", "register_cmaps",

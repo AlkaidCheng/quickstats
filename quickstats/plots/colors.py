@@ -249,6 +249,43 @@ def is_transparent_color(color: ColorType) -> bool:
     return rgba[3] == 0
 
 
+def select_visible_colors(
+    colors: dict[str, Optional[ColorType]]
+) -> dict[str, ColorType]:
+    """
+    Return the entries of a color mapping whose color shows.
+
+    An entry is left out when it is unspecified (``None``), not a valid
+    color (a colormap, for instance) or fully transparent.
+
+    Parameters
+    ----------
+    colors : dict[str, Optional[ColorType]]
+        Colors keyed by property name, as :func:`get_artist_colors` returns.
+
+    Returns
+    -------
+    dict[str, ColorType]
+        The entries whose color shows.
+
+    Examples
+    --------
+    >>> select_visible_colors({'facecolor': '#00000000', 'edgecolor': 'k', 'color': None})
+    {'edgecolor': 'k'}
+    """
+    visible = {}
+    for key, value in colors.items():
+        if value is None:
+            continue
+        try:
+            if is_transparent_color(value):
+                continue
+        except ValueError:
+            continue
+        visible[key] = value
+    return visible
+
+
 def register_colors(colors: dict[str, Union[ColorType, dict[str, ColorType]]]) -> None:
     """
     Register colors to Matplotlib's color registry.

@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 from quickstats.plots import UpperLimit2DPlot
-from quickstats.plots.artists import ErrorBand, GLOBAL_BASE
+from quickstats.plots.artists import ErrorBand, GLOBAL_BASE, has_color_specification
 
 
 def make_limits(n=9, offset=0.0):
@@ -57,3 +57,33 @@ class TestArtistBaseStyles:
             plot.styles, 'plot', domain='run2')
         assert base == {'color': 'darkred'}
         assert instance == {'color': 'blue'}
+
+
+class TestColorSpecification:
+    """A styles dict pins an artist's color when it names the color the
+    artist reads as; a key coloring another component leaves it open."""
+
+    def test_color_counts_for_every_artist(self):
+        assert has_color_specification({'color': 'k'}, 'errorbar')
+        assert has_color_specification({'c': 'k'}, 'text')
+        assert has_color_specification({'color': 'k'})
+
+    def test_a_component_color_is_not_a_specification(self):
+        assert not has_color_specification({'ecolor': 'k'}, 'errorbar')
+        assert not has_color_specification({'markersize': 3}, 'plot')
+        assert not has_color_specification({}, 'fill_between')
+
+    def test_the_identity_keys_of_the_artist_count(self):
+        assert has_color_specification({'markeredgecolor': 'k'}, 'errorbar')
+        assert has_color_specification({'facecolor': 'red'}, 'fill_between')
+        assert has_color_specification({'colors': 'red'}, 'hlines')
+        assert not has_color_specification({'facecolor': 'red'}, 'plot')
+
+    def test_aliases_read_as_their_long_names(self):
+        assert has_color_specification({'fc': 'red'}, 'bar')
+        assert has_color_specification({'mec': 'k'}, 'plot')
+
+    def test_without_an_artist_any_identity_key_counts(self):
+        assert has_color_specification({'facecolor': 'red'})
+        assert has_color_specification({'markerfacecolor': 'red'}, 'unregistered')
+        assert not has_color_specification({'ecolor': 'red'})

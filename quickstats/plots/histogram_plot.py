@@ -14,6 +14,7 @@ from quickstats.concepts import Histogram1D, StackedHistogram
 from .abstract_plot import PlottingError
 from .multi_data_plot import MultiDataPlot
 from .template import resolve_artist_color
+from .artists import has_color_specification
 from .core import PlotFormat, ErrorDisplayFormat, as_instance_of
 from .colors import ColorType, ColormapType
 
@@ -74,22 +75,6 @@ def apply_mask_to_error(
         return error[mask]
     except IndexError as e:
         raise ValueError(f"Error array shape doesn't match mask shape: {e}") from e
-
-def has_color_specification(styles: dict[str, Any]) -> bool:
-    """
-    Check if style dictionary contains color-related options.
-
-    Parameters
-    ----------
-    styles : Dict[str, Any]
-        Dictionary of style options
-
-    Returns
-    -------
-    bool
-        True if any color option present
-    """
-    return bool(styles.keys() & {'color', 'facecolor', 'edgecolor', 'colors'})
 
 class HistogramPlot(MultiDataPlot):
     """
@@ -725,7 +710,7 @@ class HistogramPlot(MultiDataPlot):
                     x_i[0] = histogram.bin_edges[indices[0]]
                     x_i[-1] = histogram.bin_edges[indices[-1] + 1]
 
-                    if (handle is not None) and (not has_color_specification(styles)):
+                    if (handle is not None) and (not has_color_specification(styles, 'fill_between')):
                         styles['color'] = handle.get_facecolors()[0]
 
                     handle_i = ax.fill_between(x_i, rel_yerr_i[0], rel_yerr_i[1], **styles)
@@ -865,7 +850,7 @@ class HistogramPlot(MultiDataPlot):
 
             # inherit colors from plot handle
             # priority: edgecolor > facecolor
-            if not has_color_specification(error_styles_current):
+            if not has_color_specification(error_styles_current, error_format.artist):
                 plot_handle = plot_handles[len(error_handles)]
                 color = resolve_artist_color(plot_handle)
                 if isinstance(plot_handle, list) or (plot_format == PlotFormat.ERRORBAR):
@@ -1101,7 +1086,7 @@ class HistogramPlot(MultiDataPlot):
         # the comparison inherits the color of its target's drawn plot
         # artist; an explicit component color takes priority
         if (
-            not has_color_specification(styles or {})
+            not has_color_specification(styles or {}, PlotFormat.parse(plot_format).artist)
             and self.get_target_config('inherit_color', domain)
         ):
             color = self.get_drawn_plot_color(target)

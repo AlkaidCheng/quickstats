@@ -8,7 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- StylesType, ErrorType and ArtistHandle in plots.core name the styles dict, the errors of a series and the drawn handle the plot classes share. (!664)
+- get_artist_colors takes skip_transparent to leave out the properties that carry no visible color. (!665)
+- select_visible_colors in plots.colors returns the entries of a color mapping whose color shows. (!665)
 - Histogram1D.bin_content_raw and bin_errors_raw return the content and errors before any mask was applied. (!663)
 - Histogram1D.comparison_reference_value gives the constant a comparison mode yields for the histogram compared with itself, or None. (!661)
 - MaskedSeries draws a series of points split by a mask condition into its visible and masked runs, as a curve, bars or error bars. (!658)
@@ -89,6 +90,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- has_color_specification moves from plots.histogram_plot to plots.artists and takes the artist name whose identity color keys it checks. (!665)
 - The comparison mode of PdfDistributionPlot accepts HistComparisonMode values and names, and the enum parses diff as an alias of difference. (!661)
 - The comparison panel of PdfDistributionPlot is computed by Histogram1D.compare, so its mode also takes a callable f(target, reference) of the two histograms, with the reference line drawn at the constant the mode gives for the reference compared with itself. (!661)
 - PdfDistributionPlot.draw masks by mask_condition, a range or a predicate f(x, y) as on the histogram plots, in place of blind_range. (!659)

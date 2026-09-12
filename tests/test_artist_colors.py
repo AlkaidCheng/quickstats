@@ -7,7 +7,7 @@ import matplotlib.pyplot as plt
 from matplotlib.colors import to_hex
 
 from quickstats.plots.colors import is_transparent_color, select_visible_colors
-from quickstats.plots.template import get_artist_colors, resolve_artist_color
+from quickstats.plots.template import get_artist_colors, inherit_artist_colors, resolve_artist_color
 
 
 @pytest.fixture
@@ -143,3 +143,29 @@ class TestVisibleColors:
 
     def test_a_value_that_is_not_a_color_is_left_out(self):
         assert select_visible_colors({'cmap': plt.get_cmap('viridis')}) == {}
+
+
+class TestInheritedColors:
+    """A styles dict takes the colors a drawn artist shows, except the ones
+    it names itself; naming color takes none."""
+
+    def test_the_unnamed_colors_are_taken(self, ax):
+        line, = ax.plot([0, 1], [0, 1], color='blue', marker='o',
+                        markerfacecolor='white', markeredgecolor='green')
+        styles = {'markerfacecolor': 'red', 'linestyle': '--'}
+        inherit_artist_colors(styles, line)
+        assert to_hex(styles['color']) == to_hex('blue')
+        assert to_hex(styles['markeredgecolor']) == to_hex('green')
+        assert styles['markerfacecolor'] == 'red' and styles['linestyle'] == '--'
+
+    def test_a_named_color_takes_nothing(self, ax):
+        line, = ax.plot([0, 1], [0, 1], color='blue', marker='o', markeredgecolor='green')
+        styles = {'color': 'red'}
+        inherit_artist_colors(styles, line)
+        assert styles == {'color': 'red'}
+
+    def test_a_transparent_color_is_not_inherited(self, ax):
+        bar = ax.bar([0], [1])
+        styles = {'alpha': 0.5}
+        inherit_artist_colors(styles, bar)
+        assert 'edgecolor' not in styles and 'facecolor' in styles

@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- PdfDistributionPlot.draw takes its comparison panel as a ComparisonOptions object as well as the dict, and the panel takes the top-level error_format, ylim and ypad options. (!683)
 - ComparisonOptions and ComparisonComponent in quickstats.plots hold the options of a comparison panel: its components, the modes and formats they default to, and the panel's label, range and padding. (!682)
 - MaskedSeries draws the error band of its points as boxes, one bin wide, through the error_box artist. (!679)
 - Graph1D.from_bounds builds a graph from the positions of the bounds around each point instead of the distances from it. (!675)
@@ -105,7 +106,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- PdfDistributionPlot.draw_single_data resolves a dataset's styles, plot options, error options and labels from its name and registers its legend entries, and the masked part of a blinded dataset is the legend entry '<name>.masked'. (!681)
+- PdfDistributionPlot.draw refuses a comparison option it does not know, a component compared with itself, or a plot_format other than 'errorbar', instead of ignoring them. (!683)
+- A PdfDistributionPlot comparison component draws no error decoration through show_error False; its error_format None now means unset. (!683)
+ a dataset's styles, plot options, error options and labels from its name and registers its legend entries, and the masked part of a blinded dataset is the legend entry '<name>.masked'. (!681)
 - PdfDistributionPlot draws the points and the error decoration of an error-bar dataset through MaskedSeries, so the error band of a blinded dataset stops at the blind window instead of bridging it. (!680)
 - get_artist_colors returns no colors for a container without members instead of raising, and resolve_artist_color refuses a value that is not an artist instead of reading it as no color. (!679)
 - PdfDistributionPlot holds each dataset as a Graph1D, validated when loaded, and its comparison panel leaves out a bin whose error is not finite. (!678)

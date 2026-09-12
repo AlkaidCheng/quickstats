@@ -8,20 +8,19 @@ from matplotlib.axes import Axes
 
 from quickstats.core import mappings as mp
 from quickstats.utils.string_utils import get_field_names, remove_format_spec
-from quickstats.maths.numerics import get_subsequences
 from quickstats.maths.histograms import HistComparisonMode
 from quickstats.concepts import Histogram1D, StackedHistogram
 from .abstract_plot import PlottingError
 from .multi_data_plot import MultiDataPlot
 from .template import resolve_artist_color
 from .artists import has_color_specification
+from .masked_series import MaskedSeries
 from .core import PlotFormat, ErrorDisplayFormat, as_instance_of
 from .colors import ColorType, ColormapType
 
 T = TypeVar('T')
 NumericArray = NDArray[np.float64]
 HistogramType = TypeVar('HistogramType', Histogram1D, StackedHistogram)
-ErrorType = Optional[Union[tuple[NumericArray, NumericArray], NumericArray]]
 
 def validate_arrays(y1: NumericArray, y2: NumericArray) -> None:
     """
@@ -46,35 +45,6 @@ def validate_arrays(y1: NumericArray, y2: NumericArray) -> None:
         raise ValueError(
             "Histogram bin values do not match the supplied weights. Please check your inputs."
         )
-
-def apply_mask_to_error(
-    error: ErrorType,
-    mask: np.ndarray,
-) -> ErrorType:
-    """
-    Apply boolean mask to error data.
-
-    Parameters
-    ----------
-    error : ErrorType
-        Error data as either tuple of arrays or single array
-    mask : NumericArray
-        Boolean mask to apply
-
-    Returns
-    -------
-    ErrorType
-        Masked error data or None if no error data provided
-    """
-    if error is None:
-        return None
-
-    try:
-        if isinstance(error, tuple):
-            return error[0][mask], error[1][mask]
-        return error[mask]
-    except IndexError as e:
-        raise ValueError(f"Error array shape doesn't match mask shape: {e}") from e
 
 class HistogramPlot(MultiDataPlot):
     """
@@ -566,16 +536,17 @@ class HistogramPlot(MultiDataPlot):
         styles : Optional[Dict[str, Any]], optional
             Additional style options, by default None
         masked_styles : Optional[Dict[str, Any]], optional
-            Style options for the masked section of a masked histogram,
-            drawn as a separate handle, by default None
+            Style options of the masked part of a masked histogram, drawn
+            as a separate handle over `styles`; without them the masked
+            bins are left out, by default None
         with_error : bool, optional
             Whether to display error bars, by default True
 
         Returns
         -------
         Union[Artist, Tuple[Artist, Artist]]
-            Handle for the error bar plot; a masked histogram drawn with
-            `masked_styles` returns (unmasked handle, masked handle)
+            Handle for the error bar plot; a masked histogram whose masked
+            part is drawn returns (unmasked handle, masked handle)
 
         Raises
         ------
@@ -584,69 +555,20 @@ class HistogramPlot(MultiDataPlot):
         ValueError
             If error bar plotting fails
         """
-        styles = mp.concat((self.styles["errorbar"], styles), copy=True)
-        x = histogram.bin_centers
-        y = histogram.bin_content
-
-        xerr = None
-        yerr = None
-
-        if with_error:
-            xerr = histogram.bin_widths / 2 if self.config['show_xerr'] else None
-            yerr = histogram.bin_errors
-
-        with_marker = styles.get('marker', None) != 'none'
-        if histogram.is_masked():
-            if with_marker or (not masked_styles):
-                mask = ~histogram.bin_mask
-                x = x[mask]
-                y = y[mask]
-                xerr = apply_mask_to_error(xerr, mask)
-                yerr = apply_mask_to_error(yerr, mask)
-            else:
-                indices = np.arange(len(x))
-                unmasked_section_indices = get_subsequences(
-                    indices, ~histogram.bin_mask, min_length=2
-                )
-
-                if not len(unmasked_section_indices):
-                    raise RuntimeError('Histogram is fully masked, nothing to draw')
-
-                unmasked_handles = []
-                for indices in unmasked_section_indices:
-                    mask = np.full(x.shape, False)
-                    mask[indices] = True
-                    x_i = x[mask]
-                    y_i = y[mask]
-                    xerr_i = apply_mask_to_error(xerr, mask)
-                    yerr_i = apply_mask_to_error(yerr, mask)
-                    handle_i = ax.errorbar(x_i, y_i, xerr=xerr_i, yerr=yerr_i, **styles)
-                    unmasked_handles.append(handle_i)
-
-                indices = np.arange(len(x))
-                masked_section_indices = get_subsequences(
-                    indices, histogram.bin_mask, min_length=2
-                )
-                masked_handles = []
-                masked_styles = mp.concat((styles, masked_styles), copy=True)
-                for indices in masked_section_indices:
-                    mask = np.full(x.shape, False)
-                    mask[indices] = True
-                    x_i = x[mask]
-                    y_i = histogram._bin_content_raw[mask]
-                    # Extend to edge
-                    x_i[0] = histogram.bin_edges[indices[0]]
-                    x_i[-1] = histogram.bin_edges[indices[-1] + 1]
-                    xerr_i = apply_mask_to_error(xerr, mask)
-                    yerr_i = apply_mask_to_error(yerr, mask)
-                    handle_i = ax.errorbar(x_i, y_i, xerr=xerr_i, yerr=yerr_i, **masked_styles)
-                    masked_handles.append(handle_i)
-                if masked_handles:
-                    return unmasked_handles[0], masked_handles[0]
-                return unmasked_handles[0]
-
+        styles = self.get_target_styles('errorbar', overrides=styles)
+        series = MaskedSeries.from_histogram(
+            histogram,
+            xerr=with_error and self.config['show_xerr'],
+            yerr=with_error,
+        )
         try:
-            return ax.errorbar(x, y, xerr=xerr, yerr=yerr, **styles)
+            if series.fully_masked:
+                raise RuntimeError('Histogram is fully masked, nothing to draw')
+            if not masked_styles:
+                return series.draw(ax, 'errorbar', styles)
+            return series.draw(ax, 'errorbar', styles, mp.concat((styles, masked_styles), copy=True))
+        except RuntimeError:
+            raise
         except Exception as e:
             raise ValueError(f"Failed to draw error bars: {str(e)}") from e
 
@@ -655,7 +577,7 @@ class HistogramPlot(MultiDataPlot):
         ax: Axes,
         histogram: HistogramType,
         styles: Optional[dict[str, Any]] = None,
-    ) -> Artist:
+    ) -> Optional[Artist]:
         """
         Draw filled error regions on plot.
 
@@ -670,8 +592,9 @@ class HistogramPlot(MultiDataPlot):
 
         Returns
         -------
-        Artist
-            Handle for filled error region
+        Optional[Artist]
+            Handle for filled error region; None for a histogram without
+            errors, which draws no band and warns
 
         Raises
         ------
@@ -679,48 +602,16 @@ class HistogramPlot(MultiDataPlot):
             If filled error drawing fails, including when the histogram is
             fully masked
         """
-        styles = mp.concat((self.styles['fill_between'], styles), copy=True)
-        x = histogram.bin_centers
-        rel_yerr = histogram.rel_bin_errors
-
-        if rel_yerr is None:
-            rel_yerr = (histogram.bin_content, histogram.bin_content)
-            styles['color'] = 'none'
-            styles.pop('facecolor', None)
-            styles.pop('edgecolor', None)
-
+        if not histogram.has_errors():
+            self.stdout.warning('The histogram has no errors; no error band is drawn.')
+            return None
+        styles = self.get_target_styles('fill_between', overrides=styles)
+        series = MaskedSeries.from_histogram(histogram)
         try:
-            handle = None
-            if histogram.is_masked():
-                # handle cases where data is not continuous
-                indices = np.arange(len(x))
-                mask = ~histogram.bin_mask
-                section_indices = get_subsequences(indices, mask, min_length=2)
-
-                if not len(section_indices):
-                    raise RuntimeError('Histogram is fully masked, nothing to draw')
-
-                for indices in section_indices:
-                    mask = np.full(x.shape, False)
-                    mask[indices] = True
-                    x_i = x[mask]
-                    rel_yerr_i = apply_mask_to_error(rel_yerr, mask)
-
-                    # Extend to edge
-                    x_i[0] = histogram.bin_edges[indices[0]]
-                    x_i[-1] = histogram.bin_edges[indices[-1] + 1]
-
-                    if (handle is not None) and (not has_color_specification(styles, 'fill_between')):
-                        styles['color'] = handle.get_facecolors()[0]
-
-                    handle_i = ax.fill_between(x_i, rel_yerr_i[0], rel_yerr_i[1], **styles)
-                    if handle is None:
-                        handle = handle_i
-            else:
-                handle = ax.fill_between(x, rel_yerr[0], rel_yerr[1], **styles)
-
-            return handle
-
+            if series.fully_masked:
+                raise RuntimeError('Histogram is fully masked, nothing to draw')
+            # the band covers the visible bins, cut at the edges of the masked ones
+            return series.draw(ax, 'fill_between', styles)
         except Exception as e:
             raise ValueError(f"Failed to draw filled error: {str(e)}") from e
 

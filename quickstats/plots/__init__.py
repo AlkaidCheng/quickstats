@@ -9,6 +9,7 @@ from .registry import Registry
 from .abstract_plot import AbstractPlot, LegendEntry, PlotConfigMap, PlottingError
 from .layout import AxesLayout
 from .stat_plot_config import *
+from .comparison_options import *
 from .hypotest_inverter_plot import HypoTestInverterPlot
 from .variable_distribution_plot import VariableDistributionPlot
 from .score_distribution_plot import ScoreDistributionPlot

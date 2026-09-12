@@ -6,6 +6,7 @@ matplotlib.use('Agg')
 import numpy as np
 import pytest
 
+from matplotlib.collections import PolyCollection
 from matplotlib.colors import to_hex
 
 from quickstats.concepts import Histogram1D, StackedHistogram
@@ -125,6 +126,85 @@ class TestHistogramDraw:
         for name in ('a', 'b'):
             assert plot.histograms[name].bin_content == pytest.approx(
                 [5, 5, 5, 5, 5, 0, 0, 0, 0, 0])
+
+    @pytest.mark.parametrize('errorbar_styles, masked_styles, drawn', [
+        ({'linestyle': '-', 'marker': 'none'}, {'linestyle': '--'}, 'line'),
+        ({'linestyle': '-', 'marker': 'o'}, {'linestyle': '--'}, 'line'),
+        ({'linestyle': '-'}, None, 'line-gap'),
+        ({'marker': 'o'}, {'alpha': 0.5}, 'points'),
+        ({'linestyle': '-', 'linewidth': 0}, {'alpha': 0.5}, 'points'),
+        ({'marker': 'o'}, None, 'points-gap'),
+    ], ids=['line', 'line-with-markers', 'line-no-masked-styles', 'markers-only',
+            'zero-linewidth', 'markers-no-masked-styles'])
+    def test_a_masked_errorbar_draw_changes_over_at_the_bin_edges(self, errorbar_styles, masked_styles, drawn):
+        """A masked errorbar plot draws as the unmasked one would, with the
+        masked bins in the masked styles or left out. A drawn line changes
+        over at the bin edges around the masked bins, markers or not; markers
+        without a line (the default linestyle of none, or a zero line width)
+        draw the visible and the masked points as one artist each."""
+        # the masked styles are read from the dataset's own scope
+        styles = {'errorbar': errorbar_styles}
+        if masked_styles is not None:
+            styles['a.masked_errorbar'] = masked_styles
+        plot = HistogramPlot({'a': _hist(np.arange(1.0, 11.0))},
+                             config={'plot_format': 'errorbar', 'error_format': 'errorbar'},
+                             styles=styles)
+        ax = plot.draw(mask_condition=(3.0, 6.0))
+        containers = ax.containers
+        if drawn == 'line':
+            assert len(containers) == 3
+            # the visible runs draw first, then the masked run
+            visible_lo, visible_hi, masked = containers
+            assert masked[0].get_linestyle() == '--'
+            assert masked[0].get_xdata() == pytest.approx([3.0, 3.5, 4.5, 5.5, 6.0])
+            assert visible_lo[0].get_xdata() == pytest.approx([0.5, 1.5, 2.5, 3.0])
+            assert visible_lo[0].get_markevery() == [0, 1, 2]
+            assert masked[0].get_color() == visible_lo[0].get_color()
+        elif drawn == 'line-gap':
+            assert len(containers) == 2
+            assert containers[0][0].get_xdata() == pytest.approx([0.5, 1.5, 2.5, 3.0])
+            assert containers[1][0].get_xdata() == pytest.approx([6.0, 6.5, 7.5, 8.5, 9.5])
+        elif drawn == 'points':
+            assert len(containers) == 2
+            visible, masked = containers
+            assert visible[0].get_xdata() == pytest.approx([0.5, 1.5, 2.5, 6.5, 7.5, 8.5, 9.5])
+            assert masked[0].get_xdata() == pytest.approx([3.5, 4.5, 5.5])
+            assert masked[0].get_alpha() == 0.5
+        else:
+            assert len(containers) == 1
+            assert containers[0][0].get_xdata() == pytest.approx([0.5, 1.5, 2.5, 6.5, 7.5, 8.5, 9.5])
+
+    def test_a_fully_masked_errorbar_line_is_refused(self):
+        plot = HistogramPlot({'a': _hist(np.full(10, 5.0))},
+                             config={'plot_format': 'errorbar', 'error_format': 'errorbar'},
+                             styles={'errorbar': {'linestyle': '-'}, 'a.masked_errorbar': {'linestyle': '--'}})
+        with pytest.raises(RuntimeError, match='fully masked'):
+            plot.draw(mask_condition=(-1.0, 11.0))
+
+    def test_a_histogram_without_errors_draws_no_band_and_warns(self, capsys):
+        histogram = Histogram1D(bin_content=np.arange(1.0, 11.0), bin_edges=EDGES, bin_errors=None)
+        assert not histogram.has_errors()
+        plot = HistogramPlot({'a': histogram},
+                             config={'plot_format': 'errorbar', 'error_format': 'fill'})
+        ax = plot.draw()
+        assert 'no errors' in capsys.readouterr().out
+        assert not [c for c in ax.collections if isinstance(c, PolyCollection)]
+        assert legend_texts(ax) == ['a']
+
+    def test_a_masked_error_band_covers_the_visible_runs(self):
+        """The fill band is one collection per visible run, cut at the edge
+        of the masked bins, in one color."""
+        plot = HistogramPlot({'a': _hist(np.arange(1.0, 11.0))},
+                             config={'plot_format': 'errorbar', 'error_format': 'fill'},
+                             styles={'errorbar': {'marker': 'none'}})
+        ax = plot.draw(mask_condition=(3.0, 6.0))
+        bands = [c for c in ax.collections if isinstance(c, PolyCollection)]
+        assert len(bands) == 2
+        xs = [b.get_paths()[0].vertices[:, 0] for b in bands]
+        # from the outer bin centers, as unmasked, to the edges of the masked bins
+        assert (xs[0].min(), xs[0].max()) == pytest.approx((0.5, 3.0))
+        assert (xs[1].min(), xs[1].max()) == pytest.approx((6.0, 9.5))
+        assert bands[0].get_facecolor()[0] == pytest.approx(bands[1].get_facecolor()[0])
 
     def test_primary_target_picks_the_binning_for_the_ylabel(self, capsys):
         """The bin width of the y label comes from the primary target; mixed

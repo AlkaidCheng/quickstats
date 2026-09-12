@@ -1846,6 +1846,37 @@ def isolate_contour_styles(
 
     return list_styles
 
+def _pad_limits(
+    limits: list[float],
+    pad_lo: float,
+    pad_hi: float,
+    axis: str,
+    log: bool = False,
+) -> list[float]:
+    """Widen `limits` so that `pad_lo` and `pad_hi` are the shares of the
+    padded span, in value or in decades, that lie beyond the current
+    limits."""
+    for name, pad in ((f'{axis}padlo', pad_lo), (f'{axis}padhi', pad_hi)):
+        if not (0 <= pad <= 1):
+            raise ValueError(f"'{name}' must be between 0 and 1 (got {pad})")
+    if pad_lo + pad_hi >= 1:
+        raise ValueError(
+            f"'{axis}padlo' and '{axis}padhi' must sum to less than 1 "
+            f"(got {pad_lo} and {pad_hi})"
+        )
+    low, high = limits
+    if log:
+        if low <= 0:
+            raise ValueError(f"{axis.upper()} minimum must be positive in log scale")
+        low, high = math.log10(low), math.log10(high)
+    span = (high - low) / (1 - pad_lo - pad_hi)
+    padded_low = low - span * pad_lo
+    padded_high = high + span * pad_hi
+    if log:
+        padded_low, padded_high = 10 ** padded_low, 10 ** padded_high
+    return [padded_low if pad_lo else limits[0], padded_high if pad_hi else limits[1]]
+
+
 def get_axis_limits(
     ax: Axes,
     xmin: Optional[float] = None,
@@ -1871,11 +1902,10 @@ def get_axis_limits(
     ymin, ymax : Optional[float]
         Y-axis limits.
     xpadlo : Optional[float]
-        Lower x-padding fraction. On a linear scale it is the share of the
-        padded span that lies below the current lower limit, so it must be
-        non-negative and ``xpadlo + xpadhi`` must be less than 1; on a log
-        scale it is the share of the current span, in decades, added below
-        the lower limit.
+        Lower x-padding fraction: the share of the padded span, in value on
+        a linear scale and in decades on a log scale, that lies below the
+        current lower limit, so it must be non-negative and
+        ``xpadlo + xpadhi`` must be less than 1.
     xpadhi : Optional[float]
         Upper x-padding fraction, the counterpart of `xpadlo` above the
         current upper limit.
@@ -1903,8 +1933,8 @@ def get_axis_limits(
     ------
     ValueError
         If invalid padding values are provided, in particular a negative
-        fraction or a pair of fractions summing to 1 or more on a linear
-        scale, for which no padded span exists.
+        fraction or a pair of fractions summing to 1 or more, for which no
+        padded span exists, or a log-scale limit that is not positive.
     """
     # Start with current limits
     xlim = list(ax.get_xlim())
@@ -1924,36 +1954,8 @@ def get_axis_limits(
             xpadhi = xpad
 
     if xpadlo is not None or xpadhi is not None:
-        xpad_lo = xpadlo or 0
-        xpad_hi = xpadhi or 0
-
-        if not (0 <= xpad_lo <= 1):
-            raise ValueError(f"'xpadlo' must be between 0 and 1 (got {xpad_lo})")
-        if not (0 <= xpad_hi <= 1):
-            raise ValueError(f"'xpadhi' must be between 0 and 1 (got {xpad_hi})")
-
-        # Handle logarithmic scale for x-axis
-        if ax.get_xaxis().get_scale() == "log":
-            if xlim[0] <= 0:
-                raise ValueError("X minimum must be positive in log scale")
-            new_xmin = xlim[1] / (xlim[1] / xlim[0]) ** (1 + xpad_lo)
-            new_xmax = xlim[0] * (xlim[1] / xlim[0]) ** (1 + xpad_hi)
-        else:
-            if (xpad_lo + xpad_hi) >= 1:
-                raise ValueError(
-                    "'xpadlo' and 'xpadhi' must sum to less than 1 on a linear "
-                    f"scale (got {xpad_lo} and {xpad_hi})"
-                )
-            # Linear scale: compute the range and then add padding.
-            x_range = xlim[1] - xlim[0]
-            new_xmin = xlim[0] - x_range * xpad_lo / (1 - xpad_lo - xpad_hi)
-            new_xmax = xlim[1] + x_range * xpad_hi / (1 - xpad_lo - xpad_hi)
-
-        # Apply the computed padding if nonzero.
-        if xpad_lo:
-            xlim[0] = new_xmin
-        if xpad_hi:
-            xlim[1] = new_xmax
+        xlim = _pad_limits(xlim, xpadlo or 0, xpadhi or 0, 'x',
+                           log=ax.get_xaxis().get_scale() == "log")
 
     # ----- Process y-axis padding -----
     if ypad is not None:
@@ -1969,34 +1971,8 @@ def get_axis_limits(
             ypadhi = ypad
 
     if ypadlo is not None or ypadhi is not None:
-        ypad_lo = ypadlo or 0
-        ypad_hi = ypadhi or 0
-
-        if not (0 <= ypad_lo <= 1):
-            raise ValueError(f"'ypadlo' must be between 0 and 1 (got {ypad_lo})")
-        if not (0 <= ypad_hi <= 1):
-            raise ValueError(f"'ypadhi' must be between 0 and 1 (got {ypad_hi})")
-
-        # Handle logarithmic scale for y-axis
-        if ax.get_yaxis().get_scale() == "log":
-            if ylim[0] <= 0:
-                raise ValueError("Y minimum must be positive in log scale")
-            new_ymin = ylim[1] / (ylim[1] / ylim[0]) ** (1 + ypad_lo)
-            new_ymax = ylim[0] * (ylim[1] / ylim[0]) ** (1 + ypad_hi)
-        else:
-            if (ypad_lo + ypad_hi) >= 1:
-                raise ValueError(
-                    "'ypadlo' and 'ypadhi' must sum to less than 1 on a linear "
-                    f"scale (got {ypad_lo} and {ypad_hi})"
-                )
-            y_range = ylim[1] - ylim[0]
-            new_ymin = ylim[0] - y_range * ypad_lo / (1 - ypad_lo - ypad_hi)
-            new_ymax = ylim[1] + y_range * ypad_hi / (1 - ypad_lo - ypad_hi)
-
-        if ypad_lo:
-            ylim[0] = new_ymin
-        if ypad_hi:
-            ylim[1] = new_ymax
+        ylim = _pad_limits(ylim, ypadlo or 0, ypadhi or 0, 'y',
+                           log=ax.get_yaxis().get_scale() == "log")
 
     # Finally, if explicit limits were provided, override the padded values.
     if xmin is not None:

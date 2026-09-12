@@ -1584,6 +1584,37 @@ def resolve_artist_color(
     return None
 
 
+def inherit_artist_colors(styles: dict[str, Any], artist: Any) -> None:
+    """
+    Fill in the colors a styles dict does not set from a drawn artist.
+
+    Every color property the artist shows (see :func:`get_artist_colors`
+    with ``skip_transparent``) is set on `styles` unless `styles` already
+    names it. A `styles` naming ``color`` inherits nothing: ``color``
+    governs every component of the artist it is drawn with.
+
+    Parameters
+    ----------
+    styles : dict
+        The draw options to complete, changed in place.
+    artist : Any
+        The drawn handle whose colors are read.
+
+    Examples
+    --------
+    Draw the masked part of a series in the colors of its visible part::
+
+        visible = ax.errorbar(x, y, yerr, marker='o', markerfacecolor='white')
+        masked_styles = {'linestyle': '--'}
+        inherit_artist_colors(masked_styles, visible)
+        ax.errorbar(x_masked, y_masked, yerr_masked, **masked_styles)
+    """
+    if 'color' in styles:
+        return
+    for key, value in get_artist_colors(artist, skip_transparent=True).items():
+        styles.setdefault(key, value)
+
+
 def convert_size(size_str: str) -> float:
     """
     Convert size string to float value.

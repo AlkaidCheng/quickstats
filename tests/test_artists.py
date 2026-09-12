@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 from quickstats.plots import UpperLimit2DPlot
-from quickstats.plots.artists import ErrorBand, GLOBAL_BASE, has_color_specification
+from quickstats.plots.artists import ErrorBand, GLOBAL_BASE, has_color_specification, inherit_style_colors
 
 
 def make_limits(n=9, offset=0.0):
@@ -87,3 +87,25 @@ class TestColorSpecification:
         assert has_color_specification({'facecolor': 'red'})
         assert has_color_specification({'markerfacecolor': 'red'}, 'unregistered')
         assert not has_color_specification({'ecolor': 'red'})
+
+
+class TestInheritedStyleColors:
+    """A styles dict takes every color key another dict for the same artist
+    names, except the ones it names itself under either spelling; naming
+    color takes nothing."""
+
+    def test_the_unnamed_colors_are_taken_in_the_source_spelling(self):
+        styles = {'alpha': 0.5, 'ec': 'blue'}
+        inherit_style_colors(styles, {'fc': 'red', 'edgecolor': 'black', 'mfc': 'white',
+                                      'ecolor': 'gray', 'linewidth': 2})
+        assert styles == {'alpha': 0.5, 'ec': 'blue', 'fc': 'red', 'mfc': 'white', 'ecolor': 'gray'}
+
+    def test_a_named_color_takes_nothing(self):
+        for styles in ({'color': 'green'}, {'c': 'green'}):
+            inherit_style_colors(styles, {'facecolor': 'red', 'edgecolor': 'black'})
+            assert len(styles) == 1
+
+    def test_a_source_color_is_taken(self):
+        styles = {'alpha': 0.5}
+        inherit_style_colors(styles, {'c': 'red'})
+        assert styles == {'alpha': 0.5, 'c': 'red'}

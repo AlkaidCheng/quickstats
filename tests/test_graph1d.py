@@ -73,6 +73,19 @@ class TestConstruction:
 
 class TestBounds:
 
+    def test_from_bounds_reads_positions_around_the_points(self):
+        graph = Graph1D.from_bounds([0, 1], [1.0, 2.0], ylow=[0.5, 1.0], yhigh=[1.5, 3.0],
+                                    xlow=[-0.5, 0.5], xhigh=[0.5, 1.5])
+        assert graph.yerr[0] == pytest.approx([0.5, 1.0]) and graph.yerr[1] == pytest.approx([0.5, 1.0])
+        assert graph.xerr[0] == pytest.approx([0.5, 0.5]) and graph.xerr[1] == pytest.approx([0.5, 0.5])
+        assert graph.y_bounds[1] == pytest.approx([1.5, 3.0])
+        assert Graph1D.from_bounds([0, 1], [1.0, 2.0]).yerr is None
+        with pytest.raises(ValueError, match='pair'):
+            Graph1D.from_bounds([0, 1], [1.0, 2.0], ylow=[0.5, 1.0])
+        with pytest.raises(ValueError, match='non-negative'):
+            Graph1D.from_bounds([0, 1], [1.0, 2.0], ylow=[1.5, 1.0], yhigh=[1.5, 3.0])
+
+
     def test_bounds_add_and_subtract_the_errors(self):
         graph = Graph1D([0, 1], [10, 20], xerr=0.5, yerr=([1, 2], [3, 4]))
         assert graph.x_bounds[0] == pytest.approx([-0.5, 0.5]) and graph.x_bounds[1] == pytest.approx([0.5, 1.5])

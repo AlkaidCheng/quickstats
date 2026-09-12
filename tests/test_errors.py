@@ -3,7 +3,7 @@ input takes and the selection of a pair."""
 import numpy as np
 import pytest
 
-from quickstats.maths.errors import regularize_errors, select_errors
+from quickstats.maths.errors import bounds_to_errors, regularize_errors, select_errors
 
 
 class TestRegularizeErrors:
@@ -57,3 +57,17 @@ class TestSelectErrors:
         picked = select_errors(errors, slice(0, 2))[0]
         picked[0] = 100.0
         assert errors[0][0] == 1.0
+
+
+class TestBoundsToErrors:
+
+    def test_positions_become_offsets(self):
+        low, high = bounds_to_errors([1.0, 2.0], [0.5, 1.0], [1.5, 3.0])
+        assert low == pytest.approx([0.5, 1.0]) and high == pytest.approx([0.5, 1.0])
+        assert bounds_to_errors([1.0], None, None) is None
+
+    def test_half_a_pair_is_refused(self):
+        with pytest.raises(ValueError, match='^the y bounds must be given as a pair'):
+            bounds_to_errors([1.0], [0.5], None, 'y')
+        with pytest.raises(ValueError, match='^the values bounds'):
+            bounds_to_errors([1.0], None, [1.5])

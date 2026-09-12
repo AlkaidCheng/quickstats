@@ -6,7 +6,7 @@ from typing import TypeAlias
 import numpy as np
 
 from quickstats.core.typing import ArrayLike
-from quickstats.maths.errors import ErrorInput, Errors, regularize_errors, select_errors
+from quickstats.maths.errors import ErrorInput, Errors, bounds_to_errors, regularize_errors, select_errors
 from quickstats.maths.interpolation import InterpolationMethod, Interpolator, interpolate_1d
 from quickstats.maths.masking import MaskCondition, Selection, get_mask, get_runs, select_entries
 
@@ -128,6 +128,48 @@ class Graph1D:
         graph = cls.__new__(cls)
         graph._init_normalized(x, y, xerr, yerr, masked, masked_fill)
         return graph
+
+    @classmethod
+    def from_bounds(
+        cls,
+        x: ArrayLike,
+        y: ArrayLike,
+        ylow: ArrayLike | None = None,
+        yhigh: ArrayLike | None = None,
+        xlow: ArrayLike | None = None,
+        xhigh: ArrayLike | None = None,
+        *,
+        masked_fill: float | None = None,
+    ) -> Graph1D:
+        """Return a graph whose errors are given as the positions of the
+        bounds around each point rather than as distances from it.
+
+        Parameters
+        ----------
+        x, y : array-like
+            The points.
+        ylow, yhigh : array-like, optional
+            The lower and upper bound on the value at each point; both or
+            neither.
+        xlow, xhigh : array-like, optional
+            The lower and upper bound on the parameter at each point; both
+            or neither.
+        masked_fill : float, optional
+            What a masked point reads as; :attr:`MASKED_FILL` by default.
+
+        Raises
+        ------
+        ValueError
+            If only one bound of a pair is given, or a bound does not
+            enclose its point.
+
+        Examples
+        --------
+        >>> Graph1D.from_bounds([0, 1], [1.0, 2.0], ylow=[0.5, 1.0], yhigh=[1.5, 3.0]).yerr
+        (array([0.5, 1. ]), array([0.5, 1. ]))
+        """
+        return cls(x, y, xerr=bounds_to_errors(x, xlow, xhigh, "x"),
+                   yerr=bounds_to_errors(y, ylow, yhigh, "y"), masked_fill=masked_fill)
 
     # ------------------------------------------------------------------ data
 

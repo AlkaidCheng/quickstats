@@ -20,9 +20,8 @@ comparison_options = {
 ## Components
 
 The `'components'` key holds the comparisons to draw on the shared panel:
-one dict per component, or a single dict when there is only one
-(`UpperLimitBenchmarkPlot` takes the list form). Each component names what
-is compared and how it looks:
+one dict per component, or a single dict when there is only one. Each
+component names what is compared and how it looks:
 
 | key | meaning |
 | --- | --- |
@@ -44,24 +43,28 @@ and error options.
 
 ## The options object
 
-The panel is the `ComparisonOptions` dataclass of `quickstats.plots`, its
-components `ComparisonComponent` ones; their fields are the keys above,
+The panel is a dataclass of `quickstats.plots`: for the distribution
+plots `DistributionComparisonOptions`, its components
+`DistributionComparisonComponent` ones, whose fields are the keys above,
 every one but `reference` and `target` unset by default:
 
 ```python
-from quickstats.plots import ComparisonComponent, ComparisonOptions
+from quickstats.plots import DistributionComparisonComponent, DistributionComparisonOptions
 
-options = ComparisonOptions(
-    components=[ComparisonComponent(reference='data', target='fit'),
-                ComparisonComponent(reference='data', target='alt', mode='difference')],
+options = DistributionComparisonOptions(
+    components=[DistributionComparisonComponent(reference='data', target='fit'),
+                DistributionComparisonComponent(reference='data', target='alt', mode='difference')],
     ylabel='Fit / Data')
 ```
 
-`ComparisonOptions.parse` reads the dict, the list or the object, turns
-mode and format names into their enum members, and refuses a key that is
-not a field. A class that reads its panel through it (marked in the
-[option matrix](#option-matrix)) takes the object in `draw` as readily as
-the dict.
+`parse` reads the dict, the list or the object, turns mode and format
+names into their enum members, and refuses a key that is not a field.
+`UpperLimitBenchmarkPlot` reads `BenchmarkComparisonOptions` and
+`BenchmarkComparisonComponent` the same way; their fields are the
+benchmark keys of the [option matrix](#option-matrix). Both pairs build
+on `ComparisonOptions` and `ComparisonComponent`, which hold what every
+panel shares. Every class takes the object in `draw` as readily as the
+dict.
 
 ## Top-level keys
 
@@ -77,25 +80,25 @@ the padding fraction the panel is centred on its reference value with
 ## Option matrix
 
 *yes* — the key takes effect;
-*raises* — the draw fails with a `TypeError` or `ValueError`; *ignored* —
-the key is accepted and has no effect.
+*raises* — the draw fails with a `ValueError`; *not an option* — the key
+is not a field of the class's options and is refused as unknown.
 
 | key | `HistogramPlot` | `VariableDistributionPlot` | `DataModelingPlot` | `PdfDistributionPlot` | `UpperLimitBenchmarkPlot` |
 | --- | --- | --- | --- | --- | --- |
 | component `mode` | yes | yes | yes | yes | yes |
-| component `plot_format` | yes | `'errorbar'` only | yes | `'errorbar'` only | raises |
-| component `error_format` | yes | yes | yes | yes | raises |
-| component `styles`, `error_styles` | yes | yes | yes | yes | raises |
-| component `compare_keys`, `ignore_index` | raises | raises | raises | raises | yes |
-| component `show_error` | yes | yes | yes | yes | raises |
+| component `plot_format` | yes | `'errorbar'` only | yes | `'errorbar'` only | not an option |
+| component `error_format` | yes | yes | yes | yes | not an option |
+| component `styles`, `error_styles` | yes | yes | yes | yes | not an option |
+| component `compare_keys`, `ignore_index` | not an option | not an option | not an option | not an option | yes |
+| component `show_error` | yes | yes | yes | yes | not an option |
 | unknown component key | raises | raises | raises | raises | raises |
 | top-level `mode` | yes | yes | yes | yes | yes |
-| top-level `plot_format`, `error_format` | yes | yes (`plot_format` `'errorbar'` only) | yes | yes (`plot_format` `'errorbar'` only) | raises |
+| top-level `plot_format`, `error_format` | yes | yes (`plot_format` `'errorbar'` only) | yes | yes (`plot_format` `'errorbar'` only) | not an option |
 | top-level `ylabel` | yes | yes | yes | yes | yes |
 | top-level `ylim`, `ypad` | yes | yes | yes | yes | yes |
 | unknown top-level key | raises | raises | raises | raises | raises |
 | `inherit_color`, `comparison_mode` config | yes | yes | yes | — | — |
-| read through `ComparisonOptions` | yes | yes | yes | yes | — |
+| options object | `DistributionComparisonOptions` | `DistributionComparisonOptions` | `DistributionComparisonOptions` | `DistributionComparisonOptions` | `BenchmarkComparisonOptions` |
 | `draw_reference_line` config, `reference_line` styles | yes | yes | yes | yes | yes |
 
 ## The reference line
@@ -127,7 +130,7 @@ plot = HistogramPlot(data, styles={'reference_line': {'color': 'red'}})
   `error_styles` default from the top-level `error_format`, then from
   `set_error_options` on the target, and a component `show_error` of
   `False` draws it without errors. The default `ylabel` is `'Fit / Data'`
-  or `'Fit - Data'`. The panel is read through `ComparisonOptions`, so a
+  or `'Fit - Data'`. The panel is read through `DistributionComparisonOptions`, so a
   key that is not one of its fields raises.
   The comparison is `Histogram1D.compare`, so a callable `mode` receives
   the target and reference as `Histogram1D` objects and returns the
@@ -136,12 +139,14 @@ plot = HistogramPlot(data, styles={'reference_line': {'color': 'red'}})
   is a constant (`lambda t, r: (t - r) / r` puts it at 0), and is not drawn
   otherwise, nor is a default `ylabel` set.
 - `UpperLimitBenchmarkPlot`: a component compares the limit values of two
-  datasets per benchmark, over the draw's `benchmarks=` selection; its keys
-  are `reference`, `target`, `mode`, `compare_keys` (which limit curves,
-  from `LEGEND_ORDER`, default expected and observed, `None` for all; the
-  error bands only in difference mode) and `ignore_index` (compare row by
-  row rather than by benchmark name). Its panel takes `mode`, `ylabel`,
-  `ylim` and `ypad`.
+  datasets per benchmark, over the draw's `benchmarks=` selection, drawn
+  with the target's styles; its keys are `reference`, `target`, `mode`,
+  `compare_keys` (which limit curves, from `LEGEND_ORDER`, default expected
+  and observed, `None` for all; the error bands only in difference mode)
+  and `ignore_index` (compare row by row rather than by benchmark name).
+  Its panel takes `mode`, `ylabel`, `ylim` and `ypad`. The panel is a
+  `BenchmarkComparisonOptions` of `BenchmarkComparisonComponent` entries,
+  both in `quickstats.plots`.
 
 ## Examples
 
@@ -149,7 +154,7 @@ A ratio panel with a styled error band, as a dict and as the
 `PdfDistributionPlot` options object:
 
 ```python
-from quickstats.plots import ComparisonComponent, ComparisonOptions
+from quickstats.plots import DistributionComparisonComponent, DistributionComparisonOptions
 
 plot = PdfDistributionPlot(data)
 plot.set_error_options('fit', display_format='fill')
@@ -158,8 +163,8 @@ ax, ax_ratio = plot.draw(comparison_options={
                    'error_styles': {'alpha': 0.3}},
     'ylabel': 'Fit / Data',
 })
-ax, ax_ratio = plot.draw(comparison_options=ComparisonOptions(
-    components=[ComparisonComponent(reference='data', target='fit',
+ax, ax_ratio = plot.draw(comparison_options=DistributionComparisonOptions(
+    components=[DistributionComparisonComponent(reference='data', target='fit',
                                     error_styles={'alpha': 0.3})],
     ylabel='Fit / Data',
 ))

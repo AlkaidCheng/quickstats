@@ -15,7 +15,7 @@ from .multi_data_plot import MultiDataPlot
 from .template import resolve_artist_color
 from .artists import has_color_specification
 from .masked_series import MaskedSeries
-from .comparison_options import ComparisonOptions
+from .comparison_options import DistributionComparisonOptions
 from .core import PlotFormat, ErrorDisplayFormat, as_instance_of
 from .colors import ColorType, ColormapType
 
@@ -1067,7 +1067,7 @@ class HistogramPlot(MultiDataPlot):
         logx: bool = False,
         logy: bool = False,
         mask_condition: Optional[Union[Sequence[float], Callable]] = None,
-        comparison_options: Optional[Union[ComparisonOptions, dict[str, Any], list[dict[str, Any]]]] = None,
+        comparison_options: Optional[Union[DistributionComparisonOptions, dict[str, Any], list[dict[str, Any]]]] = None,
         legend_order: Optional[list[str]] = None,
         primary_target: Optional[str] = None,
     ) -> Union[Axes, tuple[Axes, Axes]]:
@@ -1100,8 +1100,8 @@ class HistogramPlot(MultiDataPlot):
         mask_condition : sequence of float or callable, optional
             A ``[min, max]`` range or a ``f(x, y)`` predicate masking the
             matching bins.
-        comparison_options : ComparisonOptions, dict or list of dict, default None
-            The comparison panel, a :class:`~quickstats.plots.ComparisonOptions`
+        comparison_options : DistributionComparisonOptions, dict or list of dict, default None
+            The comparison panel, a :class:`~quickstats.plots.DistributionComparisonOptions`
             or a dict with its keys::
 
                 {'components': [{'reference': 'mc', 'target': 'data'}],
@@ -1111,8 +1111,8 @@ class HistogramPlot(MultiDataPlot):
             ``mode``, formats, styles and ``show_error``; top-level keys
             set component defaults and decorate the panel. The options
             and their defaults are those of
-            :class:`~quickstats.plots.ComparisonOptions` and
-            :class:`~quickstats.plots.ComparisonComponent`; an unknown
+            :class:`~quickstats.plots.DistributionComparisonOptions` and
+            :class:`~quickstats.plots.DistributionComparisonComponent`; an unknown
             key is refused. The panel is documented with examples in
             :doc:`/plotting/comparison-options`.
         legend_order : Optional[List[str]], default None
@@ -1132,7 +1132,7 @@ class HistogramPlot(MultiDataPlot):
 
         plot_options = self.resolve_plot_options(datasets)
         if comparison_options is not None:
-            comparison_options = ComparisonOptions.parse(
+            comparison_options = DistributionComparisonOptions.parse(
                 comparison_options, defaults=self.get_comparison_defaults())
 
         if comparison_options is not None:

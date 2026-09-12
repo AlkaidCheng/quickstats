@@ -15,7 +15,7 @@ from quickstats.maths.errors import ErrorInput, regularize_errors, select_errors
 from .core import ErrorDisplayFormat, PlotFormat
 from .abstract_plot import AbstractPlot
 from .masked_series import MaskedSeries
-from .comparison_options import ComparisonOptions
+from .comparison_options import DistributionComparisonOptions
 from .core import DataFormat
 from .template import suggest_markersize, centralize_axis, resolve_artist_color
 
@@ -153,7 +153,7 @@ class PdfDistributionPlot(AbstractPlot):
         Configuration overrides. ``draw_reference_line`` (default
         True) draws the comparison panel's horizontal line at 1
         (ratio) or 0 (difference); the panel's options are those of
-        :class:`~quickstats.plots.ComparisonOptions`, documented with
+        :class:`~quickstats.plots.DistributionComparisonOptions`, documented with
         examples in :doc:`/plotting/comparison-options`.
     config_map : dict, optional
         Per-dataset configuration overrides;
@@ -553,7 +553,7 @@ class PdfDistributionPlot(AbstractPlot):
              mask_condition:Optional[Union[Sequence[float], Callable]]=None,
              show_error:bool=True,
              plot_type:Union[PdfPlotType, str]='errorbar',
-             comparison_options:Optional[Union[ComparisonOptions, dict, list[dict]]]=None,
+             comparison_options:Optional[Union[DistributionComparisonOptions, dict, list[dict]]]=None,
              xmin:Optional[float]=None, xmax:Optional[float]=None,
              ymin:Optional[float]=None, ymax:Optional[float]=None,
              ypad:Optional[float]=None,
@@ -578,8 +578,8 @@ class PdfDistributionPlot(AbstractPlot):
         plot_type : PdfPlotType or str, default 'errorbar'
             Draw the distributions as points with error bars
             ('errorbar') or as histogram bars ('hist').
-        comparison_options : ComparisonOptions, dict or list of dict, default None
-            The comparison panel, a :class:`~quickstats.plots.ComparisonOptions`
+        comparison_options : DistributionComparisonOptions, dict or list of dict, default None
+            The comparison panel, a :class:`~quickstats.plots.DistributionComparisonOptions`
             or a dict with its keys::
 
                 {'components': {'reference': 'data', 'target': 'fit',
@@ -589,8 +589,8 @@ class PdfDistributionPlot(AbstractPlot):
             A list is read as the panel's components, so
             ``[{'reference': 'data', 'target': 'fit'}]`` is the panel with
             everything else left at its default. The options and their
-            defaults are those of :class:`~quickstats.plots.ComparisonOptions`
-            and :class:`~quickstats.plots.ComparisonComponent`; an unknown
+            defaults are those of :class:`~quickstats.plots.DistributionComparisonOptions`
+            and :class:`~quickstats.plots.DistributionComparisonComponent`; an unknown
             key is refused. A component is drawn as error bars, so its
             plot format must be ``'errorbar'``; its error format defaults
             from the panel's, then from :meth:`set_error_options` on the
@@ -617,7 +617,7 @@ class PdfDistributionPlot(AbstractPlot):
         plot_type = PdfPlotType.parse(plot_type)
         datasets = self.resolve_datasets(datasets)
         if comparison_options is not None:
-            comparison_options = ComparisonOptions.parse(
+            comparison_options = DistributionComparisonOptions.parse(
                 comparison_options, defaults={'mode': 'ratio', 'plot_format': 'errorbar'})
             ax, ax_ratio = self.draw_frame(frametype='ratio', logx=logx, logy=logy)
         else:

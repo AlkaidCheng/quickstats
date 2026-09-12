@@ -10,7 +10,8 @@ from matplotlib.collections import PolyCollection
 from matplotlib.colors import to_rgba
 from matplotlib.lines import Line2D
 
-from quickstats.plots import UpperLimitBenchmarkPlot
+from quickstats.plots import (UpperLimitBenchmarkPlot, BenchmarkComparisonComponent,
+                              BenchmarkComparisonOptions)
 
 
 def _data(scale=1.0):
@@ -114,6 +115,24 @@ class TestUpperLimitBenchmarkPlot:
                 {'reference': 'nominal', 'target': 'run2'}]})
         # expected + observed lines per benchmark row, no band collections
         assert ax_ratio.lines and not ax_ratio.collections
+
+    def test_the_options_object_draws_the_dict_panel(self):
+        """The panel reads as a BenchmarkComparisonOptions as readily as the dict."""
+        def plot():
+            return UpperLimitBenchmarkPlot({'nominal': _data(), 'run2': _data(1.3)})
+        as_dict = {'components': [{'reference': 'nominal', 'target': 'run2',
+                                   'compare_keys': ['expected', '1sigma']}],
+                   'mode': 'difference', 'ylabel': 'run2 - nominal', 'ylim': (-1, 1)}
+        _, from_dict = plot().draw(datasets=['nominal', 'run2'], comparison_options=as_dict)
+        _, from_object = plot().draw(datasets=['nominal', 'run2'], comparison_options=BenchmarkComparisonOptions(
+            components=[BenchmarkComparisonComponent(reference='nominal', target='run2',
+                                                     compare_keys=['expected', '1sigma'])],
+            mode='difference', ylabel='run2 - nominal', ylim=(-1, 1)))
+        assert from_object.get_ylabel() == from_dict.get_ylabel() == 'run2 - nominal'
+        assert from_object.get_ylim() == from_dict.get_ylim() == (-1, 1)
+        assert [np.asarray(line.get_ydata()).tolist() for line in from_object.lines] == \
+               [np.asarray(line.get_ydata()).tolist() for line in from_dict.lines]
+        assert len(from_object.collections) == len(from_dict.collections)
 
     def test_compare_keys_selects_per_band_in_difference_mode(self):
         plot = UpperLimitBenchmarkPlot({'nominal': _data(), 'run2': _data(1.3)})
@@ -230,10 +249,18 @@ class TestComparisonOptionErrors:
 
     @pytest.mark.parametrize('options, match', [
         pytest.param({}, "'components'", id='no-components'),
-        pytest.param({'components': [{'reference': 'nominal'}]}, '"target"',
+        pytest.param({'components': [{'reference': 'nominal'}]}, "'target'",
                      id='no-target'),
-        pytest.param({'components': [{'target': 'run2'}]}, '"reference"',
+        pytest.param({'components': [{'target': 'run2'}]}, "'reference'",
                      id='no-reference'),
+        pytest.param({'components': [{'reference': 'nominal', 'target': 'run2',
+                                      'styles': {'color': 'red'}}]},
+                     r"unknown comparison component option\(s\) \['styles'\]",
+                     id='unknown-component-key'),
+        pytest.param({'components': [{'reference': 'nominal', 'target': 'run2'}],
+                     'plot_format': 'hist'},
+                     r"unknown comparison option\(s\) \['plot_format'\]",
+                     id='unknown-panel-key'),
         pytest.param({'components': [{'reference': 'nominal', 'target': 'run9'}]},
                      'not a drawn dataset', id='undrawn-dataset'),
         pytest.param({'components': [{'reference': 'nominal', 'target': 'run2',

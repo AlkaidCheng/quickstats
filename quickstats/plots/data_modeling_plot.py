@@ -10,7 +10,7 @@ from matplotlib.axes import Axes
 from quickstats.core import mappings as mp
 from .core import DataFormat, PlotFormat, ErrorDisplayFormat
 from .histogram_plot import HistogramPlot
-from .comparison_options import ComparisonOptions
+from .comparison_options import DistributionComparisonOptions
 from .colors import ColormapType, ColorType
 
 
@@ -416,7 +416,7 @@ class DataModelingPlot(HistogramPlot):
         logx: bool = False,
         logy: bool = False,
         mask_condition: Optional[Union[Sequence[float], Callable]] = None,
-        comparison_options: Optional[Union[ComparisonOptions, dict[str, Any], list[dict[str, Any]]]] = None,
+        comparison_options: Optional[Union[DistributionComparisonOptions, dict[str, Any], list[dict[str, Any]]]] = None,
         legend_order: Optional[list[str]] = None,
         primary_target: Optional[str] = None,
     ) -> Union[Axes, tuple[Axes, Axes]]:
@@ -459,8 +459,8 @@ class DataModelingPlot(HistogramPlot):
             plot format the masked section draws separately with the
             ``masked_errorbar`` styles; with a histogram format the masked
             bins are simply not drawn (equivalent to zero bin content).
-        comparison_options : ComparisonOptions, dict or list of dict, default None
-            The comparison panel, a :class:`~quickstats.plots.ComparisonOptions`
+        comparison_options : DistributionComparisonOptions, dict or list of dict, default None
+            The comparison panel, a :class:`~quickstats.plots.DistributionComparisonOptions`
             or a dict with its keys: a ``'components'`` list of
             ``reference`` / ``target`` pairs. By default a component is
             drawn like the plot itself: as a histogram with shaded

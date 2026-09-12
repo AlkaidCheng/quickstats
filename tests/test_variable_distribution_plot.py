@@ -10,7 +10,7 @@ from matplotlib.collections import PolyCollection
 from matplotlib.colors import to_hex
 from matplotlib.container import ErrorbarContainer
 
-from quickstats.plots import VariableDistributionPlot, ComparisonComponent, ComparisonOptions
+from quickstats.plots import VariableDistributionPlot, DistributionComparisonComponent, DistributionComparisonOptions
 from tests.helpers import visible_patch_colors
 
 
@@ -141,7 +141,7 @@ class TestComparison:
 
 
 class TestComparisonOptionsObject:
-    """The panel is read through ComparisonOptions: the object draws what
+    """The panel is read through DistributionComparisonOptions: the object draws what
     the dict draws, a component takes its target's resolved color, and a
     malformed panel is refused before drawing."""
 
@@ -156,8 +156,8 @@ class TestComparisonOptionsObject:
         as_dict = {'components': [{'reference': 'A', 'target': 'B'}],
                    'mode': 'difference', 'ylabel': 'B - A', 'ylim': (-3, 3)}
         _, from_dict = VariableDistributionPlot(data).draw('x', comparison_options=as_dict)
-        _, from_object = VariableDistributionPlot(data).draw('x', comparison_options=ComparisonOptions(
-            components=[ComparisonComponent(reference='A', target='B')],
+        _, from_object = VariableDistributionPlot(data).draw('x', comparison_options=DistributionComparisonOptions(
+            components=[DistributionComparisonComponent(reference='A', target='B')],
             mode='difference', ylabel='B - A', ylim=(-3, 3)))
         assert from_object.get_ylabel() == from_dict.get_ylabel() == 'B - A'
         assert from_object.get_ylim() == from_dict.get_ylim() == (-3, 3)

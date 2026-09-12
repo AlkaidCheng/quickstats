@@ -18,7 +18,7 @@ from matplotlib.container import BarContainer, ErrorbarContainer
 
 from quickstats.concepts import Histogram1D
 from quickstats.maths.histograms import HistComparisonMode
-from quickstats.plots import PdfDistributionPlot, ComparisonOptions, ComparisonComponent
+from quickstats.plots import PdfDistributionPlot, DistributionComparisonOptions, DistributionComparisonComponent
 from quickstats.plots.core import ErrorDisplayFormat
 from quickstats.plots.pdf_distribution_plot import PdfPlotType
 from tests.helpers import legend_texts
@@ -882,7 +882,7 @@ class TestComparisonComponentOptions:
 
 
 class TestComparisonOptionsObject:
-    """The panel is read through ComparisonOptions: the object draws what
+    """The panel is read through DistributionComparisonOptions: the object draws what
     the dict draws, and a malformed panel is refused before drawing."""
 
     def teardown_method(self):
@@ -900,8 +900,8 @@ class TestComparisonOptionsObject:
         as_dict = {'components': {'reference': 'A', 'target': 'B', 'mode': 'difference'},
                    'ylabel': 'B - A'}
         _, from_dict = self._plot().draw(comparison_options=as_dict)
-        _, from_object = self._plot().draw(comparison_options=ComparisonOptions(
-            components=[ComparisonComponent(reference='A', target='B',
+        _, from_object = self._plot().draw(comparison_options=DistributionComparisonOptions(
+            components=[DistributionComparisonComponent(reference='A', target='B',
                                             mode=HistComparisonMode.DIFFERENCE)],
             ylabel='B - A'))
         assert from_object.get_ylabel() == from_dict.get_ylabel() == 'B - A'

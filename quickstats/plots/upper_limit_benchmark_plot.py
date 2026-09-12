@@ -1,10 +1,12 @@
 from typing import Optional, Union
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import field
 
 import numpy as np
 import pandas as pd
 
 from quickstats import mappings as mp
+from quickstats.core.decorators import enhanced_dataclass
 from quickstats.core.typing import ARRAY_TYPES
 from quickstats.plots.template import create_transform
 from quickstats.plots import AbstractPlot
@@ -12,6 +14,49 @@ from quickstats.plots.core import DataFormat, as_dataframe
 from quickstats.plots.limit_schema import DEFAULT_LIMIT_COLUMN_MAP
 from quickstats.utils.common_utils import combine_dict
 from quickstats.maths.histograms import HistComparisonMode
+from quickstats.plots.comparison_options import ComparisonComponent, ComparisonOptions
+
+
+@enhanced_dataclass(kw_only=True, slots=True, validate_on_set=False)
+class BenchmarkComparisonComponent(ComparisonComponent):
+    """One comparison of the limit values of two datasets, benchmark by
+    benchmark, drawn with the target's styles.
+
+    Examples
+    --------
+    >>> component = BenchmarkComparisonComponent.parse(
+    ...     {'reference': 'nominal', 'target': 'run2', 'compare_keys': ['expected']})
+    >>> component.compare_keys, component.ignore_index
+    (('expected',), False)
+    """
+    compare_keys: Optional[Sequence[str]] = field(
+        default=('expected', 'observed'),
+        metadata={'description': "The limit curves compared, from LEGEND_ORDER; None compares every key. The error bands ('1sigma', '2sigma') compare in the 'difference' mode only."})
+    ignore_index: bool = field(
+        default=False,
+        metadata={'description': 'Compare the datasets row by row instead of matching their benchmarks by name.'})
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.compare_keys is not None:
+            self.compare_keys = tuple(self.compare_keys)
+
+
+@enhanced_dataclass(kw_only=True, slots=True, validate_on_set=False)
+class BenchmarkComparisonOptions(ComparisonOptions):
+    """The comparison panel of an :class:`UpperLimitBenchmarkPlot`: its
+    :class:`BenchmarkComparisonComponent` entries, the mode they default
+    to, and the panel's label, range and padding.
+
+    Examples
+    --------
+    >>> options = BenchmarkComparisonOptions.parse(
+    ...     [{'reference': 'nominal', 'target': 'run2', 'ignore_index': True}])
+    >>> options.components[0].ignore_index, options.mode
+    (True, None)
+    """
+    component_type = BenchmarkComparisonComponent
+
 
 class UpperLimitBenchmarkPlot(AbstractPlot):
     r"""
@@ -788,7 +833,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
              ylim=None, logy:bool=False,
              # legend and comparison panel
              legend_order:Optional[list[str]]=None,
-             comparison_options:Optional[dict]=None):
+             comparison_options:Optional[Union[BenchmarkComparisonOptions, dict, list[dict]]]=None):
         """
         Draw the limits for every benchmark point.
 
@@ -849,12 +894,15 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             several datasets ('run2.expected') or a single benchmark's
             ('run2.SM2.1sigma'). A wildcard is refused: a name selects one
             handle, not a set.
-        comparison_options : dict, optional
-            The comparison panel: a ``'components'`` list of
-            ``reference`` / ``target`` pairs, with the extra per-component
-            keys ``benchmarks``, ``compare_keys`` and ``ignore_index``
-            (see :meth:`draw_comparison_data`). The full syntax, with
-            examples, is documented in
+        comparison_options : BenchmarkComparisonOptions, dict or list of dict, optional
+            The comparison panel, a :class:`BenchmarkComparisonOptions` or
+            a dict with its keys: a ``'components'`` list of ``reference``
+            / ``target`` pairs, each with the optional ``mode``,
+            ``compare_keys`` and ``ignore_index`` of
+            :class:`BenchmarkComparisonComponent`, and the panel's
+            ``mode``, ``ylabel``, ``ylim`` and ``ypad``. A list is read
+            as the components; an unknown key is refused. The full
+            syntax, with examples, is documented in
             :doc:`/plotting/comparison-options`.
 
         Returns
@@ -940,6 +988,8 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             xticklabels = list(xticklabels)
 
         if comparison_options is not None:
+            comparison_options = BenchmarkComparisonOptions.parse(
+                comparison_options, defaults={'mode': 'ratio'})
             ax, ax_ratio = self.draw_frame(frametype='ratio', logy=logy)
         else:
             ax = self.draw_frame(frametype='single', logy=logy)
@@ -961,41 +1011,25 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                                   offset=dataset_offset)
 
         if comparison_options is not None:
-            # a deep copy: the options are consumed destructively below, and
-            # the caller's dict must stay reusable for another draw
-            comparison_options = combine_dict(comparison_options)
-            if 'components' not in comparison_options:
-                raise ValueError(
-                    "comparison_options is missing the 'components' key: a "
-                    "list of {'reference': <dataset>, 'target': <dataset>} "
-                    "entries, one per comparison curve"
-                )
-            components = comparison_options.pop('components')
-            for component in components:
-                for required in ('reference', 'target'):
-                    if required not in component:
+            for component in comparison_options.components:
+                for role in ('reference', 'target'):
+                    name = getattr(component, role)
+                    if name not in dataset_kwargs:
                         raise ValueError(
-                            f'comparison component is missing the "{required}" '
-                            'key (a drawn dataset name)'
+                            f'comparison component {role} {name!r} is not a '
+                            f'drawn dataset; drawn datasets are {list(dataset_kwargs)}'
                         )
-                    if component[required] not in dataset_kwargs:
-                        raise ValueError(
-                            f'comparison component {required} '
-                            f'{component[required]!r} is not a drawn dataset; '
-                            f'drawn datasets are {list(dataset_kwargs)}'
-                        )
-                reference = component.pop('reference')   # dataset name
-                compared  = component.pop('target')      # dataset name
-                kwargs    = combine_dict(component)
-                if ('mode' not in kwargs) and ('mode' in comparison_options):
-                    kwargs['mode'] = comparison_options['mode']
                 self.draw_comparison_data(ax_ratio,
-                                          dataset_kwargs[reference]['data'],
-                                          dataset_kwargs[compared]['data'],
-                                          target=compared,
+                                          dataset_kwargs[component.reference]['data'],
+                                          dataset_kwargs[component.target]['data'],
+                                          target=component.target,
                                           benchmarks=benchmarks,
-                                          **kwargs)
-            self.decorate_comparison_axis(ax, ax_ratio, **comparison_options)
+                                          mode=comparison_options.resolve(component, 'mode'),
+                                          ignore_index=component.ignore_index,
+                                          compare_keys=component.compare_keys)
+            self.decorate_comparison_axis(
+                ax, ax_ratio, mode=comparison_options.mode, ylabel=comparison_options.ylabel,
+                ylim=comparison_options.ylim, ypad=comparison_options.ypad)
 
             shade_comparison_panel = self.config['shade_comparison_panel']
             if shaded_benchmarks and shade_comparison_panel:

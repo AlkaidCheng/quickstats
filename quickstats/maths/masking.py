@@ -8,12 +8,14 @@ import numpy as np
 
 from quickstats.core.typing import ArrayLike
 
-__all__ = ["MaskCondition", "get_mask"]
+__all__ = ["MaskCondition", "Selection", "get_mask", "get_runs", "select_entries"]
 
 #: A mask condition: a ``(xmin, xmax)`` or ``(xmin, xmax, ymin, ymax)`` range
 #: masking the points strictly inside it, a predicate ``f(x)`` or ``f(x, y)``
 #: returning a boolean array over the points, or the boolean mask itself.
 MaskCondition: TypeAlias = ArrayLike | Callable[..., ArrayLike]
+#: An index or boolean selection of a set of points.
+Selection: TypeAlias = slice | ArrayLike
 
 
 def get_mask(
@@ -92,3 +94,33 @@ def _mask_from_array(x: np.ndarray, y: np.ndarray | None, condition: np.ndarray)
         return (x > xmin) & (x < xmax) & (y > ymin) & (y < ymax)
     raise ValueError("a range condition must be (xmin, xmax) or (xmin, xmax, ymin, ymax), "
                      f"got shape {condition.shape}")
+
+
+def get_runs(mask: ArrayLike) -> list[slice]:
+    """Return the slices of the contiguous runs of True in a boolean mask.
+
+    Parameters
+    ----------
+    mask : array-like of bool
+        The flags, one per point.
+
+    Returns
+    -------
+    list[slice]
+        One slice per run, in order; empty when nothing is flagged.
+
+    Examples
+    --------
+    >>> get_runs([False, True, True, False, True])
+    [slice(1, 3, None), slice(4, 5, None)]
+    """
+    flags = np.asarray(mask, dtype=bool)
+    boundaries = np.flatnonzero(np.diff(np.concatenate(([False], flags, [False]))))
+    return [slice(int(start), int(stop)) for start, stop in zip(boundaries[::2], boundaries[1::2])]
+
+
+def select_entries(values: np.ndarray, selection: Selection) -> np.ndarray:
+    """Return the entries of an array picked by an index or boolean selection
+    as an array that shares no memory with it."""
+    picked = values[selection]
+    return picked.copy() if isinstance(selection, slice) else picked

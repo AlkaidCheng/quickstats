@@ -3,7 +3,7 @@ mask condition and their refusals."""
 import numpy as np
 import pytest
 
-from quickstats.maths.masking import get_mask
+from quickstats.maths.masking import get_mask, get_runs, select_entries
 
 X = np.array([1.0, 2.0, 3.0, 4.0])
 Y = np.array([10.0, 20.0, 30.0, 40.0])
@@ -48,3 +48,22 @@ class TestRefusals:
     def test_an_unsupported_condition(self):
         with pytest.raises(TypeError, match='invalid mask condition'):
             get_mask(X, 'inside')
+
+
+class TestRuns:
+
+    def test_the_contiguous_runs_of_true(self):
+        assert get_runs([False, True, True, False, True]) == [slice(1, 3), slice(4, 5)]
+        assert get_runs([True, True]) == [slice(0, 2)]
+        assert get_runs([False, False]) == [] and get_runs([]) == []
+
+
+class TestSelectEntries:
+
+    def test_a_slice_is_copied_and_an_index_is_new(self):
+        values = np.arange(4.0)
+        sliced = select_entries(values, slice(1, 3))
+        sliced[0] = 100.0
+        assert values[1] == 1.0 and sliced.tolist() == [100.0, 2.0]
+        assert select_entries(values, [0, 3]).tolist() == [0.0, 3.0]
+        assert select_entries(values, values > 2).tolist() == [3.0]

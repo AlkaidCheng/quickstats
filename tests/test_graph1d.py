@@ -4,7 +4,6 @@ import numpy as np
 import pytest
 
 from quickstats.concepts import Graph1D
-from quickstats.concepts.graph1d import regularize_errors, select_errors
 
 
 class TestConstruction:
@@ -59,7 +58,7 @@ class TestConstruction:
         pytest.param({'x': [0, 1], 'y': [0, 1], 'yerr': [np.inf, 1]}, 'finite', id='infinite-error'),
         pytest.param({'x': [0, 1], 'y': [0, 1], 'yerr': ([1], [1], [1])}, 'pair', id='triple'),
         pytest.param({'x': [0, 1], 'y': [0, 1], 'yerr': [[1, 2], [3]]}, 'must be a number, an array', id='ragged'),
-        pytest.param({'x': [0, 1], 'y': [0, 1], 'xerr': [1, 1, 1]}, 'one entry per point', id='error-size'),
+        pytest.param({'x': [0, 1], 'y': [0, 1], 'xerr': [1, 1, 1]}, 'one entry per value', id='error-size'),
     ])
     def test_invalid_input_is_refused(self, kwargs, message):
         with pytest.raises(ValueError, match=message):
@@ -181,15 +180,6 @@ class TestSelection:
         assert low == pytest.approx([-1, 1]) and high == pytest.approx([2, 5])
         assert Graph1D([0, 1], [3, 4]).band() == (pytest.approx([3, 4]), pytest.approx([3, 4]))
 
-    def test_select_errors_picks_a_pair(self):
-        errors = (np.array([1.0, 2.0, 3.0]), np.array([4.0, 5.0, 6.0]))
-        low, high = select_errors(errors, [0, 2])
-        assert low == pytest.approx([1, 3]) and high == pytest.approx([4, 6])
-        assert select_errors(None, [0]) is None
-        picked = select_errors(errors, slice(0, 2))[0]
-        picked[0] = 100.0
-        assert errors[0][0] == 1.0
-
     def test_select_keeps_errors_and_mask(self):
         graph = Graph1D(np.arange(4.0), [0, 1, 4, 9], xerr=0.5, yerr=([1, 2, 3, 4], [1, 1, 1, 1]))
         graph.mask([0.5, 2.5])
@@ -283,36 +273,3 @@ class TestInterpolation:
         with pytest.raises(ValueError, match='at least two'):
             graph.interpolate(0.5)
         assert graph.interpolate(0.5, respect_mask=False) == pytest.approx([5])
-
-
-class TestRegularizeErrors:
-    """The public error helper behind the constructor: numbers need the
-    size, arrays set it, and every refusal says what is wrong."""
-
-    def test_numbers_need_the_size_and_arrays_set_it(self):
-        low, high = regularize_errors(0.5, size=3)
-        assert low == pytest.approx([0.5] * 3) and high == pytest.approx([0.5] * 3)
-        low, high = regularize_errors((1, 2), size=2)
-        assert low == pytest.approx([1, 1]) and high == pytest.approx([2, 2])
-        low, high = regularize_errors([1, 2, 3])
-        assert low == pytest.approx([1, 2, 3]) and high is not low
-        assert regularize_errors([1, 2, 3], size=3)[1] == pytest.approx([1, 2, 3])
-
-    def test_the_name_is_optional(self):
-        with pytest.raises(ValueError, match='^errors must be non-negative'):
-            regularize_errors([-1])
-        with pytest.raises(ValueError, match='^yerr must be non-negative'):
-            regularize_errors([-1], name='yerr')
-
-    @pytest.mark.parametrize('errors, size, message', [
-        pytest.param(0.5, None, 'need the size option', id='number-without-size'),
-        pytest.param(([1, 2], [1, 2, 3]), None, 'differ in length, 2 and 3', id='pair-lengths'),
-        pytest.param([1, 2, 3], 2, r'one entry per point \(2\), got 3', id='size-mismatch'),
-        pytest.param((1, [1, 2]), 2, 'both be numbers or both be arrays', id='mixed-pair'),
-        pytest.param(np.ones((3, 2)), None, 'numbers or one-dimensional arrays', id='2d'),
-        pytest.param(([1], [1], [1]), None, r'\(low, high\) pair, got 3 entries', id='triple'),
-        pytest.param([np.inf, 1], None, 'finite', id='infinite'),
-    ])
-    def test_the_refusals_say_what_is_wrong(self, errors, size, message):
-        with pytest.raises(ValueError, match=message):
-            regularize_errors(errors, size=size)

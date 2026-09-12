@@ -6,121 +6,14 @@ from typing import TypeAlias
 import numpy as np
 
 from quickstats.core.typing import ArrayLike
+from quickstats.maths.errors import ErrorInput, Errors, regularize_errors, select_errors
 from quickstats.maths.interpolation import InterpolationMethod, Interpolator, interpolate_1d
-from quickstats.maths.masking import MaskCondition, get_mask
+from quickstats.maths.masking import MaskCondition, Selection, get_mask, get_runs, select_entries
 
-__all__ = ["Graph1D", "ErrorInput", "Errors", "Points", "regularize_errors", "select_errors"]
+__all__ = ["Graph1D", "Points"]
 
-#: Errors as given: none, one symmetric error for every point, an array of
-#: symmetric errors, a ``(low, high)`` pair of arrays, or a ``2 x n`` array.
-ErrorInput: TypeAlias = float | ArrayLike | tuple[ArrayLike, ArrayLike] | None
-#: Errors as kept: a ``(low, high)`` pair of arrays, or none.
-Errors: TypeAlias = tuple[np.ndarray, np.ndarray] | None
 #: A selection of the points: the parameters, the values and the errors on each.
 Points: TypeAlias = tuple[np.ndarray, np.ndarray, Errors, Errors]
-#: An index or boolean selection of the points.
-Selection: TypeAlias = slice | ArrayLike
-
-
-def select_errors(errors: Errors, selection: Selection) -> Errors:
-    """Return the entries of a ``(low, high)`` error pair picked by an index
-    or boolean selection, as new arrays; None for no errors."""
-    if errors is None:
-        return None
-    return _pick(errors[0], selection), _pick(errors[1], selection)
-
-
-def _pick(values: np.ndarray, selection: Selection) -> np.ndarray:
-    """The entries of `values` picked by a selection, as an array that does
-    not share memory with `values`."""
-    picked = values[selection]
-    return picked.copy() if isinstance(selection, slice) else picked
-
-
-def regularize_errors(
-    errors: ErrorInput,
-    size: int | None = None,
-    name: str | None = None,
-) -> Errors:
-    """Return errors as a ``(low, high)`` pair of float arrays.
-
-    Parameters
-    ----------
-    errors : ErrorInput
-        None, a number (one symmetric error for every point), an array of
-        symmetric errors, a ``(low, high)`` pair of numbers or of arrays,
-        or a ``2 x n`` array of low and high errors.
-    size : int, optional
-        The number of points. Required to spread a number over them;
-        checked against the length of arrays when given.
-    name : str, optional
-        What the errors are called in an error message, ``'errors'`` by
-        default.
-
-    Returns
-    -------
-    Errors
-        The ``(low, high)`` pair, or None for none.
-
-    Raises
-    ------
-    ValueError
-        If the low and high errors are not both numbers or both
-        one-dimensional arrays of the same length, a number comes without
-        `size`, arrays do not have `size` entries, or an error is negative
-        or not finite.
-
-    Examples
-    --------
-    >>> regularize_errors(0.5, size=2)
-    (array([0.5, 0.5]), array([0.5, 0.5]))
-    >>> regularize_errors(([1, 2], [3, 4]))
-    (array([1., 2.]), array([3., 4.]))
-    """
-    name = name or "errors"
-    if errors is None:
-        return None
-    low, high = _split_errors(errors, name)
-    if low.ndim > 1 or high.ndim > 1:
-        raise ValueError(f"the low and high {name} must be numbers or one-dimensional arrays, "
-                         f"got shapes {low.shape} and {high.shape}")
-    if low.ndim != high.ndim:
-        raise ValueError(f"the low and high {name} must both be numbers or both be arrays, "
-                         f"got shapes {low.shape} and {high.shape}")
-    if low.ndim == 0:
-        if size is None:
-            raise ValueError(f"{name} given as numbers need the size option, "
-                             "the number of points to spread them over")
-        low, high = np.full(size, low), np.full(size, high)
-    else:
-        if low.size != high.size:
-            raise ValueError(f"the low and high {name} differ in length, {low.size} and {high.size}")
-        if size is not None and low.size != size:
-            raise ValueError(f"{name} must have one entry per point ({size}), got {low.size}")
-        low, high = low.copy(), high.copy()
-    for part in (low, high):
-        if not np.all(np.isfinite(part)):
-            raise ValueError(f"{name} must be finite")
-        if np.any(part < 0):
-            raise ValueError(f"{name} must be non-negative")
-    return low, high
-
-
-def _split_errors(errors: ErrorInput, name: str) -> tuple[np.ndarray, np.ndarray]:
-    """The low and high errors of an error input, as float arrays of the
-    dimension they were given in."""
-    if isinstance(errors, tuple):
-        if len(errors) != 2:
-            raise ValueError(f"{name} given as a tuple must be a (low, high) pair, got {len(errors)} entries")
-        return np.asarray(errors[0], dtype=float), np.asarray(errors[1], dtype=float)
-    try:
-        values = np.asarray(errors, dtype=float)
-    except (TypeError, ValueError) as error:
-        raise ValueError(f"{name} must be a number, an array of numbers, a (low, high) pair "
-                         f"or a 2 x n array, got {errors!r}") from error
-    if values.ndim == 2 and values.shape[0] == 2:
-        return values[0], values[1]
-    return values, values
 
 
 class Graph1D:
@@ -316,8 +209,8 @@ class Graph1D:
         Points
             New arrays; the errors as ``(low, high)`` pairs, or None.
         """
-        x = _pick(self._x, selection)
-        y = _pick(self._y, selection)
+        x = select_entries(self._x, selection)
+        y = select_entries(self._y, selection)
         xerr = select_errors(self._xerr, selection)
         yerr = select_errors(self._yerr, selection)
         if not raw and self._masked is not None:
@@ -388,9 +281,7 @@ class Graph1D:
         masked points with `masked`, in order of `x`."""
         if self._masked is None:
             return [] if masked else [slice(0, self.size)]
-        flags = self._masked if masked else ~self._masked
-        boundaries = np.flatnonzero(np.diff(np.concatenate(([False], flags, [False]))))
-        return [slice(int(start), int(stop)) for start, stop in zip(boundaries[::2], boundaries[1::2])]
+        return get_runs(self._masked if masked else ~self._masked)
 
     # ------------------------------------------------------------- selection
 

@@ -167,6 +167,16 @@ class TestPdfDistributionPlot:
         # the drawn region carries the color even when the other one is empty
         assert plot.colors['A'] is not None
 
+    def test_a_mask_leaving_nothing_masked_adds_no_masked_entry(self, gauss):
+        """A mask that leaves every point visible draws as the plain draw:
+        one artist and one legend entry."""
+        x, y = gauss
+        for plot_type in ('errorbar', 'hist'):
+            plot = _make(x, y)
+            ax = plot.draw(mask_condition=[100, 200], plot_type=plot_type, show_error=False)
+            assert legend_texts(ax) == ['A']
+            assert list(plot.legend_order) == ['A']
+
     def test_a_blind_condition_selects_the_points(self, gauss):
         """A blind condition given as a predicate on (x, y) blinds exactly
         the points it selects."""
@@ -179,9 +189,9 @@ class TestPdfDistributionPlot:
         assert legend_texts(ax) == ['A', 'A (masked)']
 
     def test_a_blind_condition_with_several_runs_draws_each_run(self, gauss):
-        """Each blinded run of a curve is a dashed segment bridged to the
-        sideband points around it; every segment shares one color and the
-        legend keeps one entry per region."""
+        """Each blinded run of a curve is a dashed segment meeting the
+        sideband curve midway to the points around it; every segment shares
+        one color and the legend keeps one entry per region."""
         x, y = gauss
 
         def condition(x, y):
@@ -193,10 +203,12 @@ class TestPdfDistributionPlot:
         dashed = [line for line in ax.lines if line.get_linestyle() == '--']
         assert len(solid) == 3 and len(dashed) == 2
         assert len({to_hex(line.get_color()) for line in solid + dashed}) == 1
-        assert sum(len(line.get_xdata()) for line in solid) == (~blinded).sum()
+        assert sum(len(line.get_markevery()) for line in solid) == (~blinded).sum()
         first, second = np.split(np.flatnonzero(blinded), 2)
         for line, run in zip(dashed, (first, second)):
-            assert line.get_xdata() == pytest.approx(x[run[0] - 1:run[-1] + 2])
+            assert line.get_xdata()[1:-1] == pytest.approx(x[run])
+            assert line.get_xdata()[0] == pytest.approx((x[run[0] - 1] + x[run[0]]) / 2)
+            assert line.get_xdata()[-1] == pytest.approx((x[run[-1]] + x[run[-1] + 1]) / 2)
         assert legend_texts(ax) == ['A', 'A (masked)']
 
     def test_a_blind_condition_reaches_the_comparison_panel(self, gauss):

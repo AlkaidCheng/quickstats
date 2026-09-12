@@ -254,6 +254,22 @@ class TestPdfDistributionPlot:
         assert plot.data['A'] is graph and isinstance(plot.data['B'], Graph1D)
         assert plot.draw() is not None
 
+    def test_a_blind_window_cuts_the_error_band(self, gauss):
+        """The band of a blinded dataset stops at the blind window on either
+        side instead of bridging it; the shaded boxes likewise cover the
+        visible bins only."""
+        x, y = gauss
+        plot = _make(x, y, error_format='fill', yerr=0.1 * np.ones_like(y))
+        ax = plot.draw(mask_condition=[4, 6], plot_type='errorbar')
+        bands = [c for c in ax.collections if isinstance(c, PolyCollection)]
+        spans = [(b.get_paths()[0].vertices[:, 0].min(), b.get_paths()[0].vertices[:, 0].max())
+                 for b in bands]
+        assert len(spans) == 2 and spans[0][1] <= 4.0 and spans[1][0] >= 6.0
+        plot = _make(x, y, error_format='shade', yerr=0.1 * np.ones_like(y))
+        ax = plot.draw(mask_condition=[4, 6], plot_type='errorbar')
+        boxes = next(c for c in ax.containers if isinstance(c, BarContainer))
+        assert all(not 4 < box.get_x() + box.get_width() / 2 < 6 for box in boxes)
+
     # ------------------------------------------------------------- error band
 
     @pytest.mark.parametrize('build, band', [

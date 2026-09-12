@@ -11,11 +11,11 @@ from matplotlib.axes import Axes
 from quickstats.core import mappings as mp
 from quickstats.core.typing import is_indexable_sequence
 from quickstats.utils.common_utils import remove_duplicates
-from quickstats.maths.histograms import HistComparisonMode
 from quickstats.concepts import Histogram1D, StackedHistogram
 from .core import PlotFormat, ErrorDisplayFormat
 from .colors import ColorType, ColormapType
 from .histogram_plot import HistogramPlot
+from .comparison_options import ComparisonComponent, ComparisonOptions
 from quickstats.plots.core import as_dataframe
 
 T = TypeVar('T')
@@ -601,88 +601,44 @@ class VariableDistributionPlot(HistogramPlot):
             final_plot_options[target] = options
         return final_plot_options
 
-    def resolve_comparison_options(
+    def _resolved_target_color(
         self,
-        comparison_options: Optional[dict[str, Any]] = None,
-        plot_options: Optional[dict[str, dict[str, Any]]] = None
-    ) -> Optional[dict[str, Any]]:
-        """
-        Resolve comparison options for the plot.
+        plot_options: dict[str, dict[str, Any]],
+        target: str,
+        key: str,
+    ) -> Optional[ColorType]:
+        """The color the resolved `plot_options` give the plot (`key`
+        ``'styles'``) or error (`key` ``'error_styles'``) artist of
+        `target`; a stack member's is its entry in the stack's color list,
+        and a list that belongs to a stack as a whole is no target's."""
+        if target in plot_options:
+            color = plot_options[target][key].get('color')
+        else:
+            stack = next((options for options in plot_options.values()
+                          if target in options['components']), None)
+            if stack is None:
+                return None
+            color = stack[key].get('color')
+            if is_indexable_sequence(color):
+                color = color[list(stack['components']).index(target)]
+        return None if is_indexable_sequence(color) else color
 
-        Parameters
-        ----------
-        comparison_options : Dict[str, Any], optional
-            Comparison options dictionary
-        plot_options : Dict[str, Dict[str, Any]], optional
-            Plot options dictionary
-
-        Returns
-        -------
-        Optional[Dict[str, Any]]
-            Resolved comparison options, or None if not provided
-        """
-        if comparison_options is None:
-            return None
-
-        plot_options = plot_options or {}
-        comparison_options = deepcopy(comparison_options)
-        comparison_options.setdefault('mode', self.config['comparison_mode'])
-
-        if not callable(comparison_options['mode']):
-            comparison_options['mode'] = HistComparisonMode.parse(comparison_options['mode'])
-
-        default_plot_format = comparison_options.get('plot_format', self.get_target_config('plot_format', 'comparison'))
-        default_error_format = comparison_options.get('error_format', self.get_target_config('error_format', 'comparison'))
-
-        components = comparison_options['components']
-        if not isinstance(components, list):
-            components = [components]
-            comparison_options['components'] = components
-
-        def get_target_color(target: str, style_type: str) -> Optional[str]:
-            if target in plot_options:
-                return plot_options[target][style_type].get('color')
-            for _, options in plot_options.items():
-                names = list(options['components'].keys())
-                if target not in names:
-                    continue
-                color = options[style_type].get('color')
-                if isinstance(color, list):
-                    return color[names.index(target)]
-                return color
-            return None
-
-        inherit_color = self.config['inherit_color']
-        for component in components:
-            for required in ('target', 'reference'):
-                if required not in component:
-                    raise ValueError(
-                        f'comparison component is missing the "{required}" key'
-                    )
-            # a per-component mode overrides the top-level default
-            component.setdefault('mode', comparison_options['mode'])
-            plot_format = PlotFormat.parse(component.get('plot_format', default_plot_format))
-            error_format = ErrorDisplayFormat.parse(component.get('error_format', default_error_format))
-
-            component.update({
-                'plot_format': plot_format,
-                'error_format': error_format
-            })
-            if component['plot_format'] != PlotFormat.ERRORBAR:
-                raise ValueError('`plot_format` must be ERRORBAR for comparison options')
-            component.setdefault('styles', {})
-            component.setdefault('error_styles', {})
-
-            if inherit_color:
-                for key in ['styles', 'error_styles']:
-                    component[key].setdefault(
-                        'color',
-                        get_target_color(component['target'], key)
-                    )
-                    if is_indexable_sequence(component[key]['color']):
-                        component[key].pop('color')
-
-        return comparison_options
+    def _comparison_styles(
+        self,
+        component: ComparisonComponent,
+        plot_options: dict[str, dict[str, Any]],
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        """The styles and error styles a comparison component is drawn
+        with: its own, taking the target's resolved plot and error colors
+        where they name none and ``inherit_color`` is set."""
+        styles = dict(component.styles or {})
+        error_styles = dict(component.error_styles or {})
+        if self.get_target_config('inherit_color'):
+            for options, key in ((styles, 'styles'), (error_styles, 'error_styles')):
+                color = self._resolved_target_color(plot_options, component.target, key)
+                if color is not None:
+                    options.setdefault('color', color)
+        return styles, error_styles
 
     def get_relevant_samples(
         self,
@@ -958,7 +914,7 @@ class VariableDistributionPlot(HistogramPlot):
         variable_scale: Optional[float] = None,
         logx: bool = False,
         logy: bool = False,
-        comparison_options: Optional[dict[str, Any]] = None,
+        comparison_options: Optional[Union[ComparisonOptions, dict[str, Any], list[dict[str, Any]]]] = None,
         legend_order: Optional[list[str]] = None
     ) -> Union[Axes, tuple[Axes, Axes]]:
         """
@@ -1022,14 +978,18 @@ class VariableDistributionPlot(HistogramPlot):
             Use log scale for x-axis, by default False.
         logy : bool, optional
             Use log scale for y-axis, by default False.
-        comparison_options : Dict, optional
-            The comparison panel::
+        comparison_options : ComparisonOptions, dict or list of dict, optional
+            The comparison panel, a :class:`~quickstats.plots.ComparisonOptions`
+            or a dict with its keys::
 
                 {'components': [{'reference': 'mc', 'target': 'data'}]}
 
             The names are samples or sample groups, and a component
-            always draws as errorbar. The full syntax, with examples, is
-            documented in :doc:`/plotting/comparison-options`.
+            always draws as error bars. The options and their defaults
+            are those of :class:`~quickstats.plots.ComparisonOptions` and
+            :class:`~quickstats.plots.ComparisonComponent`; an unknown
+            key is refused. The panel is documented with examples in
+            :doc:`/plotting/comparison-options`.
         legend_order : List[str], optional
             Order of legend labels, by default None.
 
@@ -1050,10 +1010,9 @@ class VariableDistributionPlot(HistogramPlot):
             stacked=stacked,
             show_error=show_error,
         )
-        comparison_options = self.resolve_comparison_options(
-            comparison_options,
-            plot_options
-        )
+        if comparison_options is not None:
+            comparison_options = ComparisonOptions.parse(
+                comparison_options, defaults=self.get_comparison_defaults())
 
         relevant_samples = self.get_relevant_samples(plot_options)
         if not relevant_samples:
@@ -1123,13 +1082,27 @@ class VariableDistributionPlot(HistogramPlot):
             self.draw_legend(ax, targets=legend_order)
 
         if comparison_options is not None:
-            components = comparison_options.pop('components')
-            for options in components:
+            for component in comparison_options.components:
+                plot_format = comparison_options.resolve(component, 'plot_format')
+                if plot_format != PlotFormat.ERRORBAR:
+                    raise ValueError(
+                        f"a comparison component of {type(self).__name__} is drawn as "
+                        f"error bars: plot_format must be 'errorbar', got {plot_format.name.lower()!r}")
+                styles, error_styles = self._comparison_styles(component, plot_options)
                 self.draw_comparison_data(
                     ax_ratio,
-                    **options
+                    reference=component.reference,
+                    target=component.target,
+                    mode=comparison_options.resolve(component, 'mode'),
+                    plot_format=plot_format,
+                    error_format=comparison_options.resolve(component, 'error_format'),
+                    styles=styles,
+                    error_styles=error_styles,
+                    show_error=component.show_error,
                 )
-            self.decorate_comparison_axis(ax, ax_ratio, **comparison_options)
+            self.decorate_comparison_axis(
+                ax, ax_ratio, mode=comparison_options.mode, ylabel=comparison_options.ylabel,
+                ylim=comparison_options.ylim, ypad=comparison_options.ypad)
             return ax, ax_ratio
 
         return ax

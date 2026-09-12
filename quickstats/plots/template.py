@@ -1438,7 +1438,13 @@ def get_artist_colors(
     Returns
     -------
     Dict[str, Optional[ColorType]]
-        Color properties
+        Color properties; empty for a container without a member at
+        `index` or an artist of a kind that carries none.
+
+    Raises
+    ------
+    TypeError
+        If `artist` is not a matplotlib artist or container.
     """
 
     colors: dict[str, Optional[ColorType]] = {}
@@ -1454,13 +1460,13 @@ def get_artist_colors(
     if isinstance(artist, Container):
         children = artist.get_children()
         if not children:
-            raise IndexError("Artist has no children")
+            return {}
         if index >= len(children):
-            raise IndexError("Index out of bounds")
+            return {}
         artist = children[index]
 
     if not isinstance(artist, Artist):
-        raise TypeError("Invalid artist type")
+        raise TypeError(f"expected a matplotlib artist, got {type(artist).__name__}")
 
     if isinstance(artist, Collection):
         facecolors = artist.get_facecolor()
@@ -1534,7 +1540,7 @@ def resolve_artist_color(
     artist : Any
         The drawn handle. A list or tuple is read from its first entry, as
         is an errorbar container, so the handle a draw call returns can be
-        passed as it stands.
+        passed as it stands; None, nothing drawn, reads as no color.
     priority : sequence of str, optional
         Color attribute names to try, in order. Defaults to the entry of
         :data:`IDENTITY_COLOR_PRIORITY` for the artist's type, falling back
@@ -1563,12 +1569,9 @@ def resolve_artist_color(
         if not len(artist):
             return None
         artist = artist[0]
-
-    try:
-        colors = get_artist_colors(artist, index=index,
-                                   skip_transparent=skip_transparent)
-    except (IndexError, TypeError):
+    if artist is None:
         return None
+    colors = get_artist_colors(artist, index=index, skip_transparent=skip_transparent)
 
     if priority is None:
         priority = DEFAULT_IDENTITY_COLOR_PRIORITY
@@ -1591,7 +1594,8 @@ def inherit_artist_colors(styles: dict[str, Any], artist: Any) -> None:
     Every color property the artist shows (see :func:`get_artist_colors`
     with ``skip_transparent``) is set on `styles` unless `styles` already
     names it. A `styles` naming ``color`` inherits nothing: ``color``
-    governs every component of the artist it is drawn with.
+    governs every component of the artist it is drawn with. An artist
+    that shows no color, an empty container, gives none.
 
     Parameters
     ----------

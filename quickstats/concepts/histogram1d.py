@@ -20,11 +20,11 @@ from quickstats.maths.histograms import (
     deduce_error_mode,
     is_poisson_data,
     histogram,
-    get_histogram_mask,
     remove_ghost,
     apply_ghost,
     has_ghost
 )
+from quickstats.maths.masking import get_mask
 from quickstats.maths.statistics import (
     Chi2Method,
     PoissonVarianceType,
@@ -1119,7 +1119,7 @@ class Histogram1D(ROOTObjectMixin):
             y = self._bin_content_raw
             yerr = self._bin_errors_raw
 
-        mask = get_histogram_mask(x=x, y=y, condition=condition)
+        mask = get_mask(x, condition, y)
         y[mask] = 0
         if has_errors:
             yerr[0][mask] = 0.0

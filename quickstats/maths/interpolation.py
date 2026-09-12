@@ -1,5 +1,9 @@
-from typing import Optional, Union, Any
+from typing import Optional, Union, Any, TypeAlias
+from collections.abc import Callable
 import numpy as np
+
+from quickstats import DescriptiveEnum, cached_import
+from quickstats.core.typing import ArrayLike
 
 def get_intervals(
     x: np.ndarray,
@@ -564,3 +568,97 @@ def piecewise_interpolate(
     """
     func = piecewise_interp_func_map[code]
     return func(x=x, nominal=nominal, low=low, high=high, boundary=boundary, res=res)
+
+
+class InterpolationMethod(DescriptiveEnum):
+    """How values between sampled points are read."""
+    LINEAR = (0, "Straight lines between neighbouring points")
+    NEAREST = (1, "The value of the nearest point, the earlier one on a tie")
+    PREVIOUS = (2, "The value of the last point at or before the parameter")
+    NEXT = (3, "The value of the first point at or after the parameter")
+    CUBIC = (4, "A cubic spline through the points (scipy)")
+
+
+#: An interpolation strategy: ``f(x_new, x, y)`` returning the values at
+#: `x_new`, with `x` sorted and strictly increasing.
+Interpolator: TypeAlias = Callable[[np.ndarray, np.ndarray, np.ndarray], np.ndarray]
+
+
+def _interpolate_nearest(x_new: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    index = np.clip(np.searchsorted(x, x_new), 1, x.size - 1)
+    take_previous = (x_new - x[index - 1]) <= (x[index] - x_new)
+    return y[np.where(take_previous, index - 1, index)]
+
+
+def _interpolate_previous(x_new: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    return y[np.clip(np.searchsorted(x, x_new, side="right") - 1, 0, x.size - 1)]
+
+
+def _interpolate_next(x_new: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    return y[np.clip(np.searchsorted(x, x_new, side="left"), 0, x.size - 1)]
+
+
+def _interpolate_cubic(x_new: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    spline = cached_import("scipy.interpolate").CubicSpline(x, y)
+    return spline(np.clip(x_new, x[0], x[-1]))
+
+
+_INTERPOLATORS: dict[InterpolationMethod, Interpolator] = {
+    InterpolationMethod.LINEAR: np.interp,
+    InterpolationMethod.NEAREST: _interpolate_nearest,
+    InterpolationMethod.PREVIOUS: _interpolate_previous,
+    InterpolationMethod.NEXT: _interpolate_next,
+    InterpolationMethod.CUBIC: _interpolate_cubic,
+}
+
+
+def interpolate_1d(
+    x_new: ArrayLike,
+    x: ArrayLike,
+    y: ArrayLike,
+    method: Union[InterpolationMethod, str, Interpolator] = InterpolationMethod.LINEAR,
+) -> np.ndarray:
+    """Return the values of sampled points at new parameters.
+
+    Parameters
+    ----------
+    x_new : array-like
+        The parameters to evaluate at; a single number gives an array of one.
+    x : array-like
+        The parameters of the points, sorted and strictly increasing.
+    y : array-like
+        The values of the points, of the shape of `x`.
+    method : InterpolationMethod, str or Interpolator, default LINEAR
+        A named strategy, or a callable ``f(x_new, x, y)``. Outside the
+        sampled range the named strategies hold the value of the nearest
+        end point. The cubic spline imports scipy on first use and needs
+        finite values.
+
+    Returns
+    -------
+    np.ndarray
+        The values at `x_new`.
+
+    Raises
+    ------
+    ValueError
+        If `y` does not match `x`, fewer than two points are given, or the
+        method name is unknown.
+
+    Examples
+    --------
+    >>> interpolate_1d([0.5, 2.5], [0, 1, 2], [0, 10, 40])
+    array([ 5., 40.])
+    >>> interpolate_1d(0.4, [0, 1, 2], [0, 10, 40], 'nearest')
+    array([0.])
+    """
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
+    if y.shape != x.shape:
+        raise ValueError(f"y must have the shape of x, {x.shape}, got {y.shape}")
+    if x.size < 2:
+        raise ValueError("interpolation needs at least two points")
+    x_new = np.atleast_1d(np.asarray(x_new, dtype=float))
+    if not callable(method):
+        method = _INTERPOLATORS[InterpolationMethod.parse(method)]
+    return np.asarray(method(x_new, x, y), dtype=float)

@@ -1,0 +1,50 @@
+"""Unit tests for quickstats.maths.masking.get_mask: the three forms of a
+mask condition and their refusals."""
+import numpy as np
+import pytest
+
+from quickstats.maths.masking import get_mask
+
+X = np.array([1.0, 2.0, 3.0, 4.0])
+Y = np.array([10.0, 20.0, 30.0, 40.0])
+
+
+class TestMaskForms:
+
+    def test_a_range_masks_the_open_interval(self):
+        np.testing.assert_array_equal(get_mask(X, (1.5, 3.5)), [False, True, True, False])
+        np.testing.assert_array_equal(get_mask(X, [2, 3]), [False, False, False, False])
+
+    def test_a_four_bound_range_needs_y(self):
+        np.testing.assert_array_equal(get_mask(X, (0, 5, 15, 35), Y), [False, True, True, False])
+        with pytest.raises(ValueError, match='needs y'):
+            get_mask(X, (0, 5, 15, 35))
+
+    def test_a_predicate_takes_x_or_x_and_y(self):
+        np.testing.assert_array_equal(get_mask(X, lambda x: x > 3), [False, False, False, True])
+        np.testing.assert_array_equal(get_mask(X, lambda x, y: y < 15, Y), [True, False, False, False])
+
+    def test_the_flags_themselves(self):
+        np.testing.assert_array_equal(get_mask(X, [True, False, False, True]), [True, False, False, True])
+        np.testing.assert_array_equal(get_mask(X, np.zeros(4, dtype=bool)), [False] * 4)
+
+
+class TestRefusals:
+
+    def test_y_must_match_x(self):
+        with pytest.raises(ValueError, match='shape of x'):
+            get_mask(X, (1, 2), Y[:2])
+
+    def test_a_range_has_two_or_four_bounds(self):
+        with pytest.raises(ValueError, match='two or four bounds|\\(xmin, xmax\\)'):
+            get_mask(X, (1, 2, 3))
+
+    def test_the_mask_must_fit_the_points(self):
+        with pytest.raises(ValueError, match='shape of x'):
+            get_mask(X, [True, False])
+        with pytest.raises(ValueError, match='boolean'):
+            get_mask(X, lambda x: x * 2)
+
+    def test_an_unsupported_condition(self):
+        with pytest.raises(TypeError, match='invalid mask condition'):
+            get_mask(X, 'inside')

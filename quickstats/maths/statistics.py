@@ -1,5 +1,5 @@
 from typing import Union, Optional
-from collections.abc import Sequence, Callable
+from collections.abc import Sequence
 
 import numpy as np
 
@@ -1657,34 +1657,6 @@ def get_global_pvalue_significance(x:np.ndarray, pvalue_local:Optional[np.ndarra
         'Z_global_errlo' : Z_global_errlo
     }
     return result
-
-HistoMaskType = Union[ArrayLike, Callable]
-def get_histogram_mask(x: np.ndarray,
-                       condition: HistoMaskType,
-                       y: Optional[np.ndarray]=None) -> np.ndarray:
-    if (y is not None) and (len(x) != len(y)):
-        raise ValueError('x and y values must have the same size')
-    mask = np.full(x.shape[:1], False)
-    if callable(condition):
-        if y is None:
-            mask |= np.array(list(map(condition, x)))
-        else:
-            mask |= np.array(list(map(condition, x, y)))
-    else:
-        try:
-            condition = np.asarray(condition)
-            if len(condition) == 2:
-                xmin, xmax = condition
-                mask |= ((x > xmin) & (x < xmax))
-            elif len(condition) == 4:
-                xmin, xmax, ymin, ymax = condition
-                mask |= (x > xmin) & (x < xmax) & (y > ymin) & (y < ymax)
-            else:
-                raise ValueError("range based mask condition must be in the form "
-                                 "(xmin, xmax) or (xmin, xmax, ymin, ymax)")
-        except (TypeError, ValueError):
-            raise TypeError(f'invalid mask condition: {condition}')
-    return mask
 
 def upcast_error(size:int, values:Union[float, ArrayLike, None]=None) -> Union[np.ndarray, None]:
     if values is None:

@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Graph1D in quickstats.concepts holds a function sampled at points with optional errors, sorted and validated, with masking, selection and interpolation. (!666)
+- interpolate_1d in quickstats.maths.interpolation evaluates sampled points at new parameters by an InterpolationMethod (linear, nearest, previous, next, cubic) or a callable. (!666)
+- StylesType, ErrorType and ArtistHandle in plots.core name the styles dict, the errors of a series and the drawn handle the plot classes share. (!664)
 - get_artist_colors takes skip_transparent to leave out the properties that carry no visible color. (!665)
 - select_visible_colors in plots.colors returns the entries of a color mapping whose color shows. (!665)
 - Histogram1D.bin_content_raw and bin_errors_raw return the content and errors before any mask was applied. (!663)
@@ -90,6 +93,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Mask conditions accept the boolean mask itself besides a range and a predicate. (!666)
 - has_color_specification moves from plots.histogram_plot to plots.artists and takes the artist name whose identity color keys it checks. (!665)
 - The comparison mode of PdfDistributionPlot accepts HistComparisonMode values and names, and the enum parses diff as an alias of difference. (!661)
 - The comparison panel of PdfDistributionPlot is computed by Histogram1D.compare, so its mode also takes a callable f(target, reference) of the two histograms, with the reference line drawn at the constant the mode gives for the reference compared with itself. (!661)
@@ -252,6 +256,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- get_histogram_mask and HistoMaskType from quickstats.maths.histograms and quickstats.maths.statistics, replaced by get_mask and MaskCondition in quickstats.maths.masking. (!666)
 - The blind.plot and blind.bar styles entries and the <dataset>.blind label of PdfDistributionPlot, replaced by masked.plot, masked.bar and <dataset>.masked. (!659)
 - The workspace argument of construct_categorized_pdf_dataset is removed; the weight variable comes from the dataset. (!641)
 - The unused top_margin config option of UpperLimit1DPlot. (!617)

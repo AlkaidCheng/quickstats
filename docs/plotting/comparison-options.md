@@ -30,7 +30,7 @@ is compared and how it looks:
 | `mode` | `'ratio'` (target / reference, the default) or `'difference'` (target - reference), or on `PdfDistributionPlot` a callable `f(target, reference)` of the two `Histogram1D` objects; the panel's reference line and default label follow the top-level mode |
 | `plot_format`, `error_format` | how the component and its errors are drawn |
 | `styles`, `error_styles` | artist options of the component and its error decoration |
-| `show_error` | `PdfDistributionPlot` only: `False` draws the component without errors |
+| `show_error` | `False` draws the component without errors (`HistogramPlot`, `DataModelingPlot`, `PdfDistributionPlot`) |
 | `compare_keys`, `ignore_index` | `UpperLimitBenchmarkPlot` only, see the per-class notes |
 
 A component takes its target's drawn color by default, so a panel is
@@ -85,16 +85,16 @@ the key is accepted and has no effect.
 | component `plot_format` | yes | `'errorbar'` only | yes | `'errorbar'` only | raises |
 | component `error_format` | yes | yes | yes | yes; `None` draws no error decoration | raises |
 | component `styles`, `error_styles` | yes | yes | yes | yes | raises |
-| component `compare_keys`, `ignore_index` | ignored | ignored | ignored | raises | yes |
-| component `show_error` | ignored | ignored | ignored | yes | raises |
-| unknown component key | ignored | ignored | ignored | raises | raises |
+| component `compare_keys`, `ignore_index` | raises | ignored | raises | raises | yes |
+| component `show_error` | yes | ignored | yes | yes | raises |
+| unknown component key | raises | ignored | raises | raises | raises |
 | top-level `mode` | yes | yes | yes | yes | yes |
 | top-level `plot_format`, `error_format` | yes | raises | yes | yes (`plot_format` `'errorbar'` only) | raises |
 | top-level `ylabel` | yes | yes | yes | yes | yes |
 | top-level `ylim`, `ypad` | yes | yes | yes | yes | yes |
 | unknown top-level key | raises | raises | raises | raises | raises |
 | `inherit_color`, `comparison_mode` config | yes | yes | yes | — | — |
-| read through `ComparisonOptions` | — | — | — | yes | — |
+| read through `ComparisonOptions` | yes | — | yes | yes | — |
 | `draw_reference_line` config, `reference_line` styles | yes | yes | yes | yes | yes |
 
 ## The reference line

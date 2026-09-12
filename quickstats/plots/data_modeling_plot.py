@@ -10,6 +10,7 @@ from matplotlib.axes import Axes
 from quickstats.core import mappings as mp
 from .core import DataFormat, PlotFormat, ErrorDisplayFormat
 from .histogram_plot import HistogramPlot
+from .comparison_options import ComparisonOptions
 from .colors import ColormapType, ColorType
 
 
@@ -387,38 +388,15 @@ class DataModelingPlot(HistogramPlot):
 
         return plot_options
 
-    def resolve_comparison_options(
-        self,
-        comparison_options: Optional[dict[str, Any]] = None,
-        plot_options: Optional[dict[str, dict[str, Any]]] = None
-    ) -> Optional[dict[str, Any]]:
-        """
-        Resolve the comparison panel options using the selected model mode.
-
-        Parameters
-        ----------
-        comparison_options : Optional[Dict[str, Any]], default None
-            Comparison options dictionary; None disables the panel.
-        plot_options : Optional[Dict[str, Dict[str, Any]]], default None
-            The resolved plot options of the main-panel targets.
-
-        Returns
-        -------
-        Optional[Dict[str, Any]]
-            Resolved comparison options, or None if not provided.
-        """
-        if comparison_options is None:
-            return None
-        comparison_options = mp.concat((comparison_options,), copy=True)
-        default_plot_format = self.get_target_config(
-            'plot_format', 'COMPARISON'
-        )
-        default_error_format = self.get_target_config(
-            'error_format', 'COMPARISON'
-        )
-        comparison_options.setdefault('plot_format', default_plot_format)
-        comparison_options.setdefault('error_format', default_error_format)
-        return super().resolve_comparison_options(comparison_options, plot_options)
+    def get_comparison_defaults(self) -> dict[str, Any]:
+        """The defaults of the comparison panel options left unset: the
+        ``comparison_mode`` config entry and the ``'COMPARISON'``
+        config_map formats, which follow the model mode."""
+        return {
+            'mode': self.get_target_config('comparison_mode'),
+            'plot_format': self.get_target_config('plot_format', 'COMPARISON'),
+            'error_format': self.get_target_config('error_format', 'COMPARISON'),
+        }
 
     def draw(
         self,
@@ -438,7 +416,7 @@ class DataModelingPlot(HistogramPlot):
         logx: bool = False,
         logy: bool = False,
         mask_condition: Optional[Union[Sequence[float], Callable]] = None,
-        comparison_options: Optional[dict[str, Any]] = None,
+        comparison_options: Optional[Union[ComparisonOptions, dict[str, Any], list[dict[str, Any]]]] = None,
         legend_order: Optional[list[str]] = None,
         primary_target: Optional[str] = None,
     ) -> Union[Axes, tuple[Axes, Axes]]:
@@ -481,8 +459,9 @@ class DataModelingPlot(HistogramPlot):
             plot format the masked section draws separately with the
             ``masked_errorbar`` styles; with a histogram format the masked
             bins are simply not drawn (equivalent to zero bin content).
-        comparison_options : Optional[Dict[str, Any]], default None
-            The comparison panel: a ``'components'`` list of
+        comparison_options : ComparisonOptions, dict or list of dict, default None
+            The comparison panel, a :class:`~quickstats.plots.ComparisonOptions`
+            or a dict with its keys: a ``'components'`` list of
             ``reference`` / ``target`` pairs. By default a component is
             drawn like the plot itself: as a histogram with shaded
             errors for a binned model, as error bars for an analytic

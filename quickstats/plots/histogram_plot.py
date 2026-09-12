@@ -15,6 +15,7 @@ from .multi_data_plot import MultiDataPlot
 from .template import resolve_artist_color
 from .artists import has_color_specification
 from .masked_series import MaskedSeries
+from .comparison_options import ComparisonOptions
 from .core import PlotFormat, ErrorDisplayFormat, as_instance_of
 from .colors import ColorType, ColormapType
 
@@ -290,17 +291,6 @@ class HistogramPlot(MultiDataPlot):
         """
         self.config['error_format'] = ErrorDisplayFormat.parse(error_format)
 
-    def get_comparison_inputs(
-        self,
-        comparison_options: dict[str, Any],
-    ) -> list[str]:
-        inputs = []
-        for options in comparison_options['components']:
-            for key in ['reference', 'target']:
-                if options[key] not in inputs:
-                    inputs.append(options[key])
-        return inputs
-
     def get_histogram_data(
         self,
         name: Optional[str],
@@ -397,60 +387,15 @@ class HistogramPlot(MultiDataPlot):
             }
         return plot_options
 
-    def resolve_comparison_options(
-        self,
-        comparison_options: Optional[dict[str, Any]] = None,
-        plot_options: Optional[dict[str, dict[str, Any]]] = None
-    ) -> Optional[dict[str, Any]]:
-        """
-        Resolve comparison options for the plot.
-
-        Parameters
-        ----------
-        comparison_options : Dict[str, Any], optional
-            The draw's comparison options (see :meth:`draw`): a
-            ``'components'`` entry with the reference / target pairs, and
-            optional top-level defaults for ``mode``, ``plot_format`` and
-            ``error_format``.
-        plot_options : Dict[str, Dict[str, Any]], optional
-            The resolved plot options of the main-panel datasets; not read
-            by the base resolution, available to subclass overrides
-
-        Returns
-        -------
-        Optional[Dict[str, Any]]
-            Resolved comparison options, or None if not provided
-        """
-        if comparison_options is None:
-            return None
-        comparison_options = mp.concat((comparison_options,), copy=True)
-
-        comparison_mode = comparison_options.pop('mode', self.config['comparison_mode'])
-        comparison_options['mode'] = comparison_mode
-        plot_format = comparison_options.pop('plot_format', self.get_target_config('plot_format', 'comparison'))
-        error_format = comparison_options.pop('error_format', self.get_target_config('error_format', 'comparison'))
-
-        components = comparison_options['components']
-        if not isinstance(components, list):
-            components = [components]
-            comparison_options['components'] = components
-
-        for component in components:
-            if 'target' not in component:
-                raise ValueError('Missing specification of "target" in comparison component')
-            if 'reference' not in component:
-                raise ValueError('Missing specification of "reference" in comparison component')
-            if component['target'] == component['reference']:
-                raise ValueError('"target" can not be same as "reference" in comparison component')
-            component.setdefault('mode', comparison_mode)
-            component.setdefault('plot_format', plot_format)
-            component.setdefault('error_format', error_format)
-            component.setdefault('styles', {})
-            component.setdefault('error_styles', {})
-            component['mode'] = HistComparisonMode.parse(component['mode'])
-            component['plot_format'] = PlotFormat.parse(component['plot_format'])
-            component['error_format'] = ErrorDisplayFormat.parse(component['error_format'])
-        return comparison_options
+    def get_comparison_defaults(self) -> dict[str, Any]:
+        """The defaults of the comparison panel options left unset: the
+        ``comparison_mode`` config entry and the ``'comparison'``
+        config_map formats."""
+        return {
+            'mode': self.get_target_config('comparison_mode'),
+            'plot_format': self.get_target_config('plot_format', 'comparison'),
+            'error_format': self.get_target_config('error_format', 'comparison'),
+        }
 
     def draw_hist(
         self,
@@ -934,6 +879,7 @@ class HistogramPlot(MultiDataPlot):
         error_format: Union[ErrorDisplayFormat, str] = 'shade',
         styles: Optional[dict[str, Any]] = None,
         error_styles: Optional[dict[str, Any]] = None,
+        show_error: Optional[bool] = None,
         **kwargs
     ) -> None:
         """
@@ -957,6 +903,9 @@ class HistogramPlot(MultiDataPlot):
             Styling options for the plot, by default None.
         error_styles : Dict, optional
             Styling options for the error representation, by default None.
+        show_error : bool, optional
+            False draws the comparison without its errors; None (the
+            default) and True draw them.
 
         Raises
         ------
@@ -969,6 +918,8 @@ class HistogramPlot(MultiDataPlot):
             target=target,
             mode=mode
         )
+        if show_error is False:
+            histogram.remove_errors()
 
         domain = self.config['comparison_object_id'].format(reference=reference,
                                                             target=target)
@@ -1116,7 +1067,7 @@ class HistogramPlot(MultiDataPlot):
         logx: bool = False,
         logy: bool = False,
         mask_condition: Optional[Union[Sequence[float], Callable]] = None,
-        comparison_options: Optional[dict[str, Any]] = None,
+        comparison_options: Optional[Union[ComparisonOptions, dict[str, Any], list[dict[str, Any]]]] = None,
         legend_order: Optional[list[str]] = None,
         primary_target: Optional[str] = None,
     ) -> Union[Axes, tuple[Axes, Axes]]:
@@ -1149,16 +1100,20 @@ class HistogramPlot(MultiDataPlot):
         mask_condition : sequence of float or callable, optional
             A ``[min, max]`` range or a ``f(x, y)`` predicate masking the
             matching bins.
-        comparison_options : Optional[Dict[str, Any]], default None
-            The comparison panel::
+        comparison_options : ComparisonOptions, dict or list of dict, default None
+            The comparison panel, a :class:`~quickstats.plots.ComparisonOptions`
+            or a dict with its keys::
 
                 {'components': [{'reference': 'mc', 'target': 'data'}],
                  'ylabel': 'Data / MC'}
 
             Each component names the datasets compared, with optional
-            ``mode``, formats and styles; top-level keys set component
-            defaults and decorate the panel. The full syntax, with
-            examples, is documented in
+            ``mode``, formats, styles and ``show_error``; top-level keys
+            set component defaults and decorate the panel. The options
+            and their defaults are those of
+            :class:`~quickstats.plots.ComparisonOptions` and
+            :class:`~quickstats.plots.ComparisonComponent`; an unknown
+            key is refused. The panel is documented with examples in
             :doc:`/plotting/comparison-options`.
         legend_order : Optional[List[str]], default None
             Legend entry names, taken verbatim; defaults to every labeled
@@ -1176,7 +1131,9 @@ class HistogramPlot(MultiDataPlot):
         self.reset_metadata()
 
         plot_options = self.resolve_plot_options(datasets)
-        comparison_options = self.resolve_comparison_options(comparison_options, plot_options)
+        if comparison_options is not None:
+            comparison_options = ComparisonOptions.parse(
+                comparison_options, defaults=self.get_comparison_defaults())
 
         if comparison_options is not None:
             ax, ax_ratio = self.draw_frame(frametype='ratio', logx=logx, logy=logy)
@@ -1223,21 +1180,29 @@ class HistogramPlot(MultiDataPlot):
             self.draw_legend(ax, targets=legend_order)
 
         if comparison_options is not None:
-            inputs = self.get_comparison_inputs(comparison_options)
-            for name in inputs:
+            for name in comparison_options.datasets:
                 if name not in self.histograms:
                     self.histograms[name] = self.get_histogram_data(
                         name=name,
                         **hist_options
                     )
-            components = comparison_options.pop('components')
-            for options in components:
+            for component in comparison_options.components:
                 self.draw_comparison_data(
                     ax_ratio,
-                    **options
+                    reference=component.reference,
+                    target=component.target,
+                    mode=comparison_options.resolve(component, 'mode'),
+                    plot_format=comparison_options.resolve(component, 'plot_format'),
+                    error_format=comparison_options.resolve(component, 'error_format'),
+                    styles=component.styles,
+                    error_styles=component.error_styles,
+                    show_error=component.show_error,
                 )
-
-            self.decorate_comparison_axis(ax, ax_ratio, **comparison_options)
+            panel = {'mode': comparison_options.mode, 'ylabel': comparison_options.ylabel,
+                     'ylim': comparison_options.ylim}
+            if comparison_options.ypad is not None:
+                panel['ypad'] = comparison_options.ypad
+            self.decorate_comparison_axis(ax, ax_ratio, **panel)
             return ax, ax_ratio
 
         return ax

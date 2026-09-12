@@ -21,6 +21,9 @@ from .core import ErrorDisplayFormat, PlotFormat
 
 __all__ = ['ComparisonComponent', 'ComparisonOptions']
 
+# the options a component takes from the panel when it sets none
+SHARED_OPTIONS = ('mode', 'plot_format', 'error_format')
+
 # a comparison mode: a HistComparisonMode, or a callable f(target, reference)
 # of two Histogram1D objects returning the comparison histogram
 ComparisonMode = Union[HistComparisonMode, Callable]
@@ -33,7 +36,7 @@ def _refuse_unknown_keys(options: dict, cls: type, what: str) -> None:
         raise ValueError(f'unknown {what} option(s) {unknown}; known: {known}')
 
 
-@enhanced_dataclass(kw_only=True, validate_on_set=False)
+@enhanced_dataclass(kw_only=True, slots=True, validate_on_set=False)
 class ComparisonComponent:
     """One comparison drawn on the panel: the target dataset against the
     reference dataset.
@@ -94,7 +97,7 @@ class ComparisonComponent:
         return cls(**component)
 
 
-@enhanced_dataclass(kw_only=True, validate_on_set=False)
+@enhanced_dataclass(kw_only=True, slots=True, validate_on_set=False)
 class ComparisonOptions:
     """The comparison panel: its components and the settings shared by
     them.
@@ -145,6 +148,9 @@ class ComparisonOptions:
         self.components = [self.component_type.parse(component) for component in self.components]
         if not self.components:
             raise ValueError('a comparison panel needs at least one component')
+        self._normalize()
+
+    def _normalize(self) -> None:
         if isinstance(self.mode, str):
             self.mode = HistComparisonMode.parse(self.mode)
         if isinstance(self.plot_format, str):
@@ -157,31 +163,69 @@ class ComparisonOptions:
     @classmethod
     def parse(
         cls,
-        options: Union[ComparisonOptions, dict[str, Any], list[Union[ComparisonComponent, dict[str, Any]]]]
+        options: Union[ComparisonOptions, dict[str, Any], list[Union[ComparisonComponent, dict[str, Any]]]],
+        defaults: Optional[dict[str, Any]] = None,
     ) -> ComparisonOptions:
-        """Read the panel from a dict of its options or a list of its
-        components (the panel with everything else at its default), or
-        return the options as they are."""
-        if isinstance(options, cls):
-            return options
+        """Read the panel from a dict of its options, a list of its
+        components (the panel with everything else unset), or the options
+        themselves. `defaults` fills the panel options left unset (any
+        field but the components), so a plot class supplies its own
+        defaults for the mode and formats in the same call; an object is
+        filled in place.
+
+        Examples
+        --------
+        >>> options = ComparisonOptions.parse(
+        ...     [{'reference': 'data', 'target': 'fit', 'error_format': 'fill'}],
+        ...     defaults={'mode': 'ratio', 'error_format': 'shade'})
+        >>> options.mode, options.error_format
+        (<HistComparisonMode.RATIO: 0>, <ErrorDisplayFormat.SHADE: 2>)
+        >>> options.components[0].error_format
+        <ErrorDisplayFormat.FILL: 1>
+        """
         if isinstance(options, list):
-            return cls(components=options)
-        if not isinstance(options, dict):
+            options = {'components': options}
+        if isinstance(options, dict):
+            if 'components' not in options:
+                raise ValueError(
+                    "comparison options are missing the 'components' key: a "
+                    "component is {'reference': <dataset>, 'target': <dataset>, ...}")
+            _refuse_unknown_keys(options, cls, 'comparison')
+            options = cls(**options)
+        elif not isinstance(options, cls):
             raise TypeError(
                 f'comparison options must be a dict, a list of components or a '
                 f'{cls.__name__}, got {type(options).__name__}')
-        if 'components' not in options:
-            raise ValueError(
-                "comparison options are missing the 'components' key: a "
-                "component is {'reference': <dataset>, 'target': <dataset>, ...}")
-        _refuse_unknown_keys(options, cls, 'comparison')
-        return cls(**options)
+        if defaults:
+            options._fill_unset(defaults)
+        return options
 
-    def resolve(self, component: ComparisonComponent, option: str, default: Any = None) -> Any:
-        """The value of `option` (``'mode'``, ``'plot_format'`` or
+    def _fill_unset(self, defaults: dict[str, Any]) -> None:
+        panel = [f.name for f in fields(self) if f.name != 'components']
+        unknown = [name for name in defaults if name not in panel]
+        if unknown:
+            raise ValueError(f'no default for {unknown}; the panel options are {panel}')
+        for name, value in defaults.items():
+            if getattr(self, name) is None:
+                setattr(self, name, value)
+        self._normalize()
+
+    def resolve(self, component: ComparisonComponent, option: str) -> Any:
+        """The value of a shared option (``'mode'``, ``'plot_format'`` or
         ``'error_format'``) a component is drawn with: its own, else the
-        panel's, else `default`."""
-        for value in (getattr(component, option), getattr(self, option)):
-            if value is not None:
-                return value
-        return default
+        panel's."""
+        if option not in SHARED_OPTIONS:
+            raise ValueError(f'{option!r} is not a shared option; the shared options are {list(SHARED_OPTIONS)}')
+        value = getattr(component, option)
+        return getattr(self, option) if value is None else value
+
+    @property
+    def datasets(self) -> list[str]:
+        """The datasets the components name, each once, in the order
+        first named."""
+        names = []
+        for component in self.components:
+            for name in (component.reference, component.target):
+                if name not in names:
+                    names.append(name)
+        return names

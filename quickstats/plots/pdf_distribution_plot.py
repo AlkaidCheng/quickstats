@@ -276,32 +276,32 @@ class PdfDistributionPlot(AbstractPlot):
                          name:Optional[str]=None):
         plot_type = PdfPlotType.parse(plot_type)
         series = self._build_series(data, mask_condition)
-        has_errorbar = not ((series.xerr is None) and (series.yerr is None))
+        has_errorbar = series.has_xerr or series.has_yerr
         if plot_type == PdfPlotType.HIST:
             # a histogram is drawn as bars and does not use the error data;
             # a single bin has no np.diff; fall back to a unit bar width
-            defaults = {'width': np.diff(series.x)[0] if len(series.x) > 1 else 1.0,
+            defaults = {'width': np.diff(series.x)[0] if series.size > 1 else 1.0,
                         'align': 'center'}
             styles, masked_styles = self._masked_styles(
-                'bar', name, plot_options, label, label_masked, series.has_mask, defaults)
+                'bar', name, plot_options, label, label_masked, series.is_masked(), defaults)
             handle = series.draw(ax, 'bar', styles, masked_styles)
         elif plot_type == PdfPlotType.ERRORBAR:
             if not has_errorbar:
                 styles, masked_styles = self._masked_styles(
-                    'plot', name, plot_options, label, label_masked, series.has_mask)
+                    'plot', name, plot_options, label, label_masked, series.is_masked())
                 handle = series.draw(ax, 'plot', styles, masked_styles)
             else:
                 combined_options = mp.concat((plot_options, {'label': label}), copy=True)
                 # the visible points with content; an empty bin draws nothing
-                x, y, xerr, yerr = series.select(series.visible & (series.y != 0))
+                points = series[series.visible & (series.y_raw != 0)]
                 if not show_error:
                     error_format = None
-                handle = self._draw_data(ax, x, y, xerr, yerr,
+                handle = self._draw_data(ax, points.x, points.y_raw, points.xerr, points.yerr_raw,
                                          name=name,
                                          plot_options=combined_options,
                                          error_format=error_format,
                                          error_styles=error_styles,
-                                         nbins=len(series.x))
+                                         nbins=series.size)
         else:
             # PdfPlotType.parse maps None to None
             raise ValueError(f"invalid plot_type: {plot_type}")

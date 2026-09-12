@@ -197,8 +197,10 @@ class General1DPlot(MultiDataPlot):
         ----------
         stat_configs : List[StatPlotConfig]
             Statistical configurations to apply. Each is computed from
-            the column of the axis it is drawn along: a horizontal
-            measure from the y column, a vertical one from the x column.
+            the column of its ``measured_axis``: the y column by default,
+            the x column for a vertical measure such as
+            :class:`~quickstats.plots.stat_plot_config.AverageLineV` or a
+            configuration built with ``measured_axis='x'``.
         datasets : Optional[Union[str, List[Optional[str]]]], default None
             Datasets to configure, by name; None applies to every dataset.
             A dataset configured by name keeps its own configurations

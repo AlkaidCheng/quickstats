@@ -9,7 +9,7 @@ from matplotlib.colors import to_hex
 
 from quickstats.plots import General1DPlot
 from quickstats.plots.stat_plot_config import (
-    AverageLineH, AverageLineV, StdBandH, StdBandV,
+    AverageLineH, AverageLineV, StatPlotConfig, StdBandH, StdBandV,
 )
 from tests.helpers import legend_texts
 
@@ -27,6 +27,12 @@ def _mean_lines(ax):
     return [line for line in ax.lines
             if len(line.get_ydata()) == 2
             and line.get_ydata()[0] == line.get_ydata()[1]]
+
+
+def _vertical_lines(ax):
+    return [line for line in ax.lines
+            if len(line.get_xdata()) == 2
+            and line.get_xdata()[0] == line.get_xdata()[1]]
 
 
 class TestConfigureStats:
@@ -98,10 +104,24 @@ class TestConfigureStats:
         plot.configure_stats([AverageLineV(linestyle='--')])
         ax = plot.draw('x', 'y')
         x = frame['x'].values
-        vline, = [line for line in ax.lines
-                  if len(line.get_xdata()) == 2
-                  and line.get_xdata()[0] == line.get_xdata()[1]]
+        vline, = _vertical_lines(ax)
         assert vline.get_xdata()[0] == pytest.approx(x.mean())
+
+    def test_an_ad_hoc_vertical_measure_takes_its_axis_from_the_argument(self):
+        """A configuration built with measured_axis='x' computes its
+        statistics from the x column, so its line stands at the mean of x
+        rather than at the default mean of y."""
+        frame = _data()
+        plot = General1DPlot({'a': frame})
+        config = StatPlotConfig(['mean'], 'axvline', {'x': lambda q: q['mean']},
+                                measured_axis='x')
+        plot.configure_stats([config])
+        ax = plot.draw('x', 'y')
+        x, y = frame['x'].values, frame['y'].values
+        assert x.mean() != pytest.approx(y.mean())
+        vline, = _vertical_lines(ax)
+        assert vline.get_xdata()[0] == pytest.approx(x.mean())
+        assert config.quantities['mean'] == pytest.approx(x.mean())
 
     def test_a_vertical_band_spans_the_standard_deviation_of_x(self):
         frame = _data()

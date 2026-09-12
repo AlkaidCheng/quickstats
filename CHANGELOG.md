@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Graph1D.take and Graph1D.band return the points and the error band over a selection, the mask respected or not, and Graph1D.fully_masked tells whether every point is masked. (!668)
+- select_errors in quickstats.concepts.graph1d picks the entries of a (low, high) error pair. (!668)
 - inherit_artist_colors in plots.template fills the colors a styles dict does not name from a drawn artist. (!667)
 - Graph1D in quickstats.concepts holds a function sampled at points with optional errors, sorted and validated, with masking, selection and interpolation. (!666)
 - interpolate_1d in quickstats.maths.interpolation evaluates sampled points at new parameters by an InterpolationMethod (linear, nearest, previous, next, cubic) or a callable. (!666)

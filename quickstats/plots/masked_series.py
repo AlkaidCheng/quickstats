@@ -2,20 +2,19 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Optional, Union
+from typing import Any, Optional
 from collections.abc import Callable
 
 import numpy as np
 from numpy.typing import ArrayLike
 from matplotlib.artist import Artist
 from matplotlib.axes import Axes
-from matplotlib.container import BarContainer
 from matplotlib.lines import Line2D
 
 from quickstats import stdout
 from quickstats.concepts import Graph1D, Histogram1D
 from quickstats.maths.errors import ErrorInput, Errors
-from quickstats.maths.masking import Selection
+from quickstats.maths.masking import Selection, select_entries
 from quickstats.maths.histograms import bin_edge_to_bin_center, bin_center_to_bin_edge
 from quickstats.maths.masking import MaskCondition
 from .artists import inherit_style_colors
@@ -45,43 +44,51 @@ def _points_with_errors(series: MaskedSeries, selection: Selection) -> DrawInput
     return (x, y), {'xerr': xerr, 'yerr': yerr}
 
 
-def _band(series: MaskedSeries, selection: Selection) -> DrawInputs:
-    if isinstance(selection, slice):
-        x, _, low, high, _ = series.strip(selection)
-    else:
-        x = series.take(selection, raw=True)[0]
-        low, high = series.band(selection, raw=True)
+def _band(series: MaskedSeries, run: slice) -> DrawInputs:
+    x, _, low, high, _ = series.strip(run)
     return (x, low, high), {}
 
 
+def _error_boxes(series: MaskedSeries, selection: Selection) -> DrawInputs:
+    x = select_entries(series._x, selection)
+    low, high = series.band(selection, raw=True)
+    kwargs = {'bottom': low}
+    if series.edges is not None:
+        kwargs['width'] = np.diff(series.edges)[selection]
+    return (x, high - low), kwargs
+
+
 @dataclass(frozen=True)
-class _RunDrawer:
-    """How an artist draws the series run by run.
+class _Drawer:
+    """How an artist draws the series.
 
     `method` names the Axes method, `inputs` turns a selection of the
-    points into its positional and keyword arguments, and `unwrap` takes
-    the artist out of what the method returns. `covers_strip` tells from
-    the styles whether the artist covers the strip of x between its
-    points, a line or a band, in which case a run stops at the bin edge
-    where the mask changes; `line` takes the line out of a drawn handle
-    so that its ends can be moved onto those edges. An artist that covers
-    no strip, markers without a line, draws its visible points and its
-    masked points as one artist each.
+    points into its positional and keyword arguments, the styles
+    overriding the keyword ones, and `unwrap` takes the artist out of
+    what the method returns. `covers_strip` tells from the styles whether
+    the artist covers the strip of x between its points, a line or a
+    band: such an artist is drawn run by run, each run stopping at the
+    bin edge where the mask changes, and `line` takes the line out of a
+    drawn handle so that its ends can be moved onto those edges. An
+    artist that covers no strip, markers without a line, bars or boxes,
+    draws its visible points and its masked points as one artist each.
     """
     method: str
     inputs: Callable[[MaskedSeries, Selection], DrawInputs]
     unwrap: Callable[[Any], Artist] = lambda handle: handle
-    covers_strip: Callable[[StylesType], bool] = lambda styles: True
+    covers_strip: Callable[[StylesType], bool] = lambda styles: False
     line: Optional[Callable[[Artist], Line2D]] = None
 
 
-# the artists drawn run by run, keyed by the Axes method name
-_RUN_DRAWERS: dict[str, _RunDrawer] = {
-    'plot': _RunDrawer('plot', _points, unwrap=lambda handles: handles[0],
-                       covers_strip=_draws_line, line=lambda handle: handle),
-    'errorbar': _RunDrawer('errorbar', _points_with_errors,
-                           covers_strip=_draws_line, line=lambda handle: handle[0]),
-    'fill_between': _RunDrawer('fill_between', _band),
+# the artists the series draws, keyed by name
+_DRAWERS: dict[str, _Drawer] = {
+    'plot': _Drawer('plot', _points, unwrap=lambda handles: handles[0],
+                    covers_strip=_draws_line, line=lambda handle: handle),
+    'errorbar': _Drawer('errorbar', _points_with_errors,
+                        covers_strip=_draws_line, line=lambda handle: handle[0]),
+    'fill_between': _Drawer('fill_between', _band, covers_strip=lambda styles: True),
+    'bar': _Drawer('bar', _points),
+    'error_box': _Drawer('bar', _error_boxes),
 }
 
 
@@ -112,6 +119,13 @@ class MaskedSeries(Graph1D):
         series = MaskedSeries(x, y, [4, 6])
         visible, masked = series.draw(ax, 'bar', {'width': 0.25},
                                       {'width': 0.25, 'alpha': 0.5})
+
+    Points with their errors as boxes, one bin wide, the masked ones
+    hatched::
+
+        series = MaskedSeries(x, y, [4, 6], yerr=yerr)
+        visible, masked = series.draw(ax, 'errorbar', {'marker': 'o'}, {'alpha': 0.5})
+        boxes = series.draw(ax, 'error_box', {'alpha': 0.3}, {'alpha': 0.3, 'hatch': '//'})
 
     A masked histogram drawn as error bars joined by a line, the masked
     stretch dashed from edge to edge, and its error band over the
@@ -255,20 +269,22 @@ class MaskedSeries(Graph1D):
         or a band covers the strip of x between its points, so it is drawn
         run by run and changes over at the bin edge between a visible and
         a masked point, cut there between the two; an artist of separate
-        points, markers without a line or bars, draws its visible points
-        and its masked points as one artist each. Every artist of a part
-        takes the colors of the first one drawn, and the masked part takes
-        the visible colors it does not name itself, none of them when it
-        names ``color``; bars with every bar masked take the colors the
-        visible styles name.
+        points, markers without a line, bars or error boxes, draws its
+        visible points and its masked points as one artist each. Every
+        artist of a part takes the colors of the first one drawn, and the
+        masked part takes the visible colors it does not name itself, none
+        of them when it names ``color``; bars and boxes with every point
+        masked take the colors the visible styles name.
 
         Parameters
         ----------
         ax : Axes
             The axes to draw on.
         artist : str
-            The matplotlib artist: ``'plot'``, ``'bar'``, ``'errorbar'``
-            or ``'fill_between'``.
+            The matplotlib artist ``'plot'``, ``'bar'``, ``'errorbar'`` or
+            ``'fill_between'``, or ``'error_box'``: one bar per point
+            spanning its y error band, one bin wide unless the styles give
+            a ``width``.
         styles : dict
             The draw options of the visible part, and of the whole series
             without a mask. Whether a ``'plot'`` or ``'errorbar'`` draws a
@@ -286,7 +302,7 @@ class MaskedSeries(Graph1D):
         Raises
         ------
         ValueError
-            If `artist` is not one of the four artists.
+            If `artist` is not one the series draws.
 
         Examples
         --------
@@ -307,28 +323,25 @@ class MaskedSeries(Graph1D):
         """
         styles = dict(styles)
         masked_styles = None if masked_styles is None else dict(masked_styles)
-        if artist == 'bar':
-            return self._draw_bar(ax, styles, masked_styles)
-        drawer = _RUN_DRAWERS.get(artist)
+        drawer = _DRAWERS.get(artist)
         if drawer is None:
-            raise ValueError(f'unsupported artist "{artist}", choose between '
-                             '"plot", "bar", "errorbar" and "fill_between"')
-        return self._draw_runs(ax, drawer, styles, masked_styles)
+            names = ', '.join(repr(name) for name in _DRAWERS)
+            raise ValueError(f'unsupported artist "{artist}", choose between {names}')
+        return self._draw(ax, drawer, styles, masked_styles)
 
-    def _draw_runs(self, ax: Axes, drawer: _RunDrawer, styles: StylesType,
-                   masked_styles: Optional[StylesType]) -> ArtistHandle:
+    def _draw(self, ax: Axes, drawer: _Drawer, styles: StylesType,
+              masked_styles: Optional[StylesType]) -> ArtistHandle:
         """Draw the series with a drawer: the whole series without a mask;
-        the visible points and the masked points as one artist each when
-        the artist covers no strip; else the visible runs and then the
-        masked runs, each stopping at the bin edges where the mask
-        changes. Each part draws from one styles dict, its label cleared
-        and its colors pinned to the drawn ones after the first artist;
-        the masked part takes the visible colors it does not name."""
+        else the visible part and then the masked part, each as its runs
+        when the artist covers a strip and as one artist otherwise. Each
+        part draws from one styles dict, its label cleared and its colors
+        pinned to the drawn ones after the first artist; the masked part
+        takes the visible colors it does not name."""
         method = getattr(ax, drawer.method)
 
         def call(selection: Selection, options: StylesType) -> Artist:
             args, kwargs = drawer.inputs(self, selection)
-            handle = drawer.unwrap(method(*args, **kwargs, **options))
+            handle = drawer.unwrap(method(*args, **{**kwargs, **options}))
             if drawer.line is not None and isinstance(selection, slice):
                 self._extend_line(drawer.line(handle), selection)
             return handle
@@ -354,7 +367,12 @@ class MaskedSeries(Graph1D):
         visible_handle = draw_part(visible_selections, styles)
         if masked_styles is None or not masked_selections:
             return visible_handle
+        # the masked part follows the visible part's drawn colors, which
+        # include the one the color cycle resolved, then any color the
+        # visible styles name that nothing drawn showed, the case of a part
+        # with every point masked
         inherit_artist_colors(masked_styles, visible_handle)
+        inherit_style_colors(masked_styles, styles)
         return visible_handle, draw_part(masked_selections, masked_styles)
 
     def _extend_line(self, line: Line2D, run: slice) -> None:
@@ -365,21 +383,3 @@ class MaskedSeries(Graph1D):
             return
         line.set_data(x, y)
         line.set_markevery([int(point) for point in points])
-
-    def _draw_bar(self, ax: Axes, styles: StylesType, masked_styles: Optional[StylesType]
-                  ) -> Union[BarContainer, tuple[BarContainer, BarContainer]]:
-        if self._masked is None:
-            return ax.bar(self._x, self._y, **styles)
-        visible = ~self._masked
-        if masked_styles is None or not self._masked.any():
-            return ax.bar(self._x[visible], self._y[visible], **styles)
-        # the masked bars follow the visible bars, whose drawn colors include
-        # the one the color cycle resolved; with every bar masked the visible
-        # container has no bar to read, so they take the colors `styles` names
-        visible_bars = ax.bar(self._x[visible], self._y[visible], **styles)
-        if len(visible_bars):
-            inherit_artist_colors(masked_styles, visible_bars)
-        else:
-            inherit_style_colors(masked_styles, styles)
-        masked_bars = ax.bar(self._x[self._masked], self._y[self._masked], **masked_styles)
-        return visible_bars, masked_bars

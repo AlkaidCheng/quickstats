@@ -120,3 +120,32 @@ class TestRawData:
         hist.bin_errors_raw[0][:] = 0
         assert hist.bin_content_raw == pytest.approx([3, 5, 7])
         assert hist.bin_errors_raw[0] == pytest.approx([1, 2, 3])
+
+
+class TestRegions:
+    """The masked and unmasked regions are the bin edges bounding each run
+    of masked or unmasked bins."""
+
+    def test_without_a_mask(self):
+        hist = _hist([1, 2, 3, 4])
+        lows, highs = hist.get_masked_regions()
+        assert lows.size == 0 and highs.size == 0
+        lows, highs = hist.get_nonmasked_regions()
+        assert lows.tolist() == [0.0] and highs.tolist() == [4.0]
+
+    def test_with_two_masked_runs(self):
+        hist = _hist([1, 2, 3, 4, 5, 6])
+        hist.mask([True, False, True, True, False, False])
+        lows, highs = hist.get_masked_regions()
+        assert lows.tolist() == [0.0, 2.0] and highs.tolist() == [1.0, 4.0]
+        lows, highs = hist.get_nonmasked_regions()
+        assert lows.tolist() == [1.0, 4.0] and highs.tolist() == [2.0, 6.0]
+
+
+class TestErrorInput:
+
+    def test_negative_errors_are_refused_and_nan_content_is_kept(self):
+        with pytest.raises(ValueError, match='non-negative'):
+            _hist([1, 2, 3], errors=[-1, 1, 1])
+        hist = _hist([1, np.nan, 3], errors=[1, np.nan, 1])
+        assert np.isnan(hist.bin_content[1]) and np.isnan(hist.bin_errors[0][1])

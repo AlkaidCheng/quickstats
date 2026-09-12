@@ -24,7 +24,9 @@ from quickstats.maths.histograms import (
     apply_ghost,
     has_ghost
 )
-from quickstats.maths.masking import get_mask
+from quickstats.maths.errors import regularize_errors
+from quickstats.maths.interpolation import InterpolationMethod, interpolate_1d
+from quickstats.maths.masking import get_mask, get_runs
 from quickstats.maths.statistics import (
     Chi2Method,
     PoissonVarianceType,
@@ -636,58 +638,6 @@ class Histogram1D(ROOTObjectMixin):
         )
         return errlo, errhi
 
-    @staticmethod
-    def _regularize_errors(
-        bin_content: np.ndarray,
-        bin_errors: Optional[ArrayLike] = None
-    ) -> BinErrors:
-        """
-        Convert various error formats into a standardized (lower, upper) tuple format.
-
-        Parameters
-        ----------
-        bin_content : np.ndarray
-            The histogram bin content.
-        bin_errors : Optional[ArrayLike], default None
-            The bin errors in one of several possible formats:
-              - None: No errors.
-              - Scalar: A single error value applied to all bins.
-              - 1D array: Symmetric errors (length must match number of bins).
-              - 2D array or Tuple[array, array]: Asymmetric errors (each array's length must match number of bins).
-
-        Returns
-        -------
-        BinErrors
-            A tuple (lower_errors, upper_errors) or None if no errors are provided.
-
-        Raises
-        ------
-        ValueError
-            If the error array's shape or size is invalid.
-        """
-        if bin_errors is None:
-            return None
-
-        size = bin_content.size
-
-        if np.isscalar(bin_errors):
-            err = np.full(size, bin_errors, dtype=float)
-            return (err, err)
-
-        bin_errors = np.asarray(bin_errors)
-
-        if bin_errors.ndim == 1:
-            if bin_errors.size != size:
-                raise ValueError("Error array size must match bin content size")
-            return (bin_errors, bin_errors)
-
-        if bin_errors.ndim == 2:
-            if bin_errors.shape != (2, size):
-                raise ValueError("2D error array must have shape (2, nbins)")
-            return (bin_errors[0], bin_errors[1])
-
-        raise ValueError(f"Error array has invalid dimension: {bin_errors.ndim}")
-
     def set_data(
         self,
         bin_content: np.ndarray,
@@ -754,7 +704,7 @@ class Histogram1D(ROOTObjectMixin):
             else:
                 bin_errors = None
 
-        bin_errors = self._regularize_errors(bin_content, bin_errors)
+        bin_errors = regularize_errors(bin_errors, bin_content.size, 'bin_errors', finite=False)
         # should apply the ghost here after error evaluation
         if self.use_ghost:
             bin_content = apply_ghost(bin_content, ghost_weight=self._ghost_weight)
@@ -1149,71 +1099,40 @@ class Histogram1D(ROOTObjectMixin):
         return self._bin_content_raw is not None
 
     def get_masked_regions(self) -> tuple[np.ndarray, np.ndarray]:
-        """Return the bin-edge spans of all masked bins as ``(lows, highs)``.
-
-        Consecutive masked bins are merged into a single contiguous region.
+        """
+        Return the x ranges of the masked bins, one range per contiguous
+        run of masked bins.
 
         Returns
         -------
         lows : np.ndarray
-            Left edge of each masked region.
+            The lower edge of each masked region.
         highs : np.ndarray
-            Right edge of each masked region.
+            The upper edge of each masked region.
         """
-        if self._mask is None or not np.any(self._mask):
-            return np.array([]), np.array([])
-
-        edges = self.bin_edges
-        lows, highs = [], []
-        in_region = False
-
-        for i, masked in enumerate(self._mask):
-            if masked and not in_region:
-                lows.append(edges[i])
-                in_region = True
-            elif not masked and in_region:
-                highs.append(edges[i])
-                in_region = False
-        if in_region:
-            highs.append(edges[len(self._mask)])
-
-        return np.array(lows), np.array(highs)
-
+        runs = [] if self._mask is None else get_runs(self._mask)
+        return self._run_edges(runs)
 
     def get_nonmasked_regions(self) -> tuple[np.ndarray, np.ndarray]:
-        """Return the bin-edge spans of all unmasked bins as ``(lows, highs)``.
-
-        Consecutive unmasked bins are merged into a single contiguous region.
-        When no mask is present, returns the full histogram range as a single
-        region.
+        """
+        Return the x ranges of the unmasked bins, one range per contiguous
+        run of unmasked bins; the full histogram range without a mask.
 
         Returns
         -------
         lows : np.ndarray
-            Left edge of each unmasked region.
+            The lower edge of each unmasked region.
         highs : np.ndarray
-            Right edge of each unmasked region.
+            The upper edge of each unmasked region.
         """
+        runs = [slice(0, self.nbins)] if self._mask is None else get_runs(~self._mask)
+        return self._run_edges(runs)
+
+    def _run_edges(self, runs: list[slice]) -> tuple[np.ndarray, np.ndarray]:
+        """The ``(lows, highs)`` bin edges bounding each run of bins."""
         edges = self.bin_edges
-
-        if self._mask is None or not np.any(self._mask):
-            return np.array([edges[0]]), np.array([edges[-1]])
-
-        active = ~self._mask
-        lows, highs = [], []
-        in_region = False
-
-        for i, unmasked in enumerate(active):
-            if unmasked and not in_region:
-                lows.append(edges[i])
-                in_region = True
-            elif not unmasked and in_region:
-                highs.append(edges[i])
-                in_region = False
-        if in_region:
-            highs.append(edges[len(self._mask)])
-
-        return np.array(lows), np.array(highs)
+        return (np.array([edges[run.start] for run in runs]),
+                np.array([edges[run.stop] for run in runs]))
 
     def scale(
         self,
@@ -1888,8 +1807,8 @@ class Histogram1D(ROOTObjectMixin):
         """
         Find the index of the bin whose centre is closest to a given x value.
 
-        If ``x`` is outside the histogram range, the index of the nearest
-        edge bin is returned.
+        The earlier bin wins a tie. If ``x`` is outside the histogram range,
+        the index of the nearest edge bin is returned.
 
         Parameters
         ----------
@@ -1901,84 +1820,31 @@ class Histogram1D(ROOTObjectMixin):
         int
             Zero-based index of the nearest bin.
         """
-        idx = int(np.searchsorted(self.bin_centers, x, side="left"))
+        index = interpolate_1d(x, self.bin_centers, np.arange(self.nbins), InterpolationMethod.NEAREST)
+        return int(index[0])
 
-        if idx == 0:
-            return 0
-        if idx == self.nbins:
-            return self.nbins - 1
-        # x lies between bin_centers[idx-1] and bin_centers[idx]; pick the closer one
-        left_dist  = abs(self.bin_centers[idx - 1] - x)
-        right_dist = abs(self.bin_centers[idx] - x)
-        return idx - 1 if left_dist <= right_dist else idx
-
-
-    def _interpolate_at(
-        self,
-        x: Union[float, np.ndarray],
-        tolerance: float = 1e-10,
-    ) -> Union[float, np.ndarray]:
+    def _interpolate_at(self, x: Union[float, np.ndarray]) -> Union[float, np.ndarray]:
         """
         Linearly interpolate the bin content at one or more x values.
 
-        Finds the nearest bin centre for each query point, returns its content
-        directly if within ``tolerance``, otherwise interpolates linearly between
-        the two bracketing bin centres. If a query point lies outside the
-        histogram range, the content of the nearest edge bin is returned without
-        extrapolation.
+        The content is read between the bin centres; outside the histogram
+        range the content of the nearest edge bin is returned. Ghost
+        values are removed from the content first.
 
         Parameters
         ----------
         x : float or np.ndarray
             The x position(s) at which to interpolate.
-        tolerance : float, optional
-            If the nearest bin centre is within this distance of ``x``, its
-            content is returned directly. Default is ``1e-10``.
 
         Returns
         -------
         float or np.ndarray
-            The interpolated bin content at each query point. Returns a scalar
-            when the input is scalar, and an array otherwise.
+            The interpolated bin content at each query point; a float for
+            a scalar `x`.
         """
-        scalar_input = np.isscalar(x)
-        x_arr = np.atleast_1d(np.asarray(x, dtype=float))
-
-        centers = self.bin_centers
         content = self._bin_content_clean.astype(float)
-        n       = len(centers)
-
-        idx     = np.searchsorted(centers, x_arr, side="left")
-
-        # Candidate neighbours: idx (right) and idx-1 (left)
-        idx_lo  = np.maximum(idx - 1, 0)
-        idx_hi  = np.minimum(idx, n - 1)
-        dist_lo = np.abs(centers[idx_lo] - x_arr)
-        dist_hi = np.abs(centers[idx_hi] - x_arr)
-        ibest   = np.where((idx > 0) & (dist_lo <= dist_hi), idx_lo, idx_hi)
-
-        x_best  = centers[ibest]
-        y_best  = content[ibest]
-
-        # Determine the neighbour on the other side of each query point
-        go_right = x_best < x_arr
-        i_other  = np.where(go_right, np.minimum(ibest + 1, n - 1), np.maximum(ibest - 1, 0))
-        x_other  = centers[i_other]
-        y_other  = content[i_other]
-
-        # Linear interpolation weight; guard against coincident centres
-        dx_pair = x_other - x_best
-        weight  = np.where(dx_pair != 0, (x_arr - x_best) / dx_pair, 0.0)
-
-        # No interpolation when x_arr is at a tolerance-close point,
-        # or at/beyond an edge bin
-        at_tolerance = np.abs(x_best - x_arr) < tolerance
-        at_edge      = (go_right & (ibest == n - 1)) | (~go_right & (ibest == 0))
-        weight       = np.where(at_tolerance | at_edge, 0.0, weight)
-
-        result = y_best + weight * (y_other - y_best)
-
-        return float(result[0]) if scalar_input else result
+        result = interpolate_1d(x, self.bin_centers, content, InterpolationMethod.LINEAR)
+        return float(result[0]) if np.isscalar(x) else result
 
     def interpolate_bins(
         self,

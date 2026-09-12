@@ -103,6 +103,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- BumpHunt1DPlot draws its data histogram through MaskedSeries, so a masked data histogram leaves its masked bins out. (!676)
+- HypoTestInverterPlot and BidirectionalBarChart hold their curves and bars as Graph1D, refusing a repeated or non-finite parameter and a negative or non-finite error. (!676)
 - The ErrorBand artist takes a Graph1D, which add_errorband and UpperLimit2DPlot.add_curve build from their arguments, refusing a band away from the curve. (!675)
 - General1DPlot, TwoAxis1DPlot, MultiPanel1DPlot and TwoPanel1DPlot hold each dataset as a Graph1D, so a repeated x value or an error column that does not enclose the value is refused. (!674)
 - Histogram1D refuses negative bin errors and keeps its bin errors as float arrays. (!672)

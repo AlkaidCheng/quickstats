@@ -116,6 +116,8 @@ class PdfDistributionPlot(AbstractPlot):
         it is read into: ``'x'`` and ``'y'``, plus optional error
         arrays — symmetric ``'xerr'`` / ``'yerr'``, or asymmetric
         ``'xerrlo'`` / ``'xerrhi'`` and ``'yerrlo'`` / ``'yerrhi'``.
+        A name may not contain ``.`` or ``*`` or be one of the class's
+        reserved words (``masked`` or ``comparison``).
     plot_options : dict, optional
         Artist options by dataset name, merged over that dataset's
         styles at draw time, e.g. ``{'fit': {'linestyle': '--'}}``.
@@ -172,6 +174,10 @@ class PdfDistributionPlot(AbstractPlot):
     """
 
     parse_dataset = staticmethod(_parse_dataset)
+    # the legend suffix of a dataset's masked entry and the scope of the
+    # comparison panel; a dataset so named would take their labels,
+    # styles and config
+    RESERVED_NAMES = frozenset({'masked', 'comparison'})
     DATA_FORMAT = DataFormat.MAPPING
 
     LABEL_MAP = {

@@ -45,8 +45,17 @@ def _error_colours(ax):
 
 
 class TestInputForms:
-    """A stacked histogram draws one colour per component, and a user styles key
-    named after the class's own stacked handling does not collide with it."""
+    """A stacked histogram draws one colour per component, a user styles key
+    named after the class's own stacked handling does not collide with it, and
+    a dataset may not take the name of a legend suffix or the panel scope."""
+
+    @pytest.mark.parametrize('name', ['error', 'masked', 'comparison'])
+    def test_a_suffix_or_scope_is_not_a_dataset_name(self, name):
+        """A dataset named after the error or masked legend suffix or the
+        comparison scope would take their labels, styles and config."""
+        with pytest.raises(ValueError, match=f"dataset name '{name}' is reserved"):
+            HistogramPlot({name: poisson_hist()})
+        assert list(HistogramPlot({'comparison_A_B': poisson_hist()}).data) == ['comparison_A_B']
 
     def test_stacked_histogram_draws_with_per_component_colors(self):
         stack = StackedHistogram({'s1': _hist(np.full(10, 3.0)),
@@ -147,7 +156,7 @@ class TestHistogramDraw:
         # the masked styles are read from the dataset's own scope
         styles = {'errorbar': errorbar_styles}
         if masked_styles is not None:
-            styles['a.masked_errorbar'] = masked_styles
+            styles['a.masked.errorbar'] = masked_styles
         plot = HistogramPlot({'a': _hist(np.arange(1.0, 11.0))},
                              config={'plot_format': 'errorbar', 'error_format': 'errorbar'},
                              styles=styles)
@@ -179,7 +188,7 @@ class TestHistogramDraw:
     def test_a_fully_masked_errorbar_line_is_refused(self):
         plot = HistogramPlot({'a': _hist(np.full(10, 5.0))},
                              config={'plot_format': 'errorbar', 'error_format': 'errorbar'},
-                             styles={'errorbar': {'linestyle': '-'}, 'a.masked_errorbar': {'linestyle': '--'}})
+                             styles={'errorbar': {'linestyle': '-'}, 'a.masked.errorbar': {'linestyle': '--'}})
         with pytest.raises(RuntimeError, match='fully masked'):
             plot.draw(mask_condition=(-1.0, 11.0))
 
@@ -353,6 +362,73 @@ class TestErrorColour:
     def test_inherit_colour_off_leaves_the_base_default(self, axes):
         """With inherit_color off the error decoration keeps its base default colour."""
         assert _error_colours(axes()) == {to_hex('gray')}
+
+
+class TestMaskedStyles:
+    """The masked part of a masked errorbar histogram takes the errorbar entry
+    of the masked domain: the bare masked.errorbar entry applies to every
+    dataset, and a dataset's own <name>.masked.errorbar entry layers over it."""
+
+    MASKED_X = [3.0, 3.5, 4.5, 5.5, 6.0]
+
+    @staticmethod
+    def _masked_plot(color_map=None, label_map=None, **styles):
+        """Two line histograms, masked over (3, 6) when drawn."""
+        return HistogramPlot({'A': _hist(np.arange(1.0, 11.0)),
+                              'B': _hist(np.arange(1.0, 11.0))},
+                             color_map=color_map, label_map=label_map,
+                             config={'plot_format': 'errorbar', 'error_format': 'errorbar'},
+                             styles={'errorbar': {'marker': 'none', 'linestyle': '-'}, **styles})
+
+    @classmethod
+    def _masked_lines(cls, color_map=None, label_map=None, **styles):
+        """Draw the two masked line histograms and return the (visible, masked)
+        line of each dataset, the masked one None when it is not drawn."""
+        plot = cls._masked_plot(color_map=color_map, label_map=label_map, **styles)
+        plot.draw(mask_condition=(3.0, 6.0))
+        lines = {}
+        for name in ('A', 'B'):
+            masked = plot.get_handle(f'{name}.masked')
+            lines[name] = (plot.get_handle(name)[0], None if masked is None else masked[0])
+        return lines
+
+    def test_the_base_entry_applies_to_every_dataset(self):
+        """A bare masked.errorbar entry draws the masked part of every dataset."""
+        lines = self._masked_lines(**{'masked.errorbar': {'color': 'red', 'linestyle': '--'}})
+        for visible, masked in lines.values():
+            assert masked is not None
+            assert to_hex(masked.get_color()) == to_hex('red')
+            assert masked.get_linestyle() == '--'
+            assert masked.get_xdata() == pytest.approx(self.MASKED_X)
+            assert to_hex(visible.get_color()) != to_hex('red')
+
+    def test_a_dataset_entry_layers_over_the_base_entry(self):
+        """A dataset's own entry adds to the base one; the masked part naming
+        no colour takes the colour of the visible part."""
+        lines = self._masked_lines(**{'masked.errorbar': {'linestyle': '--'},
+                                      'B.masked.errorbar': {'color': 'red'}})
+        visible_a, masked_a = lines['A']
+        visible_b, masked_b = lines['B']
+        assert masked_a.get_linestyle() == masked_b.get_linestyle() == '--'
+        assert to_hex(masked_a.get_color()) == to_hex(visible_a.get_color())
+        assert to_hex(masked_b.get_color()) == to_hex('red')
+        assert to_hex(visible_b.get_color()) != to_hex('red')
+
+    def test_without_an_entry_the_masked_part_is_left_out(self):
+        """No masked.errorbar entry at any scope leaves the masked bins out,
+        a mapped colour or label of the dataset notwithstanding."""
+        lines = self._masked_lines()
+        assert all(masked is None for _, masked in lines.values())
+        lines = self._masked_lines(color_map={'A': 'blue'}, label_map={'A': 'Data'})
+        assert all(masked is None for _, masked in lines.values())
+
+    def test_the_masked_part_is_labeled_after_the_dataset(self):
+        """The masked entry reads '<label> (masked)' by default, the dataset's
+        own '<name>.masked' label when given."""
+        plot = self._masked_plot(**{'masked.errorbar': {'linestyle': '--'}},
+                                 label_map={'A': 'Data', 'B.masked': 'Blinded'})
+        assert legend_texts(plot.draw(mask_condition=(3.0, 6.0))) == \
+               ['Data', 'Data (masked)', 'B', 'Blinded']
 
 
 class TestComparisonPanelStyles:

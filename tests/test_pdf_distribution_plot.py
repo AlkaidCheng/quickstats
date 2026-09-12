@@ -319,6 +319,15 @@ class TestPdfDistributionPlot:
         assert plot.get_drawn_color('A') != plot.get_drawn_color('B')
 
 
+class TestReservedNames:
+
+    @pytest.mark.parametrize('name', ['masked', 'comparison'])
+    def test_a_suffix_or_scope_is_not_a_dataset_name(self, name):
+        x = np.linspace(0, 10, 21)
+        with pytest.raises(ValueError, match=f"dataset name '{name}' is reserved"):
+            PdfDistributionPlot({name: {'x': x, 'y': np.exp(-x / 3) * 100}})
+
+
 class TestModernizationFixes:
     """The draw-path defaults, the user-style collisions and the plot-type
     refusals."""

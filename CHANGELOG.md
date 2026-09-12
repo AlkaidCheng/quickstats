@@ -8,10 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- VariableDistributionPlot takes the comparison panel as a ComparisonOptions object as well as the dict, honours the top-level plot_format and error_format, and a component's show_error False draws it without errors. (!685)
-- HistogramPlot and DataModelingPlot take the comparison panel as a ComparisonOptions object as well as the dict, and a component's show_error False draws it without errors. (!684)
-- PdfDistributionPlot.draw takes its comparison panel as a ComparisonOptions object as well as the dict, and the panel takes the top-level error_format, ylim and ypad options. (!683)
-- ComparisonOptions and ComparisonComponent in quickstats.plots hold the options of a comparison panel: its components, the modes and formats they default to, and the panel's label, range and padding. (!682)
+- BenchmarkComparisonOptions and BenchmarkComparisonComponent in quickstats.plots hold the comparison panel options of UpperLimitBenchmarkPlot.draw, which takes them as the object or as the dict. (!687)
+- ComparisonOptions and ComparisonComponent in quickstats.plots hold what every comparison panel shares, for a plot class to extend with its own options. (!687)
+- VariableDistributionPlot takes the comparison panel as a DistributionComparisonOptions object as well as the dict, honours the top-level plot_format and error_format, and a component's show_error False draws it without errors. (!685)
+- HistogramPlot and DataModelingPlot take the comparison panel as a DistributionComparisonOptions object as well as the dict, and a component's show_error False draws it without errors. (!684)
+- PdfDistributionPlot.draw takes its comparison panel as a DistributionComparisonOptions object as well as the dict, and the panel takes the top-level error_format, ylim and ypad options. (!683)
+- DistributionComparisonOptions and DistributionComparisonComponent in quickstats.plots hold the options of a distribution plot's comparison panel: its components, the modes and formats they default to, and the panel's label, range and padding. (!682)
 - MaskedSeries draws the error band of its points as boxes, one bin wide, through the error_box artist. (!679)
 - Graph1D.from_bounds builds a graph from the positions of the bounds around each point instead of the distances from it. (!675)
 - bounds_to_errors in quickstats.maths.errors turns a pair of bounds around values into error offsets. (!675)
@@ -108,6 +110,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- UpperLimitBenchmarkPlot.draw refuses a comparison key it does not know with the known keys listed, and a component missing its reference or target with the key named. (!687)
 - ComparisonOptions.ypad, the padding fraction the comparison panel is centred on its reference value with, defaults to 0.1 instead of unset. (!685)
 - ComparisonOptions.parse takes the defaults of the panel options left unset, and ComparisonOptions.datasets lists the datasets the components name. (!684)
 - VariableDistributionPlot refuses a comparison component key it does not know instead of ignoring it, and a component missing its reference or target is refused with the key named. (!685)

@@ -5,6 +5,7 @@ matplotlib.use('Agg')
 import numpy as np
 import pandas as pd
 import pytest
+from matplotlib.colors import to_hex
 
 from quickstats.plots import General1DPlot
 from quickstats.plots.stat_plot_config import (
@@ -279,3 +280,16 @@ class TestGraphContract:
         assert graph.x.tolist() == sorted(frame['x'])
         assert graph.yerr[0] == pytest.approx([1.0] * len(frame))
         assert graph.yerr[1] == pytest.approx([2.0] * len(frame))
+
+
+class TestStatisticsWithErrors:
+
+    def test_a_statistic_line_matches_the_line_beside_an_error_band(self, frame):
+        """A statistic drawn over a dataset with an error decoration takes the
+        line's color; the paired legend handle does not get in the way."""
+        frame = frame.assign(lo=frame['y'] - 0.5, hi=frame['y'] + 0.5)
+        plot = General1DPlot({'a': frame}, styles={'plot': {'color': '#123456'}})
+        plot.configure_stats([AverageLineH(linestyle='--')])
+        ax = plot.draw('x', 'y', yerrloattrib='lo', yerrhiattrib='hi')
+        dashed = [line for line in ax.lines if line.get_linestyle() == '--']
+        assert len(dashed) == 1 and to_hex(dashed[0].get_color()) == '#123456'

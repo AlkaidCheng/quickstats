@@ -103,6 +103,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- General1DPlot's error decoration and PdfDistributionPlot's stored dataset colors read the drawn artist's visible color through resolve_artist_color, and the error styles are checked for a color of their own per artist. (!677)
 - BumpHunt1DPlot draws its data histogram through MaskedSeries, so a masked data histogram leaves its masked bins out. (!676)
 - HypoTestInverterPlot and BidirectionalBarChart hold their curves and bars as Graph1D, refusing a repeated or non-finite parameter and a negative or non-finite error. (!676)
 - The ErrorBand artist takes a Graph1D, which add_errorband and UpperLimit2DPlot.add_curve build from their arguments, refusing a band away from the curve. (!675)
@@ -329,6 +330,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A statistic line on a General1DPlot dataset that carries an error decoration no longer fails on the paired legend handle. (!677)
 - PdfDistributionPlot no longer warns about an unresolved label placeholder when drawing a masked dataset. (!662)
 - Histogram1D division propagates the ratio error with the square of the denominator, not its fourth power; the error bars of every ratio comparison panel were too small by the square of the reference content. (!660)
 - The vertical statistical annotations of General1DPlot (AverageLineV, StdBandV) are computed from the x column they measure instead of the y column. (!651)

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from .template import resolve_artist_color
 from typing import Optional, Any, TypeVar, Union
 from collections.abc import Callable
 
@@ -151,7 +152,7 @@ class HandleMatchConfig(StatPlotConfig):
 
     def get_default_handle_options(self) -> dict[str, Callable]:
         """Get default color-matching options."""
-        return {"color": lambda handle: handle.get_color()}
+        return {"color": resolve_artist_color}
 
 class AverageLineH(HandleMatchConfig):
     """Horizontal average line configuration, drawn at the mean of the

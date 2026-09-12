@@ -14,7 +14,7 @@ from .core import ErrorDisplayFormat
 from .abstract_plot import AbstractPlot
 from .masked_series import MaskedSeries
 from .core import DataFormat, as_instance_of
-from .template import suggest_markersize, centralize_axis
+from .template import suggest_markersize, centralize_axis, resolve_artist_color
 
 class PdfPlotType(DescriptiveEnum):
     """The artist a distribution is drawn with."""
@@ -636,15 +636,12 @@ class PdfDistributionPlot(AbstractPlot):
             is_pair = type(handle) is tuple
             main_handle = handle[-1] if is_pair else handle
             if plot_type == PdfPlotType.HIST:
-                # a BarContainer: the visible color is the first bar's
-                # facecolor, from whichever part of a masked pair has bars
+                # the visible color of whichever part of a masked pair has bars
                 containers = handle if is_pair else (handle,)
                 drawn = next((c for c in containers if len(c)), None)
-                self.colors[name] = drawn[0].get_facecolor() if drawn is not None else None
-            elif not main_handle.get_children():
-                self.colors[name] = main_handle.get_color()
+                self.colors[name] = None if drawn is None else resolve_artist_color(drawn)
             else:
-                self.colors[name] = main_handle[0].get_color()
+                self.colors[name] = resolve_artist_color(main_handle)
             # a masked draw returns a (visible, masked) pair — plain lines (a
             # tuple whose main handle has no child artists) or bar containers —
             # which becomes two legend entries: the main entry and a separate

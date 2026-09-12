@@ -9,6 +9,7 @@ from quickstats.core import mappings as mp
 from quickstats.utils.common_utils import combine_dict
 from quickstats.maths.histograms import HistComparisonMode, bin_center_to_bin_edge
 from quickstats.concepts import Graph1D, Histogram1D
+from quickstats.core.typing import NOTSET
 from quickstats.maths.errors import ErrorInput, regularize_errors, select_errors
 
 from .core import ErrorDisplayFormat
@@ -242,7 +243,6 @@ class PdfDistributionPlot(AbstractPlot):
             self.plot_options = {}
         else:
             self.plot_options = plot_options
-        self.colors = {}
 
         self.annotation = None
 
@@ -257,43 +257,75 @@ class PdfDistributionPlot(AbstractPlot):
             if name not in self.error_options:
                 self.set_error_options(name)
 
-    def draw_single_data(self, ax, data, label:str, label_masked:Optional[str]=None,
+    def draw_single_data(self, ax, data, name:Optional[str]=None,
                          mask_condition:Optional[Union[Sequence[float], Callable]]=None,
-                         plot_options:Optional[dict]=None, show_error:bool=True,
-                         error_format:Union[ErrorDisplayFormat, str]="errorbar",
-                         error_styles:Optional[dict]=None,
-                         plot_type:Union[PdfPlotType, str]="errorbar",
-                         name:Optional[str]=None):
+                         show_error:bool=True,
+                         plot_type:Union[PdfPlotType, str]="errorbar"):
+        """Draw one dataset onto `ax` and register its legend entries.
+
+        Everything the drawing needs resolves from `name`: the styles of each
+        component and their mapped color and label, the dataset's entry in
+        `plot_options`, and its error options. A blinded dataset drawn as a
+        curve or as bars gets a second entry, ``'<name>.masked'``, for its
+        masked part; one drawn as error bars skips its masked bins.
+
+        Parameters
+        ----------
+        ax : Axes
+            The axes to draw on.
+        data : Graph1D or dict
+            The dataset, as :meth:`parse_dataset` reads it.
+        name : str, optional
+            The dataset name the styles, options and legend entries resolve
+            under; None draws under the base styles alone.
+        mask_condition : sequence of float or callable, optional
+            The points to mask, as an x range or a condition on the points.
+        show_error : bool, default True
+            Draw the error decoration the dataset's error options select.
+        plot_type : PdfPlotType or str, default 'errorbar'
+            Points with error bars, or histogram bars.
+
+        Returns
+        -------
+        Artist or tuple of Artist
+            The drawn handle: one artist, a (decoration, points) pair, or
+            the (visible, masked) pair of a blinded curve or histogram.
+        """
         data = self.parse_dataset(data)
         plot_type = PdfPlotType.parse(plot_type)
         series = self._build_series(data, mask_condition)
-        has_errorbar = series.has_xerr or series.has_yerr
+        handles = {}
         if plot_type == PdfPlotType.HIST:
             # a histogram is drawn as bars and does not use the error data;
             # a single bin has no np.diff; fall back to a unit bar width
             defaults = {'width': np.diff(series.x)[0] if series.size > 1 else 1.0,
                         'align': 'center'}
-            styles, masked_styles = self._masked_styles(
-                'bar', name, plot_options, label, label_masked, series.is_masked(), defaults)
+            styles, masked_styles = self._masked_styles('bar', name, series.is_masked(), defaults)
             handle = series.draw(ax, 'bar', styles, masked_styles)
         elif plot_type == PdfPlotType.ERRORBAR:
-            if not has_errorbar:
-                styles, masked_styles = self._masked_styles(
-                    'plot', name, plot_options, label, label_masked, series.is_masked())
+            if not (series.has_xerr or series.has_yerr):
+                styles, masked_styles = self._masked_styles('plot', name, series.is_masked())
                 handle = series.draw(ax, 'plot', styles, masked_styles)
             else:
                 # the points with content: an empty bin draws nothing, and the
                 # masked bins are left out, as error bars carry no masked part
                 points = series[series.y_raw != 0]
-                handle = self._draw_points(ax, points,
-                                           name=name,
-                                           plot_options=mp.concat((plot_options, {'label': label}), copy=True),
-                                           error_format=error_format if show_error else None,
-                                           error_styles=error_styles,
+                handle = self._draw_points(ax, points, name,
+                                           error_format=None if not show_error else NOTSET,
                                            nbins=series.size)
+                handles[name] = handle
+                self.update_legend_handles(handles)
+                return handle
         else:
             # PdfPlotType.parse maps None to None
             raise ValueError(f"invalid plot_type: {plot_type}")
+        # a masked draw returns the (visible, masked) pair, two legend entries
+        if type(handle) is tuple:
+            handles[name] = handle[0]
+            handles[self.legend_data.format(name, 'masked')] = handle[1]
+        else:
+            handles[name] = handle
+        self.update_legend_handles(handles)
         return handle
 
     def _build_series(self, data: Graph1D,
@@ -302,59 +334,65 @@ class PdfDistributionPlot(AbstractPlot):
         condition applied."""
         return MaskedSeries(data.x, data.y_raw, mask_condition, xerr=data.xerr, yerr=data.yerr_raw)
 
-    def _masked_styles(self, artist:str, name:Optional[str], plot_options:Optional[dict],
-                       label:str, label_masked:Optional[str]=None, masked:bool=False,
+    def _masked_styles(self, artist:str, name:Optional[str], masked:bool=False,
                        defaults:Optional[dict]=None):
-        """Resolve the styles of `artist` for the dataset `name` and, when
-        masking, the styles of its masked part: the ``masked`` entry of the
-        dataset merged over the dataset styles, labelled by `label_masked`
-        or by the dataset's ``masked`` label entry. Returns the
-        ``(styles, masked_styles)`` pair, the second None when not masking."""
-        styles = mp.concat((self.get_target_styles(artist, name), plot_options), copy=True)
+        """Resolve the styles of `artist` for the dataset `name`, its
+        `plot_options` entry over them, and, when masking, the styles of its
+        masked part: the ``masked`` entry of the dataset merged over the
+        dataset styles, labelled by the dataset's ``masked`` label entry.
+        Returns the ``(styles, masked_styles)`` pair, the second None when
+        not masking."""
+        styles = self.get_target_styles(artist, name, default_label=name,
+                                        overrides=self.plot_options.get(name))
         for key, value in (defaults or {}).items():
             styles.setdefault(key, value)
-        styles.setdefault('label', label)
         if not masked:
             return styles, None
+        label = styles.get('label')
         masked_domain = self.styles.join(name, 'masked')
         # the masked domain's styles resolve their own label, the 'masked'
         # template, which takes the dataset label as its placeholder value
         masked_styles = mp.concat(
             (styles, self.get_target_styles(artist, masked_domain, merge=False,
                                             values={'label': label})), copy=True)
-        if label_masked is None:
-            label_masked = self.get_target_label('masked', name, values={'label': label})
-        masked_styles['label'] = label_masked
+        masked_styles['label'] = self.get_target_label('masked', name, values={'label': label})
         return styles, masked_styles
 
-    def _draw_points(self, ax, points: MaskedSeries,
+    def _draw_points(self, ax, points: MaskedSeries, name:Optional[str]=None, *,
                      plot_options:Optional[dict]=None,
-                     error_format:Optional[Union[ErrorDisplayFormat, str]]="errorbar",
+                     error_format:Union[ErrorDisplayFormat, str, None, NOTSET]=NOTSET,
                      error_styles:Optional[dict]=None,
-                     nbins:Optional[int]=None,
-                     name:Optional[str]=None):
+                     nbins:Optional[int]=None):
         """Draw the points of a series as error bars, with their error shown
-        by `error_format`, as bars on the points, as a band or as shaded
-        boxes, or not at all when it is None. The points and the decoration
-        each resolve their own styles and draw through the series, which
-        leaves the masked points out of both; the pair of handles shares one
-        legend entry."""
-        point_styles = mp.concat((self.get_target_styles('errorbar', name), plot_options), copy=True)
+        by the dataset's error format, as bars on the points, as a band or as
+        shaded boxes, or not at all when it is None. The points and the
+        decoration each resolve their styles under `name`, the dataset's
+        `plot_options` and error options over them and the given overrides
+        over those, and draw through the series, which leaves the masked
+        points out of both; the pair of handles shares one legend entry."""
+        error_options = self.error_options.get(name) or {}
+        if error_format is NOTSET:
+            error_format = error_options.get('display_format')
+        elif error_format is not None:
+            error_format = ErrorDisplayFormat.parse(error_format)
+        error_styles = combine_dict(error_options.get('styles'), error_styles)
+        point_styles = self.get_target_styles(
+            'errorbar', name, default_label=name,
+            overrides=combine_dict(self.plot_options.get(name), plot_options))
         # resolve the markersize suggestion only after the styles merge so that
         # a user-specified markersize (per-dataset options or styles['errorbar'])
         # takes precedence over the suggestion
         if point_styles.get('markersize', None) is None:
             point_styles['markersize'] = suggest_markersize(points.size if nbins is None else nbins)
         if error_format == ErrorDisplayFormat.ERRORBAR:
-            # a private copy already: concat merges the error styles over it
-            # without deep-copying the whole dict again
             point_styles = mp.concat((point_styles, error_styles))
         else:
             point_styles.update(elinewidth=0, capsize=0, capthick=0)
         handle = points.draw(ax, 'errorbar', point_styles)
         if error_format is None or error_format == ErrorDisplayFormat.ERRORBAR or not points.has_yerr:
             return handle
-        decoration_styles = combine_dict(self.get_target_styles('fill_between', name), error_styles)
+        decoration_styles = self.get_target_styles('fill_between', name, overrides=error_styles)
+        decoration_styles.pop('label', None)
         decoration_styles.setdefault('zorder', 5)
         if error_format == ErrorDisplayFormat.FILL:
             decoration = points.draw(ax, 'fill_between', decoration_styles)
@@ -368,13 +406,26 @@ class PdfDistributionPlot(AbstractPlot):
         # the decoration first so the marker draws on top in the legend swatch
         return (decoration, handle)
 
+    def get_drawn_color(self, name:str):
+        """Return the visible color of the dataset `name` as drawn, or None
+        when it is not drawn: the color of its points, curve or bars, read
+        from the masked part when the visible part drew nothing."""
+        handle = self.get_handle(name)
+        if type(handle) is tuple:
+            # a (decoration, points) pair: the points carry the color
+            handle = handle[-1]
+        color = resolve_artist_color(handle)
+        if color is None:
+            color = resolve_artist_color(self.get_handle(self.legend_data.format(name, 'masked')))
+        return color
+
     def draw_comparison(self, ax, reference:Histogram1D, target:Histogram1D,
                         xlabel:Optional[str]=None,
                         ylabel:Optional[str]=None,
                         mode:Union[HistComparisonMode, str, Callable]="ratio",
                         plot_options:Optional[dict]=None, show_error:bool=True,
                         xerr:ErrorInput=None,
-                        error_format:Union[ErrorDisplayFormat, str]="errorbar",
+                        error_format:Union[ErrorDisplayFormat, str, None, NOTSET]=NOTSET,
                         error_styles:Optional[dict]=None,
                         name:Optional[str]=None):
         """Draw the comparison of `target` with `reference` onto `ax` and
@@ -418,12 +469,11 @@ class PdfDistributionPlot(AbstractPlot):
                               xerr=select_errors(xerr_all, drawn), yerr=select_errors(yerr_all, drawn))
         reference_value = reference.comparison_reference_value(mode)
 
-        handle = self._draw_points(ax, points,
+        handle = self._draw_points(ax, points, name,
                                    plot_options=plot_options,
                                    error_format=error_format if show_error else None,
                                    error_styles=error_styles,
-                                   nbins=comparison.nbins,
-                                   name=name)
+                                   nbins=comparison.nbins)
 
         ylim = list(ax.get_ylim())
         low, high = points.y_raw.min(), points.y_raw.max()
@@ -544,6 +594,8 @@ class PdfDistributionPlot(AbstractPlot):
         legend_order : Optional[list[str]], default None
             Legend entry names, taken verbatim; defaults to the drawn
             datasets with each masked entry appended as it is drawn.
+            The masked part of a blinded dataset is the entry
+            ``'<name>.masked'``.
 
         Returns
         -------
@@ -565,59 +617,14 @@ class PdfDistributionPlot(AbstractPlot):
             self.legend_order = list(legend_order)
         default_order = list(datasets)
         for name in datasets:
-            data = self.get_dataset(name, copy=False)
-            label = self.get_target_label(name) or name
-            # the masked part's label: the dataset-scoped 'masked' entry, a
-            # template taking the dataset label
-            label_masked = self.get_target_label('masked', name, values={'label': label})
-            plot_options = self.plot_options.get(name, {})
-            if (name not in self.error_options) or \
-               (self.error_options[name]["display_format"] is None):
-                error_format = None
-                error_styles = None
-            else:
-                error_format = self.error_options[name]["display_format"]
-                error_styles = self.error_options[name]["styles"]
-            handle = self.draw_single_data(ax, data, label,
-                                           label_masked=label_masked,
-                                           mask_condition=mask_condition,
-                                           plot_options=plot_options,
-                                           show_error=show_error,
-                                           error_format=error_format,
-                                           error_styles=error_styles,
-                                           plot_type=plot_type,
-                                           name=name)
-            # a plain tuple handle groups several artists into one drawn entity:
-            # a (fill, errorbar) band+points, or the (visible, masked) line
-            # pair. Its last element is the color-bearing artist. The exact
-            # type check excludes a bare errorbar handle (ErrorbarContainer
-            # subclasses tuple).
-            is_pair = type(handle) is tuple
-            main_handle = handle[-1] if is_pair else handle
-            if plot_type == PdfPlotType.HIST:
-                # the visible color of whichever part of a masked pair has bars
-                containers = handle if is_pair else (handle,)
-                drawn = next((c for c in containers if len(c)), None)
-                self.colors[name] = None if drawn is None else resolve_artist_color(drawn)
-            else:
-                self.colors[name] = resolve_artist_color(main_handle)
-            # a masked draw returns a (visible, masked) pair — plain lines (a
-            # tuple whose main handle has no child artists) or bar containers —
-            # which becomes two legend entries: the main entry and a separate
-            # masked one. Every other tuple handle (fill + errorbar) is a
-            # single combined entry.
-            masked_pair = is_pair and (plot_type == PdfPlotType.HIST
-                                       or not main_handle.get_children())
-            if masked_pair:
-                masked_name = f"{name}_masked"
+            self.draw_single_data(ax, self.get_dataset(name, copy=False), name,
+                                  mask_condition=mask_condition, show_error=show_error,
+                                  plot_type=plot_type)
+            masked_name = self.legend_data.format(name, 'masked')
+            if self.get_handle(masked_name) is not None:
                 default_order.append(masked_name)
-                self.update_legend_handles({name: handle[0], masked_name: handle[1]})
-            else:
-                self.update_legend_handles({name: handle})
-
         if legend_order is None:
             self.legend_order = default_order
-
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, ypad=ypad)
         # render any framework-registered artists (add_hline, ...) on every panel
@@ -645,25 +652,15 @@ class PdfDistributionPlot(AbstractPlot):
                 reference = options['reference']
                 target    = options['target']
                 mode      = options.get('mode', default_mode)
-                styles    = options.get('styles', {})
-                plot_options = self.plot_options.get(target, {})
-                plot_options = combine_dict(plot_options, styles)
-                if ('color' not in plot_options) and (target in self.colors):
-                    plot_options['color'] = self.colors[target]
-                # the component's own error options; anything not given on
-                # the component defaults from the target's error options
-                target_error_options = self.error_options.get(target, {})
-                if 'error_format' in options:
-                    error_format = options['error_format']
-                    if error_format is not None:
-                        error_format = ErrorDisplayFormat.parse(error_format)
-                else:
-                    error_format = target_error_options.get("display_format")
-                if error_format is None:
-                    error_styles = None
-                else:
-                    error_styles = combine_dict(target_error_options.get("styles"),
-                                                options.get('error_styles'))
+                # the component's own options go over the target's; the
+                # points inherit the target's drawn color unless given one
+                plot_options = dict(options.get('styles') or {})
+                if 'color' not in plot_options and 'color' not in (self.plot_options.get(target) or {}):
+                    color = self.get_drawn_color(target)
+                    if color is not None:
+                        plot_options['color'] = color
+                error_format = options.get('error_format', NOTSET)
+                error_styles = options.get('error_styles')
                 comparison_show_error = options.get('show_error', None)
                 if comparison_show_error is None:
                     comparison_show_error = show_error

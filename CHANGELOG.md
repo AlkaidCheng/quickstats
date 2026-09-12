@@ -99,6 +99,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- HistogramPlot draws its masked error bars and error bands through MaskedSeries: a masked errorbar histogram draws as the unmasked one would, its line cut at the bin edges around the masked bins and its masked points drawn in the masked styles or left out. (!671)
+- A fill error band on a histogram without errors warns and draws nothing instead of a colorless band. (!671)
 - A PdfDistributionPlot mask leaving no masked run adds no masked legend entry, and a blinded run of its curve meets the sideband curve at the bin edges. (!670)
 - Mask conditions accept the boolean mask itself besides a range and a predicate. (!666)
 - has_color_specification moves from plots.histogram_plot to plots.artists and takes the artist name whose identity color keys it checks. (!665)

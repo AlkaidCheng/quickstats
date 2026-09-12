@@ -5,7 +5,7 @@ import numpy as np
 
 from quickstats import module_exists, cached_import
 from quickstats import DescriptiveEnum
-from quickstats.core.typing import Real, ArrayLike, ARRAY_TYPES
+from quickstats.core.typing import Real, ArrayLike
 from .numerics import array_issubset
 
 
@@ -1527,19 +1527,6 @@ def get_bin_centers_from_range(xlow:float, xhigh:float, nbins:int, bin_precision
     high_bin_center = xhigh - bin_width /2
     bins = np.around(np.linspace(low_bin_center, high_bin_center, nbins), bin_precision)
     return bins
-
-def select_binned_data(mask:np.ndarray, x:np.ndarray, y:np.ndarray,
-                       xerr:Optional[ArrayLike]=None,
-                       yerr:Optional[ArrayLike]=None):
-    x, y = np.asarray(x)[mask], np.asarray(y)[mask]
-    def select_err(err):
-        if (err is None) or (not isinstance(err, ARRAY_TYPES)):
-            return err
-        if np.ndim(err, 2) and (np.shape(err)[0] == 2):
-            return (select_err(err[0]), select_err(err[1]))
-        return err[mask]
-    xerr, yerr = select_err(xerr), select_err(yerr)
-    return x, y, xerr, yerr
 
 def dataset_is_binned(x:np.ndarray, y:np.ndarray, xlow:float, xhigh:float, nbins:int,
                       ghost_threshold:float=1e-8, bin_precision:int=8):

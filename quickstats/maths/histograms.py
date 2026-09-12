@@ -14,7 +14,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from quickstats import DescriptiveEnum
-from quickstats.core.typing import ArrayLike, ARRAY_TYPES
+from quickstats.core.typing import ArrayLike
 from quickstats.maths.numerics import all_integers
 from .numerics import array_issubset
 from .statistics import poisson_interval, BinErrorMode
@@ -934,66 +934,6 @@ def get_bin_centers_from_range(
     bin_precision = bin_precision or CONFIG.bin_precision
     centers = np.around(centers, bin_precision)
     return centers
-
-def select_binned_data(
-    mask: np.ndarray,
-    x: np.ndarray,
-    y: np.ndarray,
-    xerr: Optional[ArrayLike] = None,
-    yerr: Optional[ArrayLike] = None
-) -> tuple[np.ndarray, np.ndarray, Optional[ArrayLike], Optional[ArrayLike]]:
-    """
-    Select data points from binned data using mask.
-
-    Parameters
-    ----------
-    mask : np.ndarray
-        Boolean mask array
-    x : np.ndarray
-        Bin centers or x-coordinates
-    y : np.ndarray
-        Bin contents or y-values
-    xerr : Optional[ArrayLike], default None
-        X-axis uncertainties
-    yerr : Optional[ArrayLike], default None
-        Y-axis uncertainties
-
-    Returns
-    -------
-    Tuple[np.ndarray, np.ndarray, Optional[ArrayLike], Optional[ArrayLike]]
-        Selected data points and uncertainties
-
-    Examples
-    --------
-    >>> x = np.array([1, 2, 3])
-    >>> y = np.array([10, 20, 30])
-    >>> mask = np.array([True, False, True])
-    >>> select_binned_data(mask, x, y)
-    (array([1, 3]), array([10, 30]), None, None)
-    """
-    try:
-        x_sel, y_sel = np.asarray(x)[mask], np.asarray(y)[mask]
-        xerr_sel = _select_errors(xerr, mask)
-        yerr_sel = _select_errors(yerr, mask)
-        return x_sel, y_sel, xerr_sel, yerr_sel
-    except Exception as e:
-        raise HistogramError(f"Failed to select binned data: {str(e)}") from e
-
-def _select_errors(
-    err: Optional[ArrayLike],
-    mask: np.ndarray
-) -> Optional[Union[np.ndarray, tuple[np.ndarray, np.ndarray]]]:
-    """Select error values based on mask."""
-    if err is None:
-        return None
-
-    if isinstance(err, ARRAY_TYPES):
-        if np.ndim(err) == 2 and np.shape(err)[0] == 2:
-            return (_select_errors(err[0], mask),
-                    _select_errors(err[1], mask))
-        return np.asarray(err)[mask]
-
-    return err
 
 def dataset_is_binned(
     x: np.ndarray,

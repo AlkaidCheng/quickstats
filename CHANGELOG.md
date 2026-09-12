@@ -267,6 +267,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- select_binned_data from quickstats.maths.histograms and quickstats.maths.statistics, unused; Graph1D.take selects points with their errors. (!673)
 - get_histogram_mask and HistoMaskType from quickstats.maths.histograms and quickstats.maths.statistics, replaced by get_mask and MaskCondition in quickstats.maths.masking. (!666)
 - The blind.plot and blind.bar styles entries and the <dataset>.blind label of PdfDistributionPlot, replaced by masked.plot, masked.bar and <dataset>.masked. (!659)
 - The workspace argument of construct_categorized_pdf_dataset is removed; the weight variable comes from the dataset. (!641)

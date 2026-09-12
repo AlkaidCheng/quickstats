@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- ComparisonOptions and ComparisonComponent in quickstats.plots hold the options of a comparison panel: its components, the modes and formats they default to, and the panel's label, range and padding. (!682)
 - MaskedSeries draws the error band of its points as boxes, one bin wide, through the error_box artist. (!679)
 - Graph1D.from_bounds builds a graph from the positions of the bounds around each point instead of the distances from it. (!675)
 - bounds_to_errors in quickstats.maths.errors turns a pair of bounds around values into error offsets. (!675)

@@ -117,6 +117,25 @@ class TestDraw:
         with pytest.raises(ValueError, match='unsupported artist'):
             MaskedSeries(*xy).draw(ax, 'scatter', {})
 
+    def test_error_boxes_span_the_band_one_bin_wide(self, ax):
+        series = MaskedSeries([0.5, 1.5, 2.5], [1.0, 2.0, 3.0], yerr=([0.1, 0.2, 0.3], [0.2, 0.4, 0.6]),
+                              edges=[0, 1, 2, 3])
+        boxes = series.draw(ax, 'error_box', {'alpha': 0.3})
+        assert isinstance(boxes, BarContainer) and len(boxes) == 3
+        assert [box.get_height() for box in boxes] == pytest.approx([0.3, 0.6, 0.9])
+        assert [box.get_y() for box in boxes] == pytest.approx([0.9, 1.8, 2.7])
+        assert [box.get_width() for box in boxes] == pytest.approx([1.0, 1.0, 1.0])
+        narrow = series.draw(ax, 'error_box', {'width': 0.5})
+        assert [box.get_width() for box in narrow] == pytest.approx([0.5] * 3)
+
+    def test_masked_error_boxes_follow_the_visible_boxes(self, ax):
+        series = MaskedSeries([0.5, 1.5, 2.5, 3.5], [1.0, 2.0, 3.0, 4.0], [1.0, 3.0], yerr=0.5)
+        visible, masked = series.draw(ax, 'error_box', {'alpha': 0.3}, {'alpha': 0.3, 'hatch': '//'})
+        assert len(visible) == 2 and len(masked) == 2
+        assert masked[0].get_facecolor()[:3] == pytest.approx(visible[0].get_facecolor()[:3])
+        assert masked[0].get_hatch() == '//' and [box.get_x() for box in masked] == pytest.approx([1.0, 2.0])
+        assert isinstance(series.draw(ax, 'error_box', {'alpha': 0.3}), BarContainer)
+
     def test_a_masked_curve_draws_per_run(self, ax, xy):
         x, y = xy
         series = MaskedSeries(x, y, _two_windows)

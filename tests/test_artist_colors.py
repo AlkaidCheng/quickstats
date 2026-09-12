@@ -71,9 +71,11 @@ class TestHandleShapes:
         assert resolve_artist_color(None) is None
         assert resolve_artist_color([]) is None
 
-    def test_a_non_artist_reads_as_nothing(self):
-        assert resolve_artist_color('text') is None
-        assert resolve_artist_color(object()) is None
+    def test_a_non_artist_is_refused(self):
+        with pytest.raises(TypeError, match='expected a matplotlib artist'):
+            resolve_artist_color('text')
+        with pytest.raises(TypeError, match='expected a matplotlib artist'):
+            inherit_artist_colors({}, object())
 
 
 class TestAdaptability:
@@ -99,6 +101,12 @@ class TestAdaptability:
                                     skip_transparent=False)
         assert kept is not None and is_transparent_color(kept)
         assert resolve_artist_color(patches, priority=('facecolor',)) is None
+
+    def test_an_artist_without_colors_reads_as_none(self, ax):
+        assert get_artist_colors(ax.bar([], [])) == {}
+        assert get_artist_colors(ax.bar([0], [1]), index=3) == {}
+        with pytest.raises(TypeError, match='expected a matplotlib artist'):
+            get_artist_colors('text')
 
     def test_skip_transparent_keeps_only_the_colors_that_show(self, ax):
         _, _, patches = ax.hist([1, 2, 2, 3], bins=3, histtype='step',
@@ -163,6 +171,11 @@ class TestInheritedColors:
         styles = {'color': 'red'}
         inherit_artist_colors(styles, line)
         assert styles == {'color': 'red'}
+
+    def test_an_artist_without_colors_gives_none(self, ax):
+        styles = {'alpha': 0.5}
+        inherit_artist_colors(styles, ax.bar([], []))
+        assert styles == {'alpha': 0.5}
 
     def test_a_transparent_color_is_not_inherited(self, ax):
         bar = ax.bar([0], [1])

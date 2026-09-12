@@ -256,3 +256,26 @@ class TestDrawOptions:
         plot = General1DPlot({'a': frame, 'b': frame})
         ax = plot.draw('x', 'y', legend_order=['b', 'a'])
         assert legend_texts(ax) == ['b', 'a']
+
+
+class TestGraphContract:
+    """Each dataset is a Graph1D: the parameter is unique and finite, and
+    the error columns describe a band around the value."""
+
+    def test_a_repeated_x_is_refused(self, frame):
+        frame = pd.concat([frame, frame.iloc[[0]]], ignore_index=True)
+        with pytest.raises(ValueError, match='duplicates'):
+            General1DPlot({'a': frame}).draw('x', 'y')
+
+    def test_absolute_bounds_must_enclose_the_value(self, frame):
+        frame = frame.assign(lo=frame['y'] + 1.0, hi=frame['y'] + 2.0)
+        with pytest.raises(ValueError, match='non-negative'):
+            General1DPlot({'a': frame}).draw('x', 'y', yerrloattrib='lo', yerrhiattrib='hi')
+
+    def test_the_dataset_reads_as_a_graph(self, frame):
+        frame = frame.assign(lo=frame['y'] - 1.0, hi=frame['y'] + 2.0)
+        graph = General1DPlot({'a': frame}).get_dataset_data(
+            'a', 'x', 'y', yerrloattrib='lo', yerrhiattrib='hi')
+        assert graph.x.tolist() == sorted(frame['x'])
+        assert graph.yerr[0] == pytest.approx([1.0] * len(frame))
+        assert graph.yerr[1] == pytest.approx([2.0] * len(frame))

@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
 
+from quickstats.concepts import Graph1D
 from quickstats.maths.histograms import bin_center_to_bin_width
 from .core import ErrorDisplayFormat
 from .colors import ColorType, ColormapType
@@ -230,30 +231,54 @@ class General1DPlot(MultiDataPlot):
         yerrloattrib: Optional[str] = None,
         yerrhiattrib: Optional[str] = None,
         xerrloattrib: Optional[str] = None,
-        xerrhiattrib: Optional[str] = None
-    ):
+        xerrhiattrib: Optional[str] = None,
+        offset_error: bool = False,
+    ) -> Graph1D:
+        """
+        Return the points of a dataset as a :class:`~quickstats.concepts.Graph1D`.
+
+        Parameters
+        ----------
+        name : str, optional
+            The dataset; None for the lone dataset of a single-DataFrame plot.
+        xattrib, yattrib : str
+            The columns holding the parameter and the value.
+        yerrloattrib, yerrhiattrib, xerrloattrib, xerrhiattrib : str, optional
+            The columns holding the lower and upper error on the value and
+            on the parameter; both of a pair must be given and present for
+            the error to be read.
+        offset_error : bool, default False
+            Read the error columns as distances below and above the value;
+            by default they are the absolute (lo, hi) positions.
+
+        Returns
+        -------
+        Graph1D
+            The points sorted by `xattrib`, with their errors as offsets.
+        """
         # reset_index returns a new frame, so the stored dataset is not copied twice
         data = self.get_dataset(name, copy=False).reset_index()
         x, y = data[xattrib].values, data[yattrib].values
-        indices = np.argsort(x)
-        x, y = x[indices], y[indices]
+        xerr = self._column_errors(data, x, xerrloattrib, xerrhiattrib, offset_error)
+        yerr = self._column_errors(data, y, yerrloattrib, yerrhiattrib, offset_error)
+        return Graph1D(x, y, xerr=xerr, yerr=yerr)
 
-        if ((xerrloattrib and xerrloattrib in data) and
-            (xerrhiattrib and xerrhiattrib in data)):
-            xerrlo = data[xerrloattrib].values[indices]
-            xerrhi = data[xerrhiattrib].values[indices]
-            xerr = (xerrlo, xerrhi)
-        else:
-            xerr = None
-
-        if ((yerrloattrib and yerrloattrib in data) and
-            (yerrhiattrib and yerrhiattrib in data)):
-            yerrlo = data[yerrloattrib].values[indices]
-            yerrhi = data[yerrhiattrib].values[indices]
-            yerr = (yerrlo, yerrhi)
-        else:
-            yerr = None
-        return x, y, xerr, yerr
+    @staticmethod
+    def _column_errors(
+        data: pd.DataFrame,
+        values: np.ndarray,
+        loattrib: Optional[str],
+        hiattrib: Optional[str],
+        offset_error: bool,
+    ) -> Optional[tuple[np.ndarray, np.ndarray]]:
+        """The (low, high) error offsets read from a pair of columns, or None
+        when the pair is not given in full."""
+        if not (loattrib and hiattrib and loattrib in data and hiattrib in data):
+            return None
+        lo, hi = data[loattrib].values, data[hiattrib].values
+        if offset_error:
+            return lo, hi
+        return values - lo, hi - values
 
     def draw_single_dataset(
         self,
@@ -272,15 +297,17 @@ class General1DPlot(MultiDataPlot):
         key: Optional[str] = None
     ):
 
-        x, y, xerr, yerr = self.get_dataset_data(
+        graph = self.get_dataset_data(
             name,
             xattrib=xattrib,
             yattrib=yattrib,
             yerrloattrib=yerrloattrib,
             yerrhiattrib=yerrhiattrib,
             xerrloattrib=xerrloattrib,
-            xerrhiattrib=xerrhiattrib
+            xerrhiattrib=xerrhiattrib,
+            offset_error=offset_error,
         )
+        x, y = graph.x, graph.y
 
         handles: dict[str, Any] = {}
         # `key` lets a caller draw several targets from one dataset (e.g. one
@@ -304,7 +331,7 @@ class General1DPlot(MultiDataPlot):
         # ax.plot returns a list of lines; unpack the single 1D handle
         handles[key], = ax.plot(x, y, **styles)
 
-        if (xerr is not None) or (yerr is not None):
+        if graph.has_xerr or graph.has_yerr:
             error_format = self.get_target_config('error_format', config_target)
             error_format = ErrorDisplayFormat.parse(error_format)
             # the error is its own sub-domain: styles, color and label resolve
@@ -333,42 +360,24 @@ class General1DPlot(MultiDataPlot):
             error_styles.setdefault('zorder', zorder + (0.1 if error_on_top else -0.1))
 
             if error_format == ErrorDisplayFormat.ERRORBAR:
-                if not offset_error:
-                    if xerr is not None:
-                        xerr = (x - xerr[0], xerr[1] - x)
-                    if yerr is not None:
-                        yerr = (y - yerr[0], yerr[1] - y)
-                error_handle = ax.errorbar(x, y, yerr=yerr, xerr=xerr, **error_styles)
+                error_handle = ax.errorbar(x, y, xerr=graph.xerr, yerr=graph.yerr, **error_styles)
             elif error_format == ErrorDisplayFormat.FILL:
-                if xerr is not None:
+                if graph.has_xerr:
                     raise RuntimeError('xerr does not support the fill error format')
-                if yerr is None:
-                    yerr = (y, y)
-                if offset_error:
-                    error_handle = ax.fill_between(x, y - yerr[0], y + yerr[1], **error_styles)
-                else:
-                    error_handle = ax.fill_between(x, yerr[0], yerr[1], **error_styles)
+                low, high = graph.y_bounds
+                error_handle = ax.fill_between(x, low, high, **error_styles)
             elif error_format == ErrorDisplayFormat.SHADE:
-                if xerr is None:
-                    xerr = bin_center_to_bin_width(x, allow_uneven=True) / 2.
-                    if offset_error:
-                        xerr = (xerr, xerr)
-                    else:
-                        xerr = (x - xerr, x + xerr)
-                if yerr is None:
-                    yerr = (np.zeros_like(x), np.zeros_like(x))
-                if offset_error:
-                    height = yerr[0] + yerr[1]
-                    bottom = y - yerr[0]
-                    widths = xerr[0] + xerr[1]
-                    left = x - xerr[0]
+                # one bar per point, spanning its x error or, without one,
+                # the bin around it, from the lower to the upper y bound
+                if graph.has_xerr:
+                    left, right = graph.x_bounds
                 else:
-                    height = yerr[1] - yerr[0]
-                    bottom = yerr[0]
-                    widths = xerr[1] - xerr[0]
-                    left = xerr[0]
+                    half_width = bin_center_to_bin_width(x, allow_uneven=True) / 2.
+                    left, right = x - half_width, x + half_width
+                bottom, top = graph.y_bounds
                 error_styles['align'] = 'edge'
-                error_handle = ax.bar(left, height=height, bottom=bottom, width=widths, **error_styles)
+                error_handle = ax.bar(left, height=top - bottom, bottom=bottom, width=right - left,
+                                      **error_styles)
             else:
                 raise RuntimeError(f'unsupported error format: {error_format.name}')
 

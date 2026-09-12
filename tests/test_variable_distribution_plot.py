@@ -5,8 +5,12 @@ matplotlib.use('Agg')
 import numpy as np
 import pandas as pd
 import pytest
+import matplotlib.pyplot as plt
+from matplotlib.collections import PolyCollection
+from matplotlib.colors import to_hex
+from matplotlib.container import ErrorbarContainer
 
-from quickstats.plots import VariableDistributionPlot
+from quickstats.plots import VariableDistributionPlot, ComparisonComponent, ComparisonOptions
 from tests.helpers import visible_patch_colors
 
 
@@ -126,14 +130,73 @@ class TestComparison:
         assert isinstance(result, tuple) and len(result) == 2
 
     @pytest.mark.parametrize('component, match', [
-        ({'reference': 'A'}, '"target"'),
-        ({'target': 'B'}, '"reference"'),
+        ({'reference': 'A'}, "'target'"),
+        ({'target': 'B'}, "'reference'"),
     ], ids=['target', 'reference'])
     def test_a_component_missing_a_role_raises(self, data, component, match):
         """A comparison component names both a target and a reference."""
         with pytest.raises(ValueError, match=match):
             VariableDistributionPlot(data).draw(
                 'x', comparison_options={'components': [component]})
+
+
+class TestComparisonOptionsObject:
+    """The panel is read through ComparisonOptions: the object draws what
+    the dict draws, a component takes its target's resolved color, and a
+    malformed panel is refused before drawing."""
+
+    def teardown_method(self):
+        plt.close('all')
+
+    @staticmethod
+    def _comparison_errorbars(ax_ratio):
+        return [c for c in ax_ratio.containers if isinstance(c, ErrorbarContainer)]
+
+    def test_the_options_object_draws_the_dict_panel(self, data):
+        as_dict = {'components': [{'reference': 'A', 'target': 'B'}],
+                   'mode': 'difference', 'ylabel': 'B - A', 'ylim': (-3, 3)}
+        _, from_dict = VariableDistributionPlot(data).draw('x', comparison_options=as_dict)
+        _, from_object = VariableDistributionPlot(data).draw('x', comparison_options=ComparisonOptions(
+            components=[ComparisonComponent(reference='A', target='B')],
+            mode='difference', ylabel='B - A', ylim=(-3, 3)))
+        assert from_object.get_ylabel() == from_dict.get_ylabel() == 'B - A'
+        assert from_object.get_ylim() == from_dict.get_ylim() == (-3, 3)
+        assert [np.asarray(line.get_ydata()).tolist() for line in from_object.lines] == \
+               [np.asarray(line.get_ydata()).tolist() for line in from_dict.lines]
+
+    @pytest.mark.parametrize('stacked', [False, True], ids=['separate', 'stacked'])
+    def test_a_component_takes_its_target_color(self, data, stacked):
+        """The comparison takes the target's resolved color, a stack
+        member's included, unless it names its own."""
+        _, ax_ratio = VariableDistributionPlot(data, color_map={'B': 'green'}).draw(
+            'x', stacked=stacked, comparison_options=[{'reference': 'A', 'target': 'B'}])
+        (container,) = self._comparison_errorbars(ax_ratio)
+        assert to_hex(container.lines[0].get_color()) == to_hex('green')
+        _, ax_ratio = VariableDistributionPlot(data, color_map={'B': 'green'}).draw(
+            'x', stacked=stacked, comparison_options=[{'reference': 'A', 'target': 'B',
+                                                        'styles': {'color': 'blue'}}])
+        (container,) = self._comparison_errorbars(ax_ratio)
+        assert to_hex(container.lines[0].get_color()) == to_hex('blue')
+
+    def test_the_panel_error_format_is_the_component_default(self, data):
+        _, ax_ratio = VariableDistributionPlot(data).draw(
+            'x', comparison_options={'components': [{'reference': 'A', 'target': 'B'}],
+                                     'error_format': 'fill'})
+        assert any(isinstance(c, PolyCollection) for c in ax_ratio.collections)
+
+    def test_a_histogram_component_is_refused(self, data):
+        plot = VariableDistributionPlot(data)
+        plt.close('all')
+        with pytest.raises(ValueError, match="plot_format must be 'errorbar', got 'hist'"):
+            plot.draw('x', comparison_options={'components': [{'reference': 'A', 'target': 'B'}],
+                                               'plot_format': 'hist'})
+
+    def test_an_unknown_key_is_refused_before_drawing(self, data):
+        plot = VariableDistributionPlot(data)
+        plt.close('all')
+        with pytest.raises(ValueError, match=r"unknown comparison component option\(s\) \['style'\]"):
+            plot.draw('x', comparison_options=[{'reference': 'A', 'target': 'B', 'style': {}}])
+        assert plt.get_fignums() == []
 
 
 class TestDatasetSelection:

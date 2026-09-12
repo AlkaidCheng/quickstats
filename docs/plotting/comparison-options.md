@@ -30,7 +30,7 @@ is compared and how it looks:
 | `mode` | `'ratio'` (target / reference, the default) or `'difference'` (target - reference), or on `PdfDistributionPlot` a callable `f(target, reference)` of the two `Histogram1D` objects; the panel's reference line and default label follow the top-level mode |
 | `plot_format`, `error_format` | how the component and its errors are drawn |
 | `styles`, `error_styles` | artist options of the component and its error decoration |
-| `show_error` | `False` draws the component without errors (`HistogramPlot`, `DataModelingPlot`, `PdfDistributionPlot`) |
+| `show_error` | `False` draws the component without errors |
 | `compare_keys`, `ignore_index` | `UpperLimitBenchmarkPlot` only, see the per-class notes |
 
 A component takes its target's drawn color by default, so a panel is
@@ -68,10 +68,11 @@ the dict.
 Keys next to `'components'` apply to the whole panel: `mode` sets the
 default mode for every component (`plot_format` and `error_format` do so
 where the matrix allows), and the remaining keys decorate the panel —
-`ylabel` (default `'Ratio'` or `'Difference'` by mode), `ylim` and `ypad`.
-The panel's axis labels and ticks style through `comparison`-scoped styles
-entries, e.g. `styles={'comparison.ylabel': {'fontsize': 12, 'color':
-'gray'}}`.
+`ylabel` (default `'Ratio'` or `'Difference'` by mode), `ylim` and `ypad`,
+the padding fraction the panel is centred on its reference value with
+(default 0.1). The panel's axis labels and ticks style through
+`comparison`-scoped styles entries, e.g.
+`styles={'comparison.ylabel': {'fontsize': 12, 'color': 'gray'}}`.
 
 ## Option matrix
 
@@ -83,18 +84,18 @@ the key is accepted and has no effect.
 | --- | --- | --- | --- | --- | --- |
 | component `mode` | yes | yes | yes | yes | yes |
 | component `plot_format` | yes | `'errorbar'` only | yes | `'errorbar'` only | raises |
-| component `error_format` | yes | yes | yes | yes; `None` draws no error decoration | raises |
+| component `error_format` | yes | yes | yes | yes | raises |
 | component `styles`, `error_styles` | yes | yes | yes | yes | raises |
-| component `compare_keys`, `ignore_index` | raises | ignored | raises | raises | yes |
-| component `show_error` | yes | ignored | yes | yes | raises |
-| unknown component key | raises | ignored | raises | raises | raises |
+| component `compare_keys`, `ignore_index` | raises | raises | raises | raises | yes |
+| component `show_error` | yes | yes | yes | yes | raises |
+| unknown component key | raises | raises | raises | raises | raises |
 | top-level `mode` | yes | yes | yes | yes | yes |
-| top-level `plot_format`, `error_format` | yes | raises | yes | yes (`plot_format` `'errorbar'` only) | raises |
+| top-level `plot_format`, `error_format` | yes | yes (`plot_format` `'errorbar'` only) | yes | yes (`plot_format` `'errorbar'` only) | raises |
 | top-level `ylabel` | yes | yes | yes | yes | yes |
 | top-level `ylim`, `ypad` | yes | yes | yes | yes | yes |
 | unknown top-level key | raises | raises | raises | raises | raises |
 | `inherit_color`, `comparison_mode` config | yes | yes | yes | — | — |
-| read through `ComparisonOptions` | yes | — | yes | yes | — |
+| read through `ComparisonOptions` | yes | yes | yes | yes | — |
 | `draw_reference_line` config, `reference_line` styles | yes | yes | yes | yes | yes |
 
 ## The reference line
@@ -118,9 +119,9 @@ plot = HistogramPlot(data, styles={'reference_line': {'color': 'red'}})
   analytic one. The `'COMPARISON'` `config_map` entry changes these
   mode-selected defaults.
 - `VariableDistributionPlot`: the names are samples or sample groups; the
-  component is always drawn as error bars, so a component `plot_format`
-  other than `'errorbar'` raises and the top-level `plot_format` /
-  `error_format` keys are not accepted.
+  component is always drawn as error bars, so a `plot_format` other than
+  `'errorbar'` raises. A component takes its target's resolved plot and
+  error colors, a stack member's included, where it names none.
 - `PdfDistributionPlot`: the component is always drawn as error bars, so
   a `plot_format` other than `'errorbar'` raises; its `error_format` /
   `error_styles` default from the top-level `error_format`, then from

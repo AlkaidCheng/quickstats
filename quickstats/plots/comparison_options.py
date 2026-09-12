@@ -94,6 +94,9 @@ class ComparisonComponent:
                 f'a comparison component must be a dict or a {cls.__name__}, '
                 f'got {type(component).__name__}')
         _refuse_unknown_keys(component, cls, 'comparison component')
+        for required in ('reference', 'target'):
+            if required not in component:
+                raise ValueError(f"a comparison component is missing the '{required}' key (a dataset name)")
         return cls(**component)
 
 
@@ -138,9 +141,9 @@ class ComparisonOptions:
     ylim: Optional[Sequence[float]] = field(
         default=None,
         metadata={'description': "The panel's y-axis range; None centres the axis on the reference value."})
-    ypad: Optional[float] = field(
-        default=None,
-        metadata={'description': 'The padding fraction of the centred y-axis.'})
+    ypad: float = field(
+        default=0.1,
+        metadata={'description': 'The padding fraction the panel is centred on its reference value with.'})
 
     def __post_init__(self) -> None:
         if isinstance(self.components, (dict, ComparisonComponent)):

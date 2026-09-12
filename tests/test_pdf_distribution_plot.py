@@ -889,11 +889,12 @@ class TestComparisonOptionsObject:
         plt.close('all')
 
     @staticmethod
-    def _plot():
+    def _plot(**kwargs):
         x = np.linspace(0, 10, 21)
         return PdfDistributionPlot(
             {'A': {'x': x, 'y': np.exp(-x / 3) * 100, 'yerr': np.sqrt(np.exp(-x / 3) * 100)},
-             'B': {'x': x, 'y': np.exp(-x / 5) * 80, 'yerr': np.sqrt(np.exp(-x / 5) * 80)}})
+             'B': {'x': x, 'y': np.exp(-x / 5) * 80, 'yerr': np.sqrt(np.exp(-x / 5) * 80)}},
+            **kwargs)
 
     def test_the_options_object_draws_the_dict_panel(self):
         as_dict = {'components': {'reference': 'A', 'target': 'B', 'mode': 'difference'},

@@ -1198,11 +1198,9 @@ class HistogramPlot(MultiDataPlot):
                     error_styles=component.error_styles,
                     show_error=component.show_error,
                 )
-            panel = {'mode': comparison_options.mode, 'ylabel': comparison_options.ylabel,
-                     'ylim': comparison_options.ylim}
-            if comparison_options.ypad is not None:
-                panel['ypad'] = comparison_options.ypad
-            self.decorate_comparison_axis(ax, ax_ratio, **panel)
+            self.decorate_comparison_axis(
+                ax, ax_ratio, mode=comparison_options.mode, ylabel=comparison_options.ylabel,
+                ylim=comparison_options.ylim, ypad=comparison_options.ypad)
             return ax, ax_ratio
 
         return ax

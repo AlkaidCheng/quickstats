@@ -66,7 +66,8 @@ class TestParsing:
                    ('mode', 'plot_format', 'error_format', 'styles', 'error_styles', 'show_error'))
         options = ComparisonOptions(components=[component])
         assert all(getattr(options, option) is None for option in
-                   ('mode', 'plot_format', 'error_format', 'ylabel', 'ylim', 'ypad'))
+                   ('mode', 'plot_format', 'error_format', 'ylabel', 'ylim'))
+        assert options.ypad == 0.1
 
     def test_the_datasets_are_named_once_in_order(self):
         options = ComparisonOptions.parse([{'reference': 'data', 'target': 'fit'},
@@ -153,9 +154,13 @@ class TestRefusals:
         with pytest.raises(ValueError, match=r"unknown comparison component option\(s\) \['style'\]"):
             ComparisonComponent.parse({'reference': 'data', 'target': 'fit', 'style': {}})
 
-    def test_a_missing_dataset_name(self):
-        with pytest.raises(TypeError, match='target'):
-            ComparisonComponent.parse({'reference': 'data'})
+    @pytest.mark.parametrize('component, missing', [
+        ({'reference': 'data'}, 'target'),
+        ({'target': 'fit'}, 'reference'),
+    ], ids=['target', 'reference'])
+    def test_a_missing_dataset_name(self, component, missing):
+        with pytest.raises(ValueError, match=f"missing the '{missing}' key"):
+            ComparisonComponent.parse(component)
 
     def test_a_misspelt_attribute_is_refused(self):
         options = ComparisonOptions.parse([{'reference': 'data', 'target': 'fit'}])

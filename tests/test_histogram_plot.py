@@ -438,6 +438,14 @@ class TestComparisonOptionsObject:
         assert [resolved.resolve(second, option) for option in ('mode', 'plot_format', 'error_format')] == \
                [HistComparisonMode.RATIO, PlotFormat.ERRORBAR, ErrorDisplayFormat.SHADE]
 
+    def test_the_panel_padding(self):
+        component = [{'reference': 'A', 'target': 'B'}]
+        _, default = self._plot().draw(comparison_options=component)
+        _, padded = self._plot().draw(comparison_options={'components': component, 'ypad': 0.5})
+        low, high = default.get_ylim()
+        wide_low, wide_high = padded.get_ylim()
+        assert wide_low < low < 1 < high < wide_high
+
     def test_a_component_without_errors(self):
         component = {'reference': 'A', 'target': 'B', 'plot_format': 'errorbar', 'error_format': 'errorbar'}
         _, with_errors = self._plot().draw(comparison_options=[component])

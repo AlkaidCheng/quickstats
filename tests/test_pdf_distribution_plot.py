@@ -225,6 +225,35 @@ class TestPdfDistributionPlot:
         masked_either = (y > 1.0) | (y * 1.02 > 1.0)
         assert drawn == pytest.approx(x[~masked_either], abs=1e-6)
 
+    def test_a_comparison_bin_with_an_unbounded_error_is_left_out(self, gauss):
+        """A bin whose comparison is finite but whose error is not has nothing
+        to show and is left out of the panel, as a non-finite comparison is."""
+        from quickstats.concepts import Histogram1D
+        x, y = gauss
+        edges = np.linspace(x[0] - 0.125, x[-1] + 0.125, x.size + 1)
+        yerr = 0.1 * np.ones_like(y)
+        yerr[3] = np.inf
+        reference = Histogram1D(bin_content=y, bin_edges=edges, bin_errors=yerr, error_mode='sumw2')
+        target = Histogram1D(bin_content=y * 1.02, bin_edges=edges, error_mode='sumw2')
+        plot = _make(x, y)
+        _, ax = plt.subplots()
+        plot.draw_comparison(ax, reference, target, name='A')
+        drawn = ax.containers[0].lines[0].get_xdata()
+        assert drawn == pytest.approx(np.delete(reference.bin_centers, 3), abs=1e-6)
+
+    def test_half_an_error_pair_is_refused_at_load(self, gauss):
+        x, y = gauss
+        with pytest.raises(ValueError, match='"yerrlo" and "yerrhi" must be given together'):
+            PdfDistributionPlot({'A': {'x': x, 'y': y, 'yerrlo': 0.1 * np.ones_like(y)}})
+
+    def test_a_dataset_may_be_a_graph(self, gauss):
+        from quickstats.concepts import Graph1D
+        x, y = gauss
+        graph = Graph1D(x, y, yerr=0.1 * np.ones_like(y))
+        plot = PdfDistributionPlot({'A': graph, 'B': {'x': x, 'y': y}})
+        assert plot.data['A'] is graph and isinstance(plot.data['B'], Graph1D)
+        assert plot.draw() is not None
+
     # ------------------------------------------------------------- error band
 
     @pytest.mark.parametrize('build, band', [
@@ -425,8 +454,8 @@ class TestDrawSurface:
                                                    bin_range=(0, 10), nbins=10,
                                                    normalize=False)
         assert list(plot.data) == ['A']
-        assert sorted(plot.data['A']) == ['x', 'xerr', 'y', 'yerr']
-        assert plot.data['A']['y'].sum() == 1000.0
+        assert plot.data['A'].has_xerr and plot.data['A'].has_yerr
+        assert plot.data['A'].y.sum() == 1000.0
         assert plot.draw() is not None
 
     def test_from_roofit_data_builds_the_datasets(self):
@@ -443,8 +472,8 @@ class TestDrawSurface:
             dataset.add(variables)
         plot = PdfDistributionPlot.from_roofit_data(dataset, observable=observable)
         assert list(plot.data) == ['data']
-        assert plot.data['data']['x'] == pytest.approx(np.arange(0.5, 10.0))
-        assert plot.data['data']['y'] == pytest.approx([1, 2, 1, 0, 0, 2, 0, 0, 1, 0])
+        assert plot.data['data'].x == pytest.approx(np.arange(0.5, 10.0))
+        assert plot.data['data'].y == pytest.approx([1, 2, 1, 0, 0, 2, 0, 0, 1, 0])
         assert plot.draw() is not None
 
     @pytest.mark.parametrize('err, expected', [
@@ -458,12 +487,12 @@ class TestDrawSurface:
         the same error is refused."""
         x = np.linspace(0, 10, 21)
         y = np.exp(-x / 3) * 100
-        plot = _make(x, y, error_format='errorbar',
-                     **{key: np.full_like(x, value) for key, value in err.items()})
+        errors = {key: np.full_like(x, value) for key, value in err.items()}
         if isinstance(expected, str):
             with pytest.raises(ValueError, match=expected):
-                plot.draw()
+                _make(x, y, error_format='errorbar', **errors)
             return
+        plot = _make(x, y, error_format='errorbar', **errors)
         ax = plot.draw()
         container = next(c for c in ax.containers if isinstance(c, ErrorbarContainer))
         assert (container.has_xerr, container.has_yerr) == expected
@@ -730,7 +759,7 @@ class TestCallableComparisonMode:
 
     def test_the_values_and_the_reference_line_of_a_relative_difference(self):
         plot, ax_cmp = self._panel(lambda t, r: (t - r) / r)
-        a, b = plot.data['A']['y'], plot.data['B']['y']
+        a, b = plot.data['A'].y, plot.data['B'].y
         drawn = ax_cmp.containers[0].lines[0].get_ydata()
         assert drawn == pytest.approx((b - a) / a)
         assert self._reference_lines(ax_cmp) == [0.0]

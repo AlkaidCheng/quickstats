@@ -8,18 +8,46 @@ from quickstats import DescriptiveEnum
 from quickstats.core import mappings as mp
 from quickstats.utils.common_utils import combine_dict
 from quickstats.maths.histograms import HistComparisonMode, bin_center_to_bin_edge
-from quickstats.concepts import Histogram1D
+from quickstats.concepts import Graph1D, Histogram1D
+from quickstats.maths.errors import ErrorInput, regularize_errors, select_errors
 
 from .core import ErrorDisplayFormat
 from .abstract_plot import AbstractPlot
 from .masked_series import MaskedSeries
-from .core import DataFormat, as_instance_of
+from .core import DataFormat
 from .template import suggest_markersize, centralize_axis, resolve_artist_color
 
 class PdfPlotType(DescriptiveEnum):
     """The artist a distribution is drawn with."""
     ERRORBAR = (0, "Draw the distribution as points with error bars")
     HIST     = (1, "Draw the distribution as histogram bars")
+
+def _parse_dataset(data: Union[dict, Graph1D]) -> Graph1D:
+    """Read one dataset into a :class:`Graph1D`: a graph as it is, or a dict
+    of arrays with ``'x'`` and ``'y'`` and, per axis, either the symmetric
+    ``'xerr'`` / ``'yerr'`` array or the ``'xerrlo'`` / ``'xerrhi'`` and
+    ``'yerrlo'`` / ``'yerrhi'`` pair. Naming both forms on one axis, or one
+    array of a pair, is refused."""
+    if isinstance(data, Graph1D):
+        return data
+    if not isinstance(data, dict):
+        raise TypeError(f'a dataset must be a dict of arrays or a Graph1D, got {type(data).__name__}')
+    errors = {}
+    for axis in ('x', 'y'):
+        symmetric = data.get(f'{axis}err')
+        low, high = data.get(f'{axis}errlo'), data.get(f'{axis}errhi')
+        if symmetric is None and low is None and high is None:
+            errors[axis] = None
+        elif symmetric is not None:
+            if low is not None or high is not None:
+                raise ValueError(f'invalid data: received both "{axis}err" and "{axis}errlo"/"{axis}errhi" attributes')
+            errors[axis] = symmetric
+        elif low is None or high is None:
+            raise ValueError(f'invalid data: "{axis}errlo" and "{axis}errhi" must be given together')
+        else:
+            errors[axis] = (low, high)
+    return Graph1D(data['x'], data['y'], xerr=errors['x'], yerr=errors['y'])
+
 
 class PdfDistributionPlot(AbstractPlot):
     r"""
@@ -82,7 +110,8 @@ class PdfDistributionPlot(AbstractPlot):
     ----------
     data : dict
         The input distributions, keyed by dataset name. Each dataset
-        is a dict of arrays: ``'x'`` and ``'y'``, plus optional error
+        is a :class:`~quickstats.concepts.Graph1D`, or a dict of arrays
+        it is read into: ``'x'`` and ``'y'``, plus optional error
         arrays — symmetric ``'xerr'`` / ``'yerr'``, or asymmetric
         ``'xerrlo'`` / ``'xerrhi'`` and ``'yerrlo'`` / ``'yerrhi'``.
     plot_options : dict, optional
@@ -139,7 +168,7 @@ class PdfDistributionPlot(AbstractPlot):
         Logging verbosity.
     """
 
-    parse_dataset = staticmethod(as_instance_of(dict))
+    parse_dataset = staticmethod(_parse_dataset)
     DATA_FORMAT = DataFormat.MAPPING
 
     LABEL_MAP = {
@@ -228,45 +257,6 @@ class PdfDistributionPlot(AbstractPlot):
             if name not in self.error_options:
                 self.set_error_options(name)
 
-    def get_error_data(self, data):
-        xerr = data.get('xerr', None)
-        yerr = data.get('yerr', None)
-        xerrlo = data.get('xerrlo', None)
-        yerrlo = data.get('yerrlo', None)
-        xerrhi = data.get('xerrhi', None)
-        yerrhi = data.get('yerrhi', None)
-        if all(err is None for err in [xerr, yerr, xerrlo, yerrlo, xerrhi, yerrhi]):
-            return {"xerr": None, "yerr": None}
-        if (xerr is not None) and ((xerrlo is not None) or (xerrhi is not None)):
-            raise ValueError("invalid data: received both \"xerr\" and \"xerrlo\"/\"xerrhi\" attributes")
-        if (yerr is not None) and ((yerrlo is not None) or (yerrhi is not None)):
-            raise ValueError("invalid data: received both \"yerr\" and \"yerrlo\"/\"yerrhi\" attributes")
-        error_data = {}
-        if xerr is not None:
-            error_data['xerr'] = np.array(xerr)
-        elif ((xerrlo is not None) or (xerrhi is not None)):
-            error_data['xerr'] = (np.array(xerrlo), np.array(xerrhi))
-        else:
-            error_data['xerr'] = None
-        if yerr is not None:
-            error_data['yerr'] = np.array(yerr)
-        elif ((yerrlo is not None) or (yerrhi is not None)):
-            error_data['yerr'] = (np.array(yerrlo), np.array(yerrhi))
-        else:
-            error_data['yerr'] = None
-        return error_data
-
-    def _get_selected_err(self, err, mask):
-        if err is None:
-            return None
-        elif isinstance(err, tuple):
-            new_err = []
-            for err_i in err:
-                new_err.append(err_i[mask])
-            return tuple(new_err)
-        else:
-            return err[mask]
-
     def draw_single_data(self, ax, data, label:str, label_masked:Optional[str]=None,
                          mask_condition:Optional[Union[Sequence[float], Callable]]=None,
                          plot_options:Optional[dict]=None, show_error:bool=True,
@@ -274,6 +264,7 @@ class PdfDistributionPlot(AbstractPlot):
                          error_styles:Optional[dict]=None,
                          plot_type:Union[PdfPlotType, str]="errorbar",
                          name:Optional[str]=None):
+        data = self.parse_dataset(data)
         plot_type = PdfPlotType.parse(plot_type)
         series = self._build_series(data, mask_condition)
         has_errorbar = series.has_xerr or series.has_yerr
@@ -296,7 +287,7 @@ class PdfDistributionPlot(AbstractPlot):
                 points = series[series.visible & (series.y_raw != 0)]
                 if not show_error:
                     error_format = None
-                handle = self._draw_data(ax, points.x, points.y_raw, points.xerr, points.yerr_raw,
+                handle = self._draw_data(ax, points,
                                          name=name,
                                          plot_options=combined_options,
                                          error_format=error_format,
@@ -307,13 +298,11 @@ class PdfDistributionPlot(AbstractPlot):
             raise ValueError(f"invalid plot_type: {plot_type}")
         return handle
 
-    def _build_series(self, data,
+    def _build_series(self, data: Graph1D,
                 mask_condition:Optional[Union[Sequence[float], Callable]]=None) -> MaskedSeries:
-        """Return a dataset as a :class:`MaskedSeries` with its error data
-        resolved and the mask condition applied."""
-        error_data = self.get_error_data(data)
-        return MaskedSeries(data['x'], data['y'], mask_condition,
-                            xerr=error_data['xerr'], yerr=error_data['yerr'])
+        """Return a dataset as a :class:`MaskedSeries` with the mask
+        condition applied."""
+        return MaskedSeries(data.x, data.y_raw, mask_condition, xerr=data.xerr, yerr=data.yerr_raw)
 
     def _masked_styles(self, artist:str, name:Optional[str], plot_options:Optional[dict],
                        label:str, label_masked:Optional[str]=None, masked:bool=False,
@@ -340,85 +329,57 @@ class PdfDistributionPlot(AbstractPlot):
         masked_styles['label'] = label_masked
         return styles, masked_styles
 
-    def _draw_data(self, ax, x:np.ndarray, y:np.ndarray,
-                   xerr:Optional[np.ndarray]=None,
-                   yerr:Optional[np.ndarray]=None,
+    def _draw_data(self, ax, points: Graph1D,
                    plot_options:Optional[dict]=None,
                    error_format:Optional[Union[ErrorDisplayFormat, str]]="errorbar",
                    error_styles:Optional[dict]=None,
                    nbins:Optional[int]=None,
                    name:Optional[str]=None):
+        """Draw the points of a graph as error bars, with the error shown as
+        bars, a band or shaded boxes by `error_format`, or not at all when it
+        is None; the data are drawn as given, the graph's mask playing no
+        part."""
+        x, y, xerr, yerr = points.take(raw=True)
         combined_options = mp.concat((self.get_target_styles('errorbar', name), plot_options), copy=True)
         # resolve the markersize suggestion only after the styles merge so that
         # a user-specified markersize (per-dataset options or styles['errorbar'])
         # takes precedence over the suggestion
         if combined_options.get('markersize', None) is None:
-            if nbins is None:
-                nbins = len(x)
-            combined_options['markersize'] = suggest_markersize(nbins)
-        if error_format is None:
-            combined_options['elinewidth'] = 0
-            combined_options['capsize'] = 0
-            combined_options['capthick'] = 0
-            handle = ax.errorbar(x, y, xerr=xerr, yerr=yerr,
-                                 **combined_options)
-        elif (error_format == ErrorDisplayFormat.ERRORBAR):
+            combined_options['markersize'] = suggest_markersize(points.size if nbins is None else nbins)
+        if error_format == ErrorDisplayFormat.ERRORBAR:
             # combined_options is already a private copy: concat merges the
             # error styles over it without deep-copying the whole dict again
             combined_options = mp.concat((combined_options, error_styles))
-            handle = ax.errorbar(x, y, xerr=xerr, yerr=yerr,
-                                 **combined_options)
-        elif (error_format == ErrorDisplayFormat.FILL):
+        else:
             combined_options['elinewidth'] = 0
             combined_options['capsize'] = 0
             combined_options['capthick'] = 0
-            handle = ax.errorbar(x, y, xerr=xerr, yerr=yerr,
-                                 **combined_options)
+        handle = ax.errorbar(x, y, xerr=xerr, yerr=yerr, **combined_options)
+        if error_format is None or error_format == ErrorDisplayFormat.ERRORBAR or not points.has_yerr:
+            return handle
+        low, high = points.band(raw=True)
+        if error_format == ErrorDisplayFormat.FILL:
             fill_options = combine_dict(self.get_target_styles('fill_between', name), error_styles)
-            if "zorder" not in fill_options:
-                fill_options["zorder"] = 5
-            if yerr is not None:
-                # yerr is either a symmetric array or an (lower, upper) tuple;
-                # indexing [0]/[1] on a symmetric array takes two scalars and
-                # crashes when the y!=0 filter leaves it empty, so split it here
-                if isinstance(yerr, tuple):
-                    yerr_lo, yerr_hi = yerr
-                else:
-                    yerr_lo = yerr_hi = yerr
-                handle_fill = ax.fill_between(x, y - yerr_lo, y + yerr_hi,
-                                              **fill_options)
-                # combine band and points into a single legend entry
-                # (fill first so the marker/line draws on top in the legend)
-                handle = (handle_fill, handle)
-        elif (error_format == ErrorDisplayFormat.SHADE):
+            fill_options.setdefault('zorder', 5)
+            handle_error = ax.fill_between(x, low, high, **fill_options)
+        elif error_format == ErrorDisplayFormat.SHADE:
             # shade the error range in each bin as a bar around the point
-            combined_options['elinewidth'] = 0
-            combined_options['capsize'] = 0
-            combined_options['capthick'] = 0
-            handle = ax.errorbar(x, y, xerr=xerr, yerr=yerr,
-                                 **combined_options)
             bar_options = combine_dict(self.get_target_styles('fill_between', name), error_styles)
             bar_options.setdefault('zorder', 5)
-            if yerr is not None:
-                if isinstance(yerr, tuple):
-                    yerr_lo, yerr_hi = yerr
-                else:
-                    yerr_lo = yerr_hi = yerr
-                width = np.diff(x)[0] if len(x) > 1 else 1.0
-                bar_options.setdefault('width', width)
-                handle_shade = ax.bar(x, yerr_lo + yerr_hi,
-                                      bottom=y - yerr_lo, **bar_options)
-                handle = (handle_shade, handle)
+            bar_options.setdefault('width', np.diff(x)[0] if points.size > 1 else 1.0)
+            handle_error = ax.bar(x, high - low, bottom=low, **bar_options)
         else:
             raise RuntimeError(f"unknown error display format: {error_format}")
-        return handle
+        # the error decoration and the points share one legend entry, the
+        # decoration first so the marker draws on top in the swatch
+        return (handle_error, handle)
 
     def draw_comparison(self, ax, reference:Histogram1D, target:Histogram1D,
                         xlabel:Optional[str]=None,
                         ylabel:Optional[str]=None,
                         mode:Union[HistComparisonMode, str, Callable]="ratio",
                         plot_options:Optional[dict]=None, show_error:bool=True,
-                        xerr:Optional[Union[np.ndarray, tuple]]=None,
+                        xerr:ErrorInput=None,
                         error_format:Union[ErrorDisplayFormat, str]="errorbar",
                         error_styles:Optional[dict]=None,
                         name:Optional[str]=None):
@@ -444,7 +405,14 @@ class PdfDistributionPlot(AbstractPlot):
                               HistComparisonMode.DIFFERENCE: "Fit - Data"}[
                                   HistComparisonMode.parse(mode)]
         y_all = np.asarray(comparison.bin_content_clean, dtype=float)
+        xerr_all = regularize_errors(xerr, comparison.nbins, 'xerr', finite=False)
+        yerr_all = regularize_errors(comparison.bin_errors, comparison.nbins, 'yerr', finite=False)
+        # a bin draws when its comparison and its errors are finite: a ratio
+        # over an empty bin has neither a value nor a bounded error to show
         drawn = np.isfinite(y_all)
+        for errors in (xerr_all, yerr_all):
+            if errors is not None:
+                drawn &= np.isfinite(errors[0]) & np.isfinite(errors[1])
         if comparison.is_masked():
             drawn &= ~comparison.bin_mask
         if not drawn.any():
@@ -452,15 +420,13 @@ class PdfDistributionPlot(AbstractPlot):
                 'no bins to compare: the reference and target share no bins '
                 'with a finite comparison'
             )
-        x = comparison.bin_centers[drawn]
-        y = y_all[drawn]
-        xerr = self._get_selected_err(xerr, drawn)
-        yerr = self._get_selected_err(comparison.bin_errors, drawn)
+        points = Graph1D(comparison.bin_centers[drawn], y_all[drawn],
+                         xerr=select_errors(xerr_all, drawn), yerr=select_errors(yerr_all, drawn))
         reference_value = reference.comparison_reference_value(mode)
 
         if not show_error:
             error_format = None
-        handle = self._draw_data(ax, x, y, xerr, yerr,
+        handle = self._draw_data(ax, points,
                                  plot_options=plot_options,
                                  error_format=error_format,
                                  error_styles=error_styles,
@@ -468,10 +434,11 @@ class PdfDistributionPlot(AbstractPlot):
                                  name=name)
 
         ylim = list(ax.get_ylim())
-        if ylim[0] > np.min(y):
-            ylim[0] = np.min(y)
-        if ylim[1] < np.max(y):
-            ylim[1] = np.max(y)
+        low, high = points.y_raw.min(), points.y_raw.max()
+        if ylim[0] > low:
+            ylim[0] = low
+        if ylim[1] < high:
+            ylim[1] = high
         ax.set_ylim(ylim)
 
         if reference_value is not None:
@@ -486,14 +453,14 @@ class PdfDistributionPlot(AbstractPlot):
         )
         return handle
 
-    def _build_histogram(self, data,
+    def _build_histogram(self, data: Graph1D,
                          mask_condition:Optional[Union[Sequence[float], Callable]]=None) -> Histogram1D:
         """Return a dataset as a :class:`Histogram1D` on the bin edges its x
         values imply, carrying its y errors, with the mask condition
         applied."""
-        histogram = Histogram1D(bin_content=data['y'],
-                                bin_edges=bin_center_to_bin_edge(data['x'], allow_uneven=True),
-                                bin_errors=self.get_error_data(data)['yerr'],
+        histogram = Histogram1D(bin_content=data.y_raw,
+                                bin_edges=bin_center_to_bin_edge(data.x, allow_uneven=True),
+                                bin_errors=data.yerr_raw,
                                 error_mode='sumw2')
         if mask_condition is not None:
             histogram.mask(mask_condition)
@@ -718,7 +685,7 @@ class PdfDistributionPlot(AbstractPlot):
                                      ylabel=ylabel, mode=mode,
                                      plot_options=plot_options,
                                      show_error=comparison_show_error,
-                                     xerr=self.get_error_data(reference_data)['xerr'],
+                                     xerr=reference_data.xerr,
                                      error_format=error_format,
                                      error_styles=error_styles)
             ax.set(xlabel=None)

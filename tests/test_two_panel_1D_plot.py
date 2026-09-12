@@ -208,13 +208,14 @@ class TestPerPanelOptions:
 class TestPanelErrors:
     """The lower panel's error columns band the lower panel alone."""
 
-    @pytest.mark.parametrize('offset_error, edges', [
-        pytest.param(False, (0.1, 0.2), id='absolute'),
-        pytest.param(True, (0.4, 0.7), id='offset'),
+    @pytest.mark.parametrize('offset_error, columns', [
+        pytest.param(False, {'dlo': [0.4, 0.9, 1.4], 'dhi': [0.7, 1.2, 1.7]}, id='absolute'),
+        pytest.param(True, {'dlo': [0.1] * 3, 'dhi': [0.2] * 3}, id='offset'),
     ])
     def test_the_lower_error_columns_band_the_lower_panel(
-            self, frame, offset_error, edges):
-        frame = frame.assign(dlo=[0.1] * 3, dhi=[0.2] * 3)
+            self, frame, offset_error, columns):
+        edges = (0.4, 0.7)
+        frame = frame.assign(**columns)
         plot = TwoPanel1DPlot({'A': frame})
         ax_upper, ax_lower = plot.draw(
             'x', 'up', 'dn', yerrloattrib_lower='dlo',

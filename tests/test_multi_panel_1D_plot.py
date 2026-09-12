@@ -87,14 +87,16 @@ class TestPanelErrors:
     """The error columns are per-panel arguments: a list bands the panels
     that name a column, a single name bands every panel."""
 
-    @pytest.mark.parametrize('offset_error, edges', [
-        pytest.param(False, (0.2, 0.3), id='absolute'),
-        pytest.param(True, (1.8, 2.3), id='offset'),
+    @pytest.mark.parametrize('offset_error, columns', [
+        pytest.param(False, {'lo': [1.8, 2.8, 3.8], 'hi': [2.3, 3.3, 4.3]}, id='absolute'),
+        pytest.param(True, {'lo': [0.2] * 3, 'hi': [0.3] * 3}, id='offset'),
     ])
     def test_the_error_columns_band_the_panel_they_name(self, frame,
-                                                        offset_error, edges):
-        """Only the panel naming an error column is banded, by absolute positions or by offsets."""
-        frame = frame.assign(lo=[0.2] * 3, hi=[0.3] * 3)
+                                                        offset_error, columns):
+        """Only the panel naming an error column is banded, by absolute
+        positions around the value or by offsets from it."""
+        edges = (1.8, 2.3)
+        frame = frame.assign(**columns)
         plot = MultiPanel1DPlot({'a': frame})
         axes = plot.draw('x', ['y', 'z'],
                          yerrloattribs=[None, 'lo'], yerrhiattribs=[None, 'hi'],
@@ -106,8 +108,9 @@ class TestPanelErrors:
         assert (at_first.min(), at_first.max()) == edges
 
     def test_one_error_column_name_applies_to_every_panel(self, frame):
-        """A single error column name broadcasts, banding every panel."""
-        frame = frame.assign(lo=[0.2] * 3, hi=[0.3] * 3)
+        """A single error column name broadcasts, banding every panel; the
+        absolute positions enclose both panels' values."""
+        frame = frame.assign(lo=[0.5, 2.5, 3.5], hi=[2.5, 4.5, 9.5])
         plot = MultiPanel1DPlot({'a': frame})
         axes = plot.draw('x', ['y', 'z'], yerrloattribs='lo',
                          yerrhiattribs='hi')

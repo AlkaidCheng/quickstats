@@ -100,6 +100,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- General1DPlot, TwoAxis1DPlot, MultiPanel1DPlot and TwoPanel1DPlot hold each dataset as a Graph1D, so a repeated x value or an error column that does not enclose the value is refused. (!674)
 - Histogram1D refuses negative bin errors and keeps its bin errors as float arrays. (!672)
 - HistogramPlot draws its masked error bars and error bands through MaskedSeries: a masked errorbar histogram draws as the unmasked one would, its line cut at the bin edges around the masked bins and its masked points drawn in the masked styles or left out. (!671)
 - A fill error band on a histogram without errors warns and draws nothing instead of a colorless band. (!671)

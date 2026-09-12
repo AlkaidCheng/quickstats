@@ -103,6 +103,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- PdfDistributionPlot holds each dataset as a Graph1D, validated when loaded, and its comparison panel leaves out a bin whose error is not finite. (!678)
 - General1DPlot's error decoration and PdfDistributionPlot's stored dataset colors read the drawn artist's visible color through resolve_artist_color, and the error styles are checked for a color of their own per artist. (!677)
 - BumpHunt1DPlot draws its data histogram through MaskedSeries, so a masked data histogram leaves its masked bins out. (!676)
 - HypoTestInverterPlot and BidirectionalBarChart hold their curves and bars as Graph1D, refusing a repeated or non-finite parameter and a negative or non-finite error. (!676)

@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- inherit_style_colors in plots.artists fills the colors a styles dict does not name from another styles dict for the same artist. (!669)
 - Graph1D.take and Graph1D.band return the points and the error band over a selection, the mask respected or not, and Graph1D.fully_masked tells whether every point is masked. (!668)
 - select_errors in quickstats.concepts.graph1d picks the entries of a (low, high) error pair. (!668)
 - inherit_artist_colors in plots.template fills the colors a styles dict does not name from a drawn artist. (!667)

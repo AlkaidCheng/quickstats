@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- HistogramPlot and DataModelingPlot take the comparison panel as a ComparisonOptions object as well as the dict, and a component's show_error False draws it without errors. (!684)
 - PdfDistributionPlot.draw takes its comparison panel as a ComparisonOptions object as well as the dict, and the panel takes the top-level error_format, ylim and ypad options. (!683)
 - ComparisonOptions and ComparisonComponent in quickstats.plots hold the options of a comparison panel: its components, the modes and formats they default to, and the panel's label, range and padding. (!682)
 - MaskedSeries draws the error band of its points as boxes, one bin wide, through the error_box artist. (!679)
@@ -106,6 +107,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- ComparisonOptions.parse takes the defaults of the panel options left unset, and ComparisonOptions.datasets lists the datasets the components name. (!684)
+- HistogramPlot and DataModelingPlot refuse a comparison component key they do not know instead of ignoring it. (!684)
+- DataModelingPlot sets its comparison defaults through get_comparison_defaults instead of overriding resolve_comparison_options. (!684)
 - PdfDistributionPlot.draw refuses a comparison option it does not know, a component compared with itself, or a plot_format other than 'errorbar', instead of ignoring them. (!683)
 - A PdfDistributionPlot comparison component draws no error decoration through show_error False; its error_format None now means unset. (!683)
  a dataset's styles, plot options, error options and labels from its name and registers its legend entries, and the masked part of a blinded dataset is the legend entry '<name>.masked'. (!681)
@@ -284,6 +288,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- HistogramPlot.resolve_comparison_options; draw reads the panel through ComparisonOptions.parse with the class's get_comparison_defaults, and VariableDistributionPlot keeps its own resolver. (!684)
 - The colors attribute of PdfDistributionPlot, replaced by get_drawn_color, which reads a dataset's drawn color off its legend handle. (!681)
 - The dedicated x grid (xerr) of ErrorBand and AbstractPlot.add_errorband, which had no caller. (!675)
 - select_binned_data from quickstats.maths.histograms and quickstats.maths.statistics, unused; Graph1D.take selects points with their errors. (!673)

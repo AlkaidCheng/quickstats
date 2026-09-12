@@ -4,7 +4,7 @@ from collections.abc import Callable, Sequence
 
 import numpy as np
 
-from quickstats.maths.histograms import get_histogram_mask
+from quickstats.maths.masking import get_mask
 from .core import ArtistHandle, ErrorType
 
 __all__ = ['MaskedSeries']
@@ -66,7 +66,7 @@ class MaskedSeries:
         if condition is None:
             self.mask = np.zeros(self.x.shape, dtype=bool)
         else:
-            self.mask = np.asarray(get_histogram_mask(self.x, condition, self.y), dtype=bool)
+            self.mask = get_mask(self.x, condition, self.y)
 
     @property
     def has_mask(self) -> bool:

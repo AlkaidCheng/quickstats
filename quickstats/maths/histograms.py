@@ -7,7 +7,7 @@ from __future__ import annotations
 from typing import (
     Union, Optional
 )
-from collections.abc import Sequence, Callable
+from collections.abc import Sequence
 from numbers import Real
 from dataclasses import dataclass
 
@@ -21,7 +21,6 @@ from .statistics import poisson_interval, BinErrorMode
 
 BinType = Union[int, ArrayLike]
 RangeType = Optional[Union[tuple[Real, Real], list[Real]]]
-HistoMaskType = Union[ArrayLike, Callable]
 
 class HistogramError(Exception):
     """Base exception for histogram-related errors."""
@@ -935,86 +934,6 @@ def get_bin_centers_from_range(
     bin_precision = bin_precision or CONFIG.bin_precision
     centers = np.around(centers, bin_precision)
     return centers
-
-def get_histogram_mask(
-    x: np.ndarray,
-    condition: HistoMaskType,
-    y: Optional[np.ndarray] = None
-) -> np.ndarray:
-    """
-    Create mask for histogram data based on condition.
-
-    Parameters
-    ----------
-    x : np.ndarray
-        Primary data array
-    condition : HistoMaskType
-        Condition for masking (array of bounds or callable)
-    y : Optional[np.ndarray], default None
-        Secondary data array for 2D conditions
-
-    Returns
-    -------
-    np.ndarray
-        Boolean mask array
-
-    Raises
-    ------
-    ValueError
-        If data arrays have incompatible shapes or condition is invalid
-    TypeError
-        If condition type is unsupported
-
-    Examples
-    --------
-    >>> x = np.array([1, 2, 3, 4, 5])
-    >>> mask = get_histogram_mask(x, (2, 4))
-    >>> x[mask]
-    array([3])
-    """
-    try:
-        if y is not None and len(x) != len(y):
-            raise ValueError("x and y arrays must have same length")
-
-        if callable(condition):
-            return _apply_callable_mask(x, y, condition)
-
-        return _apply_range_mask(x, y, condition)
-
-    except Exception as e:
-        if isinstance(e, (ValueError, TypeError)):
-            raise
-        raise TypeError(f"Invalid mask condition: {condition}") from e
-
-def _apply_callable_mask(
-    x: np.ndarray,
-    y: Optional[np.ndarray],
-    condition: Callable
-) -> np.ndarray:
-    """Apply callable condition to create mask."""
-    if y is None:
-        return np.asarray(condition(x))
-    return np.asarray(condition(x, y))
-
-def _apply_range_mask(
-    x: np.ndarray,
-    y: Optional[np.ndarray],
-    condition: ArrayLike
-) -> np.ndarray:
-    """Apply range condition to create mask."""
-    condition = np.asarray(condition)
-
-    if len(condition) == 2:
-        xmin, xmax = condition
-        return (x > xmin) & (x < xmax)
-
-    if len(condition) == 4 and y is not None:
-        xmin, xmax, ymin, ymax = condition
-        return (x > xmin) & (x < xmax) & (y > ymin) & (y < ymax)
-
-    raise ValueError(
-        "Range condition must be (xmin, xmax) or (xmin, xmax, ymin, ymax)"
-    )
 
 def select_binned_data(
     mask: np.ndarray,

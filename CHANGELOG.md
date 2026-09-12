@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- MaskedSeries draws the error band of its points as boxes, one bin wide, through the error_box artist. (!679)
 - Graph1D.from_bounds builds a graph from the positions of the bounds around each point instead of the distances from it. (!675)
 - bounds_to_errors in quickstats.maths.errors turns a pair of bounds around values into error offsets. (!675)
 - The VerticalBand artist draws a vertical line over a height with an optional band between two x positions. (!675)
@@ -103,6 +104,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- get_artist_colors returns no colors for a container without members instead of raising, and resolve_artist_color refuses a value that is not an artist instead of reading it as no color. (!679)
 - PdfDistributionPlot holds each dataset as a Graph1D, validated when loaded, and its comparison panel leaves out a bin whose error is not finite. (!678)
 - General1DPlot's error decoration and PdfDistributionPlot's stored dataset colors read the drawn artist's visible color through resolve_artist_color, and the error styles are checked for a color of their own per artist. (!677)
 - BumpHunt1DPlot draws its data histogram through MaskedSeries, so a masked data histogram leaves its masked bins out. (!676)

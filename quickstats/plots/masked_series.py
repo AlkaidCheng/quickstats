@@ -14,7 +14,8 @@ from matplotlib.lines import Line2D
 
 from quickstats import stdout
 from quickstats.concepts import Graph1D, Histogram1D
-from quickstats.concepts.graph1d import ErrorInput, Errors, Selection
+from quickstats.maths.errors import ErrorInput, Errors
+from quickstats.maths.masking import Selection
 from quickstats.maths.histograms import bin_edge_to_bin_center, bin_center_to_bin_edge
 from quickstats.maths.masking import MaskCondition
 from .artists import inherit_style_colors

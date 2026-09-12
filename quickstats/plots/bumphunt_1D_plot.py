@@ -3,6 +3,7 @@ from typing import Any, Optional, Union
 from quickstats.plots import AbstractPlot
 from quickstats.plots.core import DataFormat, as_instance_of
 from quickstats.concepts import Histogram1D
+from .masked_series import MaskedSeries
 from quickstats.plots.template import centralize_axis
 
 
@@ -368,15 +369,9 @@ class BumpHunt1DPlot(AbstractPlot):
                                    **styles)
         handles['ref'] = ref_handle
 
-        xerr = data_hist.bin_widths / 2. if self.config['xerr'] else None
-        yerr = data_hist.bin_errors if show_error else None
         styles = self.get_target_styles('errorbar', 'data')
-        data_handle = ax.errorbar(x=data_hist.bin_centers,
-                                  y=data_hist.bin_content,
-                                  xerr=xerr,
-                                  yerr=yerr,
-                                  **styles)
-        handles['data'] = data_handle
+        series = MaskedSeries.from_histogram(data_hist, xerr=self.config['xerr'], yerr=show_error)
+        handles['data'] = series.draw(ax, 'errorbar', styles)
 
         if show_bump and (bump_edge is not None):
             handles['bump'] = self._draw_bump_edges(ax, bump_edge, target='bump')

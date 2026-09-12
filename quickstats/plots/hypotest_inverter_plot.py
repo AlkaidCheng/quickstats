@@ -2,7 +2,7 @@ from typing import Optional, Union
 
 import pandas as pd
 
-from quickstats.concepts import HypoTestInverterData
+from quickstats.concepts import HypoTestInverterData, Graph1D
 from quickstats.plots import AbstractPlot
 from quickstats.plots.core import DataFormat
 
@@ -246,22 +246,13 @@ class HypoTestInverterPlot(AbstractPlot):
         data = self.data.observed_pvalues_by_poi()
         df = pd.DataFrame(data).transpose().sort_index()
         mu_values = df.index.values
-        CLs = df['CLs'].values
-        CLb = df['CLb'].values
-        CLsplusb = df['CLsplusb'].values
-        CLsError = df['CLs_error'].values
-        CLbError = df['CLb_error'].values
-        CLsplusbError = df['CLsplusb_error'].values
         handles = {}
-        if draw_CLs:
-            curve_styles = self.get_target_styles('errorbar', 'CLs')
-            handles['CLs'] = ax.errorbar(mu_values, CLs, yerr=CLsError, **curve_styles)
-        if draw_CLb:
-            curve_styles = self.get_target_styles('errorbar', 'CLb')
-            handles['CLb'] = ax.errorbar(mu_values, CLb, yerr=CLbError, **curve_styles)
-        if draw_CLsplusb:
-            curve_styles = self.get_target_styles('errorbar', 'CLsplusb')
-            handles['CLsplusb'] = ax.errorbar(mu_values, CLsplusb, yerr=CLsplusbError, **curve_styles)
+        for name, drawn in (('CLs', draw_CLs), ('CLb', draw_CLb), ('CLsplusb', draw_CLsplusb)):
+            if not drawn:
+                continue
+            curve = Graph1D(mu_values, df[name].values, yerr=df[f'{name}_error'].values)
+            curve_styles = self.get_target_styles('errorbar', name)
+            handles[name] = ax.errorbar(curve.x, curve.y, yerr=curve.yerr, **curve_styles)
         self.update_legend_handles(handles)
 
     def draw(self, nsig:int=2, draw_CLs:bool=True,

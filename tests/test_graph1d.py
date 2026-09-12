@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from quickstats.concepts import Graph1D
-from quickstats.concepts.graph1d import regularize_errors
+from quickstats.concepts.graph1d import regularize_errors, select_errors
 
 
 class TestConstruction:
@@ -122,6 +122,13 @@ class TestMask:
         graph.unmask()
         assert not graph.is_masked() and graph.y == pytest.approx(graph.y_raw)
 
+    def test_fully_masked_means_every_point(self, graph):
+        assert not graph.fully_masked
+        graph.mask([1, 3])
+        assert not graph.fully_masked
+        graph.mask([-1, 5])
+        assert graph.fully_masked
+
     def test_an_empty_mask_still_applies(self, graph):
         graph.mask([100, 200])
         assert graph.is_masked() and not graph.masked.any()
@@ -146,6 +153,42 @@ class TestMask:
 
 
 class TestSelection:
+
+    def test_take_reads_the_points_masked_or_raw(self):
+        graph = Graph1D(np.arange(4.0), [0, 1, 4, 9], xerr=0.5, yerr=([1, 2, 3, 4], [1, 1, 1, 1]))
+        graph.mask([0.5, 1.5])
+        x, y, xerr, yerr = graph.take(slice(0, 3))
+        assert x == pytest.approx([0, 1, 2]) and y == pytest.approx([0, np.nan, 4], nan_ok=True)
+        assert xerr[0] == pytest.approx([0.5] * 3) and np.isnan(yerr[0][1]) and yerr[1][2] == 1
+        _, y, _, yerr = graph.take([1, 3], raw=True)
+        assert y == pytest.approx([1, 9]) and yerr[0] == pytest.approx([2, 4])
+        assert graph.take()[1] == pytest.approx(graph.y, nan_ok=True)
+        assert Graph1D([0, 1], [0, 1]).take()[2:] == (None, None)
+
+    def test_take_returns_independent_arrays(self):
+        graph = Graph1D(np.arange(3.0), [0, 1, 4], yerr=1.0)
+        x, y, _, yerr = graph.take(slice(None), raw=True)
+        x[0] = y[0] = yerr[0][0] = 100.0
+        assert graph.x[0] == 0 and graph.y_raw[0] == 0 and graph.yerr_raw[0][0] == 1
+
+    def test_band_over_a_selection(self):
+        graph = Graph1D(np.arange(4.0), [0, 1, 4, 9], yerr=([1, 2, 3, 4], [1, 1, 1, 1]))
+        graph.mask([0.5, 1.5])
+        low, high = graph.band(slice(1, 3))
+        assert np.isnan(low[0]) and np.isnan(high[0])
+        assert low[1] == pytest.approx(1) and high[1] == pytest.approx(5)
+        low, high = graph.band(slice(1, 3), raw=True)
+        assert low == pytest.approx([-1, 1]) and high == pytest.approx([2, 5])
+        assert Graph1D([0, 1], [3, 4]).band() == (pytest.approx([3, 4]), pytest.approx([3, 4]))
+
+    def test_select_errors_picks_a_pair(self):
+        errors = (np.array([1.0, 2.0, 3.0]), np.array([4.0, 5.0, 6.0]))
+        low, high = select_errors(errors, [0, 2])
+        assert low == pytest.approx([1, 3]) and high == pytest.approx([4, 6])
+        assert select_errors(None, [0]) is None
+        picked = select_errors(errors, slice(0, 2))[0]
+        picked[0] = 100.0
+        assert errors[0][0] == 1.0
 
     def test_select_keeps_errors_and_mask(self):
         graph = Graph1D(np.arange(4.0), [0, 1, 4, 9], xerr=0.5, yerr=([1, 2, 3, 4], [1, 1, 1, 1]))

@@ -9,13 +9,32 @@ from quickstats.core.typing import ArrayLike
 from quickstats.maths.interpolation import InterpolationMethod, Interpolator, interpolate_1d
 from quickstats.maths.masking import MaskCondition, get_mask
 
-__all__ = ["Graph1D", "ErrorInput", "Errors", "regularize_errors"]
+__all__ = ["Graph1D", "ErrorInput", "Errors", "Points", "regularize_errors", "select_errors"]
 
 #: Errors as given: none, one symmetric error for every point, an array of
 #: symmetric errors, a ``(low, high)`` pair of arrays, or a ``2 x n`` array.
 ErrorInput: TypeAlias = float | ArrayLike | tuple[ArrayLike, ArrayLike] | None
 #: Errors as kept: a ``(low, high)`` pair of arrays, or none.
 Errors: TypeAlias = tuple[np.ndarray, np.ndarray] | None
+#: A selection of the points: the parameters, the values and the errors on each.
+Points: TypeAlias = tuple[np.ndarray, np.ndarray, Errors, Errors]
+#: An index or boolean selection of the points.
+Selection: TypeAlias = slice | ArrayLike
+
+
+def select_errors(errors: Errors, selection: Selection) -> Errors:
+    """Return the entries of a ``(low, high)`` error pair picked by an index
+    or boolean selection, as new arrays; None for no errors."""
+    if errors is None:
+        return None
+    return _pick(errors[0], selection), _pick(errors[1], selection)
+
+
+def _pick(values: np.ndarray, selection: Selection) -> np.ndarray:
+    """The entries of `values` picked by a selection, as an array that does
+    not share memory with `values`."""
+    picked = values[selection]
+    return picked.copy() if isinstance(selection, slice) else picked
 
 
 def regularize_errors(
@@ -279,8 +298,48 @@ class Graph1D:
     def y_bounds(self) -> tuple[np.ndarray, np.ndarray]:
         """The ``(y - low, y + high)`` band of the values, the masked points
         reading as `masked_fill`; `y` twice without errors."""
-        low, high = self._bounds(self._y, self._yerr)
-        return self._blind(low), self._blind(high)
+        return self.band()
+
+    def take(self, selection: Selection = slice(None), *, raw: bool = False) -> Points:
+        """Return ``(x, y, xerr, yerr)`` over a selection of the points.
+
+        Parameters
+        ----------
+        selection : slice or array-like, default all
+            An index or boolean selection of the points.
+        raw : bool, default False
+            Read the values and errors as given; otherwise the masked
+            points read as `masked_fill`, as `y` and `yerr` do.
+
+        Returns
+        -------
+        Points
+            New arrays; the errors as ``(low, high)`` pairs, or None.
+        """
+        x = _pick(self._x, selection)
+        y = _pick(self._y, selection)
+        xerr = select_errors(self._xerr, selection)
+        yerr = select_errors(self._yerr, selection)
+        if not raw and self._masked is not None:
+            masked = self._masked[selection]
+            y[masked] = self.masked_fill
+            if yerr is not None:
+                yerr[0][masked] = self.masked_fill
+                yerr[1][masked] = self.masked_fill
+        return x, y, xerr, yerr
+
+    def band(self, selection: Selection = slice(None), *, raw: bool = False
+             ) -> tuple[np.ndarray, np.ndarray]:
+        """Return the ``(y - low, y + high)`` band of the values over a
+        selection of the points, the values twice without errors. The
+        masked points read as `masked_fill` on both sides unless `raw`."""
+        _, y, _, yerr = self.take(selection, raw=True)
+        low, high = self._bounds(y, yerr)
+        if not raw and self._masked is not None:
+            masked = self._masked[selection]
+            low[masked] = self.masked_fill
+            high[masked] = self.masked_fill
+        return low, high
 
     # ------------------------------------------------------------------ mask
 
@@ -319,6 +378,11 @@ class Graph1D:
             return np.ones(self._x.shape, dtype=bool)
         return ~self._masked
 
+    @property
+    def fully_masked(self) -> bool:
+        """Whether every point is masked; False without a mask."""
+        return self._masked is not None and bool(self._masked.all())
+
     def runs(self, masked: bool = False) -> list[slice]:
         """Return the slices of the contiguous runs of visible points, or of
         masked points with `masked`, in order of `x`."""
@@ -330,7 +394,7 @@ class Graph1D:
 
     # ------------------------------------------------------------- selection
 
-    def select(self, selection: slice | ArrayLike) -> Graph1D:
+    def select(self, selection: Selection) -> Graph1D:
         """Return the points picked by an index or boolean selection as a new
         graph, with their errors, their mask and the masked fill. The points
         keep their order, so the selection needs no sorting or checking."""
@@ -354,7 +418,7 @@ class Graph1D:
             self.masked_fill,
         )
 
-    def __getitem__(self, selection: slice | ArrayLike) -> Graph1D:
+    def __getitem__(self, selection: Selection) -> Graph1D:
         return self.select(selection)
 
     # --------------------------------------------------------- interpolation

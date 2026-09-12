@@ -348,6 +348,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- enhanced_dataclass runs the field validation once per instance, after the whole __post_init__ chain, so a subclass hook can normalize its fields after super().__post_init__(). (!686)
+- super() works in the methods of a slots=True enhanced_dataclass. (!686)
 - A statistic line on a General1DPlot dataset that carries an error decoration no longer fails on the paired legend handle. (!677)
 - PdfDistributionPlot no longer warns about an unresolved label placeholder when drawing a masked dataset. (!662)
 - Histogram1D division propagates the ratio error with the square of the denominator, not its fourth power; the error bars of every ratio comparison panel were too small by the square of the reference content. (!660)

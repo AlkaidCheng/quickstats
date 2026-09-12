@@ -12,7 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - MaskedSeries.from_histogram keeps a masked histogram's mask and masked content, and a mask condition overrides them with a warning. (!670)
 - inherit_style_colors in plots.artists fills the colors a styles dict does not name from another styles dict for the same artist. (!669)
 - Graph1D.take and Graph1D.band return the points and the error band over a selection, the mask respected or not, and Graph1D.fully_masked tells whether every point is masked. (!668)
-- select_errors in quickstats.concepts.graph1d picks the entries of a (low, high) error pair. (!668)
+- regularize_errors and select_errors in quickstats.maths.errors bring an error input to a (low, high) pair and pick its entries. (!668, !672)
+- get_runs and select_entries in quickstats.maths.masking give the contiguous runs of a boolean mask and an independent selection of an array. (!672)
 - inherit_artist_colors in plots.template fills the colors a styles dict does not name from a drawn artist. (!667)
 - Graph1D in quickstats.concepts holds a function sampled at points with optional errors, sorted and validated, with masking, selection and interpolation. (!666)
 - interpolate_1d in quickstats.maths.interpolation evaluates sampled points at new parameters by an InterpolationMethod (linear, nearest, previous, next, cubic) or a callable. (!666)
@@ -99,6 +100,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Histogram1D refuses negative bin errors and keeps its bin errors as float arrays. (!672)
 - HistogramPlot draws its masked error bars and error bands through MaskedSeries: a masked errorbar histogram draws as the unmasked one would, its line cut at the bin edges around the masked bins and its masked points drawn in the masked styles or left out. (!671)
 - A fill error band on a histogram without errors warns and draws nothing instead of a colorless band. (!671)
 - A PdfDistributionPlot mask leaving no masked run adds no masked legend entry, and a blinded run of its curve meets the sideband curve at the bin edges. (!670)

@@ -18,7 +18,7 @@ from matplotlib.container import BarContainer, ErrorbarContainer
 
 from quickstats.concepts import Histogram1D
 from quickstats.maths.histograms import HistComparisonMode
-from quickstats.plots import PdfDistributionPlot
+from quickstats.plots import PdfDistributionPlot, ComparisonOptions, ComparisonComponent
 from quickstats.plots.core import ErrorDisplayFormat
 from quickstats.plots.pdf_distribution_plot import PdfPlotType
 from tests.helpers import legend_texts
@@ -852,12 +852,12 @@ class TestComparisonComponentOptions:
          {'fills': 0, 'linewidth': 4}),
         (_TARGET_FILL, {'error_styles': {'color': 'gray'}},
          {'fills': 1, 'facecolor': ('gray', 0.35)}),
-        (None, {'error_format': None},
+        (None, {'show_error': False},
          {'fills': 0, 'caplines': 0, 'linewidth': 0}),
         (('B', {'display_format': None}), {},
          {'fills': 0, 'caplines': 0, 'linewidth': 0}),
     ], ids=['target-drives', 'reference-ignored', 'component-format-override',
-            'component-styles-merge', 'component-format-none', 'target-format-none'])
+            'component-styles-merge', 'component-no-errors', 'target-format-none'])
     def test_the_component_error_options(self, error_options, component, expected):
         """The comparison takes its error decoration from the target's options,
         overridden by the component's own."""
@@ -879,3 +879,60 @@ class TestComparisonComponentOptions:
             facecolor = fills[0].get_facecolor()[0]
             assert np.allclose(facecolor[:3], to_rgb(color))
             assert facecolor[3] == pytest.approx(alpha)
+
+
+class TestComparisonOptionsObject:
+    """The panel is read through ComparisonOptions: the object draws what
+    the dict draws, and a malformed panel is refused before drawing."""
+
+    def teardown_method(self):
+        plt.close('all')
+
+    @staticmethod
+    def _plot():
+        x = np.linspace(0, 10, 21)
+        return PdfDistributionPlot(
+            {'A': {'x': x, 'y': np.exp(-x / 3) * 100, 'yerr': np.sqrt(np.exp(-x / 3) * 100)},
+             'B': {'x': x, 'y': np.exp(-x / 5) * 80, 'yerr': np.sqrt(np.exp(-x / 5) * 80)}})
+
+    def test_the_options_object_draws_the_dict_panel(self):
+        as_dict = {'components': {'reference': 'A', 'target': 'B', 'mode': 'difference'},
+                   'ylabel': 'B - A'}
+        _, from_dict = self._plot().draw(comparison_options=as_dict)
+        _, from_object = self._plot().draw(comparison_options=ComparisonOptions(
+            components=[ComparisonComponent(reference='A', target='B',
+                                            mode=HistComparisonMode.DIFFERENCE)],
+            ylabel='B - A'))
+        assert from_object.get_ylabel() == from_dict.get_ylabel() == 'B - A'
+        assert [np.asarray(line.get_ydata()).tolist() for line in from_object.lines] == \
+               [np.asarray(line.get_ydata()).tolist() for line in from_dict.lines]
+
+    def test_an_unknown_key_is_refused_before_drawing(self):
+        plot = self._plot()
+        with pytest.raises(ValueError, match=r"unknown comparison option\(s\) \['xlim'\]"):
+            plot.draw(comparison_options={'components': {'reference': 'A', 'target': 'B'},
+                                          'xlim': (0, 2)})
+        assert plt.get_fignums() == []
+
+    def test_a_histogram_component_is_refused(self):
+        with pytest.raises(ValueError, match="plot_format must be 'errorbar', got 'hist'"):
+            self._plot().draw(comparison_options={
+                'components': {'reference': 'A', 'target': 'B'}, 'plot_format': 'hist'})
+
+    def test_the_panel_range_and_padding(self):
+        _, centred = self._plot().draw(comparison_options=[{'reference': 'A', 'target': 'B'}])
+        _, padded = self._plot().draw(comparison_options={
+            'components': [{'reference': 'A', 'target': 'B'}], 'ypad': 0.5})
+        _, fixed = self._plot().draw(comparison_options={
+            'components': [{'reference': 'A', 'target': 'B'}], 'ylim': (0.5, 1.5)})
+        assert fixed.get_ylim() == (0.5, 1.5)
+        low, high = centred.get_ylim()
+        padded_low, padded_high = padded.get_ylim()
+        assert padded_low < low < 1 < high < padded_high
+
+    def test_the_panel_error_format_is_the_component_default(self):
+        plot = self._plot()
+        plot.set_error_options('B', display_format='errorbar')
+        _, ax_ratio = plot.draw(comparison_options={
+            'components': [{'reference': 'A', 'target': 'B'}], 'error_format': 'fill'})
+        assert len([c for c in ax_ratio.collections if isinstance(c, PolyCollection)]) == 1

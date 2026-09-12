@@ -38,12 +38,16 @@ class StatPlotConfig:
 
     Attributes
     ----------
+    MEASURED_AXIS : StatAxis
+        The axis the measures are computed along unless the
+        ``measured_axis`` argument sets one, ``StatAxis.Y``; a subclass
+        declares its own.
     measured_axis : StatAxis
         The axis the measures are computed along; a plot passes
         :meth:`set_data` the data drawn along that axis.
     """
 
-    measured_axis: StatAxis = StatAxis.Y
+    MEASURED_AXIS: StatAxis = StatAxis.Y
 
     @property
     def stat_measures(self) -> list[StatMeasure]:
@@ -61,7 +65,9 @@ class StatPlotConfig:
         axis_method: str,
         options: dict[str, Any],
         handle_options: Optional[dict[str, Callable]] = None,
-        handle_return_method: Optional[Callable] = None
+        handle_return_method: Optional[Callable] = None,
+        *,
+        measured_axis: Optional[Union[StatAxis, str]] = None,
     ) -> None:
         """
         Initialize statistical plot configuration.
@@ -78,6 +84,12 @@ class StatPlotConfig:
             Options derived from handle properties
         handle_return_method : Optional[Callable], default None
             Method to process the returned handle
+        measured_axis : Optional[Union[StatAxis, str]], default None
+            The axis the measures are computed along, as a
+            :class:`StatAxis` or its name (``'x'`` or ``'y'``); None
+            takes :attr:`MEASURED_AXIS`. A measure drawn along the
+            vertical axis, such as an ``axvline`` at the mean, takes
+            ``'x'`` so that the mean is that of the x values.
         """
         self.stat_measures = stat_measures
         self.axis_method = axis_method
@@ -85,6 +97,7 @@ class StatPlotConfig:
         self.handle_options = handle_options or self.get_default_handle_options()
         self.quantities: dict[str, float] = {}
         self.handle_return_method = handle_return_method
+        self.measured_axis = StatAxis.parse(measured_axis or self.MEASURED_AXIS)
 
     def set_data(self, data: NDArray[T]) -> None:
         """
@@ -169,7 +182,7 @@ class AverageLineV(HandleMatchConfig):
     """Vertical average line configuration, drawn at the mean of the x
     values."""
 
-    measured_axis: StatAxis = StatAxis.X
+    MEASURED_AXIS: StatAxis = StatAxis.X
 
     def __init__(self, **styles: Any) -> None:
         super().__init__(
@@ -197,7 +210,7 @@ class StdBandV(HandleMatchConfig):
     """Vertical standard deviation band configuration, spanning the x
     values' mean plus and minus one standard deviation."""
 
-    measured_axis: StatAxis = StatAxis.X
+    MEASURED_AXIS: StatAxis = StatAxis.X
 
     def __init__(self, **styles: Any) -> None:
         super().__init__(

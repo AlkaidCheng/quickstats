@@ -104,6 +104,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- PdfDistributionPlot.draw_single_data resolves a dataset's styles, plot options, error options and labels from its name and registers its legend entries, and the masked part of a blinded dataset is the legend entry '<name>.masked'. (!681)
 - PdfDistributionPlot draws the points and the error decoration of an error-bar dataset through MaskedSeries, so the error band of a blinded dataset stops at the blind window instead of bridging it. (!680)
 - get_artist_colors returns no colors for a container without members instead of raising, and resolve_artist_color refuses a value that is not an artist instead of reading it as no color. (!679)
 - PdfDistributionPlot holds each dataset as a Graph1D, validated when loaded, and its comparison panel leaves out a bin whose error is not finite. (!678)
@@ -279,6 +280,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- The colors attribute of PdfDistributionPlot, replaced by get_drawn_color, which reads a dataset's drawn color off its legend handle. (!681)
 - The dedicated x grid (xerr) of ErrorBand and AbstractPlot.add_errorband, which had no caller. (!675)
 - select_binned_data from quickstats.maths.histograms and quickstats.maths.statistics, unused; Graph1D.take selects points with their errors. (!673)
 - get_histogram_mask and HistoMaskType from quickstats.maths.histograms and quickstats.maths.statistics, replaced by get_mask and MaskCondition in quickstats.maths.masking. (!666)

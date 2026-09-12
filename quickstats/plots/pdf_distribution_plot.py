@@ -617,7 +617,8 @@ class PdfDistributionPlot(AbstractPlot):
         plot_type = PdfPlotType.parse(plot_type)
         datasets = self.resolve_datasets(datasets)
         if comparison_options is not None:
-            comparison_options = ComparisonOptions.parse(comparison_options)
+            comparison_options = ComparisonOptions.parse(
+                comparison_options, defaults={'mode': 'ratio', 'plot_format': 'errorbar'})
             ax, ax_ratio = self.draw_frame(frametype='ratio', logx=logx, logy=logy)
         else:
             ax = self.draw_frame(frametype='single', logx=logx, logy=logy)
@@ -646,11 +647,12 @@ class PdfDistributionPlot(AbstractPlot):
         if comparison_options is not None:
             for component in comparison_options.components:
                 target = component.target
-                plot_format = comparison_options.resolve(component, 'plot_format', PlotFormat.ERRORBAR)
+                plot_format = comparison_options.resolve(component, 'plot_format')
                 if plot_format != PlotFormat.ERRORBAR:
                     raise ValueError(
                         f"a comparison component of {type(self).__name__} is drawn as "
                         f"error bars: plot_format must be 'errorbar', got {plot_format.name.lower()!r}")
+                error_format = comparison_options.resolve(component, 'error_format')
                 # the component's own options go over the target's; the
                 # points inherit the target's drawn color unless given one
                 plot_options = dict(component.styles or {})
@@ -669,11 +671,11 @@ class PdfDistributionPlot(AbstractPlot):
                                      name=target,
                                      xlabel=ax.get_xlabel(),
                                      ylabel=comparison_options.ylabel,
-                                     mode=comparison_options.resolve(component, 'mode', 'ratio'),
+                                     mode=comparison_options.resolve(component, 'mode'),
                                      plot_options=plot_options,
                                      show_error=comparison_show_error,
                                      xerr=reference_data.xerr,
-                                     error_format=comparison_options.resolve(component, 'error_format', NOTSET),
+                                     error_format=NOTSET if error_format is None else error_format,
                                      error_styles=component.error_styles,
                                      ypad=comparison_options.ypad)
             if comparison_options.ylim is not None:

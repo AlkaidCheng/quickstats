@@ -192,11 +192,9 @@ class TestBinnedComparison:
             {'obs': hist, 'fit': hist},
             analytic_model=analytic_model,
         )
-        options = plot.resolve_comparison_options({
-            'components': {'reference': 'fit', 'target': 'obs'},
-        })
-        assert options['components'][0]['plot_format'] == plot_format
-        assert options['components'][0]['error_format'] == error_format
+        defaults = plot.get_comparison_defaults()
+        assert defaults['plot_format'] == plot_format
+        assert defaults['error_format'] == error_format
 
     def test_comparison_kind_entry_overrides_the_mode_default(self, hist):
         plot = DataModelingPlot(
@@ -206,14 +204,9 @@ class TestBinnedComparison:
                 'error_format': 'errorbar',
             }},
         )
-        options = plot.resolve_comparison_options({
-            'components': {'reference': 'fit', 'target': 'obs'},
-        })
-        assert options['components'][0]['plot_format'] == PlotFormat.ERRORBAR
-        assert (
-            options['components'][0]['error_format']
-            == ErrorDisplayFormat.ERRORBAR
-        )
+        defaults = plot.get_comparison_defaults()
+        assert defaults['plot_format'] == PlotFormat.ERRORBAR
+        assert defaults['error_format'] == ErrorDisplayFormat.ERRORBAR
 
 
 class TestCtorSurface:

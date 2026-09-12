@@ -5,13 +5,15 @@ matplotlib.use('Agg')
 
 import numpy as np
 import pytest
+import matplotlib.pyplot as plt
 
 from matplotlib.collections import PolyCollection
 from matplotlib.colors import to_hex
 
 from quickstats.concepts import Histogram1D, StackedHistogram
-from quickstats.maths.histograms import histogram2d
-from quickstats.plots import HistogramPlot
+from quickstats.maths.histograms import HistComparisonMode, histogram2d
+from quickstats.plots import HistogramPlot, ComparisonComponent, ComparisonOptions
+from quickstats.plots.core import ErrorDisplayFormat, PlotFormat
 from tests.helpers import legend_texts, visible_patch_colors
 
 
@@ -393,6 +395,61 @@ class TestComparisonInheritColor:
         colors = self._visible_patch_colors(ax_ratio)
         assert to_hex('red') not in colors
         assert to_hex('gray') in colors
+
+
+class TestComparisonOptionsObject:
+    """The panel is read through ComparisonOptions: the object draws what
+    the dict draws, the class defaults fill what the panel left unset,
+    and a malformed panel is refused before drawing."""
+
+    def teardown_method(self):
+        plt.close('all')
+
+    @staticmethod
+    def _plot(**kwargs):
+        return HistogramPlot({'A': _hist(np.full(10, 10.0)), 'B': _hist(np.full(10, 12.0))}, **kwargs)
+
+    def test_the_options_object_draws_the_dict_panel(self):
+        as_dict = {'components': [{'reference': 'A', 'target': 'B'}],
+                   'mode': 'difference', 'ylabel': 'B - A', 'ylim': (-3, 3)}
+        _, from_dict = self._plot().draw(comparison_options=as_dict)
+        _, from_object = self._plot().draw(comparison_options=ComparisonOptions(
+            components=[ComparisonComponent(reference='A', target='B')],
+            mode='difference', ylabel='B - A', ylim=(-3, 3)))
+        assert from_object.get_ylabel() == from_dict.get_ylabel() == 'B - A'
+        assert from_object.get_ylim() == from_dict.get_ylim() == (-3, 3)
+        assert [np.asarray(line.get_ydata()).tolist() for line in from_object.lines] == \
+               [np.asarray(line.get_ydata()).tolist() for line in from_dict.lines]
+
+    def test_the_class_defaults_fill_the_panel(self):
+        plot = self._plot(config={'comparison_mode': 'difference'},
+                          config_map={'comparison': {'plot_format': 'hist', 'error_format': 'fill'}})
+        options = ComparisonOptions.parse({
+            'components': [{'reference': 'A', 'target': 'B'},
+                           {'reference': 'A', 'target': 'B', 'mode': 'ratio', 'error_format': 'shade'}],
+            'plot_format': 'errorbar'})
+        resolved = ComparisonOptions.parse(options, defaults=plot.get_comparison_defaults())
+        assert resolved is options
+        assert (resolved.mode, resolved.plot_format, resolved.error_format) == \
+               (HistComparisonMode.DIFFERENCE, PlotFormat.ERRORBAR, ErrorDisplayFormat.FILL)
+        first, second = resolved.components
+        assert [resolved.resolve(first, option) for option in ('mode', 'plot_format', 'error_format')] == \
+               [HistComparisonMode.DIFFERENCE, PlotFormat.ERRORBAR, ErrorDisplayFormat.FILL]
+        assert [resolved.resolve(second, option) for option in ('mode', 'plot_format', 'error_format')] == \
+               [HistComparisonMode.RATIO, PlotFormat.ERRORBAR, ErrorDisplayFormat.SHADE]
+
+    def test_a_component_without_errors(self):
+        component = {'reference': 'A', 'target': 'B', 'plot_format': 'errorbar', 'error_format': 'errorbar'}
+        _, with_errors = self._plot().draw(comparison_options=[component])
+        _, without = self._plot().draw(comparison_options=[dict(component, show_error=False)])
+        assert len(with_errors.collections) > len(without.collections)
+
+    def test_an_unknown_key_is_refused_before_drawing(self):
+        plot = self._plot()
+        plt.close('all')
+        with pytest.raises(ValueError, match=r"unknown comparison component option\(s\) \['style'\]"):
+            plot.draw(comparison_options=[{'reference': 'A', 'target': 'B', 'style': {}}])
+        assert plt.get_fignums() == []
 
 
 def test_histogram2d_divides_by_bin_area():

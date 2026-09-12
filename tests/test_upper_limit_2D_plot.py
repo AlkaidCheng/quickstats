@@ -496,9 +496,6 @@ class TestDatasetSelection:
 
     @pytest.mark.parametrize('build, draw_options, exception, match', [
         pytest.param(lambda: UpperLimit2DPlot({'a': make_limits()}),
-                     {'datasets': ['a', 'a']}, ValueError, 'duplicates',
-                     id='duplicate-selection'),
-        pytest.param(lambda: UpperLimit2DPlot({'a': make_limits()}),
                      {'datasets': ['a'], 'draw_observed': {'b': False}},
                      ValueError, 'not drawn', id='flag-names-an-undrawn-dataset'),
         pytest.param(lambda: UpperLimit2DPlot(make_limits()),

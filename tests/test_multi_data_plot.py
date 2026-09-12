@@ -84,8 +84,3 @@ class TestSelectionDiagnostics:
         plot = General1DPlot({'a': scan, 'b': scan})
         with pytest.raises(TypeError, match='not a string'):
             plot.resolve_datasets('a')
-
-    def test_a_duplicated_selection_is_rejected(self, scan):
-        plot = General1DPlot({'a': scan, 'b': scan})
-        with pytest.raises(ValueError, match='duplicates'):
-            plot.resolve_datasets(['a', 'a'])

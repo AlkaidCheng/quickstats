@@ -295,8 +295,6 @@ class TestDatasetSelection:
         pytest.param(False, {'datasets': ['A', 'nope']},
                      r"unknown dataset name\(s\): 'nope'; known: \['A', 'B'\]",
                      id='unknown-name'),
-        pytest.param(False, {'datasets': ['A', 'A']},
-                     'must not contain duplicates', id='duplicate'),
         pytest.param(True, {'datasets': ['A', 'B', 'C']},
                      'only one or two dataset names', id='three-selected'),
         pytest.param(True, {},

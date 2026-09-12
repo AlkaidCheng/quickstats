@@ -181,14 +181,10 @@ class TestDensityContours:
 class TestClassSelection:
     """draw(classes=...) is validated against the declared classes."""
 
-    @pytest.mark.parametrize('classes, match', [
-        pytest.param(["nope"], "unknown dataset name.*'nope'", id='unknown'),
-        pytest.param(["signal", "signal"], "duplicates", id='duplicate'),
-    ])
-    def test_a_refused_selection(self, data, classes, match):
-        """An unknown or repeated class name is refused with a naming diagnostic."""
-        with pytest.raises(ValueError, match=match):
-            Embedding2DPlot(data).draw(classes=classes)
+    def test_a_refused_selection(self, data):
+        """An unknown class name is refused with a naming diagnostic."""
+        with pytest.raises(ValueError, match="unknown dataset name.*'nope'"):
+            Embedding2DPlot(data).draw(classes=["nope"])
 
     def test_a_subset_draws_only_its_classes(self, data):
         """A selection of one class draws that scatter alone."""

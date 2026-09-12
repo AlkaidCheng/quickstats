@@ -88,14 +88,14 @@ class TestPdfDistributionPlot:
         plot = _make(*build(x))
         plot.draw(plot_type='hist')
         if colorless:
-            assert plot.colors['A'] is None
+            assert plot.get_drawn_color('A') is None
 
     def test_hist_color_is_visible_facecolor(self, gauss):
         # regression: bars' color is the facecolor; get_edgecolor() was transparent
         x, y = gauss
         plot = _make(x, y)
         plot.draw(plot_type='hist')
-        color = plot.colors['A']
+        color = plot.get_drawn_color('A')
         assert color is not None and color[3] > 0  # opaque
 
     # ------------------------------------------------------------------ blind
@@ -117,7 +117,7 @@ class TestPdfDistributionPlot:
         assert to_rgb(blind[0].get_facecolor()) == to_rgb(sideband[0].get_facecolor())
         assert blind[0].get_alpha() == PdfDistributionPlot.STYLES['masked.bar']['alpha']
         assert legend_texts(ax) == ['A', 'A (masked)']
-        assert plot.colors['A'] == sideband[0].get_facecolor()
+        assert plot.get_drawn_color('A') == sideband[0].get_facecolor()
 
     def test_the_blind_hist_entry_matches_the_line_path(self, gauss):
         """The blind entry of a hist draw is named and ordered as the line
@@ -129,7 +129,7 @@ class TestPdfDistributionPlot:
             ax = plot.draw(plot_type=plot_type, mask_condition=[4, 6], show_error=False)
             drawn[plot_type] = (legend_texts(ax), list(plot.legend_order))
         assert drawn['hist'] == drawn['errorbar'] == (['A', 'A_masked'],
-                                                      ['A', 'A_masked'])
+                                                      ['A', 'A.masked'])
 
     @pytest.mark.parametrize('error, blind_range, handle_shape, blind_entry', [
         (False, [4, 6], 'pair', True),
@@ -155,7 +155,7 @@ class TestPdfDistributionPlot:
                 assert isinstance(handle, Line2D)
         plot = _make(x, y, error_format=error_format, **err)
         plot.draw(mask_condition=blind_range, plot_type='errorbar', show_error=error)
-        assert ('A_masked' in plot.legend_order) is blind_entry
+        assert ('A.masked' in plot.legend_order) is blind_entry
 
     @pytest.mark.parametrize('plot_type', ['errorbar', 'hist'])
     @pytest.mark.parametrize('blind_range', [[-1, 11], [100, 200], [-1, 5], [5, 100]])
@@ -165,7 +165,7 @@ class TestPdfDistributionPlot:
         plot = _make(x, y)
         plot.draw(mask_condition=blind_range, plot_type=plot_type, show_error=False)
         # the drawn region carries the color even when the other one is empty
-        assert plot.colors['A'] is not None
+        assert plot.get_drawn_color('A') is not None
 
     def test_a_mask_leaving_nothing_masked_adds_no_masked_entry(self, gauss):
         """A mask that leaves every point visible draws as the plain draw:
@@ -288,7 +288,7 @@ class TestPdfDistributionPlot:
         ax = plot.draw()
         if band:
             assert len(ax.collections) >= 1
-        assert 'A_masked' not in plot.legend_order
+        assert 'A.masked' not in plot.legend_order
 
     # ------------------------------------------------------ color extraction
 
@@ -300,14 +300,14 @@ class TestPdfDistributionPlot:
         x, y = gauss
         plot = _make(x, y, **err)
         plot.draw(**kw)
-        assert is_color_like(plot.colors['A'])
+        assert is_color_like(plot.get_drawn_color('A'))
 
     @pytest.mark.parametrize('fmt', ['errorbar', 'fill'])
     def test_color_recorded_with_error(self, gauss, fmt):
         x, y = gauss
         plot = _make(x, y, error_format=fmt, yerr=0.1 * np.ones_like(x))
         plot.draw()
-        assert is_color_like(plot.colors['A'])
+        assert is_color_like(plot.get_drawn_color('A'))
 
     # -------------------------------------------------------------- two data
 
@@ -316,7 +316,7 @@ class TestPdfDistributionPlot:
         data = {'A': {'x': x, 'y': y}, 'B': {'x': x, 'y': 0.5 * y + 0.2}}
         plot = PdfDistributionPlot(data)
         plot.draw(plot_type='errorbar', show_error=False)
-        assert plot.colors['A'] != plot.colors['B']
+        assert plot.get_drawn_color('A') != plot.get_drawn_color('B')
 
 
 class TestModernizationFixes:
@@ -337,7 +337,7 @@ class TestModernizationFixes:
         x, y, e = self._gauss()
         plot = PdfDistributionPlot(_data(x, y, yerr=e))
         fig, ax = plt.subplots()
-        handle = plot.draw_single_data(ax, _data(x, y, yerr=e)['A'], label='A')
+        handle = plot.draw_single_data(ax, _data(x, y, yerr=e)['A'], 'A')
         assert isinstance(handle, ErrorbarContainer)
         assert [type(c) for c in ax.containers] == [ErrorbarContainer]
         plt.close(fig)

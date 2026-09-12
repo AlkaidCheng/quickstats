@@ -274,12 +274,11 @@ class TH1(TObject):
     def rebin(self, bins:Union[int, np.ndarray]=None):
         if isinstance(bins, int):
             bins = np.linspace(self.bin_low_edge[0], self.bin_low_edge[-1], bins + 1)
+        ROOT = cached_import("ROOT")
         h = self.to_ROOT('temp', 'temp')
         h_new = h.Rebin(bins.shape[0] - 1, 'temp_2', bins)
+        ROOT.SetOwnership(h_new, True)
         self.init(h_new)
-        # free memory
-        h.Delete()
-        h_new.Delete()
 
     def GetMean(self):
         return get_hist_mean(x=self.bin_center, y=self.bin_content)

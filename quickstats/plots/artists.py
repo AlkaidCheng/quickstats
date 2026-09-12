@@ -1,6 +1,5 @@
 from typing import Optional, Union, Any, ClassVar
 
-import numpy as np
 from matplotlib.patches import Ellipse as Ellipse_mpl
 
 from quickstats import ScopeMap
@@ -8,6 +7,7 @@ from quickstats.core import mappings as mp
 from quickstats.core.decorators import enhanced_dataclass
 from quickstats.core.registries import get_registry, create_registry_metaclass
 from quickstats.core.typing import ArrayLike, Real
+from quickstats.concepts import Graph1D
 from .core import StylesType
 from .template import (
     PlottingError,
@@ -487,21 +487,14 @@ class Ellipse(SingleArtist):
 
 @enhanced_dataclass(kw_only=True)
 class ErrorBand(MixedArtist):
-
+    """A curve with a shaded band over its y errors."""
     # a composite line + fill band with no single matplotlib counterpart; the
     # color resolves per sub-part through each sub-artist's registered color
     # keys: the line's 'color' and the band's 'facecolor'
     __registry_key__ = 'error_band'
-
-    x: ArrayLike
-    y: ArrayLike
-    yerrlo: Optional[ArrayLike] = None
-    yerrhi: Optional[ArrayLike] = None
-    xerr: Optional[ArrayLike] = None
-    # False: yerrlo/yerrhi are absolute band-edge positions (the default);
-    # True: they are offsets below/above y, drawn as [y - yerrlo, y + yerrhi]
-    offset_error: bool = False
-    # when drawn without an error band, the line takes the band's fill color
+    #: The curve; its y errors, when it has them, bound the band.
+    graph: Graph1D
+    # when drawn without a band, the line takes the band's fill color
     # (resolved at draw time from the same styles) instead of the plot color
     line_takes_fill_color: bool = False
 
@@ -515,48 +508,53 @@ class ErrorBand(MixedArtist):
     ):
         plot_styles = self.resolve_styles(style_map, keys='plot', domain=domain, label=label, color=color)
         fill_styles = self.resolve_styles(style_map, keys='fill_between', domain=domain, label=label, color=color)
-        no_band = (self.yerrlo is None) and (self.yerrhi is None)
+        no_band = not self.graph.has_yerr
         if no_band and self.line_takes_fill_color:
             # the band colors its facecolor (its registered color key); fall
             # back to a styles-supplied 'color' for the fill face
             fill_color = fill_styles.get('facecolor') or fill_styles.get('color')
             if fill_color is not None:
                 plot_styles['color'] = fill_color
-        handle_plot = ax.plot(
-            self.x,
-            self.y,
-            **plot_styles
-        )[0]
-
+        x = self.graph.x
+        handle_plot = ax.plot(x, self.graph.y, **plot_styles)[0]
         if no_band:
             return handle_plot
-        if self.offset_error:
-            # offsets are taken from the line's y, so the band cannot sit on
-            # its own x grid
-            if self.xerr is not None:
-                raise ValueError(
-                    'offset errors are relative to the line, so the band '
-                    'cannot take a dedicated x grid (xerr)'
-                )
-            y = np.asarray(self.y, dtype=float)
-            ylo = y - (0. if self.yerrlo is None else np.asarray(self.yerrlo, dtype=float))
-            yhi = y + (0. if self.yerrhi is None else np.asarray(self.yerrhi, dtype=float))
-        else:
-            ylo, yhi = self.yerrlo, self.yerrhi
-        # the band's x-grid: self.xerr when supplied, else the line's x. A plain
-        # `self.xerr or self.x` evaluates the truth value of an array when xerr
-        # is given (its only sensible type), raising ValueError.
-        xerr = self.x if self.xerr is None else self.xerr
-        handle_fill = ax.fill_between(
-            xerr,
-            ylo,
-            yhi,
-            **fill_styles
-        )
+        low, high = self.graph.y_bounds
+        handle_fill = ax.fill_between(x, low, high, **fill_styles)
         # the line handle goes last so it draws on top of the band in the
         # legend swatch (the band is otherwise opaque and hides the line)
-        handle = (handle_fill, handle_plot)
-        return handle
+        return (handle_fill, handle_plot)
+
+
+@enhanced_dataclass(kw_only=True)
+class VerticalBand(MixedArtist):
+    """A vertical line at `x` from `ymin` to `ymax`, in data coordinates,
+    with an optional band from `xlow` to `xhigh` over the same height."""
+    __registry_key__ = 'vertical_band'
+    x: Real
+    ymin: Real
+    ymax: Real
+    xlow: Optional[Real] = None
+    xhigh: Optional[Real] = None
+
+    def draw(
+        self,
+        ax,
+        style_map: Optional[ScopeMap[StylesType]] = None,
+        domain: Optional[str] = None,
+        label: Optional[str] = None,
+        color: Optional[str] = None
+    ):
+        plot_styles = self.resolve_styles(style_map, keys='plot', domain=domain, label=label, color=color)
+        handle_plot = ax.plot([self.x, self.x], [self.ymin, self.ymax], **plot_styles)[0]
+        if self.xlow is None and self.xhigh is None:
+            return handle_plot
+        if self.xlow is None or self.xhigh is None:
+            raise ValueError('xlow and xhigh must be given together')
+        fill_styles = self.resolve_styles(style_map, keys='fill_between', domain=domain, label=label, color=color)
+        handle_fill = ax.fill_betweenx([self.ymin, self.ymax], self.xlow, self.xhigh, **fill_styles)
+        return (handle_fill, handle_plot)
+
 
 @enhanced_dataclass(kw_only=True)
 class Annotation(SingleArtist):

@@ -259,26 +259,22 @@ class General1DPlot(MultiDataPlot):
         # reset_index returns a new frame, so the stored dataset is not copied twice
         data = self.get_dataset(name, copy=False).reset_index()
         x, y = data[xattrib].values, data[yattrib].values
-        xerr = self._column_errors(data, x, xerrloattrib, xerrhiattrib, offset_error)
-        yerr = self._column_errors(data, y, yerrloattrib, yerrhiattrib, offset_error)
-        return Graph1D(x, y, xerr=xerr, yerr=yerr)
+        xlo, xhi = self._column_pair(data, xerrloattrib, xerrhiattrib)
+        ylo, yhi = self._column_pair(data, yerrloattrib, yerrhiattrib)
+        if offset_error:
+            return Graph1D(x, y, xerr=None if xlo is None else (xlo, xhi),
+                           yerr=None if ylo is None else (ylo, yhi))
+        return Graph1D.from_bounds(x, y, ylow=ylo, yhigh=yhi, xlow=xlo, xhigh=xhi)
 
     @staticmethod
-    def _column_errors(
-        data: pd.DataFrame,
-        values: np.ndarray,
-        loattrib: Optional[str],
-        hiattrib: Optional[str],
-        offset_error: bool,
-    ) -> Optional[tuple[np.ndarray, np.ndarray]]:
-        """The (low, high) error offsets read from a pair of columns, or None
-        when the pair is not given in full."""
+    def _column_pair(
+        data: pd.DataFrame, loattrib: Optional[str], hiattrib: Optional[str]
+    ) -> tuple[Optional[np.ndarray], Optional[np.ndarray]]:
+        """The values of a pair of columns, or (None, None) when the pair is
+        not given in full."""
         if not (loattrib and hiattrib and loattrib in data and hiattrib in data):
-            return None
-        lo, hi = data[loattrib].values, data[hiattrib].values
-        if offset_error:
-            return lo, hi
-        return values - lo, hi - values
+            return None, None
+        return data[loattrib].values, data[hiattrib].values
 
     def draw_single_dataset(
         self,

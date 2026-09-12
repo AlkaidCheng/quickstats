@@ -30,6 +30,7 @@ is compared and how it looks:
 | `mode` | `'ratio'` (target / reference, the default) or `'difference'` (target - reference), or on `PdfDistributionPlot` a callable `f(target, reference)` of the two `Histogram1D` objects; the panel's reference line and default label follow the top-level mode |
 | `plot_format`, `error_format` | how the component and its errors are drawn |
 | `styles`, `error_styles` | artist options of the component and its error decoration |
+| `show_error` | `PdfDistributionPlot` only: `False` draws the component without errors |
 | `compare_keys`, `ignore_index` | `UpperLimitBenchmarkPlot` only, see the per-class notes |
 
 A component takes its target's drawn color by default, so a panel is
@@ -40,6 +41,27 @@ comparison defaults (`config_map['comparison']`, or `'COMPARISON'` for
 `DataModelingPlot`) and its styles from the base `errorbar` entry plus the
 component's own; `PdfDistributionPlot` alone also inherits the target's plot
 and error options.
+
+## The options object
+
+The panel is the `ComparisonOptions` dataclass of `quickstats.plots`, its
+components `ComparisonComponent` ones; their fields are the keys above,
+every one but `reference` and `target` unset by default:
+
+```python
+from quickstats.plots import ComparisonComponent, ComparisonOptions
+
+options = ComparisonOptions(
+    components=[ComparisonComponent(reference='data', target='fit'),
+                ComparisonComponent(reference='data', target='alt', mode='difference')],
+    ylabel='Fit / Data')
+```
+
+`ComparisonOptions.parse` reads the dict, the list or the object, turns
+mode and format names into their enum members, and refuses a key that is
+not a field. A class that reads its panel through it (marked in the
+[option matrix](#option-matrix)) takes the object in `draw` as readily as
+the dict.
 
 ## Top-level keys
 
@@ -60,17 +82,19 @@ the key is accepted and has no effect.
 | key | `HistogramPlot` | `VariableDistributionPlot` | `DataModelingPlot` | `PdfDistributionPlot` | `UpperLimitBenchmarkPlot` |
 | --- | --- | --- | --- | --- | --- |
 | component `mode` | yes | yes | yes | yes | yes |
-| component `plot_format` | yes | `'errorbar'` only | yes | ignored (always error bars) | raises |
+| component `plot_format` | yes | `'errorbar'` only | yes | `'errorbar'` only | raises |
 | component `error_format` | yes | yes | yes | yes; `None` draws no error decoration | raises |
 | component `styles`, `error_styles` | yes | yes | yes | yes | raises |
-| component `compare_keys`, `ignore_index` | ignored | ignored | ignored | ignored | yes |
-| unknown component key | ignored | ignored | ignored | ignored | raises |
+| component `compare_keys`, `ignore_index` | ignored | ignored | ignored | raises | yes |
+| component `show_error` | ignored | ignored | ignored | yes | raises |
+| unknown component key | ignored | ignored | ignored | raises | raises |
 | top-level `mode` | yes | yes | yes | yes | yes |
-| top-level `plot_format`, `error_format` | yes | raises | yes | ignored | raises |
+| top-level `plot_format`, `error_format` | yes | raises | yes | yes (`plot_format` `'errorbar'` only) | raises |
 | top-level `ylabel` | yes | yes | yes | yes | yes |
-| top-level `ylim`, `ypad` | yes | yes | yes | ignored | yes |
-| unknown top-level key | raises | raises | raises | ignored | raises |
+| top-level `ylim`, `ypad` | yes | yes | yes | yes | yes |
+| unknown top-level key | raises | raises | raises | raises | raises |
 | `inherit_color`, `comparison_mode` config | yes | yes | yes | — | — |
+| read through `ComparisonOptions` | — | — | — | yes | — |
 | `draw_reference_line` config, `reference_line` styles | yes | yes | yes | yes | yes |
 
 ## The reference line
@@ -97,11 +121,13 @@ plot = HistogramPlot(data, styles={'reference_line': {'color': 'red'}})
   component is always drawn as error bars, so a component `plot_format`
   other than `'errorbar'` raises and the top-level `plot_format` /
   `error_format` keys are not accepted.
-- `PdfDistributionPlot`: the component is always drawn as error bars; its
-  `error_format` / `error_styles` default from `set_error_options` on the
-  target, and an explicit `'error_format': None` draws the component without
-  error decoration. The default `ylabel` is `'Fit / Data'` or
-  `'Fit - Data'`; of the top-level keys only `mode` and `ylabel` apply.
+- `PdfDistributionPlot`: the component is always drawn as error bars, so
+  a `plot_format` other than `'errorbar'` raises; its `error_format` /
+  `error_styles` default from the top-level `error_format`, then from
+  `set_error_options` on the target, and a component `show_error` of
+  `False` draws it without errors. The default `ylabel` is `'Fit / Data'`
+  or `'Fit - Data'`. The panel is read through `ComparisonOptions`, so a
+  key that is not one of its fields raises.
   The comparison is `Histogram1D.compare`, so a callable `mode` receives
   the target and reference as `Histogram1D` objects and returns the
   comparison histogram, whose errors are drawn; the reference line sits at
@@ -118,9 +144,12 @@ plot = HistogramPlot(data, styles={'reference_line': {'color': 'red'}})
 
 ## Examples
 
-A ratio panel with a styled error band:
+A ratio panel with a styled error band, as a dict and as the
+`PdfDistributionPlot` options object:
 
 ```python
+from quickstats.plots import ComparisonComponent, ComparisonOptions
+
 plot = PdfDistributionPlot(data)
 plot.set_error_options('fit', display_format='fill')
 ax, ax_ratio = plot.draw(comparison_options={
@@ -128,6 +157,11 @@ ax, ax_ratio = plot.draw(comparison_options={
                    'error_styles': {'alpha': 0.3}},
     'ylabel': 'Fit / Data',
 })
+ax, ax_ratio = plot.draw(comparison_options=ComparisonOptions(
+    components=[ComparisonComponent(reference='data', target='fit',
+                                    error_styles={'alpha': 0.3})],
+    ylabel='Fit / Data',
+))
 ```
 
 Two components sharing one difference panel on a `HistogramPlot`:

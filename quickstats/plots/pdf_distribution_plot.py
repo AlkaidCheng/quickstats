@@ -12,9 +12,10 @@ from quickstats.concepts import Graph1D, Histogram1D
 from quickstats.core.typing import NOTSET
 from quickstats.maths.errors import ErrorInput, regularize_errors, select_errors
 
-from .core import ErrorDisplayFormat
+from .core import ErrorDisplayFormat, PlotFormat
 from .abstract_plot import AbstractPlot
 from .masked_series import MaskedSeries
+from .comparison_options import ComparisonOptions
 from .core import DataFormat
 from .template import suggest_markersize, centralize_axis, resolve_artist_color
 
@@ -151,8 +152,9 @@ class PdfDistributionPlot(AbstractPlot):
     config : dict, optional
         Configuration overrides. ``draw_reference_line`` (default
         True) draws the comparison panel's horizontal line at 1
-        (ratio) or 0 (difference); the panel and its options are
-        documented in :doc:`/plotting/comparison-options`.
+        (ratio) or 0 (difference); the panel's options are those of
+        :class:`~quickstats.plots.ComparisonOptions`, documented with
+        examples in :doc:`/plotting/comparison-options`.
     config_map : dict, optional
         Per-dataset configuration overrides;
         ``{'comparison': {'draw_reference_line': False}}`` turns the
@@ -427,7 +429,8 @@ class PdfDistributionPlot(AbstractPlot):
                         xerr:ErrorInput=None,
                         error_format:Union[ErrorDisplayFormat, str, None, NOTSET]=NOTSET,
                         error_styles:Optional[dict]=None,
-                        name:Optional[str]=None):
+                        name:Optional[str]=None,
+                        ypad:Optional[float]=None):
         """Draw the comparison of `target` with `reference` onto `ax` and
         return the drawn handle.
 
@@ -441,7 +444,9 @@ class PdfDistributionPlot(AbstractPlot):
         for the reference compared with itself (1 for a ratio, 0 for a
         difference); a callable giving no constant there draws no reference
         line and takes no default axis label. Pass the target's dataset name
-        as `name` so the drawn points take that dataset's styles and colors."""
+        as `name` so the drawn points take that dataset's styles and colors.
+        `ypad` is the padding fraction of the axis centred on the reference
+        value."""
         comparison = target.compare(reference, mode=mode)
         if callable(mode):
             default_ylabel = None
@@ -484,7 +489,8 @@ class PdfDistributionPlot(AbstractPlot):
         ax.set_ylim(ylim)
 
         if reference_value is not None:
-            centralize_axis(ax, which="y", ref_value=reference_value)
+            centralize_axis(ax, which="y", ref_value=reference_value,
+                            **({} if ypad is None else {'padding': ypad}))
             if self.get_target_config('draw_reference_line', 'comparison'):
                 ax.axhline(reference_value, **self.get_target_styles('reference_line'))
         if ylabel is None:
@@ -547,7 +553,7 @@ class PdfDistributionPlot(AbstractPlot):
              mask_condition:Optional[Union[Sequence[float], Callable]]=None,
              show_error:bool=True,
              plot_type:Union[PdfPlotType, str]='errorbar',
-             comparison_options:Optional[Union[dict, list[dict]]]=None,
+             comparison_options:Optional[Union[ComparisonOptions, dict, list[dict]]]=None,
              xmin:Optional[float]=None, xmax:Optional[float]=None,
              ymin:Optional[float]=None, ymax:Optional[float]=None,
              ypad:Optional[float]=None,
@@ -572,8 +578,9 @@ class PdfDistributionPlot(AbstractPlot):
         plot_type : PdfPlotType or str, default 'errorbar'
             Draw the distributions as points with error bars
             ('errorbar') or as histogram bars ('hist').
-        comparison_options : Optional[Union[dict, list[dict]]], default None
-            The comparison panel::
+        comparison_options : ComparisonOptions, dict or list of dict, default None
+            The comparison panel, a :class:`~quickstats.plots.ComparisonOptions`
+            or a dict with its keys::
 
                 {'components': {'reference': 'data', 'target': 'fit',
                                 'error_styles': {'alpha': 0.3}},
@@ -581,12 +588,16 @@ class PdfDistributionPlot(AbstractPlot):
 
             A list is read as the panel's components, so
             ``[{'reference': 'data', 'target': 'fit'}]`` is the panel with
-            everything else left at its default.
-            A component's options default from the target dataset's; its
-            error options come from :meth:`set_error_options` on the
-            target, and an explicit ``'error_format': None`` draws it
-            without error decoration. The full syntax, with examples, is
-            documented in :doc:`/plotting/comparison-options`.
+            everything else left at its default. The options and their
+            defaults are those of :class:`~quickstats.plots.ComparisonOptions`
+            and :class:`~quickstats.plots.ComparisonComponent`; an unknown
+            key is refused. A component is drawn as error bars, so its
+            plot format must be ``'errorbar'``; its error format defaults
+            from the panel's, then from :meth:`set_error_options` on the
+            target, and a ``show_error`` of False draws it without
+            errors. The panel
+            is documented with examples in
+            :doc:`/plotting/comparison-options`.
         xmin, xmax, ymin, ymax : Optional[float], default None
             Axis range of the main panel.
         ypad : Optional[float], default None
@@ -606,6 +617,7 @@ class PdfDistributionPlot(AbstractPlot):
         plot_type = PdfPlotType.parse(plot_type)
         datasets = self.resolve_datasets(datasets)
         if comparison_options is not None:
+            comparison_options = ComparisonOptions.parse(comparison_options)
             ax, ax_ratio = self.draw_frame(frametype='ratio', logx=logx, logy=logy)
         else:
             ax = self.draw_frame(frametype='single', logx=logx, logy=logy)
@@ -632,51 +644,40 @@ class PdfDistributionPlot(AbstractPlot):
         self.draw_legend(ax)
 
         if comparison_options is not None:
-            if isinstance(comparison_options, list):
-                comparison_options = {'components': comparison_options}
-            else:
-                comparison_options = dict(comparison_options)
-            if 'components' not in comparison_options:
-                raise ValueError(
-                    "comparison_options is missing the 'components' key: a "
-                    "component is {'reference': <dataset>, "
-                    "'target': <dataset>, ...} (see "
-                    "docs/plotting/comparison-options)"
-                )
-            components = comparison_options.pop('components')
-            if not isinstance(components, list):
-                components = [components]
-            default_mode = comparison_options.pop('mode', 'ratio')
-            ylabel = comparison_options.pop('ylabel', None)
-            for options in components:
-                reference = options['reference']
-                target    = options['target']
-                mode      = options.get('mode', default_mode)
+            for component in comparison_options.components:
+                target = component.target
+                plot_format = comparison_options.resolve(component, 'plot_format', PlotFormat.ERRORBAR)
+                if plot_format != PlotFormat.ERRORBAR:
+                    raise ValueError(
+                        f"a comparison component of {type(self).__name__} is drawn as "
+                        f"error bars: plot_format must be 'errorbar', got {plot_format.name.lower()!r}")
                 # the component's own options go over the target's; the
                 # points inherit the target's drawn color unless given one
-                plot_options = dict(options.get('styles') or {})
+                plot_options = dict(component.styles or {})
                 if 'color' not in plot_options and 'color' not in (self.plot_options.get(target) or {}):
                     color = self.get_drawn_color(target)
                     if color is not None:
                         plot_options['color'] = color
-                error_format = options.get('error_format', NOTSET)
-                error_styles = options.get('error_styles')
-                comparison_show_error = options.get('show_error', None)
+                comparison_show_error = component.show_error
                 if comparison_show_error is None:
                     comparison_show_error = show_error
-                reference_data = self.get_dataset(reference, copy=False)
+                reference_data = self.get_dataset(component.reference, copy=False)
                 self.draw_comparison(ax_ratio,
                                      self._build_histogram(reference_data, mask_condition),
                                      self._build_histogram(
                                          self.get_dataset(target, copy=False), mask_condition),
                                      name=target,
                                      xlabel=ax.get_xlabel(),
-                                     ylabel=ylabel, mode=mode,
+                                     ylabel=comparison_options.ylabel,
+                                     mode=comparison_options.resolve(component, 'mode', 'ratio'),
                                      plot_options=plot_options,
                                      show_error=comparison_show_error,
                                      xerr=reference_data.xerr,
-                                     error_format=error_format,
-                                     error_styles=error_styles)
+                                     error_format=comparison_options.resolve(component, 'error_format', NOTSET),
+                                     error_styles=component.error_styles,
+                                     ypad=comparison_options.ypad)
+            if comparison_options.ylim is not None:
+                ax_ratio.set_ylim(comparison_options.ylim)
             ax.set(xlabel=None)
             ax.tick_params(axis="x", labelbottom=False)
 

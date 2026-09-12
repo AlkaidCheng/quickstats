@@ -476,6 +476,29 @@ class TestLabelTemplateResolution:
         monkeypatch.setattr(plot.stdout, 'warning', lambda _m: None)
         assert plot._fill_label_templates('%(a)s') == ''
 
+    def test_self_reference_stops_at_first_re_entry(self, monkeypatch):
+        # regression: the guard was not seeded with the entry being resolved,
+        # so the template expanded once more ('selfself') before it fired
+        plot = ResolverPlot(label_map={'a': 'self%(a)s'})
+        seen = []
+        monkeypatch.setattr(plot.stdout, 'warning', seen.append)
+        assert plot.get_target_label('a') == 'self'
+        assert seen == [
+            'Cyclic label placeholder "%(a)"; substituting an empty string.',
+        ]
+
+    def test_mutual_reference_stops_at_first_re_entry(self, monkeypatch):
+        # the warning names the entry that is re-entered, i.e. the one asked for
+        plot = ResolverPlot(label_map={'a': 'x%(b)s', 'b': 'y%(a)s'})
+        seen = []
+        monkeypatch.setattr(plot.stdout, 'warning', seen.append)
+        assert plot.get_target_label('a') == 'xy'
+        assert plot.get_target_label('b') == 'yx'
+        assert seen == [
+            'Cyclic label placeholder "%(a)"; substituting an empty string.',
+            'Cyclic label placeholder "%(b)"; substituting an empty string.',
+        ]
+
     def test_non_string_value_coerced(self, plot):
         assert plot._fill_label_templates('n=%(numeric)s') == 'n=5'
 

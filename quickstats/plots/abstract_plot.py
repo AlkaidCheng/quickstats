@@ -1916,7 +1916,11 @@ class AbstractPlot(AbstractObject):
         ``%(bestfit).2f``, ``%(nevents)d``) and then in the label map with the
         same ``<target>.`` domain fallback. The map lookup is recursive, since
         a filled value may itself carry placeholders, and is guarded against
-        reference cycles. ``%%`` is a literal percent.
+        reference cycles: `_resolving` holds the names of the entries whose
+        templates are being filled up the call chain, and a placeholder naming
+        one of them is emptied with a warning. :meth:`get_target_label` seeds
+        it with the entry it resolves, so a template referring back to its own
+        entry is caught at the first re-entry. ``%%`` is a literal percent.
 
         Anything that is not a ``%(...)`` placeholder is left untouched: the
         resolver never inspects a brace, so LaTeX groupings (``$q_{\mu}^{obs}$``,
@@ -1974,7 +1978,8 @@ class AbstractPlot(AbstractObject):
         template ``r'$f(%(teststat)s|\mu)$'`` with ``label_map['teststat']`` set
         is resolved automatically. LaTeX braces and ``str.format`` fields are left
         untouched; an unresolved placeholder becomes an empty string (with a
-        warning). The full syntax, with examples, is documented in
+        warning), as does one that refers back to an entry being resolved,
+        `name` itself included. The full syntax, with examples, is documented in
         :doc:`/plotting/label-templates`.
 
         A label that resolves to an empty string is rejected (raises); to hide a
@@ -2027,6 +2032,7 @@ class AbstractPlot(AbstractObject):
             label,
             target,
             values,
+            frozenset({name}),
             aliases=aliases,
         )
         if label == '':

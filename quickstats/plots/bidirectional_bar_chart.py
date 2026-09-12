@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 from matplotlib import lines
 
+from quickstats.concepts import Graph1D
 from quickstats.plots import AbstractPlot
 from quickstats.plots.core import as_dataframe
 
@@ -225,6 +226,7 @@ class BidirectionalBarChart(AbstractPlot):
         (up, down) bar handles."""
         handles = {}
         for direction, y, yerr in (('up', yup, yuperr), ('down', ydown, ydownerr)):
+            bars = Graph1D(x, y, yerr=yerr)
             styles = self.get_target_styles('bar', f'{dataset}.{direction}')
             styles.pop('label', None)
             # the bars are outline-only: ax.bar's color feeds the face, so
@@ -232,13 +234,14 @@ class BidirectionalBarChart(AbstractPlot):
             if styles.get('color') is not None:
                 styles.setdefault('edgecolor', styles['color'])
             styles['width'] = width
-            handles[direction] = ax.bar(x, y, **styles)
-            if yerr is not None:
+            handles[direction] = ax.bar(bars.x, bars.y, **styles)
+            if bars.has_yerr:
                 error_styles = self.get_target_styles(
                     'bar', f'{dataset}.{direction}.error')
                 error_styles.pop('label', None)
                 error_styles['width'] = width
-                ax.bar(x, height=yerr * 2, bottom=y - yerr, **error_styles)
+                bottom, top = bars.y_bounds
+                ax.bar(bars.x, height=top - bottom, bottom=bottom, **error_styles)
         return handles['up'], handles['down']
 
     def get_selected_data(self, xattrib: str,

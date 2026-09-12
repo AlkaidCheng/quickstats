@@ -20,6 +20,7 @@ import inspect
 import time
 import copy
 import sys
+import types
 import dataclasses
 from functools import partial, wraps
 from typing import (
@@ -243,6 +244,33 @@ def type_check(func: F) -> F:
 
 _DEFAULT_FACTORY_PLACEHOLDER = object()
 
+def _point_class_cell_at(cls: type, new_cls: type) -> None:
+    """Make zero-argument ``super()`` work in the methods of a class the
+    dataclass machinery rebuilt (``slots=True``): the ``__class__`` cell the
+    methods share still names the original class, so it is pointed at the
+    new one."""
+    for member in new_cls.__dict__.values():
+        member = inspect.unwrap(member)
+        if isinstance(member, property):
+            functions = (member.fget, member.fset, member.fdel)
+        elif isinstance(member, (classmethod, staticmethod)):
+            functions = (member.__func__,)
+        else:
+            functions = (member,)
+        for function in functions:
+            if not isinstance(function, types.FunctionType):
+                continue
+            try:
+                index = function.__code__.co_freevars.index('__class__')
+            except ValueError:
+                continue
+            cell = function.__closure__[index]
+            if cell.cell_contents is cls:
+                # every method of the class body shares this one cell
+                cell.cell_contents = new_cls
+                return
+
+
 def is_enhanced_dataclass(obj: Any) -> bool:
     """
     Return True if obj is an enhanced_dataclass class or an instance of one.
@@ -275,9 +303,13 @@ def enhanced_dataclass(
     """A decorator that extends the standard python dataclasses with additional features.
 
     The additional features include:
-    - Optional runtime type validation
+    - Optional runtime type validation, run once per instance after the
+      whole `__post_init__` chain: a subclass extends the hook with
+      ``super().__post_init__()`` and normalizes its fields before they
+      are checked
     - Enhanced docstring and help message for class attributes
     - A backport of `kw_only` for Python versions before 3.10
+    - ``super()`` in the methods of a `slots=True` class
 
     It should be used as a direct replacement for `@dataclasses.dataclass`.
 
@@ -379,6 +411,8 @@ def enhanced_dataclass(
                 setattr(dataclass_cls, '__init__', __init__)
         else:
             dataclass_cls = dataclasses.dataclass(cls, **native_kwargs)
+        if dataclass_cls is not cls:
+            _point_class_cell_at(cls, dataclass_cls)
 
         fields = dataclasses.fields(dataclass_cls)
         field_names = {f.name for f in fields}
@@ -469,6 +503,11 @@ def enhanced_dataclass(
                 user_post_init = final_post_init
                 def validate_wrapper(self):
                     user_post_init(self)
+                    # a subclass's own hook checks the finished instance once;
+                    # a base hook it runs, by super() or by inheritance, does
+                    # the user's work only
+                    if type(self).__post_init__ is not dataclass_cls.__post_init__:
+                        return
                     for field_name, field_type in self.__class__._FIELD_TYPES_CACHE.items():
                         if field_name in self.__class__._FIELDS_TO_SKIP_VALIDATION:
                             continue

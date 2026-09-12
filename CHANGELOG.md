@@ -111,6 +111,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The masked part of a histogram drawn as points is styled by the masked.errorbar entry, bare or scoped as '<name>.masked.errorbar', and labeled '<label> (masked)', on HistogramPlot, VariableDistributionPlot and DataModelingPlot as on PdfDistributionPlot; the masked_errorbar key is no longer read, silently. (!692)
+- The histogram family and PdfDistributionPlot refuse a dataset named error, masked or comparison, the names of their legend suffixes and panel scope. (!692)
 - A padding fraction on a log scale is the share of the padded span in decades, as it is in value on a linear scale, so a pad leaves the same share of the axis beyond the data on either scale and a pair summing to 1 or more is refused. (!690)
 - UpperLimitBenchmarkPlot.draw refuses a comparison key it does not know with the known keys listed, and a component missing its reference or target with the key named. (!687)
 - ComparisonOptions.ypad, the padding fraction the comparison panel is centred on its reference value with, defaults to 0.1 instead of unset. (!685)

@@ -12,7 +12,7 @@ from matplotlib.colors import to_hex
 
 from quickstats.concepts import Histogram1D, StackedHistogram
 from quickstats.maths.histograms import HistComparisonMode, histogram2d
-from quickstats.plots import HistogramPlot, ComparisonComponent, ComparisonOptions
+from quickstats.plots import HistogramPlot, DistributionComparisonComponent, DistributionComparisonOptions
 from quickstats.plots.core import ErrorDisplayFormat, PlotFormat
 from tests.helpers import legend_texts, visible_patch_colors
 
@@ -398,7 +398,7 @@ class TestComparisonInheritColor:
 
 
 class TestComparisonOptionsObject:
-    """The panel is read through ComparisonOptions: the object draws what
+    """The panel is read through DistributionComparisonOptions: the object draws what
     the dict draws, the class defaults fill what the panel left unset,
     and a malformed panel is refused before drawing."""
 
@@ -413,8 +413,8 @@ class TestComparisonOptionsObject:
         as_dict = {'components': [{'reference': 'A', 'target': 'B'}],
                    'mode': 'difference', 'ylabel': 'B - A', 'ylim': (-3, 3)}
         _, from_dict = self._plot().draw(comparison_options=as_dict)
-        _, from_object = self._plot().draw(comparison_options=ComparisonOptions(
-            components=[ComparisonComponent(reference='A', target='B')],
+        _, from_object = self._plot().draw(comparison_options=DistributionComparisonOptions(
+            components=[DistributionComparisonComponent(reference='A', target='B')],
             mode='difference', ylabel='B - A', ylim=(-3, 3)))
         assert from_object.get_ylabel() == from_dict.get_ylabel() == 'B - A'
         assert from_object.get_ylim() == from_dict.get_ylim() == (-3, 3)
@@ -424,11 +424,11 @@ class TestComparisonOptionsObject:
     def test_the_class_defaults_fill_the_panel(self):
         plot = self._plot(config={'comparison_mode': 'difference'},
                           config_map={'comparison': {'plot_format': 'hist', 'error_format': 'fill'}})
-        options = ComparisonOptions.parse({
+        options = DistributionComparisonOptions.parse({
             'components': [{'reference': 'A', 'target': 'B'},
                            {'reference': 'A', 'target': 'B', 'mode': 'ratio', 'error_format': 'shade'}],
             'plot_format': 'errorbar'})
-        resolved = ComparisonOptions.parse(options, defaults=plot.get_comparison_defaults())
+        resolved = DistributionComparisonOptions.parse(options, defaults=plot.get_comparison_defaults())
         assert resolved is options
         assert (resolved.mode, resolved.plot_format, resolved.error_format) == \
                (HistComparisonMode.DIFFERENCE, PlotFormat.ERRORBAR, ErrorDisplayFormat.FILL)

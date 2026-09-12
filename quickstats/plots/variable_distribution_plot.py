@@ -15,7 +15,7 @@ from quickstats.concepts import Histogram1D, StackedHistogram
 from .core import PlotFormat, ErrorDisplayFormat
 from .colors import ColorType, ColormapType
 from .histogram_plot import HistogramPlot
-from .comparison_options import ComparisonComponent, ComparisonOptions
+from .comparison_options import DistributionComparisonComponent, DistributionComparisonOptions
 from quickstats.plots.core import as_dataframe
 
 T = TypeVar('T')
@@ -625,7 +625,7 @@ class VariableDistributionPlot(HistogramPlot):
 
     def _comparison_styles(
         self,
-        component: ComparisonComponent,
+        component: DistributionComparisonComponent,
         plot_options: dict[str, dict[str, Any]],
     ) -> tuple[dict[str, Any], dict[str, Any]]:
         """The styles and error styles a comparison component is drawn
@@ -914,7 +914,7 @@ class VariableDistributionPlot(HistogramPlot):
         variable_scale: Optional[float] = None,
         logx: bool = False,
         logy: bool = False,
-        comparison_options: Optional[Union[ComparisonOptions, dict[str, Any], list[dict[str, Any]]]] = None,
+        comparison_options: Optional[Union[DistributionComparisonOptions, dict[str, Any], list[dict[str, Any]]]] = None,
         legend_order: Optional[list[str]] = None
     ) -> Union[Axes, tuple[Axes, Axes]]:
         """
@@ -978,16 +978,16 @@ class VariableDistributionPlot(HistogramPlot):
             Use log scale for x-axis, by default False.
         logy : bool, optional
             Use log scale for y-axis, by default False.
-        comparison_options : ComparisonOptions, dict or list of dict, optional
-            The comparison panel, a :class:`~quickstats.plots.ComparisonOptions`
+        comparison_options : DistributionComparisonOptions, dict or list of dict, optional
+            The comparison panel, a :class:`~quickstats.plots.DistributionComparisonOptions`
             or a dict with its keys::
 
                 {'components': [{'reference': 'mc', 'target': 'data'}]}
 
             The names are samples or sample groups, and a component
             always draws as error bars. The options and their defaults
-            are those of :class:`~quickstats.plots.ComparisonOptions` and
-            :class:`~quickstats.plots.ComparisonComponent`; an unknown
+            are those of :class:`~quickstats.plots.DistributionComparisonOptions` and
+            :class:`~quickstats.plots.DistributionComparisonComponent`; an unknown
             key is refused. The panel is documented with examples in
             :doc:`/plotting/comparison-options`.
         legend_order : List[str], optional
@@ -1011,7 +1011,7 @@ class VariableDistributionPlot(HistogramPlot):
             show_error=show_error,
         )
         if comparison_options is not None:
-            comparison_options = ComparisonOptions.parse(
+            comparison_options = DistributionComparisonOptions.parse(
                 comparison_options, defaults=self.get_comparison_defaults())
 
         relevant_samples = self.get_relevant_samples(plot_options)

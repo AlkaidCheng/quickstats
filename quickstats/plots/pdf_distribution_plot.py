@@ -282,17 +282,15 @@ class PdfDistributionPlot(AbstractPlot):
                     'plot', name, plot_options, label, label_masked, series.is_masked())
                 handle = series.draw(ax, 'plot', styles, masked_styles)
             else:
-                combined_options = mp.concat((plot_options, {'label': label}), copy=True)
-                # the visible points with content; an empty bin draws nothing
-                points = series[series.visible & (series.y_raw != 0)]
-                if not show_error:
-                    error_format = None
-                handle = self._draw_data(ax, points,
-                                         name=name,
-                                         plot_options=combined_options,
-                                         error_format=error_format,
-                                         error_styles=error_styles,
-                                         nbins=series.size)
+                # the points with content: an empty bin draws nothing, and the
+                # masked bins are left out, as error bars carry no masked part
+                points = series[series.y_raw != 0]
+                handle = self._draw_points(ax, points,
+                                           name=name,
+                                           plot_options=mp.concat((plot_options, {'label': label}), copy=True),
+                                           error_format=error_format if show_error else None,
+                                           error_styles=error_styles,
+                                           nbins=series.size)
         else:
             # PdfPlotType.parse maps None to None
             raise ValueError(f"invalid plot_type: {plot_type}")
@@ -329,50 +327,46 @@ class PdfDistributionPlot(AbstractPlot):
         masked_styles['label'] = label_masked
         return styles, masked_styles
 
-    def _draw_data(self, ax, points: Graph1D,
-                   plot_options:Optional[dict]=None,
-                   error_format:Optional[Union[ErrorDisplayFormat, str]]="errorbar",
-                   error_styles:Optional[dict]=None,
-                   nbins:Optional[int]=None,
-                   name:Optional[str]=None):
-        """Draw the points of a graph as error bars, with the error shown as
-        bars, a band or shaded boxes by `error_format`, or not at all when it
-        is None; the data are drawn as given, the graph's mask playing no
-        part."""
-        x, y, xerr, yerr = points.take(raw=True)
-        combined_options = mp.concat((self.get_target_styles('errorbar', name), plot_options), copy=True)
+    def _draw_points(self, ax, points: MaskedSeries,
+                     plot_options:Optional[dict]=None,
+                     error_format:Optional[Union[ErrorDisplayFormat, str]]="errorbar",
+                     error_styles:Optional[dict]=None,
+                     nbins:Optional[int]=None,
+                     name:Optional[str]=None):
+        """Draw the points of a series as error bars, with their error shown
+        by `error_format`, as bars on the points, as a band or as shaded
+        boxes, or not at all when it is None. The points and the decoration
+        each resolve their own styles and draw through the series, which
+        leaves the masked points out of both; the pair of handles shares one
+        legend entry."""
+        point_styles = mp.concat((self.get_target_styles('errorbar', name), plot_options), copy=True)
         # resolve the markersize suggestion only after the styles merge so that
         # a user-specified markersize (per-dataset options or styles['errorbar'])
         # takes precedence over the suggestion
-        if combined_options.get('markersize', None) is None:
-            combined_options['markersize'] = suggest_markersize(points.size if nbins is None else nbins)
+        if point_styles.get('markersize', None) is None:
+            point_styles['markersize'] = suggest_markersize(points.size if nbins is None else nbins)
         if error_format == ErrorDisplayFormat.ERRORBAR:
-            # combined_options is already a private copy: concat merges the
-            # error styles over it without deep-copying the whole dict again
-            combined_options = mp.concat((combined_options, error_styles))
+            # a private copy already: concat merges the error styles over it
+            # without deep-copying the whole dict again
+            point_styles = mp.concat((point_styles, error_styles))
         else:
-            combined_options['elinewidth'] = 0
-            combined_options['capsize'] = 0
-            combined_options['capthick'] = 0
-        handle = ax.errorbar(x, y, xerr=xerr, yerr=yerr, **combined_options)
+            point_styles.update(elinewidth=0, capsize=0, capthick=0)
+        handle = points.draw(ax, 'errorbar', point_styles)
         if error_format is None or error_format == ErrorDisplayFormat.ERRORBAR or not points.has_yerr:
             return handle
-        low, high = points.band(raw=True)
+        decoration_styles = combine_dict(self.get_target_styles('fill_between', name), error_styles)
+        decoration_styles.setdefault('zorder', 5)
         if error_format == ErrorDisplayFormat.FILL:
-            fill_options = combine_dict(self.get_target_styles('fill_between', name), error_styles)
-            fill_options.setdefault('zorder', 5)
-            handle_error = ax.fill_between(x, low, high, **fill_options)
+            decoration = points.draw(ax, 'fill_between', decoration_styles)
         elif error_format == ErrorDisplayFormat.SHADE:
-            # shade the error range in each bin as a bar around the point
-            bar_options = combine_dict(self.get_target_styles('fill_between', name), error_styles)
-            bar_options.setdefault('zorder', 5)
-            bar_options.setdefault('width', np.diff(x)[0] if points.size > 1 else 1.0)
-            handle_error = ax.bar(x, high - low, bottom=low, **bar_options)
+            # boxes one bin wide; a selection of points carries no bin edges,
+            # so the width is the spacing of the first two points
+            decoration_styles.setdefault('width', np.diff(points.x)[0] if points.size > 1 else 1.0)
+            decoration = points.draw(ax, 'error_box', decoration_styles)
         else:
             raise RuntimeError(f"unknown error display format: {error_format}")
-        # the error decoration and the points share one legend entry, the
-        # decoration first so the marker draws on top in the swatch
-        return (handle_error, handle)
+        # the decoration first so the marker draws on top in the legend swatch
+        return (decoration, handle)
 
     def draw_comparison(self, ax, reference:Histogram1D, target:Histogram1D,
                         xlabel:Optional[str]=None,
@@ -420,18 +414,16 @@ class PdfDistributionPlot(AbstractPlot):
                 'no bins to compare: the reference and target share no bins '
                 'with a finite comparison'
             )
-        points = Graph1D(comparison.bin_centers[drawn], y_all[drawn],
-                         xerr=select_errors(xerr_all, drawn), yerr=select_errors(yerr_all, drawn))
+        points = MaskedSeries(comparison.bin_centers[drawn], y_all[drawn],
+                              xerr=select_errors(xerr_all, drawn), yerr=select_errors(yerr_all, drawn))
         reference_value = reference.comparison_reference_value(mode)
 
-        if not show_error:
-            error_format = None
-        handle = self._draw_data(ax, points,
-                                 plot_options=plot_options,
-                                 error_format=error_format,
-                                 error_styles=error_styles,
-                                 nbins=comparison.nbins,
-                                 name=name)
+        handle = self._draw_points(ax, points,
+                                   plot_options=plot_options,
+                                   error_format=error_format if show_error else None,
+                                   error_styles=error_styles,
+                                   nbins=comparison.nbins,
+                                   name=name)
 
         ylim = list(ax.get_ylim())
         low, high = points.y_raw.min(), points.y_raw.max()

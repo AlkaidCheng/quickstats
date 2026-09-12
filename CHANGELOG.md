@@ -104,6 +104,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- PdfDistributionPlot draws the points and the error decoration of an error-bar dataset through MaskedSeries, so the error band of a blinded dataset stops at the blind window instead of bridging it. (!680)
 - get_artist_colors returns no colors for a container without members instead of raising, and resolve_artist_color refuses a value that is not an artist instead of reading it as no color. (!679)
 - PdfDistributionPlot holds each dataset as a Graph1D, validated when loaded, and its comparison panel leaves out a bin whose error is not finite. (!678)
 - General1DPlot's error decoration and PdfDistributionPlot's stored dataset colors read the drawn artist's visible color through resolve_artist_color, and the error styles are checked for a color of their own per artist. (!677)

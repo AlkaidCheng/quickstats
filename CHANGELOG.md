@@ -8,13 +8,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- MaskedSeries is a Graph1D drawn region by region, builds from a Histogram1D and draws a fill_between band, a line or band changing over at the bin edge between a visible and a masked point. (!670)
+- MaskedSeries.from_histogram keeps a masked histogram's mask and masked content, and a mask condition overrides them with a warning. (!670)
 - inherit_style_colors in plots.artists fills the colors a styles dict does not name from another styles dict for the same artist. (!669)
 - Graph1D.take and Graph1D.band return the points and the error band over a selection, the mask respected or not, and Graph1D.fully_masked tells whether every point is masked. (!668)
 - select_errors in quickstats.concepts.graph1d picks the entries of a (low, high) error pair. (!668)
 - inherit_artist_colors in plots.template fills the colors a styles dict does not name from a drawn artist. (!667)
 - Graph1D in quickstats.concepts holds a function sampled at points with optional errors, sorted and validated, with masking, selection and interpolation. (!666)
 - interpolate_1d in quickstats.maths.interpolation evaluates sampled points at new parameters by an InterpolationMethod (linear, nearest, previous, next, cubic) or a callable. (!666)
-- StylesType, ErrorType and ArtistHandle in plots.core name the styles dict, the errors of a series and the drawn handle the plot classes share. (!664)
+- StylesType and ArtistHandle in plots.core name the styles dict and the drawn handle the plot classes share. (!664)
 - get_artist_colors takes skip_transparent to leave out the properties that carry no visible color. (!665)
 - select_visible_colors in plots.colors returns the entries of a color mapping whose color shows. (!665)
 - Histogram1D.bin_content_raw and bin_errors_raw return the content and errors before any mask was applied. (!663)
@@ -97,6 +99,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- A PdfDistributionPlot mask leaving no masked run adds no masked legend entry, and a blinded run of its curve meets the sideband curve at the bin edges. (!670)
 - Mask conditions accept the boolean mask itself besides a range and a predicate. (!666)
 - has_color_specification moves from plots.histogram_plot to plots.artists and takes the artist name whose identity color keys it checks. (!665)
 - The comparison mode of PdfDistributionPlot accepts HistComparisonMode values and names, and the enum parses diff as an alias of difference. (!661)

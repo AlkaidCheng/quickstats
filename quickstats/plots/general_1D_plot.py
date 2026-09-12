@@ -10,7 +10,9 @@ from quickstats.concepts import Graph1D
 from quickstats.maths.histograms import bin_center_to_bin_width
 from .core import ErrorDisplayFormat
 from .colors import ColorType, ColormapType
+from .artists import has_color_specification
 from .multi_data_plot import MultiDataPlot
+from .template import resolve_artist_color
 from .stat_plot_config import StatAxis, StatPlotConfig
 
 PlotStyles = dict[str, Any]
@@ -325,7 +327,8 @@ class General1DPlot(MultiDataPlot):
         # target is unmapped and unlabeled, falls back to its identity
         styles = self.get_target_styles('plot', target, default_label=identity)
         # ax.plot returns a list of lines; unpack the single 1D handle
-        handles[key], = ax.plot(x, y, **styles)
+        line, = ax.plot(x, y, **styles)
+        handles[key] = line
 
         if graph.has_xerr or graph.has_yerr:
             error_format = self.get_target_config('error_format', config_target)
@@ -340,9 +343,11 @@ class General1DPlot(MultiDataPlot):
             isolate_error_legend = self.get_target_config('isolate_error_legend', config_target)
             error_on_top = self.get_target_config('error_on_top', config_target)
 
+            # the error takes the line's visible color unless its styles name
+            # a color of their own for its artist
             inherit_color = self.get_target_config('inherit_color', config_target)
-            if inherit_color and ('facecolor' not in error_styles) and ('edgecolor' not in error_styles):
-                error_styles.setdefault('color', handles[key].get_color())
+            if inherit_color and not has_color_specification(error_styles, error_format.artist):
+                error_styles['color'] = resolve_artist_color(line)
 
             # a shared-legend error inherits the plot's label; an isolated error
             # keeps its framework-injected '<target>.error' label. An unlabeled
@@ -352,7 +357,7 @@ class General1DPlot(MultiDataPlot):
             if (not isolate_error_legend) and (not error_on_top):
                 error_styles['label'] = styles.get('label', '_nolegend_')
 
-            zorder = handles[key].get_zorder()
+            zorder = line.get_zorder()
             error_styles.setdefault('zorder', zorder + (0.1 if error_on_top else -0.1))
 
             if error_format == ErrorDisplayFormat.ERRORBAR:
@@ -400,7 +405,9 @@ class General1DPlot(MultiDataPlot):
                 # a horizontal one
                 measured = x if stat_config.measured_axis == StatAxis.X else y
                 stat_config.set_data(measured)
-                stat_handle = stat_config.apply(ax, handles[key])
+                # the statistic matches the line, whether or not the legend
+                # handle has been paired with the error decoration
+                stat_handle = stat_config.apply(ax, line)
                 stat_target = self.legend_data.format(identity, f"stat_handle_{i}")
                 handles[stat_target] = stat_handle
 

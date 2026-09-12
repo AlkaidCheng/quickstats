@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- VariableDistributionPlot takes the comparison panel as a ComparisonOptions object as well as the dict, honours the top-level plot_format and error_format, and a component's show_error False draws it without errors. (!685)
 - HistogramPlot and DataModelingPlot take the comparison panel as a ComparisonOptions object as well as the dict, and a component's show_error False draws it without errors. (!684)
 - PdfDistributionPlot.draw takes its comparison panel as a ComparisonOptions object as well as the dict, and the panel takes the top-level error_format, ylim and ypad options. (!683)
 - ComparisonOptions and ComparisonComponent in quickstats.plots hold the options of a comparison panel: its components, the modes and formats they default to, and the panel's label, range and padding. (!682)
@@ -107,7 +108,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- ComparisonOptions.ypad, the padding fraction the comparison panel is centred on its reference value with, defaults to 0.1 instead of unset. (!685)
 - ComparisonOptions.parse takes the defaults of the panel options left unset, and ComparisonOptions.datasets lists the datasets the components name. (!684)
+- VariableDistributionPlot refuses a comparison component key it does not know instead of ignoring it, and a component missing its reference or target is refused with the key named. (!685)
 - HistogramPlot and DataModelingPlot refuse a comparison component key they do not know instead of ignoring it. (!684)
 - DataModelingPlot sets its comparison defaults through get_comparison_defaults instead of overriding resolve_comparison_options. (!684)
 - PdfDistributionPlot.draw refuses a comparison option it does not know, a component compared with itself, or a plot_format other than 'errorbar', instead of ignoring them. (!683)
@@ -288,7 +291,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
-- HistogramPlot.resolve_comparison_options; draw reads the panel through ComparisonOptions.parse with the class's get_comparison_defaults, and VariableDistributionPlot keeps its own resolver. (!684)
+- HistogramPlot.resolve_comparison_options and VariableDistributionPlot.resolve_comparison_options; draw reads the panel through ComparisonOptions.parse with the class's get_comparison_defaults. (!684, !685)
 - The colors attribute of PdfDistributionPlot, replaced by get_drawn_color, which reads a dataset's drawn color off its legend handle. (!681)
 - The dedicated x grid (xerr) of ErrorBand and AbstractPlot.add_errorband, which had no caller. (!675)
 - select_binned_data from quickstats.maths.histograms and quickstats.maths.statistics, unused; Graph1D.take selects points with their errors. (!673)

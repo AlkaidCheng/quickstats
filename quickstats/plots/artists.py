@@ -84,6 +84,51 @@ COLOR_KEY_ALIASES: dict[str, str] = {
 }
 
 
+#: The styles keys matplotlib artists take a color through, by long name.
+COLOR_KEYS: frozenset[str] = frozenset({
+    'color', 'facecolor', 'edgecolor', 'facecolors', 'edgecolors', 'colors',
+    'markerfacecolor', 'markeredgecolor', 'ecolor',
+})
+
+# the spellings of the color key, the one that sets every component
+_COLOR_SPELLINGS = frozenset({'color', *(short for short, long in COLOR_KEY_ALIASES.items() if long == 'color')})
+
+
+def inherit_style_colors(styles: StylesType, source: StylesType) -> None:
+    """
+    Fill in the colors a styles dict does not name from another styles
+    dict for the same artist.
+
+    Every color key `source` names (:data:`COLOR_KEYS`, under either
+    spelling) is set on `styles` unless `styles` names it under either
+    spelling, keeping the spelling `source` uses. A `styles` naming
+    ``color`` inherits nothing, since ``color`` sets every component.
+    Complements :func:`~quickstats.plots.template.inherit_artist_colors`,
+    which reads the colors off a drawn artist instead.
+
+    Parameters
+    ----------
+    styles : StylesType
+        The draw options to complete, changed in place.
+    source : StylesType
+        The draw options of the same artist to take the colors from.
+
+    Examples
+    --------
+    >>> masked = {'alpha': 0.5, 'ec': 'blue'}
+    >>> inherit_style_colors(masked, {'fc': 'red', 'edgecolor': 'black'})
+    >>> masked
+    {'alpha': 0.5, 'ec': 'blue', 'fc': 'red'}
+    """
+    if styles.keys() & _COLOR_SPELLINGS:
+        return
+    named = {COLOR_KEY_ALIASES.get(key, key) for key in styles}
+    for key, value in source.items():
+        name = COLOR_KEY_ALIASES.get(key, key)
+        if name in COLOR_KEYS and name not in named:
+            styles[key] = value
+
+
 def has_color_specification(
     styles: StylesType,
     artist: Optional[str] = None

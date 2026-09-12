@@ -251,8 +251,8 @@ class ForestPlot(AbstractPlot):
 
         * ``show_values`` and ``band_color_follows_series`` address a series
           marker: scope ``'<series>'``, ``'<row>.<series>'`` or ``'<row>.*'``.
-        * ``error_artist`` addresses an uncertainty band: scope ``'<unc>'``
-          or ``'<series>.<unc>'``.
+        * ``error_artist`` addresses an uncertainty band: scope ``'<unc>'``,
+          ``'<series>.<unc>'`` or ``'<row>.<series>.<unc>'``.
 
         A bare ``config_map['<row>']`` (a row where a series is required) and
         any scoping of a global option are rejected.
@@ -368,7 +368,8 @@ class ForestPlot(AbstractPlot):
 
     CONFIG = {
         # 'errorbar' or 'fill_between'; per-band choices go through
-        # config_map['<series>.<unc>'] / config_map['<unc>'].
+        # config_map['<unc>'] / '<series>.<unc>' / '<row>.<series>.<unc>'
+        # (see DOMAIN_SCOPED_CONFIG).
         "error_artist": "errorbar",
         # whether to render the formatted value next to each (row, series);
         # per-marker toggles go through config_map['<series>'] /
@@ -412,8 +413,8 @@ class ForestPlot(AbstractPlot):
     # atom role its innermost (last) scope must name. 'show_values' and
     # 'band_color_follows_series' address a series marker (scope '<series>',
     # '<row>.<series>' or '<row>.*'); 'error_artist' addresses an uncertainty
-    # band (scope '<unc>' or '<series>.<unc>'). Every other CONFIG option is
-    # global and must be set through `config`.
+    # band (scope '<unc>', '<series>.<unc>' or '<row>.<series>.<unc>'). Every
+    # other CONFIG option is global and must be set through `config`.
     DOMAIN_SCOPED_CONFIG = {
         "show_values": "series",
         "band_color_follows_series": "series",
@@ -1339,9 +1340,10 @@ class ForestPlot(AbstractPlot):
     ) -> Any:
         """Render one uncertainty band and return its artist handle.
 
-        Styles resolve through the ``<row>.<series>.<unc>`` domain (the
-        framework layers the ``<unc>.<artist>`` and
-        ``<series>.<unc>.<artist>`` scopes underneath). The color chain:
+        The artist choice and the styles resolve through the
+        ``<row>.<series>.<unc>`` domain (the framework layers the
+        ``<unc>`` and ``<series>.<unc>`` scopes underneath, then the
+        global option or the bare artist styles). The color chain:
         a band-scoped ``color_map`` hit, else the series' identity (the
         marker chain), either of which overrides the styles color,
         including an errorbar's ``ecolor``; else the series' cycle
@@ -1352,14 +1354,13 @@ class ForestPlot(AbstractPlot):
         The central marker is drawn separately, so the ``errorbar``
         artist never emits one.
         """
-        artist = self.get_target_config("error_artist", f"{series}.{unc}")
+        domain = self.config.join(row, series, unc)
+        artist = self.get_target_config("error_artist", domain)
         if artist not in self._SUPPORTED_ARTISTS:
             raise ValueError(
-                f"unknown error artist {artist!r} for band "
-                f"{series!r}.{unc!r}; expected one of "
-                f"{self._SUPPORTED_ARTISTS}."
+                f"unknown error artist {artist!r} for band {domain!r}; "
+                f"expected one of {self._SUPPORTED_ARTISTS}."
             )
-        domain = f"{row}.{series}.{unc}"
         styles = self.get_target_styles(artist, domain)
         styles.pop("label", None)
         # an errorbar band's visible color is its 'ecolor' (the class

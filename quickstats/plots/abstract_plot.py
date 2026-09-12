@@ -3296,11 +3296,10 @@ class AbstractPlot(AbstractObject):
         ymax : Optional[float], default None
             Maximum y-value
         xpadlo : Optional[float], default None
-            Lower x-padding fraction. On a linear scale it is the share
-            of the padded span that lies below the current lower limit,
-            so it must be non-negative and ``xpadlo + xpadhi`` must be
-            less than 1; on a log scale it is the share of the current
-            span, in decades, added below the lower limit
+            Lower x-padding fraction: the share of the padded span, in
+            value on a linear scale and in decades on a log scale, that
+            lies below the current lower limit, so it must be
+            non-negative and ``xpadlo + xpadhi`` must be less than 1
         xpadhi : Optional[float], default None
             Upper x-padding fraction, the counterpart of `xpadlo` above
             the current upper limit

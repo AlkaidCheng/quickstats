@@ -250,6 +250,20 @@ class TestAbstractPlot:
         plot.set_axis_range(ax, **padding)
         assert ax.get_xlim() == pytest.approx(xlim)
 
+    @pytest.mark.parametrize('padding, ylim', [
+        pytest.param({'ypad': 0.3}, (1, 10 ** (3 + 3 * 0.3 / 0.7)), id='high-only'),
+        pytest.param({'ypad': (0.1, 0.1)}, (10 ** (-3 * 0.125), 10 ** (3 + 3 * 0.125)), id='symmetric'),
+        pytest.param({'ypadlo': 0.5}, (10 ** -3, 1000), id='low-only'),
+    ])
+    def test_a_log_pad_is_the_same_share_of_the_padded_span(self, plot, ax, padding, ylim):
+        """On a log scale the pad is the same share of the padded span, counted
+        in decades: ypad=0.3 leaves 30% of the final axis above the data on
+        either scale."""
+        ax.set_yscale('log')
+        ax.set_ylim(1, 1000)
+        plot.set_axis_range(ax, **padding)
+        assert ax.get_ylim() == pytest.approx(ylim)
+
     def test_set_axis_range_keeps_a_large_pad_ordered(self, plot, ax):
         """A pad just below the bound widens the axis on both sides."""
         ax.set_xlim(0, 2)
@@ -264,16 +278,20 @@ class TestAbstractPlot:
         pytest.param({'ypad': (0.7, 0.4)}, 'ypadlo', id='y-sum-above-one'),
         pytest.param({'xpadlo': -0.1}, 'xpadlo', id='x-negative'),
         pytest.param({'ypad': -0.1}, 'ypadhi', id='y-negative'),
+        pytest.param({'ypad': (0.5, 0.5), 'log': True}, 'ypadlo', id='log-sum-one'),
     ])
     def test_set_axis_range_refuses_an_unusable_pad(self, plot, ax, padding, name):
         """A pad that leaves no padded span, or a negative one, is refused with
-        a message naming the padding argument."""
+        a message naming the padding argument, on either scale."""
+        padding = dict(padding)
+        if padding.pop('log', False):
+            ax.set_yscale('log')
         ax.set_xlim(0, 2)
-        ax.set_ylim(0, 2)
+        ax.set_ylim(1, 2)
         with pytest.raises(PlottingError, match=name):
             plot.set_axis_range(ax, **padding)
         assert ax.get_xlim() == (0, 2)
-        assert ax.get_ylim() == (0, 2)
+        assert ax.get_ylim() == (1, 2)
 
     def test_get_axis_limits_refuses_an_unusable_pad(self, ax):
         """The limit calculation itself raises ValueError for such a pad."""

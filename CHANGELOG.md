@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- inherit_artist_colors in plots.template fills the colors a styles dict does not name from a drawn artist. (!667)
 - Graph1D in quickstats.concepts holds a function sampled at points with optional errors, sorted and validated, with masking, selection and interpolation. (!666)
 - interpolate_1d in quickstats.maths.interpolation evaluates sampled points at new parameters by an InterpolationMethod (linear, nearest, previous, next, cubic) or a callable. (!666)
 - StylesType, ErrorType and ArtistHandle in plots.core name the styles dict, the errors of a series and the drawn handle the plot classes share. (!664)

@@ -25,6 +25,7 @@ from matplotlib.axes import Axes
 from matplotlib.legend import Legend
 
 from quickstats import AbstractObject, NamedTreeNode, ScopeMap, ScopeMapView
+from quickstats.concepts import Graph1D
 from quickstats.core import mappings as mp
 from quickstats.core.scopes import normalize_domains
 from quickstats.core.typing import NOTSET, ArrayLike
@@ -2139,7 +2140,6 @@ class AbstractPlot(AbstractObject):
         y: ArrayLike,
         yerrlo: ArrayLike,
         yerrhi: ArrayLike,
-        xerr: Optional[ArrayLike] = None,
         offset_error: bool = False,
         label: Optional[str] = None,
         name: Optional[str] = None,
@@ -2157,9 +2157,6 @@ class AbstractPlot(AbstractObject):
         yerrlo, yerrhi : array-like
             The band's lower/upper bounds: absolute band-edge positions by
             default, or offsets below/above `y` when `offset_error` is True.
-        xerr : array-like, optional
-            A dedicated x grid for the band; defaults to `x`. Only
-            meaningful for absolute bounds.
         offset_error : bool, default False
             Interpret `yerrlo` / `yerrhi` as offsets from `y` instead of
             absolute positions.
@@ -2182,8 +2179,11 @@ class AbstractPlot(AbstractObject):
                                ('fill_between', fill_styles))
             if value is not None
         }
-        artist = ErrorBand(x=x, y=y, yerrlo=yerrlo, yerrhi=yerrhi, xerr=xerr,
-                           offset_error=offset_error, label=label, styles_map=styles_map)
+        if offset_error:
+            graph = Graph1D(x, y, yerr=(yerrlo, yerrhi))
+        else:
+            graph = Graph1D.from_bounds(x, y, ylow=yerrlo, yhigh=yerrhi)
+        artist = ErrorBand(graph=graph, label=label, styles_map=styles_map)
         self.add_artist(artist, name=name, axis_index=axis_index)
 
     def add_vline(

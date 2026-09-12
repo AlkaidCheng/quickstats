@@ -454,14 +454,14 @@ class TestTheoryCurveSpan:
     def test_the_span_is_the_union_of_the_drawn_ranges(self, plot):
         plot.draw('m', datasets=['a', 'b'], draw_theory_curve=True)
         curve = plot._artists['curve']
-        assert min(curve.x) == pytest.approx(1.0)
-        assert max(curve.x) == pytest.approx(8.0)
+        assert min(curve.graph.x) == pytest.approx(1.0)
+        assert max(curve.graph.x) == pytest.approx(8.0)
 
     def test_the_span_follows_a_subset_selection(self, plot):
         plot.draw('m', datasets=['a'], draw_theory_curve=True)
         curve = plot._artists['curve']
-        assert min(curve.x) == pytest.approx(1.0)
-        assert max(curve.x) == pytest.approx(3.0)
+        assert min(curve.graph.x) == pytest.approx(1.0)
+        assert max(curve.graph.x) == pytest.approx(3.0)
 
 
 class TestTheoryCurve:
@@ -476,7 +476,7 @@ class TestTheoryCurve:
         plot = UpperLimit2DPlot(limits, theory_func=lambda v: v * 2,
                                 config={'theory_granularity': granularity})
         plot.draw('m', draw_theory_curve=True)
-        assert len(np.asarray(plot._artists['curve'].x)) == points
+        assert plot._artists['curve'].graph.size == points
 
     def test_clearing_the_theory_function_draws_no_curve(self, limits):
         """set_theory_function(None) leaves draw_theory_curve=True with

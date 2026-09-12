@@ -12,7 +12,7 @@ from .template import (
     create_transform,
 )
 from .artists import (
-    ErrorBand
+    VerticalBand
 )
 from .colors import (
     ColorType
@@ -285,22 +285,11 @@ class UpperLimit1DPlot(AbstractPlot):
         for key, value in [('x', x), ('xerrlo', xerrlo), ('xerrhi', xerrhi)]:
             if (value is not None) and (not isinstance(value, Real)):
                 raise ValueError(f'`{key}` must be a real number (int or float).')
-        if (xerrlo is None) and (xerrhi is None):
-            xerr = None
-            yerrlo = None
-            yerrhi = None
-        elif (xerrlo is not None) and (xerrhi is not None):
-            xerr = [xerrlo, xerrhi]
-            yerrlo = [0., 0.]
-            yerrhi = [1., 1.]
-        else:
+        if (xerrlo is None) != (xerrhi is None):
             raise ValueError("Both 'xerrlo' and 'xerrhi' must be specified together, or both left as None.")
-        artist = ErrorBand(
-            x = [x, x],
-            y = [0., 1.],
-            xerr=xerr,
-            yerrlo=yerrlo,
-            yerrhi=yerrhi,
+        # the height is set to the number of rows when the plot is drawn
+        artist = VerticalBand(
+            x=x, ymin=0., ymax=1., xlow=xerrlo, xhigh=xerrhi,
             label=label,
             styles_map={
                 key: value
@@ -324,12 +313,7 @@ class UpperLimit1DPlot(AbstractPlot):
 
     def _update_reference_limit_data(self, n_targets: int):
         for name in self._reference_limit_artists:
-            artist = self._artists[name]
-            artist.y = [0., float(n_targets)]
-            if artist.yerrlo is not None:
-                artist.yerrlo = [0., 0.]
-            if artist.yerrhi is not None:
-                artist.yerrhi = [n_targets, n_targets]
+            self._artists[name].ymax = float(n_targets)
 
     def resolve_targets(
         self,

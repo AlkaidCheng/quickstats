@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Graph1D.from_bounds builds a graph from the positions of the bounds around each point instead of the distances from it. (!675)
+- bounds_to_errors in quickstats.maths.errors turns a pair of bounds around values into error offsets. (!675)
+- The VerticalBand artist draws a vertical line over a height with an optional band between two x positions. (!675)
 - MaskedSeries is a Graph1D drawn region by region, builds from a Histogram1D and draws a fill_between band, a line or band changing over at the bin edge between a visible and a masked point. (!670)
 - MaskedSeries.from_histogram keeps a masked histogram's mask and masked content, and a mask condition overrides them with a warning. (!670)
 - inherit_style_colors in plots.artists fills the colors a styles dict does not name from another styles dict for the same artist. (!669)
@@ -100,6 +103,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The ErrorBand artist takes a Graph1D, which add_errorband and UpperLimit2DPlot.add_curve build from their arguments, refusing a band away from the curve. (!675)
 - General1DPlot, TwoAxis1DPlot, MultiPanel1DPlot and TwoPanel1DPlot hold each dataset as a Graph1D, so a repeated x value or an error column that does not enclose the value is refused. (!674)
 - Histogram1D refuses negative bin errors and keeps its bin errors as float arrays. (!672)
 - HistogramPlot draws its masked error bars and error bands through MaskedSeries: a masked errorbar histogram draws as the unmasked one would, its line cut at the bin edges around the masked bins and its masked points drawn in the masked styles or left out. (!671)
@@ -268,6 +272,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- The dedicated x grid (xerr) of ErrorBand and AbstractPlot.add_errorband, which had no caller. (!675)
 - select_binned_data from quickstats.maths.histograms and quickstats.maths.statistics, unused; Graph1D.take selects points with their errors. (!673)
 - get_histogram_mask and HistoMaskType from quickstats.maths.histograms and quickstats.maths.statistics, replaced by get_mask and MaskCondition in quickstats.maths.masking. (!666)
 - The blind.plot and blind.bar styles entries and the <dataset>.blind label of PdfDistributionPlot, replaced by masked.plot, masked.bar and <dataset>.masked. (!659)

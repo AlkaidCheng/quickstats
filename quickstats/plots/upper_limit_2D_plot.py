@@ -8,6 +8,7 @@ from matplotlib.axes import Axes
 
 from quickstats import mappings as mp
 from quickstats.core.scopes import scope_applies_to
+from quickstats.concepts import Graph1D
 from quickstats.plots import AbstractPlot
 from quickstats.plots.core import DataFormat, as_dataframe
 from quickstats.plots.artists import ErrorBand, Point
@@ -523,10 +524,12 @@ class UpperLimit2DPlot(AbstractPlot):
             styles_map['plot'] = combine_dict(line_styles)
         if fill_styles is not None:
             styles_map['fill_between'] = combine_dict(fill_styles)
-        artist = ErrorBand(x=x, y=y, yerrlo=yerrlo, yerrhi=yerrhi,
-                           offset_error=offset_error, label=label,
-                           base_domain='curve', line_takes_fill_color=True,
-                           styles_map=styles_map or None)
+        if offset_error:
+            graph = Graph1D(x, y, yerr=None if yerrlo is None and yerrhi is None else (yerrlo, yerrhi))
+        else:
+            graph = Graph1D.from_bounds(x, y, ylow=yerrlo, yhigh=yerrhi)
+        artist = ErrorBand(graph=graph, label=label, base_domain='curve',
+                           line_takes_fill_color=True, styles_map=styles_map or None)
         self.add_artist(artist, name=name, overwrite=True)
 
     def add_highlight(self, x:float, y:float, label:Optional[str]=None,

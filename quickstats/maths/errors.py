@@ -8,7 +8,7 @@ import numpy as np
 from quickstats.core.typing import ArrayLike
 from .masking import Selection, select_entries
 
-__all__ = ["ErrorInput", "Errors", "regularize_errors", "select_errors"]
+__all__ = ["ErrorInput", "Errors", "bounds_to_errors", "regularize_errors", "select_errors"]
 
 #: Errors as given: none, one symmetric error for every value, an array of
 #: symmetric errors, a ``(low, high)`` pair of arrays, or a ``2 x n`` array.
@@ -107,6 +107,50 @@ def _split_errors(errors: ErrorInput, name: str) -> tuple[np.ndarray, np.ndarray
     if values.ndim == 2 and values.shape[0] == 2:
         return values[0], values[1]
     return values, values
+
+
+def bounds_to_errors(
+    values: ArrayLike,
+    low: ArrayLike | None,
+    high: ArrayLike | None,
+    name: str | None = None,
+) -> tuple[np.ndarray, np.ndarray] | None:
+    """Return the ``(low, high)`` error offsets of bounds around values.
+
+    Parameters
+    ----------
+    values : array-like
+        The values the bounds enclose.
+    low, high : array-like, optional
+        The positions of the lower and upper bound at each value; both or
+        neither.
+    name : str, optional
+        What the values are called in an error message, ``'values'`` by
+        default.
+
+    Returns
+    -------
+    tuple[np.ndarray, np.ndarray] or None
+        ``(values - low, high - values)``, or None for no bounds. A bound
+        past its value gives a negative offset, which
+        :func:`regularize_errors` refuses.
+
+    Raises
+    ------
+    ValueError
+        If only one bound of the pair is given.
+
+    Examples
+    --------
+    >>> bounds_to_errors([1.0, 2.0], [0.5, 1.0], [1.5, 3.0])
+    (array([0.5, 1. ]), array([0.5, 1. ]))
+    """
+    if low is None and high is None:
+        return None
+    if low is None or high is None:
+        raise ValueError(f"the {name or 'values'} bounds must be given as a pair, low and high")
+    values = np.asarray(values, dtype=float)
+    return values - np.asarray(low, dtype=float), np.asarray(high, dtype=float) - values
 
 
 def select_errors(errors: Errors, selection: Selection) -> Errors:

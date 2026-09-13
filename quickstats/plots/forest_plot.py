@@ -1022,7 +1022,7 @@ class ForestPlot(AbstractPlot):
                         cycle_color=series_cycle_color[series_name],
                         follow_series=self._resolve_auto(
                             "band_color_follows_series", multi_series,
-                            f"{target}.{series_name}",
+                            self.config.join(target, series_name),
                         ),
                         register_generic=series_name not in generic_registered,
                     )
@@ -1303,7 +1303,7 @@ class ForestPlot(AbstractPlot):
             cycle_color=cycle_color,
         )
 
-        if self.get_target_config("show_values", f"{row}.{series}"):
+        if self.get_target_config("show_values", self.config.join(row, series)):
             self._draw_value_text(
                 ax=ax,
                 y=y_pos,
@@ -1370,7 +1370,7 @@ class ForestPlot(AbstractPlot):
             ("color", "ecolor") if artist == "errorbar"
             else get_artist_color_keys(artist)
         )
-        mapped = self.get_target_color(unc, f"{row}.{series}")
+        mapped = self.get_target_color(unc, self.color_map.join(row, series))
         if mapped is None:
             mapped = self.get_target_color(series, row)
         if mapped is not None:
@@ -1423,7 +1423,7 @@ class ForestPlot(AbstractPlot):
         :class:`~matplotlib.lines.Line2D`, after the bands so it sits on
         top.
         """
-        styles = self.get_target_styles("plot", f"{row}.{series}")
+        styles = self.get_target_styles("plot", self.styles.join(row, series))
         styles.pop("label", None)
         if (
             self.get_target_color(series, row) is None
@@ -1475,7 +1475,7 @@ class ForestPlot(AbstractPlot):
         # values threaded through) and injects it as the 'label' entry: the
         # injected label IS the text to render
         styles = self.get_target_styles(
-            "text", f"{row}.{series}.value_text", values=values
+            "text", self.styles.join(row, series, "value_text"), values=values
         )
         text = styles.pop("label", None)
         if text is None:
@@ -1699,7 +1699,7 @@ class ForestPlot(AbstractPlot):
             gap_below = float(gaps[index]) if index < n_targets - 1 \
                 else float(gaps[-1])
             styles = self.get_target_styles(
-                "axhspan", f"{target}.{phase}.row_band"
+                "axhspan", self.styles.join(target, phase, "row_band")
             )
             styles.pop("label", None)
             height = styles.pop("height", None)
@@ -1792,10 +1792,10 @@ class ForestPlot(AbstractPlot):
             series: self.get_target_label(series, row) or series
         }
         for unc, handle in band_handles.items():
-            name = f"{series}.{unc}"
+            name = self.legend_data.format(series, unc)
             handles[name] = handle
             row_labels[name] = (
-                self.get_target_label(unc, f"{row}.{series}") or unc
+                self.get_target_label(unc, self.label_map.join(row, series)) or unc
             )
         self.update_legend_handles(
             handles, domain=row, ax=ax, labels=row_labels
@@ -1806,7 +1806,7 @@ class ForestPlot(AbstractPlot):
                 series: self.get_target_label(series) or series
             }
             for unc in band_handles:
-                name = f"{series}.{unc}"
+                name = self.legend_data.format(series, unc)
                 generic_labels[name] = (
                     self.get_target_label(unc, series) or unc
                 )
@@ -1844,7 +1844,7 @@ class ForestPlot(AbstractPlot):
                 for key in (
                     series,
                     *(
-                        f"{series}.{unc}"
+                        self.legend_data.format(series, unc)
                         for unc in self._series_specs[series]["uncs"]
                         if unc not in set(merge_map.get(series, ()))
                     ),

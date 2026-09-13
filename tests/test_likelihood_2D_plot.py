@@ -419,6 +419,41 @@ class TestDatasetIdentity:
                                         aliases=('dataset_2',))['cmap']]
         assert [getattr(cmap, 'name', cmap) for cmap in cmaps] == expected
 
+    def test_every_dataset_draws_at_the_sigma_levels(self):
+        """The contour lines and fills of every scan sit at the sigma
+        levels, the second scan's included."""
+        plot = self._pair()
+        plot.draw('mu', 'k', datasets=['LR', 'Fisher'],
+                  elements=('contour', 'contourf', 'bestfit'))
+        sigma_levels = [sigma_to_chi2(1, k=2), sigma_to_chi2(2, k=2)]
+        for name in ('LR', 'Fisher'):
+            for artist in ('contour', 'contourf'):
+                handle = plot.get_handle(plot.legend_data.format(name, artist))
+                assert list(handle.levels) == pytest.approx(sigma_levels), \
+                    (name, artist)
+
+    @pytest.mark.parametrize('key', [
+        pytest.param('Fisher.contourf', id='by-name'),
+        pytest.param('dataset_2.contourf', id='by-position'),
+    ])
+    def test_user_colors_fill_the_second_dataset(self, key):
+        """A colors entry addressing the second scan, by name or by
+        position, fills its levels in those colors."""
+        plot = self._pair(styles={key: {'colors': ['red', 'blue']}})
+        plot.draw('mu', 'k', datasets=['LR', 'Fisher'],
+                  elements=('contour', 'contourf', 'bestfit'))
+        handle = plot.get_handle(plot.legend_data.format('Fisher', 'contourf'))
+        assert [tuple(c) for c in handle.get_facecolor()] == \
+            [to_rgba('red', 0.5), to_rgba('blue', 0.5)]
+
+    def test_a_position_entry_reaches_the_scattered_points(self):
+        """A styles entry naming the second position restyles the second
+        scan's sampled points."""
+        plot = self._pair(styles={'dataset_2.scatter': {'s': 99}})
+        ax = plot.draw('mu', 'k', datasets=['LR', 'Fisher'],
+                       elements=('scatter',))
+        assert [c.get_sizes()[0] for c in ax.collections] == [40, 99]
+
     @staticmethod
     def _filled(ax):
         return [c for c in ax.collections

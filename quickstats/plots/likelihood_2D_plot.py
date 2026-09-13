@@ -444,21 +444,19 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
 
         names = list(kwargs.get('targets') or [])
         positions = self._target_positions(names)
-        target_styles = super().resolve_target_styles(contour_levels=contour_levels, **kwargs)
-        # a dataset after the first resolves its contour styles against its
-        # own name as the primary domain and its drawing position as an alias:
-        # name over position over bare
-        for name, position in positions.items():
-            if not position:
-                continue
-            for artist in ('contour', 'contourf'):
-                if artist not in target_styles.get(name, {}):
-                    continue
-                target_styles[name][artist] = self.get_target_styles(
-                    artist,
-                    name,
-                    aliases=(position,),
-                )
+        # a dataset after the first resolves against its own name as the
+        # primary domain and its drawing position as an alias: name over
+        # position over bare
+        aliases = {
+            name: (position,)
+            for name, position in positions.items()
+            if position
+        }
+        target_styles = super().resolve_target_styles(
+            contour_levels=contour_levels,
+            aliases=aliases,
+            **kwargs,
+        )
         # without level specifications there are no level contours to color
         if not level_specs:
             return target_styles

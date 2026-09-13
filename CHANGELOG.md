@@ -355,6 +355,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Likelihood2DPlot draws the contour lines and fills of every scan of a comparison at the sigma levels, where the scans after the first took matplotlib's automatic levels. (!696)
+- A colors styles entry on a scan after the first of a Likelihood2DPlot comparison draws its contours in those colors instead of crashing against the class colormap. (!696)
 - ForestPlot honours a row-scoped error_artist config entry instead of drawing the band with the series-level setting. (!695)
 - A label template that refers back to its own entry stops at the first cycle, so label_map={'a': 'self%(a)s'} resolves to 'self' instead of 'selfself'. (!694)
 - Likelihood2DPlot applies a color_cycle_map entry naming a dataset, or its drawing position, to every dataset of a comparison rather than only the first. (!693)

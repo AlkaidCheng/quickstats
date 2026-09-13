@@ -286,7 +286,8 @@ class General2DPlot(MultiDataPlot):
         norm: Optional[Normalize] = None,
         cmap: Optional[str] = None,
         clabel_loc: Optional[Sequence[tuple[float, float]]] = None,
-        contour_levels: Optional[list[float]] = None
+        contour_levels: Optional[list[float]] = None,
+        aliases: Optional[dict[str, Sequence[str]]] = None
     ) -> dict[Optional[str], dict[str, Any]]:
         """
         Resolve the styles of every artist, for each dataset.
@@ -307,6 +308,13 @@ class General2DPlot(MultiDataPlot):
             without them each label sits where matplotlib finds room
         contour_levels : Optional[List[float]], default None
             Contour levels, overriding the styles entry when given
+        aliases : Optional[Dict[str, Sequence[str]]], default None
+            Alternative styling domains of a dataset, keyed by its name
+            and consulted after the name itself for every artist (see
+            :meth:`get_target_styles`): with ``{'run2': ('dataset_2',)}``
+            an entry naming ``run2`` outranks one naming its drawing
+            position. A dataset without an entry resolves under its name
+            alone
 
         Returns
         -------
@@ -314,15 +322,19 @@ class General2DPlot(MultiDataPlot):
             The resolved styles of each artist, keyed by dataset then by
             artist
         """
+        aliases = aliases or {}
         target_styles = {}
         for target in targets:
+            target_aliases = tuple(aliases.get(target, ()))
             styles: dict[str, Any] = defaultdict(dict)
             # the scatter overlay is the one artist carrying the dataset's
             # identity: color_map fills its color and label_map its label. The
             # colormap fields take neither, which their resolution knows.
-            styles['scatter'] = self.get_target_styles('scatter', target=target)
+            styles['scatter'] = self.get_target_styles(
+                'scatter', target=target, aliases=target_aliases)
 
-            pcm = self.get_target_styles('pcolormesh', target=target)
+            pcm = self.get_target_styles(
+                'pcolormesh', target=target, aliases=target_aliases)
             pcm.setdefault('norm', norm)
             if cmap is not None:
                 pcm['cmap'] = cmap
@@ -332,7 +344,8 @@ class General2DPlot(MultiDataPlot):
                 # the class styles supply the default cmap; matplotlib rejects
                 # a contour call carrying both colors and cmap, so a 'colors'
                 # entry takes precedence and drops the colormap
-                field = self.get_target_styles(artist, target=target)
+                field = self.get_target_styles(
+                    artist, target=target, aliases=target_aliases)
                 field.setdefault('norm', norm)
                 if contour_levels is not None:
                     field['levels'] = contour_levels
@@ -350,7 +363,8 @@ class General2DPlot(MultiDataPlot):
             # label keyword either
             for artist in ('clabel', 'colorbar', 'colorbar_label',
                            'colorbar_axis', 'axis_divider'):
-                entry = self.get_target_styles(artist, target=target)
+                entry = self.get_target_styles(
+                    artist, target=target, aliases=target_aliases)
                 entry.pop('color', None)
                 entry.pop('label', None)
                 styles[artist] = entry

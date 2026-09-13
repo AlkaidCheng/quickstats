@@ -134,6 +134,25 @@ class TestDefaults:
         assert options.plot_format is None
         assert options.resolve(options.components[0], 'plot_format') is None
 
+    def test_an_unset_mode_takes_the_one_the_components_share(self):
+        def relative(target, reference):
+            return (target - reference) / reference
+        shared = DistributionComparisonOptions.parse(
+            [{'reference': 'data', 'target': 'fit', 'mode': 'difference'},
+             {'reference': 'data', 'target': 'alt', 'mode': 'diff'}], defaults={'mode': 'ratio'})
+        assert shared.mode is HistComparisonMode.DIFFERENCE
+        callable_shared = DistributionComparisonOptions.parse(
+            [{'reference': 'data', 'target': 'fit', 'mode': relative}])
+        assert callable_shared.mode is relative
+        partial = DistributionComparisonOptions.parse(
+            [{'reference': 'data', 'target': 'fit', 'mode': 'difference'},
+             {'reference': 'data', 'target': 'alt'}], defaults={'mode': 'ratio'})
+        assert partial.mode is HistComparisonMode.RATIO
+        mixed = DistributionComparisonOptions.parse(
+            [{'reference': 'data', 'target': 'fit', 'mode': 'difference'},
+             {'reference': 'data', 'target': 'alt', 'mode': relative}])
+        assert mixed.mode is None
+
 class TestRefusals:
     """A malformed panel is refused when it is read, naming what is wrong."""
 

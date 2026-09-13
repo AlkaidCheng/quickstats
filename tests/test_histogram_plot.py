@@ -536,6 +536,78 @@ class TestComparisonOptionsObject:
         assert plt.get_fignums() == []
 
 
+class TestComparisonPanelDecoration:
+    """The panel's reference line, centring and default label follow the
+    mode it is decorated with: the top-level mode, else the mode every
+    component sets when they agree, else the class default. A callable mode
+    puts the line at the value it gives for the reference compared with
+    itself, when that is a constant, and sets no default label."""
+
+    def teardown_method(self):
+        plt.close('all')
+
+    @staticmethod
+    def _panel(comparison_options, **plot_kwargs):
+        plot = HistogramPlot({'A': _hist(np.arange(10.0) + 10.0),
+                              'B': _hist(np.arange(10.0) + 12.0)}, **plot_kwargs)
+        _, ax_ratio = plot.draw(comparison_options=comparison_options)
+        return ax_ratio
+
+    @staticmethod
+    def _reference_lines(ax):
+        return [float(line.get_ydata()[0]) for line in ax.lines
+                if len(line.get_xdata()) == 2 and len(set(np.asarray(line.get_ydata()).tolist())) == 1]
+
+    @pytest.mark.parametrize('mode, level', [
+        pytest.param(lambda t, r: t / r, 1.0, id='ratio'),
+        pytest.param(lambda t, r: (t - r) / r, 0.0, id='relative-difference'),
+        pytest.param(lambda t, r: 100 * t / r, 100.0, id='percent'),
+    ])
+    def test_a_top_level_callable_is_decorated_at_its_reference_value(self, mode, level):
+        ax_ratio = self._panel({'components': [{'reference': 'A', 'target': 'B'}], 'mode': mode})
+        assert self._reference_lines(ax_ratio) == [level]
+        low, high = ax_ratio.get_ylim()
+        assert low < level < high and (level - low) == pytest.approx(high - level)
+        assert ax_ratio.get_ylabel() == ''
+
+    def test_a_callable_without_a_constant_draws_no_reference_line(self):
+        ax_ratio = self._panel({'components': [{'reference': 'A', 'target': 'B'}],
+                                'mode': lambda t, r: t - 0.5 * r})
+        assert self._reference_lines(ax_ratio) == []
+        assert ax_ratio.get_ylabel() == ''
+
+    def test_a_component_callable_decorates_the_panel_left_unset(self):
+        ax_ratio = self._panel({'components': [
+            {'reference': 'A', 'target': 'B', 'mode': lambda t, r: (t - r) / r}]})
+        assert self._reference_lines(ax_ratio) == [0.0]
+        low, high = ax_ratio.get_ylim()
+        assert low < 0.0 < high and -low == pytest.approx(high)
+        assert ax_ratio.get_ylabel() == ''
+
+    @pytest.mark.parametrize('mode, label, level', [
+        ('ratio', 'Ratio', 1.0), ('difference', 'Difference', 0.0)])
+    def test_a_named_mode_keeps_its_label_and_line(self, mode, label, level):
+        component = {'reference': 'A', 'target': 'B'}
+        for options in ({'components': [component], 'mode': mode},
+                        {'components': [dict(component, mode=mode)]}):
+            ax_ratio = self._panel(options)
+            assert self._reference_lines(ax_ratio) == [level]
+            assert ax_ratio.get_ylabel() == label
+
+    def test_disagreeing_components_keep_the_class_default(self):
+        ax_ratio = self._panel({'components': [
+            {'reference': 'A', 'target': 'B', 'mode': 'difference'},
+            {'reference': 'B', 'target': 'A'}]})
+        assert self._reference_lines(ax_ratio) == [1.0]
+        assert ax_ratio.get_ylabel() == 'Ratio'
+        ax_ratio = self._panel({'components': [
+            {'reference': 'A', 'target': 'B', 'mode': 'ratio'},
+            {'reference': 'B', 'target': 'A', 'mode': 'difference'}]},
+            config={'comparison_mode': 'difference'})
+        assert self._reference_lines(ax_ratio) == [0.0]
+        assert ax_ratio.get_ylabel() == 'Difference'
+
+
 def test_histogram2d_divides_by_bin_area():
     """A 2D histogram divided by bin area scales its contents and its errors by
     that area instead of failing on the per-bin norm factor."""

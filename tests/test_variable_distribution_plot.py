@@ -130,12 +130,25 @@ class TestDrawOptions:
 class TestComparison:
 
     def test_per_component_mode_is_honored(self, data):
+        """The component's mode draws the comparison and, with the panel
+        mode unset, decorates the panel."""
         plot = VariableDistributionPlot(
             data, config_map={'comparison': {'plot_format': 'errorbar'}},
             figure_index=None)
         result = plot.draw('x', comparison_options={'components': [
             {'reference': 'A', 'target': 'B', 'mode': 'difference'}]})
         assert isinstance(result, tuple) and len(result) == 2
+        assert result[1].get_ylabel() == 'Difference'
+        assert any(np.all(np.asarray(line.get_ydata()) == 0.0) for line in result[1].lines)
+
+    def test_a_callable_mode_is_decorated_at_its_reference_value(self, data):
+        _, ax_ratio = VariableDistributionPlot(data, figure_index=None).draw(
+            'x', comparison_options={'components': [{'reference': 'A', 'target': 'B'}],
+                                     'mode': lambda t, r: 100 * t / r})
+        assert ax_ratio.get_ylabel() == ''
+        assert any(np.all(np.asarray(line.get_ydata()) == 100.0) for line in ax_ratio.lines)
+        low, high = ax_ratio.get_ylim()
+        assert low < 100.0 < high and (100.0 - low) == pytest.approx(high - 100.0)
 
     @pytest.mark.parametrize('component, match', [
         ({'reference': 'A'}, "'target'"),

@@ -1118,7 +1118,8 @@ class VariableDistributionPlot(HistogramPlot):
                 )
             self.decorate_comparison_axis(
                 ax, ax_ratio, mode=comparison_options.mode, ylabel=comparison_options.ylabel,
-                ylim=comparison_options.ylim, ypad=comparison_options.ypad)
+                ylim=comparison_options.ylim, ypad=comparison_options.ypad,
+                reference_value=self.get_comparison_reference_value(comparison_options))
             return ax, ax_ratio
 
         return ax

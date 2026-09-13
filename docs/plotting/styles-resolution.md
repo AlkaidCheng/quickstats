@@ -144,6 +144,83 @@ context; `get_target_color(name, target)` /
 vocabulary and access rules are in
 [Domains and the map stores](domains-and-maps.md).
 
+## The masked part
+
+A dataset with masked bins — hidden through a `mask_condition`, typically to
+blind a signal region — can draw its masked part as a second artist with
+styles of its own. They live under the fixed `masked` suffix of the dataset's
+domain: `styles['masked.<artist>']` addresses the masked part of every
+dataset and `styles['<name>.masked.<artist>']` that of one, so the masked
+points of a dataset drawn as error bars resolve `'<name>.masked.errorbar'`
+through the usual cascade. The result is layered over the dataset's own
+artist styles, so the masked part draws as the visible part would with the
+masked entries overriding, and it takes the visible part's colors it does
+not name itself — a `markerfacecolor` or an `alpha` alone keeps the
+dataset's color, while an entry naming `color` sets every component
+(`color_map['<name>.masked']` colors it the same way).
+
+A line or a band changes over at the bin edge between a visible and a masked
+point: the visible run ends on the edge and the masked run starts there. The
+masked part registers its own legend entry, `'<name>.masked'`, labeled
+through the `masked` template
+([label templates](label-templates.md#the-masked-template)).
+
+Whether the masked part is drawn depends on the class:
+
+- The histogram plots (`HistogramPlot`, `VariableDistributionPlot`,
+  `DataModelingPlot`) draw it only when some styles entry names the masked
+  domain — the bare `errorbar` entry belongs to the visible part — and only
+  for a dataset drawn as points (`plot_format='errorbar'`); a step histogram,
+  or a points draw with no such entry, leaves the masked bins out.
+  `DataModelingPlot` ships a `'MODEL.masked'` default (a dashed line without
+  markers), so a masked model drawn as a line shows its masked stretch dashed
+  with nothing configured, while the data's masked bins stay out until a
+  `masked.errorbar` or `'DATA.masked.errorbar'` entry names them. A stack
+  drawn by `VariableDistributionPlot` draws its members' masked parts in the
+  stack's entry (`'stacked_0.masked.errorbar'`, labeled `'stacked_0.masked'`).
+- `PdfDistributionPlot` always draws it for a curve (`masked.plot`, dashed
+  by default) and for bars (`masked.bar`, half-transparent by default);
+  points with error bars leave their masked bins out.
+
+A histogram drawn as points, its masked bins drawn as hollow markers in the
+dataset's color:
+
+```python
+import numpy as np
+from quickstats.concepts import Histogram1D
+from quickstats.plots import HistogramPlot
+
+content = np.array([50., 48., 45., 40., 36., 30., 25., 20., 16., 12.])
+hist = Histogram1D(bin_content=content, bin_edges=np.linspace(0, 10, 11),
+                   bin_errors=np.sqrt(content))
+plot = HistogramPlot({'data': hist}, color_map={'data': 'navy'},
+                     styles={'masked.errorbar': {'markerfacecolor': 'white'}},
+                     config={'plot_format': 'errorbar'})
+ax = plot.draw(mask_condition=[4, 6])                 # blind the bins in [4, 6]
+[t.get_text() for t in ax.get_legend().get_texts()]
+# -> ['data', 'data (masked)']
+masked = plot.get_handle('data.masked')[0]           # the container's data line
+masked.get_color(), masked.get_markerfacecolor(), masked.get_xdata()
+# -> ('navy', 'white', array([4.5, 5.5]))
+```
+
+Without the `masked.errorbar` entry the legend reads `['data']` and the two
+bins are not drawn. The same mask on a `PdfDistributionPlot` curve draws the
+masked stretch dashed in the curve's color, from the bin edge at 4 to the
+one at 6:
+
+```python
+from quickstats.plots import PdfDistributionPlot
+
+x = np.linspace(0.5, 9.5, 10)
+plot = PdfDistributionPlot({'data': {'x': x, 'y': np.exp(-x / 3) * 100}},
+                           color_map={'data': 'navy'})
+ax = plot.draw(mask_condition=[4, 6])
+masked = plot.get_handle('data.masked')
+masked.get_color(), masked.get_linestyle(), masked.get_xdata()
+# -> ('navy', '--', array([4. , 4.5, 5.5, 6. ]))
+```
+
 ## Priority: specificity first, then provenance
 
 All styles live in one flat store (`self._styles`). A scoped style can be written

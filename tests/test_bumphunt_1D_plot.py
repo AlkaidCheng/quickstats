@@ -164,6 +164,85 @@ class TestResolution:
         assert edge_styles == {':'}
 
 
+class TestMaskedStyles:
+    """The masked part of a data histogram masked before it is passed takes
+    the errorbar entry of the masked domain, bare (masked.errorbar) or scoped
+    to the data (data.masked.errorbar), and gets its own legend entry."""
+
+    VISIBLE_X = [0.5, 1.5, 2.5, 6.5, 7.5, 8.5, 9.5]
+    MASKED_X = [3.5, 4.5, 5.5]
+
+    @staticmethod
+    def _blinded(hists):
+        """The fixture histograms with the data masked over (3, 6)."""
+        data, ref, _ = hists
+        data.mask((3.0, 6.0))
+        return data, ref
+
+    @pytest.mark.parametrize('styles', [
+        pytest.param({'masked.errorbar': {'color': 'red', 'alpha': 0.5}}, id='bare'),
+        pytest.param({'data.masked.errorbar': {'color': 'red', 'alpha': 0.5}}, id='scoped'),
+    ])
+    def test_the_masked_part_draws_in_the_masked_entry(self, hists, styles):
+        """The masked bins draw as a second errorbar artist in the entry's
+        styles, layered over the data points' styles, registered under
+        'data.masked' and listed in the legend after the standard entries."""
+        data, ref = self._blinded(hists)
+        plot = BumpHunt1DPlot(data, ref, styles=styles)
+        ax = plot.draw(bump_edge=(3.0, 6.0))
+        visible, masked = ax.containers
+        assert visible.lines[0].get_xdata() == pytest.approx(self.VISIBLE_X)
+        assert masked.lines[0].get_xdata() == pytest.approx(self.MASKED_X)
+        assert matplotlib.colors.to_hex(masked.lines[0].get_color()) == '#ff0000'
+        assert masked.lines[0].get_alpha() == 0.5
+        # the data entry's error bar width carries into the masked part
+        assert masked.lines[2][0].get_linewidth()[0] == 2
+        assert plot.get_handle('data.masked') is masked
+        assert legend_texts(ax) == ['Data', 'Reference', 'Bump', 'Data (masked)']
+
+    def test_the_masked_part_is_labeled_after_the_data(self, hists):
+        """The masked entry reads '<data label> (masked)', or the
+        'data.masked' label when one is mapped."""
+        data, ref = self._blinded(hists)
+        ax = BumpHunt1DPlot(data, ref, styles={'masked.errorbar': {'color': 'red'}},
+                            label_map={'data': 'Observed'}).draw()
+        assert legend_texts(ax) == ['Observed', 'Reference', 'Observed (masked)']
+        plt.close('all')
+        ax = BumpHunt1DPlot(data, ref, styles={'masked.errorbar': {'color': 'red'}},
+                            label_map={'data.masked': 'Blinded'}).draw()
+        assert legend_texts(ax) == ['Data', 'Reference', 'Blinded']
+
+    def test_the_masked_part_naming_no_color_follows_the_data(self, hists):
+        data, ref = self._blinded(hists)
+        plot = BumpHunt1DPlot(data, ref, color_map={'data': 'b'},
+                              styles={'masked.errorbar': {'alpha': 0.5}})
+        plot.draw()
+        masked = plot.get_handle('data.masked')
+        assert matplotlib.colors.to_hex(masked.lines[0].get_color()) == '#0000ff'
+
+    def test_without_an_entry_the_masked_bins_are_left_out(self, hists):
+        """No masked.errorbar entry at any scope leaves the masked bins out,
+        a mapped data color notwithstanding."""
+        data, ref = self._blinded(hists)
+        plot = BumpHunt1DPlot(data, ref, color_map={'data': 'b'})
+        ax = plot.draw(bump_edge=(3.0, 6.0))
+        assert len(ax.containers) == 1
+        assert ax.containers[0].lines[0].get_xdata() == pytest.approx(self.VISIBLE_X)
+        assert plot.get_handle('data.masked') is None
+        assert legend_texts(ax) == ['Data', 'Reference', 'Bump']
+
+    def test_an_unmasked_histogram_ignores_the_entry(self, hists):
+        """An unmasked data histogram draws as one artist with no masked
+        entry, whether or not a masked.errorbar entry is given."""
+        data, ref, _ = hists
+        plot = BumpHunt1DPlot(data, ref, styles={'masked.errorbar': {'color': 'red'}})
+        ax = plot.draw(bump_edge=(3.0, 6.0))
+        assert len(ax.containers) == 1
+        assert len(ax.containers[0].lines[0].get_xdata()) == 10
+        assert plot.get_handle('data.masked') is None
+        assert legend_texts(ax) == ['Data', 'Reference', 'Bump']
+
+
 class TestSignificancePanel:
 
     def test_significance_hist_style_reaches_the_artist(self, hists):

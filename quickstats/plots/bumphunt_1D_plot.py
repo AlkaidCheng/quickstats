@@ -1,5 +1,6 @@
 from typing import Any, Optional, Union
 
+from quickstats.core import mappings as mp
 from quickstats.plots import AbstractPlot
 from quickstats.plots.core import DataFormat, as_instance_of
 from quickstats.concepts import Histogram1D
@@ -14,10 +15,14 @@ class BumpHunt1DPlot(AbstractPlot):
 
     The main panel draws the data histogram as error bars over the reference
     histogram as a step line, with the bump window marked by a pair of
-    vertical edge lines. When a significance histogram is supplied (and
-    ``show_significance`` is on), a significance panel below shows the
-    per-bin significance of the data-reference deviation as filled bins
-    around a zero reference line, with the bump edges mirrored onto it.
+    vertical edge lines. A data histogram masked before it is passed, the
+    typical use case being a blinded signal region, stays blinded: its
+    masked bins are left out, or marked at their emptied content in their
+    own styles with their own legend entry. When a significance histogram
+    is supplied (and ``show_significance`` is on), a significance panel
+    below shows the per-bin significance of the data-reference deviation
+    as filled bins around a zero reference line, with the bump edges
+    mirrored onto it.
 
     The main panel's legend lists the data, the reference and the bump
     window. The significance panel repeats those objects, so it is left
@@ -67,6 +72,17 @@ class BumpHunt1DPlot(AbstractPlot):
                     'bump.line': {'linewidth': 3}})
         ax = plot.draw(bump_edge=(3.0, 6.0), ylabel='Events')
 
+    The data blinded over the bump window before plotting, the blinded
+    bins marked in red with their own legend entry::
+
+        blinded = Histogram1D(bin_content=data, bin_edges=edges)
+        blinded.mask((3.0, 6.0))
+        plot = BumpHunt1DPlot(
+            data_hist=blinded,
+            ref_hist=Histogram1D(bin_content=ref, bin_edges=edges),
+            styles={'masked.errorbar': {'color': 'red'}})
+        ax = plot.draw(bump_edge=(3.0, 6.0))
+
     Parameters
     ----------
     data_hist : Histogram1D
@@ -87,14 +103,20 @@ class BumpHunt1DPlot(AbstractPlot):
         Label overrides by target: ``data``, ``ref`` and ``bump`` for the
         main panel's legend entries, ``significance.data`` and
         ``significance.bump`` for the significance panel's legend when it
-        is drawn, and ``significance`` for that panel's y-axis title.
+        is drawn, and ``significance`` for that panel's y-axis title. A
+        ``data.masked`` entry labels the masked part of a masked data
+        histogram, which otherwise takes the ``'masked'`` template,
+        ``'%(label)s (masked)'`` with the data label filled in.
     styles : dict or str, optional
         Style overrides. The data points take the ``data.errorbar``
         entry, the reference line ``ref.hist``, the bump edges
         ``bump.line``, the significance bins ``significance.data.hist``,
         the zero reference line ``significance.ref.line`` and the
         mirrored bump edges ``significance.bump.line`` (inheriting
-        ``bump.line``).
+        ``bump.line``). The masked part of a masked data histogram takes
+        the ``masked.errorbar`` entry (``data.masked.errorbar`` scoped),
+        layered over the data points' entry; without one the masked bins
+        are left out.
     styles_map : dict, optional
         Per-target style overrides, merged over `styles`.
     config : dict, optional
@@ -158,6 +180,8 @@ class BumpHunt1DPlot(AbstractPlot):
     LABEL_MAP = {
         'bump': 'Bump',
         'data': 'Data',
+        # the masked part of the data histogram; %(label)s is the data label
+        'masked': '%(label)s (masked)',
         'ref': 'Reference',
         'significance': 'Significance',
         'significance.data': 'Significance',
@@ -277,6 +301,27 @@ class BumpHunt1DPlot(AbstractPlot):
         ax.axvline(bump_edge[1], **styles)
         return handle
 
+    def _resolve_masked_styles(self, artist: str, target: str,
+                               styles: dict[str, Any]) -> Optional[dict[str, Any]]:
+        """Resolve the styles of the masked part of a target drawn as
+        `artist`: the artist's entry under the target's ``masked`` domain
+        layered over the target's own `styles`, labeled by the ``'masked'``
+        label template with the target label filled in; None when no entry
+        names the masked domain, which leaves the masked part out."""
+        masked_domain = self.styles.join(target, 'masked')
+        # the masked part is styled when some entry names the masked domain;
+        # the artist's bare entry belongs to the visible part
+        scopes = self.styles.matching_scopes(masked_domain, domain_suffix=artist)
+        if all(scope == artist for scope in scopes):
+            return None
+        label = styles.get('label')
+        values = {'label': target if label is None else label}
+        masked_styles = mp.concat(
+            (styles, self.get_target_styles(artist, masked_domain, merge=False, values=values)),
+            copy=True)
+        masked_styles['label'] = self.get_target_label('masked', target, values=values)
+        return masked_styles
+
     def draw(self,
              xlabel: Optional[str] = None,
              ylabel: Optional[str] = None,
@@ -370,8 +415,14 @@ class BumpHunt1DPlot(AbstractPlot):
         handles['ref'] = ref_handle
 
         styles = self.get_target_styles('errorbar', 'data')
+        masked_styles = self._resolve_masked_styles('errorbar', 'data', styles)
         series = MaskedSeries.from_histogram(data_hist, xerr=self.config['xerr'], yerr=show_error)
-        handles['data'] = series.draw(ax, 'errorbar', styles)
+        handle = series.draw(ax, 'errorbar', styles, masked_styles)
+        # a masked draw returns the (visible, masked) pair, two legend entries
+        if type(handle) is tuple:
+            handles['data'], handles[self.legend_data.format('data', 'masked')] = handle
+        else:
+            handles['data'] = handle
 
         if show_bump and (bump_edge is not None):
             handles['bump'] = self._draw_bump_edges(ax, bump_edge, target='bump')

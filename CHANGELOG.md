@@ -355,6 +355,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A label template that refers back to its own entry stops at the first cycle, so label_map={'a': 'self%(a)s'} resolves to 'self' instead of 'selfself'. (!694)
 - Likelihood2DPlot applies a color_cycle_map entry naming a dataset, or its drawing position, to every dataset of a comparison rather than only the first. (!693)
 - TH1.rebin no longer deletes the histograms it builds, which freed the temporary twice and crashed the interpreter on ROOT 6.40. (!688)
 - enhanced_dataclass runs the field validation once per instance, after the whole __post_init__ chain, so a subclass hook can normalize its fields after super().__post_init__(). (!686)

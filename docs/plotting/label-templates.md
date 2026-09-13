@@ -53,8 +53,12 @@ Each placeholder is looked up in two places, in order:
 
 An unresolved placeholder — one naming neither a per-draw value nor a map
 entry, or naming a map entry set to `None` — becomes an empty string, with a
-warning. A label map entry set to `None` suppresses the label (the resolver
-returns `None`); a label that resolves to an empty string raises
+warning. So does a placeholder that refers back to an entry already being
+resolved, including the one passed to `get_target_label`: the cycle stops at
+its first re-entry, so `label_map={'a': 'self%(a)s'}` resolves `'a'` to
+`'self'` and `{'a': 'x%(b)s', 'b': 'y%(a)s'}` resolves `'a'` to `'xy'`, each
+with a warning. A label map entry set to `None` suppresses the label (the
+resolver returns `None`); a label that resolves to an empty string raises
 `PlottingError`, so use a `'_'`-prefixed label to hide a legend entry instead.
 The conversion accepts `printf` flags and widths (`%(x)+.1e`, `%(n)03d`); a
 `%(x)` without a conversion, a bare `%` and a positional `%s` pass through

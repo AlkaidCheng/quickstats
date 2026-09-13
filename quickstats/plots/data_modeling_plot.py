@@ -75,7 +75,9 @@ class DataModelingPlot(HistogramPlot):
         The input histograms, keyed by dataset name: at least two (the
         data and the models drawn against them). A name may not
         contain ``.`` or ``*`` or be one of the class's reserved words
-        (``DATA``, ``MODEL`` or ``COMPARISON``). A single histogram on
+        (``DATA``, ``MODEL`` or ``COMPARISON``, and the ``error``,
+        ``masked`` and ``comparison`` of every histogram plot). A
+        single histogram on
         its own belongs to
         :class:`~quickstats.plots.HistogramPlot`.
     analytic_model : bool, default False
@@ -101,11 +103,12 @@ class DataModelingPlot(HistogramPlot):
         Style overrides. The step histograms take the ``hist`` entry,
         the points and model lines ``errorbar``, a filled error band
         ``fill_between`` and the per-bin shaded band ``bar``; the
-        masked section of a masked model takes ``masked_errorbar``
-        (dashed by default). An entry can be scoped to one dataset
+        masked section of a masked dataset drawn as points or a
+        model line takes ``masked.errorbar`` (a model's dashed by
+        default). An entry can be scoped to one dataset
         (``'obs.errorbar'``, ``'fit.hist'``) or to all data / all
         models at once (``'DATA.errorbar'``,
-        ``'MODEL.masked_errorbar'``).
+        ``'MODEL.masked.errorbar'``).
     styles_map : dict, optional
         Per-dataset style overrides, merged over `styles`: keyed by
         dataset name (``'obs'``), or by ``'DATA'`` / ``'MODEL'`` to
@@ -138,7 +141,7 @@ class DataModelingPlot(HistogramPlot):
     """
 
     # These names identify the kind of dataset or panel being drawn.
-    RESERVED_NAMES = frozenset({'DATA', 'MODEL', 'COMPARISON'})
+    RESERVED_NAMES = HistogramPlot.RESERVED_NAMES | {'DATA', 'MODEL', 'COMPARISON'}
 
     # a data/model pair is the class's point: the input is a mapping of at
     # least two named datasets (the minimum is enforced in parse_data)
@@ -159,7 +162,9 @@ class DataModelingPlot(HistogramPlot):
                 'elinewidth': 0,
                 'capsize': 0
             },
-            'masked_errorbar': {
+        },
+        'MODEL.masked': {
+            'errorbar': {
                 'marker': 'none',
                 'linestyle': '--',
                 'elinewidth': 0,
@@ -372,12 +377,8 @@ class DataModelingPlot(HistogramPlot):
                     error_styles.setdefault('label', styles['label'])
                 masked_styles = None
                 if plot_format == PlotFormat.ERRORBAR:
-                    masked_styles = self.get_target_styles(
-                        'masked_errorbar',
-                        target,
-                        merge=False,
-                        aliases=aliases,
-                    ) or None
+                    masked_styles = self.resolve_masked_styles(
+                        plot_format, target, aliases=aliases, label=styles.get('label'))
                 plot_options[target] = {
                     'plot_format': plot_format,
                     'error_format': error_format,
@@ -457,7 +458,7 @@ class DataModelingPlot(HistogramPlot):
             A ``(low, high)`` range or a ``f(bin_centers, bin_content)``
             predicate masking bins from the draw. With an ``errorbar``
             plot format the masked section draws separately with the
-            ``masked_errorbar`` styles; with a histogram format the masked
+            ``masked.errorbar`` styles; with a histogram format the masked
             bins are simply not drawn (equivalent to zero bin content).
         comparison_options : DistributionComparisonOptions, dict or list of dict, default None
             The comparison panel, a :class:`~quickstats.plots.DistributionComparisonOptions`

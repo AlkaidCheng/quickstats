@@ -85,6 +85,9 @@ class TestReservedKindNames:
             ('DATA', True),
             ('MODEL', True),
             ('COMPARISON', True),
+            ('masked', True),
+            ('error', True),
+            ('comparison', True),
             ('obs', False),
             ('pdf', False),
             ('data', False),
@@ -92,8 +95,8 @@ class TestReservedKindNames:
             ('BINNED', False),
             ('ANALYTIC', False),
         ],
-        ids=['DATA', 'MODEL', 'COMPARISON', 'obs', 'pdf', 'data', 'model',
-             'BINNED', 'ANALYTIC'],
+        ids=['DATA', 'MODEL', 'COMPARISON', 'masked', 'error', 'comparison',
+             'obs', 'pdf', 'data', 'model', 'BINNED', 'ANALYTIC'],
     )
     def test_a_dataset_name_is_accepted_unless_it_is_a_kind(
         self,
@@ -102,7 +105,8 @@ class TestReservedKindNames:
         name,
         reserved,
     ):
-        """A dataset name is refused when, and only when, it spells a kind."""
+        """A dataset name is refused when, and only when, it spells a kind
+        or one of the histogram family's suffixes and scopes."""
         if reserved:
             with pytest.raises(ValueError, match='is reserved'):
                 DataModelingPlot({name: hist, 'other': hist2})
@@ -110,9 +114,9 @@ class TestReservedKindNames:
             plot = DataModelingPlot({name: hist, 'other': hist2})
             assert list(plot.data) == [name, 'other']
 
-    def test_only_kind_names_are_reserved(self):
+    def test_the_kinds_join_the_family_reservations(self):
         assert DataModelingPlot.RESERVED_NAMES == frozenset(
-            {'DATA', 'MODEL', 'COMPARISON'})
+            {'DATA', 'MODEL', 'COMPARISON', 'error', 'masked', 'comparison'})
 
 
 class TestKindAliasStyling:
@@ -142,6 +146,19 @@ class TestKindAliasStyling:
         assert options['fit']['styles']['linewidth'] == 4
         assert options['fit']['styles']['linestyle'] == ':'
         assert options['obs']['styles']['linestyle'] == 'none'
+
+    def test_a_base_masked_entry_applies_under_the_kind_default(self, hist):
+        """A bare masked.errorbar entry reaches every target drawn as points,
+        below the MODEL kind default of the class."""
+        plot = DataModelingPlot(
+            {'obs': hist, 'fit': hist},
+            analytic_model=True,
+            styles={'masked.errorbar': {'color': 'red', 'linestyle': ':'}})
+        options = plot.resolve_plot_options({'DATA': ['obs'], 'MODEL': ['fit']})
+        assert options['fit']['masked_styles']['color'] == 'red'
+        assert options['fit']['masked_styles']['linestyle'] == '--'
+        assert options['obs']['masked_styles']['color'] == 'red'
+        assert options['obs']['masked_styles']['linestyle'] == ':'
 
     def test_a_mapped_color_reaches_the_target(self, hist):
         plot = DataModelingPlot({'obs': hist, 'fit': hist},
@@ -375,7 +392,7 @@ class TestStylesAndStability:
         plot = DataModelingPlot({'obs': data, 'fit': model},
                                 analytic_model=True,
                                 label_map={'fit.masked': 'Masked fit'},
-                                styles={'MODEL.masked_errorbar': {
+                                styles={'MODEL.masked.errorbar': {
                                     'linestyle': ':'
                                 }})
         ax = plot.draw('obs', 'fit', mask_condition=(2.0, 4.0))

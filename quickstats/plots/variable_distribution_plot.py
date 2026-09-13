@@ -136,7 +136,9 @@ class VariableDistributionPlot(HistogramPlot):
     ----------
     data : pandas.DataFrame or dict of pandas.DataFrame
         The input data: one dataframe, or a dictionary of dataframes
-        keyed by sample name.
+        keyed by sample name. A name may not contain ``.`` or ``*`` or
+        be one of the class's reserved words (``error``, ``masked`` or
+        ``comparison``).
     plot_options : dict, optional
         Per-sample or per-group drawing options. A key naming a
         loaded sample configures that sample alone; any other key
@@ -184,7 +186,11 @@ class VariableDistributionPlot(HistogramPlot):
         Style overrides. Step histograms take the ``hist`` entry,
         point draws ``errorbar``, and the filled / shaded error
         decorations ``fill_between`` / ``bar``; a key scoped to one
-        sample or group (``'ggF.hist'``) styles that one alone.
+        sample or group (``'ggF.hist'``) styles that one alone. The
+        masked part of a masked histogram drawn as points takes the
+        ``masked.errorbar`` entry, or ``'ggF.masked.errorbar'`` for
+        one sample, layered over the sample's own point styles;
+        without one the masked bins are left out.
     styles_map : dict, optional
         Per-sample style overrides, merged over `styles`.
     config : dict, optional
@@ -221,8 +227,11 @@ class VariableDistributionPlot(HistogramPlot):
         - ``stacked_object_id`` (default ``'stacked_{index}'``): the
           name of each drawn stack of more than one group,
           ``'stacked_0'`` for the default index. A stack's colors,
-          labels and styles are addressed by that name, and its
-          combined error band as ``'stacked_0.error'``.
+          labels and styles are addressed by that name, and so are
+          its combined error band (``'stacked_0.error'``) and the
+          masked parts of its members, which draw in the
+          ``'stacked_0.masked.errorbar'`` entry under the
+          ``'stacked_0.masked'`` label.
         - ``default_ylabel``: the y-axis labels used when
           :meth:`draw` is given no ``ylabel``, one per normalization
           state; the ``{bin_width}``, ``{unit}`` and ``{space}``
@@ -518,6 +527,8 @@ class VariableDistributionPlot(HistogramPlot):
                 options = {'components': {}}
                 for key in ['plot_format', 'error_format', 'styles', 'error_styles', 'show_error']:
                     options[key] = resolved_plot_options[target].pop(key)
+                options['masked_styles'] = self.resolve_masked_styles(
+                    options['plot_format'], target, label=options['styles'].get('label'))
                 options['components'][target] = resolved_plot_options.pop(target)
                 final_plot_options[target] = options
             return final_plot_options
@@ -594,9 +605,14 @@ class VariableDistributionPlot(HistogramPlot):
                     self.get_target_label('error', target)
                     or self.label_map.join(target, 'error')
                 )
+            # the masked parts of a stack draw in one styles entry and share
+            # one legend entry, so like the combined error band they belong
+            # to the stack and are named by it
             options.update({
                 'styles': styles,
-                'error_styles': error_styles
+                'error_styles': error_styles,
+                'masked_styles': self.resolve_masked_styles(
+                    options['plot_format'], target, label=styles.get('label')),
             })
             final_plot_options[target] = options
         return final_plot_options

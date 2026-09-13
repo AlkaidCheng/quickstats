@@ -25,6 +25,14 @@ def data():
     return {'A': _frame(0.0, seed=0), 'B': _frame(0.5, seed=1)}
 
 
+class TestReservedNames:
+
+    @pytest.mark.parametrize('name', ['error', 'masked', 'comparison'])
+    def test_a_suffix_or_scope_is_not_a_sample_name(self, name):
+        with pytest.raises(ValueError, match=f"dataset name '{name}' is reserved"):
+            VariableDistributionPlot({name: _frame()})
+
+
 class TestResolution:
 
     def test_styles_map_reaches_the_histogram(self, data):
@@ -388,3 +396,79 @@ class TestCombinedStackedErrorColor:
         # the band takes a stack color, not the base gray default
         assert to_hex('gray') not in shade
         plt.close('all')
+
+
+class TestMaskedStyles:
+    """A masked sample drawn as points takes its masked.errorbar styles: the
+    sample's own entry over the base one, and the stack's entry for the
+    members of a stack."""
+
+    MASKED_X = [3.0, 3.5, 4.5, 5.5, 6.0]
+
+    @pytest.fixture
+    def counts(self):
+        """Two samples with one to ten entries in the ten unit bins of (0, 10)."""
+        x = np.repeat(np.arange(10) + 0.5, np.arange(1, 11))
+        return {'A': pd.DataFrame({'x': x}), 'B': pd.DataFrame({'x': x})}
+
+    @staticmethod
+    def _draw(counts, stacked=False, styles=None, **options):
+        """Draw both samples as lines with the bins in (3, 6) masked."""
+        plot = VariableDistributionPlot(
+            counts,
+            plot_options={name: {'mask_condition': (3.0, 6.0)} for name in counts},
+            config={'plot_format': 'errorbar'},
+            styles={'errorbar': {'marker': 'none', 'linestyle': '-', 'linewidth': 2},
+                    **(styles or {})},
+            **options)
+        plot.draw('x', bins=10, bin_range=(0.0, 10.0), normalize=False, stacked=stacked)
+        return plot
+
+    @staticmethod
+    def _line(plot, domain):
+        """The line of the handle registered under `domain`, None when there is none."""
+        handle = plot.get_handle(domain)
+        return None if handle is None else handle[0]
+
+    def test_a_sample_entry_styles_its_masked_part(self, counts):
+        """A styles_map entry for a sample draws its masked part in it, and
+        a sample without an entry leaves its masked bins out."""
+        plot = self._draw(counts,
+                          styles_map={'A': {'masked.errorbar': {'color': 'red',
+                                                                'linestyle': '--'}}})
+        masked = self._line(plot, 'A.masked')
+        assert masked is not None
+        assert to_hex(masked.get_color()) == to_hex('red')
+        assert masked.get_linestyle() == '--'
+        assert masked.get_xdata() == pytest.approx(self.MASKED_X)
+        assert to_hex(self._line(plot, 'A').get_color()) != to_hex('red')
+        assert self._line(plot, 'B.masked') is None
+
+    def test_the_base_entry_applies_to_every_sample(self, counts):
+        """A bare masked.errorbar entry draws the masked part of every sample
+        in the colour of its visible part."""
+        plot = self._draw(counts, styles={'masked.errorbar': {'linestyle': '--'}})
+        for name in ('A', 'B'):
+            masked = self._line(plot, f'{name}.masked')
+            assert masked is not None
+            assert masked.get_linestyle() == '--'
+            assert masked.get_xdata() == pytest.approx(self.MASKED_X)
+            assert to_hex(masked.get_color()) == to_hex(self._line(plot, name).get_color())
+
+    def test_a_stack_takes_the_entry_named_after_it(self, counts):
+        """The masked parts of a stack's members draw in the stack's entry and
+        share the stack's masked legend entry; a member's own entry does not
+        reach the stack."""
+        plot = self._draw(counts, stacked=True,
+                          styles={'A.masked.errorbar': {'linestyle': '--'},
+                                  'stacked_0.masked.errorbar': {'color': 'red',
+                                                                'linestyle': ':'}},
+                          label_map={'stacked_0.masked': 'blinded'})
+        masked = self._line(plot, 'stacked_0.masked')
+        assert masked is not None
+        assert to_hex(masked.get_color()) == to_hex('red')
+        assert masked.get_linestyle() == ':'
+        assert 'blinded' in [t.get_text() for t in plot.axes[0].get_legend().get_texts()]
+        lines = plot.axes[0].lines
+        assert len([line for line in lines if line.get_linestyle() == ':']) == 2
+        assert not [line for line in lines if line.get_linestyle() == '--']

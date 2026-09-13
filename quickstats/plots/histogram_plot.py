@@ -109,7 +109,10 @@ class HistogramPlot(MultiDataPlot):
     ----------
     data : Histogram1D, StackedHistogram, or dict
         The input histograms: a single histogram, or a dictionary of
-        histograms keyed by dataset name.
+        histograms keyed by dataset name. A name may not contain ``.``
+        or ``*`` or be one of the class's reserved words (``error``,
+        ``masked`` or ``comparison``, the legend suffixes and the
+        panel scope).
     color_map : dict, optional
         Color overrides by dataset name. An unmapped dataset takes
         the next color of `color_cycle`.
@@ -120,12 +123,17 @@ class HistogramPlot(MultiDataPlot):
         entry labels a dataset's separate error entry (see the
         ``isolate_error_legend`` config option) and a
         ``'<name>.masked'`` entry the masked part of a masked
-        histogram.
+        histogram, which otherwise takes the ``'masked'`` template,
+        ``'%(label)s (masked)'`` with the dataset label filled in.
     styles : dict, optional
         Style overrides. Step histograms take the ``hist`` entry,
         point draws ``errorbar``, and the filled / shaded error
         decorations ``fill_between`` / ``bar``; a key scoped to one
-        dataset (``'data.errorbar'``) styles that dataset alone.
+        dataset (``'data.errorbar'``) styles that dataset alone. The
+        masked part of a masked histogram drawn as points takes the
+        ``masked.errorbar`` entry, or ``'data.masked.errorbar'`` for
+        one dataset, layered over the dataset's own point styles;
+        without one the masked bins are left out.
     styles_map : dict, optional
         Per-dataset style overrides, merged over `styles`.
     config : dict, optional
@@ -210,6 +218,16 @@ class HistogramPlot(MultiDataPlot):
             "alpha": 0.5,
             "color": "gray",
         },
+    }
+
+    # the legend suffixes of a dataset's error and masked entries and the
+    # scope of the comparison panel; a dataset so named would take their
+    # labels, styles and config
+    RESERVED_NAMES = frozenset({'error', 'masked', 'comparison'})
+
+    LABEL_MAP = {
+        # the masked part of a dataset; %(label)s is the dataset label
+        'masked': '%(label)s (masked)',
     }
 
     CONFIG = {
@@ -373,19 +391,65 @@ class HistogramPlot(MultiDataPlot):
                     self.get_target_label('error', name) or error_target)
             else:
                 error_styles.setdefault('label', styles.get('label'))
-            masked_styles = self.get_target_styles(
-                f'masked_{plot_format.artist}', name, merge=False
-            ) or None
-            if masked_styles:
-                masked_styles['label'] = self.get_target_label('masked', name)
             plot_options[name] = {
                 'plot_format': plot_format,
                 'error_format': error_format,
                 'styles': styles,
                 'error_styles': error_styles,
-                'masked_styles': masked_styles
+                'masked_styles': self.resolve_masked_styles(plot_format, name, label=styles.get('label')),
             }
         return plot_options
+
+    def resolve_masked_styles(
+        self,
+        plot_format: PlotFormat,
+        target: str,
+        aliases: Sequence[str] = (),
+        label: Optional[str] = None,
+    ) -> Optional[dict[str, Any]]:
+        """
+        Resolve the styles of the masked part of a target.
+
+        Parameters
+        ----------
+        plot_format : PlotFormat
+            The format the target draws in. The masked part takes the
+            format's artist entry under the ``masked`` domain,
+            ``masked.errorbar`` for an errorbar draw.
+        target : str
+            The target name. Its own entry
+            (``'<target>.masked.errorbar'``) is merged over the base
+            entry, which applies to every target.
+        aliases : sequence of str, optional
+            Alternative names of the target, in priority order after
+            it, such as the kind a dataset is drawn as.
+        label : str, optional
+            The target's legend label, the ``%(label)s`` value of the
+            ``'masked'`` label template; the target name by default.
+
+        Returns
+        -------
+        Optional[Dict[str, Any]]
+            The entries of the masked domain, labeled by the
+            ``'<target>.masked'`` label, or None when no entry styles
+            the masked part, which is then left out of the draw. The
+            target's own point styles are not included: the draw
+            layers the masked entries over them.
+        """
+        artist = plot_format.artist
+        masked_domain = self.styles.join(target, 'masked')
+        masked_aliases = tuple(self.styles.join(alias, 'masked') for alias in aliases)
+        # the masked part is styled when some entry names the masked domain;
+        # the artist's bare entry belongs to the visible part
+        scopes = self.styles.matching_scopes(masked_domain, aliases=masked_aliases,
+                                             domain_suffix=artist)
+        if all(scope == artist for scope in scopes):
+            return None
+        values = {'label': target if label is None else label}
+        masked_styles = self.get_target_styles(artist, masked_domain, merge=False,
+                                               aliases=masked_aliases, values=values)
+        masked_styles['label'] = self.get_target_label('masked', target, values=values)
+        return masked_styles
 
     def get_comparison_defaults(self) -> dict[str, Any]:
         """The defaults of the comparison panel options left unset: the
@@ -650,8 +714,8 @@ class HistogramPlot(MultiDataPlot):
         styles = styles or {}
         error_styles = error_styles or {}
         if masked_styles is not None:
-            masked_styles.setdefault('label',
-                                     self.get_target_label('masked', domain))
+            masked_styles.setdefault('label', self.get_target_label(
+                'masked', domain, values={'label': styles.get('label') or domain}))
         plot_format = PlotFormat.parse(plot_format)
         error_format = ErrorDisplayFormat.parse(error_format)
 
@@ -743,7 +807,8 @@ class HistogramPlot(MultiDataPlot):
             else:
                 error_styles['color'] = error_color
             if masked_styles is not None:
-                masked_label = self.get_target_label('masked', domain) or domain
+                masked_label = self.get_target_label(
+                    'masked', domain, values={'label': styles.get('label') or domain}) or domain
                 masked_styles = mp.concat(
                     (masked_styles, {'label': masked_label}),
                     copy=True

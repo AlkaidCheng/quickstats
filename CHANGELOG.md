@@ -355,6 +355,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- StackedHistogram.mask masks the stacked content and every member with the same mask instead of raising AttributeError, so HistogramPlot.draw(mask_condition=...) draws a stacked dataset. (!699)
+- HistogramPlot and VariableDistributionPlot resolve masked styles for an errorbar draw only, so a masked.hist entry, which a histogram draw never uses, is no longer read. (!699)
 - BumpHunt1DPlot draws the masked bins of a data histogram masked before it is passed in the masked.errorbar styles entry, with their own legend entry, instead of leaving them out with no entry able to reach them. (!698)
 - The comparison panel of HistogramPlot, VariableDistributionPlot and DataModelingPlot draws a callable mode's reference line and centring at the value the mode gives for the reference compared with itself, and a panel mode left unset follows the mode its components share. (!697)
 - Likelihood2DPlot draws the contour lines and fills of every scan of a comparison at the sigma levels, where the scans after the first took matplotlib's automatic levels. (!696)

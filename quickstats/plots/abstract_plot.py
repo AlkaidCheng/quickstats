@@ -3364,7 +3364,8 @@ class AbstractPlot(AbstractObject):
         mode: Union[HistComparisonMode, str, Callable] = "ratio",
         ylabel: Optional[str] = None,
         ylim: Optional[Sequence[float]] = None,
-        ypad: Optional[float] = 0.1
+        ypad: Optional[float] = 0.1,
+        reference_value: Optional[float] = None,
     ) -> None:
         """
         Decorate a comparison axis (ratio or difference plot).
@@ -3375,39 +3376,47 @@ class AbstractPlot(AbstractObject):
             The main axes; its x-label is moved to the ratio axis
         ax_ratio : Axes
             The comparison axes to decorate
+        mode : Union[HistComparisonMode, str, Callable], default "ratio"
+            Comparison mode: ``'ratio'``, ``'difference'`` or a callable
+            ``f(target, reference)`` of the compared histograms
         ylabel : str, optional
             Y-axis label; ``None`` (the default) uses the mode's default
-            ("Ratio" / "Difference"), and ``""`` draws none
-        mode : Union[HistComparisonMode, str, Callable], default "ratio"
-            Comparison mode
+            ("Ratio" / "Difference", none for a callable), and ``""``
+            draws none
         ylim : Optional[Sequence[float]], default None
             Y-axis limits
         ypad : Optional[float], default 0.1
             Centralization padding
+        reference_value : Optional[float], default None
+            The value the reference line is drawn at and the axis centred
+            on, the value the mode gives for the reference compared with
+            itself: the caller computes it for a callable mode (the
+            histogram family passes
+            :meth:`Histogram1D.comparison_reference_value`); ``None``
+            takes the named mode's own value, 1 for a ratio and 0 for a
+            difference, and for a callable mode draws no line and does not
+            centre, as no histogram is at hand here
         """
         if ylim is not None:
             ax_ratio.set_ylim(ylim)
 
         xlabel = ax.get_xlabel()
-        do_centralize = ylim is None
-        if not callable(mode):
+        if callable(mode):
+            default_ylabel = None
+        else:
             mode = HistComparisonMode.parse(mode)
-            draw_reference_line = self.get_target_config('draw_reference_line', 'comparison')
-            reference_line_styles = self.get_target_styles('reference_line')
-            if mode == HistComparisonMode.RATIO:
-                if do_centralize:
-                    centralize_axis(ax_ratio, which="y", ref_value=1, padding=ypad)
-                if draw_reference_line:
-                    ax_ratio.axhline(1, **reference_line_styles)
-                if ylabel is None:
-                    ylabel = "Ratio"
-            elif mode == HistComparisonMode.DIFFERENCE:
-                if do_centralize:
-                    centralize_axis(ax_ratio, which="y", ref_value=0, padding=ypad)
-                if draw_reference_line:
-                    ax_ratio.axhline(0, **reference_line_styles)
-                if ylabel is None:
-                    ylabel = "Difference"
+            default_ylabel = {HistComparisonMode.RATIO: "Ratio",
+                              HistComparisonMode.DIFFERENCE: "Difference"}[mode]
+            if reference_value is None:
+                reference_value = {HistComparisonMode.RATIO: 1,
+                                   HistComparisonMode.DIFFERENCE: 0}[mode]
+        if reference_value is not None:
+            if ylim is None:
+                centralize_axis(ax_ratio, which="y", ref_value=reference_value, padding=ypad)
+            if self.get_target_config('draw_reference_line', 'comparison'):
+                ax_ratio.axhline(reference_value, **self.get_target_styles('reference_line'))
+        if ylabel is None:
+            ylabel = default_ylabel
         self.draw_axis_components(
             ax_ratio, xlabel=xlabel, ylabel=ylabel,
             combined_styles=self.get_target_styles(target='comparison'),

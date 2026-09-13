@@ -124,7 +124,9 @@ class ComparisonOptions:
         metadata={'description': 'The comparisons drawn on the panel.'})
     mode: Optional[ComparisonMode] = field(
         default=None,
-        metadata={'description': "The mode of the components that set none: 'ratio' or 'difference'."})
+        metadata={'description': "The mode of the components that set none, and the one the panel is "
+                                 "decorated with: 'ratio' or 'difference'; None takes the mode every "
+                                 "component sets when they agree, else the plot's default."})
     ylabel: Optional[str] = field(
         default=None,
         metadata={'description': "The panel's y-axis label; None takes the label of the mode."})
@@ -143,6 +145,11 @@ class ComparisonOptions:
             raise ValueError('a comparison panel needs at least one component')
         if isinstance(self.mode, str):
             self.mode = HistComparisonMode.parse(self.mode)
+        if self.mode is None:
+            # the panel is decorated with the mode its components share
+            modes = [component.mode for component in self.components]
+            if None not in modes and all(mode == modes[0] for mode in modes):
+                self.mode = modes[0]
         if self.ylim is not None:
             self.ylim = tuple(self.ylim)
 

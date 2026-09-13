@@ -26,7 +26,7 @@ component names what is compared and how it looks:
 | key | meaning |
 | --- | --- |
 | `reference`, `target` | (required) the datasets compared; the panel shows the target against the reference |
-| `mode` | `'ratio'` (target / reference, the default) or `'difference'` (target - reference), or on `PdfDistributionPlot` a callable `f(target, reference)` of the two `Histogram1D` objects; the panel's reference line and default label follow the top-level mode |
+| `mode` | `'ratio'` (target / reference, the default) or `'difference'` (target - reference), or, on every class but `UpperLimitBenchmarkPlot`, a callable `f(target, reference)` of the two `Histogram1D` objects returning the comparison histogram; the panel's reference line and default label follow the [top-level mode](#top-level-keys) |
 | `plot_format`, `error_format` | how the component and its errors are drawn |
 | `styles`, `error_styles` | artist options of the component and its error decoration |
 | `show_error` | `False` draws the component without errors |
@@ -71,9 +71,15 @@ dict.
 Keys next to `'components'` apply to the whole panel: `mode` sets the
 default mode for every component (`plot_format` and `error_format` do so
 where the matrix allows), and the remaining keys decorate the panel —
-`ylabel` (default `'Ratio'` or `'Difference'` by mode), `ylim` and `ypad`,
-the padding fraction the panel is centred on its reference value with
-(default 0.1). The panel's axis labels and ticks style through
+`ylabel` (default `'Ratio'` or `'Difference'` by mode, none for a
+callable), `ylim` and `ypad`, the padding fraction the panel is centred
+on its reference value with (default 0.1). The panel's reference line and
+default label follow its `mode`. Left unset, `mode` is the one every
+component sets when they all set the same, else the class default
+(`comparison_mode` on the distribution plots, `'ratio'` on
+`UpperLimitBenchmarkPlot`): a lone `'difference'` component gets a
+difference panel, components of different modes the default decoration.
+The panel's axis labels and ticks style through
 `comparison`-scoped styles entries, e.g.
 `styles={'comparison.ylabel': {'fontsize': 12, 'color': 'gray'}}`.
 
@@ -86,6 +92,7 @@ is not a field of the class's options and is refused as unknown.
 | key | `HistogramPlot` | `VariableDistributionPlot` | `DataModelingPlot` | `PdfDistributionPlot` | `UpperLimitBenchmarkPlot` |
 | --- | --- | --- | --- | --- | --- |
 | component `mode` | yes | yes | yes | yes | yes |
+| callable `mode` (component or top-level) | yes | yes | yes | yes | raises |
 | component `plot_format` | yes | `'errorbar'` only | yes | `'errorbar'` only | not an option |
 | component `error_format` | yes | yes | yes | yes | not an option |
 | component `styles`, `error_styles` | yes | yes | yes | yes | not an option |
@@ -104,7 +111,11 @@ is not a field of the class's options and is refused as unknown.
 ## The reference line
 
 Every panel draws a horizontal reference line at 1 (ratio) or 0
-(difference). The `draw_reference_line` config option toggles it and the
+(difference) and centres its axis on it. Under a callable mode the line
+sits at the value the mode gives for the reference compared with itself
+when that is one constant (`lambda t, r: (t - r) / r` puts it at 0,
+`lambda t, r: 100 * t / r` at 100), and is not drawn otherwise. The
+`draw_reference_line` config option toggles it and the
 `'reference_line'` styles entry styles it:
 
 ```python
@@ -134,10 +145,7 @@ plot = HistogramPlot(data, styles={'reference_line': {'color': 'red'}})
   key that is not one of its fields raises.
   The comparison is `Histogram1D.compare`, so a callable `mode` receives
   the target and reference as `Histogram1D` objects and returns the
-  comparison histogram, whose errors are drawn; the reference line sits at
-  the value the mode gives for the reference compared with itself when that
-  is a constant (`lambda t, r: (t - r) / r` puts it at 0), and is not drawn
-  otherwise, nor is a default `ylabel` set.
+  comparison histogram, whose errors are drawn.
 - `UpperLimitBenchmarkPlot`: a component compares the limit values of two
   datasets per benchmark, over the draw's `benchmarks=` selection, drawn
   with the target's styles; its keys are `reference`, `target`, `mode`,

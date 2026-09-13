@@ -143,6 +143,18 @@ class TestUpperLimitBenchmarkPlot:
                  'mode': 'difference', 'compare_keys': ['expected', '1sigma']}]})
         assert ax_ratio.collections   # the 1sigma band drew
 
+    def test_a_component_mode_decorates_the_panel_left_unset(self):
+        """A panel whose components all set one mode takes its label and
+        reference line from that mode."""
+        plot = UpperLimitBenchmarkPlot({'nominal': _data(), 'run2': _data(1.3)})
+        _, ax_ratio = plot.draw(
+            datasets=['nominal', 'run2'],
+            comparison_options={'components': [
+                {'reference': 'nominal', 'target': 'run2', 'mode': 'difference'}]})
+        assert ax_ratio.get_ylabel() == 'Difference'
+        assert [float(line.get_ydata()[0]) for line in ax_ratio.lines
+                if len(line.get_xdata()) == 2 and len(set(np.asarray(line.get_ydata()).tolist())) == 1] == [0.0]
+
     def test_every_drawn_dataset_reaches_the_legend(self):
         """Each dataset registers its handles under its own key, so the
         default legend names every drawn dataset."""

@@ -2840,22 +2840,31 @@ class TestFieldArtistVocabulary:
 
 
 class TestComparisonAxisLabels:
-    """The comparison panel's default y-labels follow the comparison mode."""
+    """The comparison panel's default y-labels and reference line follow
+    the comparison mode; a callable mode has no default label and takes
+    its reference level from the caller."""
 
     def decorate(self, plot, mode, **kwargs):
         fig, (ax, ax_ratio) = plt.subplots(2)
         plot.decorate_comparison_axis(ax, ax_ratio, mode=mode, **kwargs)
         label = ax_ratio.get_ylabel()
+        lines = [float(line.get_ydata()[0]) for line in ax_ratio.lines]
         plt.close(fig)
-        return label
+        return label, lines
 
-    @pytest.mark.parametrize('mode,label', [
-        ('ratio', 'Ratio'), ('difference', 'Difference')])
-    def test_default_labels(self, mode, label):
-        assert self.decorate(AbstractPlot(), mode) == label
+    @pytest.mark.parametrize('mode,label,level', [
+        ('ratio', 'Ratio', 1.0), ('difference', 'Difference', 0.0)])
+    def test_default_labels(self, mode, label, level):
+        assert self.decorate(AbstractPlot(), mode) == (label, [level])
 
     def test_explicit_ylabel_wins(self):
-        assert self.decorate(AbstractPlot(), 'ratio', ylabel='R') == 'R'
+        assert self.decorate(AbstractPlot(), 'ratio', ylabel='R')[0] == 'R'
+
+    def test_a_callable_mode_takes_the_given_reference_value(self):
+        mode = lambda target, reference: target / reference  # noqa: E731
+        assert self.decorate(AbstractPlot(), mode) == ('', [])
+        assert self.decorate(AbstractPlot(), mode, reference_value=1.0) == ('', [1.0])
+        assert self.decorate(AbstractPlot(), 'difference', reference_value=2.0) == ('Difference', [2.0])
 
 
 class TestSplatCollisions:

@@ -461,6 +461,17 @@ class HistogramPlot(MultiDataPlot):
             'error_format': self.get_target_config('error_format', 'comparison'),
         }
 
+    def get_comparison_reference_value(
+        self,
+        comparison_options: DistributionComparisonOptions,
+    ) -> Optional[float]:
+        """The reference level of a drawn comparison panel: the value its
+        mode gives for the first component's reference histogram compared
+        with itself (see :meth:`Histogram1D.comparison_reference_value`),
+        or None when that is not one constant."""
+        reference = self.histograms[comparison_options.components[0].reference]
+        return reference.comparison_reference_value(comparison_options.mode)
+
     def draw_hist(
         self,
         ax: Axes,
@@ -1174,8 +1185,13 @@ class HistogramPlot(MultiDataPlot):
 
             Each component names the datasets compared, with optional
             ``mode``, formats, styles and ``show_error``; top-level keys
-            set component defaults and decorate the panel. The options
-            and their defaults are those of
+            set component defaults and decorate the panel. The panel's
+            reference line and default label follow its ``mode``: the
+            top-level one, else the mode every component sets when they
+            agree, else the ``comparison_mode`` config default; a callable
+            mode puts the line at the value it gives for the reference
+            compared with itself, when that is a constant, and sets no
+            default label. The options and their defaults are those of
             :class:`~quickstats.plots.DistributionComparisonOptions` and
             :class:`~quickstats.plots.DistributionComparisonComponent`; an unknown
             key is refused. The panel is documented with examples in
@@ -1265,7 +1281,8 @@ class HistogramPlot(MultiDataPlot):
                 )
             self.decorate_comparison_axis(
                 ax, ax_ratio, mode=comparison_options.mode, ylabel=comparison_options.ylabel,
-                ylim=comparison_options.ylim, ypad=comparison_options.ypad)
+                ylim=comparison_options.ylim, ypad=comparison_options.ypad,
+                reference_value=self.get_comparison_reference_value(comparison_options))
             return ax, ax_ratio
 
         return ax

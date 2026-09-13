@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import (
     Optional, Union, Any, TypeVar
 )
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from numbers import Real
 
 import numpy as np
@@ -386,6 +386,42 @@ class StackedHistogram(Histogram1D):
 
         result._stacked_histogram.normalize(density=density, inplace=True)
         return result
+
+    def mask(
+        self,
+        condition: Union[Sequence[float], Callable]
+    ) -> None:
+        """
+        Apply a mask to the stack.
+
+        The condition is evaluated once, on the stacked content, and the
+        bins it selects are masked in the stacked content and in every
+        component histogram, which all carry the same mask.
+
+        Parameters
+        ----------
+        condition : Union[Sequence[float], Callable]
+            The masking condition, as for :meth:`Histogram1D.mask`; a
+            predicate ``f(x, y)`` receives the stacked content.
+
+        Examples
+        --------
+        >>> stacked.mask([1.0, 2.0])  # Mask bins inside the range [1, 2].
+        >>> stacked.histograms['a'].bin_mask  # The same mask as the stack's.
+        """
+        mask = self._resolve_mask(condition)
+        for histogram in self._histograms.values():
+            histogram.mask(mask.copy())
+        self._stacked_histogram.mask(mask.copy())
+
+    def unmask(self) -> None:
+        """
+        Remove any applied mask from the stacked content and from every
+        component histogram, restoring their original data.
+        """
+        for histogram in self._histograms.values():
+            histogram.unmask()
+        self._stacked_histogram.unmask()
 
     def copy(self) -> StackedHistogram:
         """

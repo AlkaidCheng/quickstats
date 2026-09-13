@@ -1521,13 +1521,24 @@ class AbstractPlot(AbstractObject):
                 default=None,
                 aliases=aliases,
             )
-            if (cmap is None) and (key is not None):
-                cmap = self.get_target_cmap(
-                    key,
-                    parent_domains[0] if parent_domains else None,
-                    default=None,
-                    aliases=parent_domains[1:] if parent_domains else (),
-                )
+            if (cmap is None) and (target is not None):
+                if key is None:
+                    # Whole-domain aliases name the object itself, rather
+                    # than a context to prepend to an object key, so the
+                    # object's colormap is resolved exactly over the target
+                    # and its aliases (see the discrete branch below).
+                    cmap = self.cmap_map.resolve(
+                        target,
+                        aliases=aliases,
+                        fallback=False,
+                    )
+                else:
+                    cmap = self.get_target_cmap(
+                        key,
+                        parent_domains[0] if parent_domains else None,
+                        default=None,
+                        aliases=parent_domains[1:] if parent_domains else (),
+                    )
             if cmap is not None:
                 styles['cmap'] = cmap
             return

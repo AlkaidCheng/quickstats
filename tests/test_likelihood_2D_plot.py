@@ -396,6 +396,29 @@ class TestDatasetIdentity:
         assert [tuple(c.get_edgecolor()[0]) for c in self._contour_sets(ax)] \
             == [to_rgba(color) for color in expected]
 
+    @pytest.mark.parametrize('color_cycle_map, expected', [
+        pytest.param({'Fisher': 'plasma'}, ['GnBu', 'plasma'],
+                     id='dataset-level'),
+        pytest.param({'Fisher.contourf': 'plasma'}, ['GnBu', 'plasma'],
+                     id='artist-scoped'),
+        pytest.param({'dataset_2': 'plasma'}, ['GnBu', 'plasma'],
+                     id='position'),
+        pytest.param({'Fisher': 'plasma', 'dataset_2': 'magma'},
+                     ['GnBu', 'plasma'], id='name-outranks-position'),
+        pytest.param({'LR': 'plasma'}, ['plasma', 'GnBu'],
+                     id='first-dataset'),
+    ])
+    def test_the_mapped_colormap_of_each_dataset(self, color_cycle_map,
+                                                 expected):
+        """A colormap entry naming the second scan, or its position, reaches
+        its filled contours as an entry naming the first scan reaches the
+        first's; a scan no entry names keeps the class colormap."""
+        plot = self._pair(color_cycle_map=color_cycle_map)
+        cmaps = [plot.get_target_styles('contourf', 'LR')['cmap'],
+                 plot.get_target_styles('contourf', 'Fisher',
+                                        aliases=('dataset_2',))['cmap']]
+        assert [getattr(cmap, 'name', cmap) for cmap in cmaps] == expected
+
     @staticmethod
     def _filled(ax):
         return [c for c in ax.collections

@@ -892,6 +892,13 @@ class TestConfigScopes:
         pytest.param({'syst': {'error_artist': 'fill_between'},
                       'observed.syst': {'error_artist': 'errorbar'}}, 2,
                      id='series-scope-beats-the-band-scope'),
+        pytest.param({'bbyy.observed.syst': {'error_artist': 'fill_between'}},
+                     1, id='row-scope'),
+        pytest.param({'bbyy.*.syst': {'error_artist': 'fill_between'}}, 2,
+                     id='row-wildcard-scope'),
+        pytest.param({'observed.syst': {'error_artist': 'fill_between'},
+                      'bbyy.observed.syst': {'error_artist': 'errorbar'}}, 1,
+                     id='row-scope-beats-the-series-scope'),
     ])
     def test_the_error_artist_scope_selects_the_filled_bands(self, config_map, fills):
         """The scope depth of error_artist decides which bands draw as fills."""
@@ -899,6 +906,18 @@ class TestConfigScopes:
         plot = ForestPlot(_multi_data(), series_map=MULTI_SPEC,
                           config_map=config_map)
         assert len(self._fills(plot.draw())) == fills
+
+    def test_a_row_scoped_error_artist_fills_the_addressed_band(self):
+        """A '<row>.<series>.<unc>' error_artist entry reaches that one band."""
+        plot = ForestPlot(
+            _multi_data(), series_map=MULTI_SPEC,
+            config_map={'bbyy.observed.syst': {'error_artist': 'fill_between'}})
+        fills = self._fills(plot.draw())
+        assert len(fills) == 1
+        # the fill spans the bbyy observed syst band: 1.04 -0.05 / +0.06
+        xs = fills[0].get_paths()[0].vertices[:, 0]
+        assert xs.min() == pytest.approx(0.99)
+        assert xs.max() == pytest.approx(1.10)
 
 
 class TestQuickDrawForm:

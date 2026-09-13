@@ -237,11 +237,12 @@ Config options resolve through the same grammar: `get_target_config` cascades
 `config_map['<scope>'][option]` through the dotted suffixes of the scope down
 to the global `config[option]`. For a band, that gives per-band artist choice
 by name — `config_map['ATLAS.syst'] = {'error_artist': 'fill_between'}` for
-one series' band, `config_map['syst']` for the band across every series — and
+one series' band, `config_map['syst']` for the band across every series,
+`config_map['combined.ATLAS.syst']` for that band in one row — and
 `config_map['<series>']` toggles per-series options such as `show_values`.
 Only `show_values`, `band_color_follows_series` and `error_artist` take a
 scope (a global option under a scope raises at construction). The innermost
 scope component must name a series (`'<series>'`, `'<row>.<series>'`), an
-uncertainty (`'<unc>'`, `'<series>.<unc>'`) or be a wildcard (`'<row>.*'`,
-`'*.<unc>'`, or a bare `'*'`, which reaches every series or band); a bare
-row raises at draw.
+uncertainty (`'<unc>'`, `'<series>.<unc>'`, `'<row>.<series>.<unc>'`) or be
+a wildcard (`'<row>.*'`, `'*.<unc>'`, or a bare `'*'`, which reaches every
+series or band); a bare row raises at draw.

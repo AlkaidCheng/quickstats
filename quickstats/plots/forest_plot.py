@@ -251,8 +251,8 @@ class ForestPlot(AbstractPlot):
 
         * ``show_values`` and ``band_color_follows_series`` address a series
           marker: scope ``'<series>'``, ``'<row>.<series>'`` or ``'<row>.*'``.
-        * ``error_artist`` addresses an uncertainty band: scope ``'<unc>'``
-          or ``'<series>.<unc>'``.
+        * ``error_artist`` addresses an uncertainty band: scope ``'<unc>'``,
+          ``'<series>.<unc>'`` or ``'<row>.<series>.<unc>'``.
 
         A bare ``config_map['<row>']`` (a row where a series is required) and
         any scoping of a global option are rejected.
@@ -368,7 +368,8 @@ class ForestPlot(AbstractPlot):
 
     CONFIG = {
         # 'errorbar' or 'fill_between'; per-band choices go through
-        # config_map['<series>.<unc>'] / config_map['<unc>'].
+        # config_map['<unc>'] / '<series>.<unc>' / '<row>.<series>.<unc>'
+        # (see DOMAIN_SCOPED_CONFIG).
         "error_artist": "errorbar",
         # whether to render the formatted value next to each (row, series);
         # per-marker toggles go through config_map['<series>'] /
@@ -412,8 +413,8 @@ class ForestPlot(AbstractPlot):
     # atom role its innermost (last) scope must name. 'show_values' and
     # 'band_color_follows_series' address a series marker (scope '<series>',
     # '<row>.<series>' or '<row>.*'); 'error_artist' addresses an uncertainty
-    # band (scope '<unc>' or '<series>.<unc>'). Every other CONFIG option is
-    # global and must be set through `config`.
+    # band (scope '<unc>', '<series>.<unc>' or '<row>.<series>.<unc>'). Every
+    # other CONFIG option is global and must be set through `config`.
     DOMAIN_SCOPED_CONFIG = {
         "show_values": "series",
         "band_color_follows_series": "series",
@@ -1021,7 +1022,7 @@ class ForestPlot(AbstractPlot):
                         cycle_color=series_cycle_color[series_name],
                         follow_series=self._resolve_auto(
                             "band_color_follows_series", multi_series,
-                            f"{target}.{series_name}",
+                            self.config.join(target, series_name),
                         ),
                         register_generic=series_name not in generic_registered,
                     )
@@ -1302,7 +1303,7 @@ class ForestPlot(AbstractPlot):
             cycle_color=cycle_color,
         )
 
-        if self.get_target_config("show_values", f"{row}.{series}"):
+        if self.get_target_config("show_values", self.config.join(row, series)):
             self._draw_value_text(
                 ax=ax,
                 y=y_pos,
@@ -1339,9 +1340,10 @@ class ForestPlot(AbstractPlot):
     ) -> Any:
         """Render one uncertainty band and return its artist handle.
 
-        Styles resolve through the ``<row>.<series>.<unc>`` domain (the
-        framework layers the ``<unc>.<artist>`` and
-        ``<series>.<unc>.<artist>`` scopes underneath). The color chain:
+        The artist choice and the styles resolve through the
+        ``<row>.<series>.<unc>`` domain (the framework layers the
+        ``<unc>`` and ``<series>.<unc>`` scopes underneath, then the
+        global option or the bare artist styles). The color chain:
         a band-scoped ``color_map`` hit, else the series' identity (the
         marker chain), either of which overrides the styles color,
         including an errorbar's ``ecolor``; else the series' cycle
@@ -1352,14 +1354,13 @@ class ForestPlot(AbstractPlot):
         The central marker is drawn separately, so the ``errorbar``
         artist never emits one.
         """
-        artist = self.get_target_config("error_artist", f"{series}.{unc}")
+        domain = self.config.join(row, series, unc)
+        artist = self.get_target_config("error_artist", domain)
         if artist not in self._SUPPORTED_ARTISTS:
             raise ValueError(
-                f"unknown error artist {artist!r} for band "
-                f"{series!r}.{unc!r}; expected one of "
-                f"{self._SUPPORTED_ARTISTS}."
+                f"unknown error artist {artist!r} for band {domain!r}; "
+                f"expected one of {self._SUPPORTED_ARTISTS}."
             )
-        domain = f"{row}.{series}.{unc}"
         styles = self.get_target_styles(artist, domain)
         styles.pop("label", None)
         # an errorbar band's visible color is its 'ecolor' (the class
@@ -1369,7 +1370,7 @@ class ForestPlot(AbstractPlot):
             ("color", "ecolor") if artist == "errorbar"
             else get_artist_color_keys(artist)
         )
-        mapped = self.get_target_color(unc, f"{row}.{series}")
+        mapped = self.get_target_color(unc, self.color_map.join(row, series))
         if mapped is None:
             mapped = self.get_target_color(series, row)
         if mapped is not None:
@@ -1422,7 +1423,7 @@ class ForestPlot(AbstractPlot):
         :class:`~matplotlib.lines.Line2D`, after the bands so it sits on
         top.
         """
-        styles = self.get_target_styles("plot", f"{row}.{series}")
+        styles = self.get_target_styles("plot", self.styles.join(row, series))
         styles.pop("label", None)
         if (
             self.get_target_color(series, row) is None
@@ -1474,7 +1475,7 @@ class ForestPlot(AbstractPlot):
         # values threaded through) and injects it as the 'label' entry: the
         # injected label IS the text to render
         styles = self.get_target_styles(
-            "text", f"{row}.{series}.value_text", values=values
+            "text", self.styles.join(row, series, "value_text"), values=values
         )
         text = styles.pop("label", None)
         if text is None:
@@ -1698,7 +1699,7 @@ class ForestPlot(AbstractPlot):
             gap_below = float(gaps[index]) if index < n_targets - 1 \
                 else float(gaps[-1])
             styles = self.get_target_styles(
-                "axhspan", f"{target}.{phase}.row_band"
+                "axhspan", self.styles.join(target, phase, "row_band")
             )
             styles.pop("label", None)
             height = styles.pop("height", None)
@@ -1791,10 +1792,10 @@ class ForestPlot(AbstractPlot):
             series: self.get_target_label(series, row) or series
         }
         for unc, handle in band_handles.items():
-            name = f"{series}.{unc}"
+            name = self.legend_data.format(series, unc)
             handles[name] = handle
             row_labels[name] = (
-                self.get_target_label(unc, f"{row}.{series}") or unc
+                self.get_target_label(unc, self.label_map.join(row, series)) or unc
             )
         self.update_legend_handles(
             handles, domain=row, ax=ax, labels=row_labels
@@ -1805,7 +1806,7 @@ class ForestPlot(AbstractPlot):
                 series: self.get_target_label(series) or series
             }
             for unc in band_handles:
-                name = f"{series}.{unc}"
+                name = self.legend_data.format(series, unc)
                 generic_labels[name] = (
                     self.get_target_label(unc, series) or unc
                 )
@@ -1843,7 +1844,7 @@ class ForestPlot(AbstractPlot):
                 for key in (
                     series,
                     *(
-                        f"{series}.{unc}"
+                        self.legend_data.format(series, unc)
                         for unc in self._series_specs[series]["uncs"]
                         if unc not in set(merge_map.get(series, ()))
                     ),

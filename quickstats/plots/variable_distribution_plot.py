@@ -171,7 +171,11 @@ class VariableDistributionPlot(HistogramPlot):
           stack).
         - ``mask_condition``: the bins to hide, given as a
           ``(start, end)`` range or as a function of the bin centers
-          and contents returning True for each bin to hide.
+          and contents returning True for each bin to hide. With an
+          ``errorbar`` plot format the hidden bins draw separately in
+          the ``masked.errorbar`` styles, or are left out without such
+          an entry; with a histogram format they are simply not drawn
+          (as bins of zero content), and no masked styles apply.
     color_map : dict, optional
         Color overrides by sample or group name. An unmapped name
         takes the next color of `color_cycle`.

@@ -375,15 +375,12 @@ class DataModelingPlot(HistogramPlot):
                     )
                 else:
                     error_styles.setdefault('label', styles['label'])
-                masked_styles = None
-                if plot_format == PlotFormat.ERRORBAR:
-                    masked_styles = self.resolve_masked_styles(
-                        plot_format, target, aliases=aliases, label=styles.get('label'))
                 plot_options[target] = {
                     'plot_format': plot_format,
                     'error_format': error_format,
                     'styles': styles,
-                    'masked_styles': masked_styles,
+                    'masked_styles': self.resolve_masked_styles(
+                        plot_format, target, aliases=aliases, label=styles.get('label')),
                     'error_styles': error_styles
                 }
 

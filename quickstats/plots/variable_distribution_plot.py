@@ -186,6 +186,12 @@ class VariableDistributionPlot(HistogramPlot):
         ``'<name>.error'`` entry labels a separate error entry (see
         the ``isolate_error_legend`` config option) and a
         ``'<name>.masked'`` entry the masked part of a histogram.
+        The members of a stack are legend entries of their own,
+        labeled as when drawn separately: a ``'<stack>.<name>'``
+        entry (``'stacked_0.ggF'``, see the ``stacked_object_id``
+        config option) relabels a sample or group in that stack
+        alone. The stack's own entry fills the masked template of
+        its members' masked parts.
     styles : dict or str, optional
         Style overrides. Step histograms take the ``hist`` entry,
         point draws ``errorbar``, and the filled / shaded error
@@ -230,12 +236,12 @@ class VariableDistributionPlot(HistogramPlot):
           outline, ``'box'`` keeps the filled box.
         - ``stacked_object_id`` (default ``'stacked_{index}'``): the
           name of each drawn stack of more than one group,
-          ``'stacked_0'`` for the default index. A stack's colors,
-          labels and styles are addressed by that name, and so are
-          its combined error band (``'stacked_0.error'``) and the
-          masked parts of its members, which draw in the
-          ``'stacked_0.masked.errorbar'`` entry under the
-          ``'stacked_0.masked'`` label.
+          ``'stacked_0'`` for the default index. A stack's styles
+          and its members' legend labels (``'stacked_0.ggF'``) are
+          addressed by that name, and so are its combined error
+          band (``'stacked_0.error'``) and the masked parts of its
+          members, which draw in the ``'stacked_0.masked.errorbar'``
+          entry under the ``'stacked_0.masked'`` label.
         - ``default_ylabel``: the y-axis labels used when
           :meth:`draw` is given no ``ylabel``, one per normalization
           state; the ``{bin_width}``, ``{unit}`` and ``{space}``
@@ -586,6 +592,19 @@ class VariableDistributionPlot(HistogramPlot):
                 use_sequence_options=use_sequence_options
             )
             styles = mp.concat((styles, self.get_target_styles(options['plot_format'].artist, target, merge=False)))
+            if len(components) > 1:
+                # the members are the legend entries, each labeled under the
+                # stack's domain; a label set in a member's own drawing
+                # options takes priority, as in a separate draw
+                member_labels = self.get_stack_member_labels(target, targets_group)
+                styles['label'] = [
+                    (plot_options.get(t, {}).get('styles') or {}).get('label') or member_label
+                    for t, member_label in zip(targets_group, member_labels)
+                ]
+                # the stack's own label fills the template of its masked part
+                label = self.get_target_label(target) or target
+            else:
+                label = styles.get('label')
             error_styles_map = {}
             for t in targets_group:
                 member_error = components[t].pop('error_styles')
@@ -616,7 +635,7 @@ class VariableDistributionPlot(HistogramPlot):
                 'styles': styles,
                 'error_styles': error_styles,
                 'masked_styles': self.resolve_masked_styles(
-                    options['plot_format'], target, label=styles.get('label')),
+                    options['plot_format'], target, label=label),
             })
             final_plot_options[target] = options
         return final_plot_options

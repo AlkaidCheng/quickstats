@@ -332,6 +332,55 @@ class TestHistogramDraw:
         assert any(np.all(np.asarray(line.get_ydata()) == 1.0) for line in ax_ratio.lines)
 
 
+class TestStackMemberLabels:
+    """The members of a stacked dataset are legend entries of their own,
+    keyed '<dataset>.<member>' and labeled by their names unless a label_map
+    entry addresses the member; the dataset's own label fills its masked
+    entry's template and labels its combined error band."""
+
+    @staticmethod
+    def _plot(**options):
+        stack = StackedHistogram({'s1': _hist(np.full(10, 3.0)),
+                                  's2': _hist(np.full(10, 2.0))})
+        return HistogramPlot({'stk': stack}, **options)
+
+    @staticmethod
+    def _entries(plot):
+        return {key: entry.label for key, entry in plot.legend_data.to_flat_dict().items()}
+
+    def test_the_members_are_labeled_by_their_names(self):
+        """Without a label_map entry each member reads its own name, not
+        the dataset's, in the legend and on its registered entry."""
+        plot = self._plot()
+        assert legend_texts(plot.draw()) == ['s2', 's1']
+        assert self._entries(plot) == {'stk.s2': 's2', 'stk.s1': 's1'}
+
+    @pytest.mark.parametrize('label_map, expected', [
+        ({'stk.s1': 'Signal'}, ['s2', 'Signal']),
+        ({'s1': 'Signal'}, ['s2', 'Signal']),
+        ({'*.s2': 'Background'}, ['Background', 's1']),
+        ({'stk': 'Stack'}, ['s2', 's1']),
+    ], ids=['member', 'bare', 'wildcard', 'dataset'])
+    def test_a_member_entry_relabels_that_member(self, label_map, expected):
+        """A '<dataset>.<member>' entry, a bare member entry or a wildcard
+        relabels the member it addresses; the dataset's own entry labels
+        no member."""
+        assert legend_texts(self._plot(label_map=label_map).draw()) == expected
+
+    def test_the_dataset_label_fills_the_masked_and_combined_entries(self):
+        """The dataset's own label, not a member's, fills the masked template
+        and labels the combined error band, while the members keep their names."""
+        plot = self._plot(label_map={'stk': 'Stack'},
+                          config={'plot_format': 'errorbar'},
+                          styles={'masked.errorbar': {'alpha': 0.5}})
+        assert legend_texts(plot.draw(mask_condition=(3.0, 6.0))) == \
+               ['s2', 's1', 'Stack (masked)']
+        plot = self._plot(label_map={'stk': 'Stack'},
+                          config={'combine_stacked_error': True})
+        assert legend_texts(plot.draw()) == ['s2', 's1', 'Stack']
+        assert self._entries(plot)['stk.error'] == 'Stack'
+
+
 class TestErrorLabelResolution:
     """The isolated error legend entry resolves through get_target_label, so
     templates fill, wildcards match, and an exact entry replaces the target's

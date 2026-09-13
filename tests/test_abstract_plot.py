@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 import pandas as pd
 import matplotlib.pyplot as plt
-from matplotlib.colors import is_color_like, to_rgba
+from matplotlib.colors import is_color_like, to_hex, to_rgba
 from matplotlib.lines import Line2D
 from matplotlib.patches import Rectangle
 
@@ -2232,6 +2232,60 @@ class TestScopedStores:
         lookup['observed'] = 'reassigned'
         assert getattr(ClassDictPlot, attribute) == {'expected': class_value}
         assert incoming == {'observed': 'caller'}
+
+
+class TestLookupMapsDrawThrough:
+    """A registered artist resolves its colour from color_map and its legend
+    text from label_map by its registry name when the plot draws; an artist
+    with no colour entry takes the next colour of the plot's cycle."""
+
+    @staticmethod
+    def _color(plot, name):
+        return to_hex(plot.get_handle(name).get_color())
+
+    @staticmethod
+    def _legend_texts(ax):
+        return [text.get_text() for text in ax.get_legend().get_texts()]
+
+    def test_a_color_map_entry_colors_the_drawn_artist(self):
+        """color_map['<name>'] is the colour of the artist drawn as <name>."""
+        plot = ClassDictPlot(color_map={'observed': 'blue'})
+        plot.add_point(0.5, 0.5, name='observed')
+        plot.draw()
+        assert self._color(plot, 'observed') == to_hex('blue')
+
+    def test_a_label_map_entry_is_the_legend_text(self):
+        """label_map['<name>'] is the legend text of the artist drawn as <name>."""
+        plot = ClassDictPlot(label_map={'observed': 'Observed'})
+        plot.add_point(0.5, 0.5, name='observed')
+        ax = plot.draw()
+        assert self._legend_texts(ax) == ['Observed']
+
+    def test_an_unmapped_artist_takes_the_next_cycle_color(self):
+        """Artists without a color_map entry take the cycle colours in
+        registration order; a mapped artist consumes no cycle slot."""
+        plot = ClassDictPlot()
+        plot.add_point(0.5, 0.5, name='expected')
+        plot.add_point(0.4, 0.4, name='observed')
+        plot.add_point(0.3, 0.3, name='other')
+        plot.draw()
+        first, second = (to_hex(color) for color in plot.get_colors()[:2])
+        assert self._color(plot, 'observed') == first
+        assert self._color(plot, 'other') == second
+
+    def test_the_class_maps_draw_through(self):
+        """A class-level COLOR_MAP and LABEL_MAP entry reach the drawn artist
+        as a default, which a constructor entry replaces."""
+        plot = ClassDictPlot()
+        plot.add_point(0.5, 0.5, name='expected')
+        ax = plot.draw()
+        assert self._color(plot, 'expected') == to_hex('red')
+        assert self._legend_texts(ax) == ['Expected']
+
+        plot = ClassDictPlot(color_map={'expected': 'blue'})
+        plot.add_point(0.5, 0.5, name='expected')
+        plot.draw()
+        assert self._color(plot, 'expected') == to_hex('blue')
 
 
 class TemplatePlot(AbstractPlot):

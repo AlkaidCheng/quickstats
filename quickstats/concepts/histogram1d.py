@@ -1043,7 +1043,10 @@ class Histogram1D(ROOTObjectMixin):
         Apply a mask to the histogram data.
 
         The mask is applied based on a condition provided as either a [min, max] range
-        or a callable that returns a boolean array for each bin.
+        or a callable that returns a boolean array for each bin. The condition is
+        evaluated on the data before any mask, and the bins it selects are the
+        only masked bins: masking an already masked histogram replaces the
+        previous mask rather than adding to it.
 
         Parameters
         ----------
@@ -1056,23 +1059,14 @@ class Histogram1D(ROOTObjectMixin):
         >>> hist.mask(lambda x: x > 0)  # Mask bins where the bin center is positive.
         """
         mask = self._resolve_mask(condition)
-        has_errors = self.has_errors()
-
-        # Store raw data if needed.
-        if self._bin_content_raw is None:
-            self._bin_content_raw = self._bin_content.copy()
-            if has_errors:
-                self._bin_errors_raw = (self._bin_errors[0].copy(), self._bin_errors[1].copy())
-            y = self._bin_content
-            yerr = self._bin_errors
-        else:
-            y = self._bin_content_raw
-            yerr = self._bin_errors_raw
-
-        y[mask] = 0
-        if has_errors:
-            yerr[0][mask] = 0.0
-            yerr[1][mask] = 0.0
+        bin_content = self.bin_content_raw
+        bin_errors = self.bin_errors_raw
+        if not self.is_masked():
+            self._bin_content_raw = self._bin_content
+            self._bin_errors_raw = self._bin_errors
+        self._apply_mask(mask, bin_content, bin_errors)
+        self._bin_content = bin_content
+        self._bin_errors = bin_errors
         self._mask = mask
 
     def _resolve_mask(self, condition: Union[Sequence[float], Callable]) -> np.ndarray:

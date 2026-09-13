@@ -1055,7 +1055,7 @@ class Histogram1D(ROOTObjectMixin):
         >>> hist.mask([1.0, 2.0])  # Mask bins inside the range [1, 2].
         >>> hist.mask(lambda x: x > 0)  # Mask bins where the bin center is positive.
         """
-        x = self.bin_centers
+        mask = self._resolve_mask(condition)
         has_errors = self.has_errors()
 
         # Store raw data if needed.
@@ -1069,12 +1069,16 @@ class Histogram1D(ROOTObjectMixin):
             y = self._bin_content_raw
             yerr = self._bin_errors_raw
 
-        mask = get_mask(x, condition, y)
         y[mask] = 0
         if has_errors:
             yerr[0][mask] = 0.0
             yerr[1][mask] = 0.0
         self._mask = mask
+
+    def _resolve_mask(self, condition: Union[Sequence[float], Callable]) -> np.ndarray:
+        """Return the boolean mask a condition selects over the bins,
+        evaluated on the bin centers and the content before any mask."""
+        return get_mask(self.bin_centers, condition, self.bin_content_raw)
 
     def unmask(self) -> None:
         """

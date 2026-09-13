@@ -413,9 +413,10 @@ class HistogramPlot(MultiDataPlot):
         Parameters
         ----------
         plot_format : PlotFormat
-            The format the target draws in. The masked part takes the
-            format's artist entry under the ``masked`` domain,
-            ``masked.errorbar`` for an errorbar draw.
+            The format the target draws in. Only an errorbar draw has a
+            masked part, which takes the ``masked.errorbar`` entry; a
+            histogram draw leaves its masked bins out and resolves
+            nothing.
         target : str
             The target name. Its own entry
             (``'<target>.masked.errorbar'``) is merged over the base
@@ -431,11 +432,13 @@ class HistogramPlot(MultiDataPlot):
         -------
         Optional[Dict[str, Any]]
             The entries of the masked domain, labeled by the
-            ``'<target>.masked'`` label, or None when no entry styles
-            the masked part, which is then left out of the draw. The
-            target's own point styles are not included: the draw
-            layers the masked entries over them.
+            ``'<target>.masked'`` label, or None when the format draws
+            no masked part or no entry styles it, which is then left
+            out of the draw. The target's own point styles are not
+            included: the draw layers the masked entries over them.
         """
+        if plot_format != PlotFormat.ERRORBAR:
+            return None
         artist = plot_format.artist
         masked_domain = self.styles.join(target, 'masked')
         masked_aliases = tuple(self.styles.join(alias, 'masked') for alias in aliases)
@@ -1175,7 +1178,12 @@ class HistogramPlot(MultiDataPlot):
             Use a logarithmic x/y-axis.
         mask_condition : sequence of float or callable, optional
             A ``[min, max]`` range or a ``f(x, y)`` predicate masking the
-            matching bins.
+            matching bins of every dataset, the members of a stacked
+            histogram alike. With an ``errorbar`` plot format the masked
+            bins draw separately in the ``masked.errorbar`` styles, or
+            are left out without such an entry; with a histogram format
+            they are simply not drawn (as bins of zero content), and no
+            masked styles apply.
         comparison_options : DistributionComparisonOptions, dict or list of dict, default None
             The comparison panel, a :class:`~quickstats.plots.DistributionComparisonOptions`
             or a dict with its keys::

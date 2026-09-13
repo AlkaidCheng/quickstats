@@ -485,3 +485,13 @@ class TestMaskedStyles:
         lines = plot.axes[0].lines
         assert len([line for line in lines if line.get_linestyle() == ':']) == 2
         assert not [line for line in lines if line.get_linestyle() == '--']
+
+    @pytest.mark.parametrize('stacked', [False, True], ids=['single', 'stacked'])
+    def test_a_hist_draw_resolves_no_masked_styles(self, counts, stacked):
+        """A histogram draw leaves its masked bins out, so neither a sample
+        nor a stack carries masked styles from a masked.hist entry."""
+        plot = VariableDistributionPlot(counts, styles={'masked.hist': {'alpha': 0.5},
+                                                        'stacked_0.masked.hist': {'alpha': 0.5}})
+        options = plot.resolve_plot_options(stacked=stacked)
+        assert list(options) == (['stacked_0'] if stacked else ['A', 'B'])
+        assert all(target['masked_styles'] is None for target in options.values())

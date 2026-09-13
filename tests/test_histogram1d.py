@@ -1,10 +1,11 @@
 """Unit tests for quickstats.concepts.Histogram1D: the arithmetic error
 propagation, the comparison modes and the reference value a mode gives for a
-histogram compared with itself."""
+histogram compared with itself; and for the mask of a StackedHistogram, which
+its members share."""
 import numpy as np
 import pytest
 
-from quickstats.concepts import Histogram1D
+from quickstats.concepts import Histogram1D, StackedHistogram
 from quickstats.maths.histograms import HistComparisonMode
 
 
@@ -140,6 +141,66 @@ class TestRegions:
         assert lows.tolist() == [0.0, 2.0] and highs.tolist() == [1.0, 4.0]
         lows, highs = hist.get_nonmasked_regions()
         assert lows.tolist() == [1.0, 4.0] and highs.tolist() == [2.0, 6.0]
+
+
+class TestStackedMask:
+    """A stacked histogram masks its members the way it is masked: the same
+    bins zeroed in the stacked content and in every member, one mask shared
+    by all, and unmasking restores all of them."""
+
+    @staticmethod
+    def _stack():
+        return StackedHistogram({'a': _hist([4, 6, 8, 6, 4], errors=[1, 1, 1, 1, 1]),
+                                 'b': _hist([2, 3, 4, 3, 2], errors=[1, 1, 1, 1, 1])})
+
+    def test_a_range_masks_the_stack_and_its_members_alike(self):
+        stack = self._stack()
+        stack.mask((1.5, 3.5))
+        assert stack.is_masked()
+        assert stack.bin_mask.tolist() == [False, False, True, False, False]
+        assert stack.bin_content == pytest.approx([6, 9, 0, 9, 6])
+        assert stack.bin_errors[0][2] == 0.0
+        assert stack.bin_content_raw == pytest.approx([6, 9, 12, 9, 6])
+        for member, content in (('a', [4, 6, 0, 6, 4]), ('b', [2, 3, 0, 3, 2])):
+            histogram = stack.histograms[member]
+            assert histogram.is_masked()
+            assert histogram.bin_mask.tolist() == stack.bin_mask.tolist()
+            assert histogram.bin_content == pytest.approx(content)
+            assert histogram.bin_errors[0][2] == 0.0
+
+    def test_a_predicate_sees_the_stacked_content(self):
+        """A f(x, y) predicate reads the stacked total, and the mask it gives
+        applies to every member, whose own content would not select it."""
+        stack = self._stack()
+        stack.mask(lambda x, y: y > 10)
+        assert stack.bin_mask.tolist() == [False, False, True, False, False]
+        assert stack.histograms['b'].bin_mask.tolist() == stack.bin_mask.tolist()
+        assert stack.histograms['b'].bin_content == pytest.approx([2, 3, 0, 3, 2])
+
+    def test_unmask_restores_the_stack_and_its_members(self):
+        stack = self._stack()
+        stack.mask((1.5, 3.5))
+        stack.unmask()
+        assert not stack.is_masked()
+        assert stack.bin_mask is None
+        assert stack.bin_content == pytest.approx([6, 9, 12, 9, 6])
+        assert stack.bin_errors[0][2] == pytest.approx(np.sqrt(2.0))
+        for histogram in stack.histograms.values():
+            assert not histogram.is_masked()
+            assert histogram.bin_mask is None
+        assert stack.histograms['a'].bin_content == pytest.approx([4, 6, 8, 6, 4])
+
+    def test_the_mask_survives_a_copy_and_the_offset_histograms(self):
+        """A copy carries the mask of the stack and of its members, and the
+        offset histograms the stack draws from carry it too."""
+        stack = self._stack()
+        stack.mask((1.5, 3.5))
+        copied = stack.copy()
+        assert copied.bin_mask.tolist() == stack.bin_mask.tolist()
+        assert copied.histograms['a'].bin_mask.tolist() == stack.bin_mask.tolist()
+        offsets = dict(stack.offset_histograms())
+        assert offsets['b'].bin_mask.tolist() == stack.bin_mask.tolist()
+        assert offsets['b'].bin_content == pytest.approx([6, 9, 0, 9, 6])
 
 
 class TestErrorInput:

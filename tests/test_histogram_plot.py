@@ -138,6 +138,52 @@ class TestHistogramDraw:
             assert plot.histograms[name].bin_content == pytest.approx(
                 [5, 5, 5, 5, 5, 0, 0, 0, 0, 0])
 
+    @staticmethod
+    def _masked_stack_plot(**options):
+        """A two-member stack, masked over (3, 6) when drawn."""
+        stack = StackedHistogram({'s1': _hist(np.full(10, 3.0)),
+                                  's2': _hist(np.full(10, 2.0))})
+        return HistogramPlot({'stk': stack}, **options)
+
+    def test_a_masked_stack_draws_each_member_with_zero_masked_bins(self):
+        """A stacked histogram masks its members alike: drawn as a step
+        histogram, each member's masked bins have zero height, and no
+        masked part is registered."""
+        plot = self._masked_stack_plot()
+        plot.draw(mask_condition=(3.0, 6.0))
+        stack = plot.histograms['stk']
+        assert stack.bin_mask.tolist() == [False] * 3 + [True] * 3 + [False] * 4
+        assert stack.bin_content == pytest.approx([5, 5, 5, 0, 0, 0, 5, 5, 5, 5])
+        # a step polygon traces the bin tops through its odd vertices:
+        # (e0, bottom), (e0, top0), (e1, top0), (e1, top1), ...
+        for name, tops in (('s1', [3, 3, 3, 0, 0, 0, 3, 3, 3, 3]),
+                           ('s2', [5, 5, 5, 0, 0, 0, 5, 5, 5, 5])):
+            polygon = plot.get_handle(f'stk.{name}')[0]
+            assert polygon.get_xy()[1:20:2, 1] == pytest.approx(tops)
+        assert plot.get_handle('stk.masked') is None
+
+    def test_a_masked_stack_draws_each_member_masked_part_in_the_stack_styles(self):
+        """Drawn as points, each member leaves the masked bins out of its
+        visible points and draws them once in the stack's masked.errorbar
+        entry, registered under the stack's masked legend entry."""
+        plot = self._masked_stack_plot(
+            config={'plot_format': 'errorbar', 'error_format': 'errorbar'},
+            styles={'stk.masked.errorbar': {'color': 'red', 'marker': 'x'}})
+        ax = plot.draw(mask_condition=(3.0, 6.0))
+        visible_x = [0.5, 1.5, 2.5, 6.5, 7.5, 8.5, 9.5]
+        for name, y in (('s1', 3.0), ('s2', 5.0)):
+            line = plot.get_handle(f'stk.{name}')[0]
+            assert line.get_xdata() == pytest.approx(visible_x)
+            assert line.get_ydata() == pytest.approx([y] * 7)
+        masked = plot.get_handle('stk.masked')[0]
+        assert masked.get_xdata() == pytest.approx([3.5, 4.5, 5.5])
+        assert masked.get_marker() == 'x'
+        assert to_hex(masked.get_color()) == to_hex('red')
+        masked_lines = [line for line in ax.lines
+                        if line.get_marker() == 'x' and to_hex(line.get_color()) == to_hex('red')]
+        assert len(masked_lines) == 2
+        assert legend_texts(ax)[-1] == 'stk (masked)'
+
     @pytest.mark.parametrize('errorbar_styles, masked_styles, drawn', [
         ({'linestyle': '-', 'marker': 'none'}, {'linestyle': '--'}, 'line'),
         ({'linestyle': '-', 'marker': 'o'}, {'linestyle': '--'}, 'line'),
@@ -429,6 +475,22 @@ class TestMaskedStyles:
                                  label_map={'A': 'Data', 'B.masked': 'Blinded'})
         assert legend_texts(plot.draw(mask_condition=(3.0, 6.0))) == \
                ['Data', 'Data (masked)', 'B', 'Blinded']
+
+    @pytest.mark.parametrize('entry', ['masked.hist', 'A.masked.hist', 'masked.errorbar'])
+    def test_a_hist_draw_resolves_no_masked_styles(self, entry):
+        """A histogram draw leaves its masked bins out, so its plot options
+        carry no masked styles whatever entry names the masked domain; the
+        same entry resolves for an errorbar draw."""
+        styles = {entry: {'alpha': 0.5}}
+        plot = HistogramPlot({'A': _hist(np.arange(1.0, 11.0))}, styles=styles)
+        assert plot.resolve_plot_options()['A']['masked_styles'] is None
+        plot = HistogramPlot({'A': _hist(np.arange(1.0, 11.0))}, styles=styles,
+                             config={'plot_format': 'errorbar'})
+        resolved = plot.resolve_plot_options()['A']['masked_styles']
+        if entry == 'masked.errorbar':
+            assert resolved == {'alpha': 0.5, 'label': 'A (masked)'}
+        else:
+            assert resolved is None
 
 
 class TestComparisonPanelStyles:

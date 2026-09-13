@@ -1,7 +1,8 @@
 """Unit tests for quickstats.concepts.Histogram1D: the arithmetic error
 propagation, the comparison modes and the reference value a mode gives for a
-histogram compared with itself; and for the mask of a StackedHistogram, which
-its members share."""
+histogram compared with itself, the raw data behind a mask and the mask a
+second call replaces; and for the mask of a StackedHistogram, which its
+members share."""
 import numpy as np
 import pytest
 
@@ -123,6 +124,49 @@ class TestRawData:
         assert hist.bin_errors_raw[0] == pytest.approx([1, 2, 3])
 
 
+class TestRemask:
+    """Masking an already masked histogram replaces the mask: the new
+    condition alone, evaluated on the data before any mask, selects the
+    masked bins; the raw data is never written, and unmasking restores it."""
+
+    @staticmethod
+    def _twice_masked():
+        hist = _hist([1, 2, 3, 4, 5], errors=[0.1, 0.2, 0.3, 0.4, 0.5])
+        hist.mask((0.5, 2.5))
+        hist.mask((2.5, 4.5))
+        return hist
+
+    def test_a_second_mask_replaces_the_first(self):
+        hist = self._twice_masked()
+        assert hist.bin_mask.tolist() == [False, False, False, True, False]
+        assert hist.bin_content == pytest.approx([1, 2, 3, 0, 5])
+        assert hist.bin_errors[0] == pytest.approx([0.1, 0.2, 0.3, 0.0, 0.5])
+        assert hist.bin_errors[1] == pytest.approx([0.1, 0.2, 0.3, 0.0, 0.5])
+
+    def test_the_raw_data_is_untouched(self):
+        hist = self._twice_masked()
+        assert hist.bin_content_raw == pytest.approx([1, 2, 3, 4, 5])
+        assert hist.bin_errors_raw[0] == pytest.approx([0.1, 0.2, 0.3, 0.4, 0.5])
+        assert hist.bin_errors_raw[1] == pytest.approx([0.1, 0.2, 0.3, 0.4, 0.5])
+
+    def test_a_second_predicate_sees_the_data_before_any_mask(self):
+        """A f(x, y) predicate reads the raw content, so a bin zeroed by the
+        first mask is selected on its original value, not on zero."""
+        hist = self._twice_masked()
+        hist.mask(lambda x, y: y > 3.5)
+        assert hist.bin_mask.tolist() == [False, False, False, True, True]
+        assert hist.bin_content == pytest.approx([1, 2, 3, 0, 0])
+
+    def test_unmask_after_two_masks_restores_everything(self):
+        hist = self._twice_masked()
+        hist.unmask()
+        assert not hist.is_masked()
+        assert hist.bin_mask is None
+        assert hist.bin_content == pytest.approx([1, 2, 3, 4, 5])
+        assert hist.bin_errors[0] == pytest.approx([0.1, 0.2, 0.3, 0.4, 0.5])
+        assert hist.bin_errors[1] == pytest.approx([0.1, 0.2, 0.3, 0.4, 0.5])
+
+
 class TestRegions:
     """The masked and unmasked regions are the bin edges bounding each run
     of masked or unmasked bins."""
@@ -189,6 +233,29 @@ class TestStackedMask:
             assert not histogram.is_masked()
             assert histogram.bin_mask is None
         assert stack.histograms['a'].bin_content == pytest.approx([4, 6, 8, 6, 4])
+
+    def test_a_second_mask_replaces_the_first_on_the_stack_and_its_members(self):
+        stack = self._stack()
+        stack.mask((0.5, 2.5))
+        stack.mask((2.5, 4.5))
+        assert stack.bin_mask.tolist() == [False, False, False, True, False]
+        assert stack.bin_content == pytest.approx([6, 9, 12, 0, 6])
+        assert stack.bin_content_raw == pytest.approx([6, 9, 12, 9, 6])
+        assert stack.bin_errors[0] == pytest.approx([np.sqrt(2.0)] * 3 + [0.0, np.sqrt(2.0)])
+        members = (('a', [4, 6, 8, 0, 4], [4, 6, 8, 6, 4]),
+                   ('b', [2, 3, 4, 0, 2], [2, 3, 4, 3, 2]))
+        for member, content, raw in members:
+            histogram = stack.histograms[member]
+            assert histogram.bin_mask.tolist() == stack.bin_mask.tolist()
+            assert histogram.bin_content == pytest.approx(content)
+            assert histogram.bin_content_raw == pytest.approx(raw)
+            assert histogram.bin_errors[0] == pytest.approx([1, 1, 1, 0, 1])
+        stack.unmask()
+        assert not stack.is_masked()
+        assert stack.bin_content == pytest.approx([6, 9, 12, 9, 6])
+        assert stack.bin_errors[0] == pytest.approx([np.sqrt(2.0)] * 5)
+        assert stack.histograms['a'].bin_content == pytest.approx([4, 6, 8, 6, 4])
+        assert stack.histograms['a'].bin_errors[0] == pytest.approx([1, 1, 1, 1, 1])
 
     def test_the_mask_survives_a_copy_and_the_offset_histograms(self):
         """A copy carries the mask of the stack and of its members, and the

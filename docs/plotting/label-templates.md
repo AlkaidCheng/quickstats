@@ -83,6 +83,39 @@ untouched.
   mixes both sources — `%(source)s` from the label map, the toy counts and
   p-values from per-draw `values`.
 
+## The masked template
+
+The histogram plots and `PdfDistributionPlot` label the masked part of a
+dataset (see [the masked part](styles-resolution.md#the-masked-part)) through
+one class default,
+
+    'masked': '%(label)s (masked)'
+
+whose `%(label)s` the draw fills with the dataset's own resolved label — its
+`label_map` entry, else its name — and registers under the `'<name>.masked'`
+legend entry. The template is resolved as the `masked` key of the dataset's
+target (`get_target_label('masked', name)`), so a `'<name>.masked'` entry in
+`label_map` replaces it for that dataset alone, while a `'masked'` entry
+rewrites it for every dataset:
+
+```python
+import numpy as np
+from quickstats.plots import PdfDistributionPlot
+
+x = np.linspace(0.5, 9.5, 10)
+plot = PdfDistributionPlot({'data': {'x': x, 'y': np.exp(-x / 3) * 100}},
+                           label_map={'data': 'Sideband data'})
+plot.get_target_label('masked', 'data', values={'label': 'Sideband data'})
+# -> 'Sideband data (masked)'
+
+plot = PdfDistributionPlot({'data': {'x': x, 'y': np.exp(-x / 3) * 100}},
+                           label_map={'data': 'Sideband data',
+                                      'data.masked': 'Blinded region'})
+ax = plot.draw(mask_condition=[4, 6])
+[t.get_text() for t in ax.get_legend().get_texts()]
+# -> ['Sideband data', 'Blinded region']
+```
+
 ## What is *not* a label template
 
 - **Axis labels** (`xlabel` / `ylabel` / `zlabel`): user-surfaced draw

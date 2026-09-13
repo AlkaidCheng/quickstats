@@ -95,6 +95,23 @@ Two tiers are reserved, and they are reserved differently:
   a record by its drawing position. Per-class, and a subclass replaces it
   wholesale.
 
+The suffixes and scopes a class appends to a dataset's name are reserved the
+same way. The histogram plots (`HistogramPlot`, `VariableDistributionPlot`,
+`DataModelingPlot`) reserve `error`, `masked` and `comparison`, and
+`PdfDistributionPlot` reserves `masked` and `comparison`: `error` and `masked`
+are the fixed suffixes of a dataset's separate error entry and of its masked
+part (`'<name>.error'`, `'<name>.masked'`, the `'<name>.masked.<artist>'`
+styles domain), and `comparison` is the scope of the comparison panel's
+styles and config (`'comparison.ylabel'`, `'comparison.draw_reference_line'`).
+A dataset so named would take their labels, styles and config, so the name is
+refused (`DataModelingPlot` adds its kind names `DATA`, `MODEL` and
+`COMPARISON`):
+
+```python
+HistogramPlot({'masked': hist})
+# ValueError: dataset name 'masked' is reserved (['comparison', 'error', 'masked']).
+```
+
 ## The map stores
 
 The public lookup stores use `ScopeMap`: a flat mapping whose keys are complete

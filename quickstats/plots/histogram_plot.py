@@ -176,7 +176,8 @@ class HistogramPlot(MultiDataPlot):
         - ``error_on_top`` (default True): draw the error decoration
           above its histogram instead of underneath.
         - ``inherit_color`` (default True): an error decoration with
-          no color of its own takes the drawn color of its dataset.
+          no color of its own takes the drawn color of its dataset,
+          or of its member for a stacked histogram.
         - ``polygon_legend_handle`` (default ``'box'``): the sample
           drawn next to a step histogram's legend label — ``'box'``
           keeps the filled box, ``'line'`` draws a line matching the
@@ -969,9 +970,15 @@ class HistogramPlot(MultiDataPlot):
                     copy=True
                 )
                 error_styles_i = mp.concat(
-                    (error_styles, {'color': error_colors[i], 'label': error_labels[i]}),
+                    (error_styles, {'label': error_labels[i]}),
                     copy=True
                 )
+                # an absent color stays absent, so the member's error
+                # decoration inherits the member's drawn color
+                if error_colors[i] is None:
+                    error_styles_i.pop('color', None)
+                else:
+                    error_styles_i['color'] = error_colors[i]
                 if masked_styles is not None:
                     masked_styles_i = mp.concat(
                         (masked_styles, {'label': masked_labels[i]}),

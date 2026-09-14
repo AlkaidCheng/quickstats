@@ -436,6 +436,19 @@ class TestStackedDataset:
                    for key, entry in plot.legend_data.to_flat_dict().items()}
         assert entries == {'obs': 'obs', 'bkg.s2': 's2', 'bkg.s1': 's1'}
 
+    def test_the_member_errors_take_their_members_colors(self, hist, stack):
+        """Each member's error decoration takes that member's drawn color,
+        not the base default."""
+        plot = DataModelingPlot({'obs': hist, 'bkg': stack},
+                                config={'isolate_error_legend': True})
+        plot.draw('obs', 'bkg')
+        entries = plot.legend_data.to_flat_dict()
+        for name in ('s1', 's2'):
+            key = plot.legend_data.format('bkg', name)
+            error = entries[plot.legend_data.format(key, 'error')].handle
+            assert (matplotlib.colors.to_hex(error.patches[0].get_facecolor())
+                    == matplotlib.colors.to_hex(plot.get_drawn_plot_color(key)))
+
     def test_a_stacked_dataset_draws_as_data(self, hist, stack):
         ax = DataModelingPlot({'obs': stack, 'fit': hist}).draw('obs', 'fit')
         colors = _step_colors(ax)

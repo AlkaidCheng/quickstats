@@ -336,8 +336,9 @@ class TestHistogramDraw:
 class TestStackMemberLabels:
     """The members of a stacked dataset are legend entries of their own,
     keyed '<dataset>.<member>' and labeled by their names unless a label_map
-    entry addresses the member; the dataset's own label fills its masked
-    entry's template and labels its combined error band."""
+    entry addresses the member, and so are their isolated error entries,
+    keyed '<dataset>.<member>.error'; the dataset's own label fills its
+    masked entry's template and labels its combined error band."""
 
     @staticmethod
     def _plot(**options):
@@ -380,6 +381,39 @@ class TestStackMemberLabels:
                           config={'combine_stacked_error': True})
         assert legend_texts(plot.draw()) == ['s2', 's1', 'Stack']
         assert self._entries(plot)['stk.error'] == 'Stack'
+
+    def test_the_member_error_entries_are_labeled_by_their_keys(self):
+        """With isolate_error_legend each member's error decoration is a
+        legend entry of its own, keyed and labeled '<dataset>.<member>.error'
+        rather than all reading the dataset's '<dataset>.error'."""
+        plot = self._plot(config={'isolate_error_legend': True})
+        assert legend_texts(plot.draw()) == ['s2', 'stk.s2.error', 's1', 'stk.s1.error']
+        assert self._entries(plot) == {'stk.s2': 's2', 'stk.s2.error': 'stk.s2.error',
+                                       'stk.s1': 's1', 'stk.s1.error': 'stk.s1.error'}
+
+    @pytest.mark.parametrize('label_map, expected', [
+        ({'stk.s1.error': 'Signal stat.'}, ['s2', 'stk.s2.error', 's1', 'Signal stat.']),
+        ({'s1.error': 'Signal stat.'}, ['s2', 'stk.s2.error', 's1', 'Signal stat.']),
+        ({'stk.*.error': 'MC stat.'}, ['s2', 'MC stat.', 's1', 'MC stat.']),
+        ({'stk.error': 'Stack stat.'}, ['s2', 'stk.s2.error', 's1', 'stk.s1.error']),
+    ], ids=['member', 'bare', 'wildcard', 'dataset'])
+    def test_a_member_error_entry_relabels_that_member_error(self, label_map, expected):
+        """A '<dataset>.<member>.error' entry, a bare '<member>.error' entry
+        or a wildcard relabels the error entry it addresses; the dataset's
+        own '<dataset>.error' entry labels no member's entry."""
+        plot = self._plot(label_map=label_map, config={'isolate_error_legend': True})
+        assert legend_texts(plot.draw()) == expected
+
+    def test_the_combined_error_entry_keeps_the_dataset_key(self):
+        """With combine_stacked_error the one combined band is labeled by the
+        dataset's '<dataset>.error' entry, else reads that key; a member's
+        error entry does not reach it."""
+        config = {'isolate_error_legend': True, 'combine_stacked_error': True}
+        plot = self._plot(config=config, label_map={'stk.s1.error': 'Signal stat.'})
+        assert legend_texts(plot.draw()) == ['s2', 's1', 'stk.error']
+        assert self._entries(plot) == {'stk.s2': 's2', 'stk.s1': 's1', 'stk.error': 'stk.error'}
+        plot = self._plot(config=config, label_map={'stk.error': 'Stack stat.'})
+        assert legend_texts(plot.draw()) == ['s2', 's1', 'Stack stat.']
 
 
 class TestStackMemberColors:

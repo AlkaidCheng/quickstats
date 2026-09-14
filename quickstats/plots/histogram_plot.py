@@ -115,7 +115,12 @@ class HistogramPlot(MultiDataPlot):
         panel scope).
     color_map : dict, optional
         Color overrides by dataset name. An unmapped dataset takes
-        the next color of `color_cycle`.
+        the next color of `color_cycle`. The members of a stacked
+        histogram are colored one by one: a ``'<name>.<member>'``
+        entry (``'stk.s1'``) colors one member of that dataset, a
+        bare ``'<member>'`` entry a member of that name in every
+        stacked dataset, and an unmapped member takes the next color
+        of the cycle.
     color_cycle : ColormapType, optional
         The color sequence for datasets without a `color_map` entry.
     label_map : dict, optional
@@ -376,14 +381,12 @@ class HistogramPlot(MultiDataPlot):
             label = styles.get('label')
             data = self.get_dataset(name, copy=False)
             if isinstance(data, StackedHistogram):
-                # a stacked draw needs one color per component
-                styles.setdefault(
-                    'color',
-                    styles.get('color') or
-                    [self.get_next_color() for _ in data.histograms]
-                )
-                # the members are the legend entries, each labeled under
-                # the dataset's domain
+                # the members are the drawn artists and the legend entries,
+                # each colored and labeled under the dataset's domain; an
+                # explicit per-member color list stands
+                if not isinstance(styles.get('color'), list):
+                    styles['color'] = self.get_stack_member_colors(
+                        name, data.histograms)
                 styles['label'] = self.get_stack_member_labels(name, data.histograms)
             else:
                 styles.setdefault(
@@ -439,6 +442,34 @@ class HistogramPlot(MultiDataPlot):
             self.get_target_label(member, target) or member
             for member in members
         ]
+
+    def get_stack_member_colors(
+        self,
+        target: str,
+        members: Iterable[str],
+    ) -> list[ColorType]:
+        """
+        Resolve the colors of a stacked target's members.
+
+        Parameters
+        ----------
+        target : str
+            The name of the stacked target, the domain its members'
+            colors are keyed under (``'<target>.<member>'``).
+        members : iterable of str
+            The member names, in stacking order.
+
+        Returns
+        -------
+        List[ColorType]
+            One color per member: its ``'<target>.<member>'`` color, or
+            the next color of the cycle when no entry addresses it.
+        """
+        colors = []
+        for member in members:
+            color = self.get_target_color(member, target)
+            colors.append(self.get_next_color() if color is None else color)
+        return colors
 
     def resolve_masked_styles(
         self,

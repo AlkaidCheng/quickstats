@@ -355,6 +355,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- VariableDistributionPlot with the error_on_top config option off labels each dataset's legend entry by the dataset's label instead of its '<name>.error' label, which now appears only under isolate_error_legend. (!706)
 - VariableDistributionPlot draws a stack under a color_map entry for the stack itself ('stacked_0'), colouring its combined error band and its masked parts by the entry while the members keep their own colours, instead of failing with matplotlib's one-color-per-dataset error. (!705)
 - DataModelingPlot draws a StackedHistogram dataset, as data or as a model, one colour and one legend entry per member instead of failing on the dataset's single colour, and both it and HistogramPlot colour a member by its '<dataset>.<member>' color_map entry before falling back to the cycle. (!704)
 - HistogramPlot and VariableDistributionPlot label the members of a stacked dataset by their own names, or by a '<dataset>.<member>' label_map entry, instead of repeating the dataset label, and label a stack's masked part after the stack rather than after a list of its members' labels. (!703)

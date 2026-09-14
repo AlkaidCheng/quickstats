@@ -134,9 +134,14 @@ class HistogramPlot(MultiDataPlot):
         their own, labeled by their names: a ``'<name>.<member>'``
         entry (``'stk.s1'``) relabels one member of that dataset, a
         bare ``'<member>'`` entry a member of that name in every
-        stacked dataset. The dataset's own label fills the masked
-        template of its masked part and, without a ``'<name>.error'``
-        entry, labels its combined error decoration (see the
+        stacked dataset. Their separate error entries (see the
+        ``isolate_error_legend`` config option) take the same forms
+        with ``.error`` appended — ``'stk.s1.error'`` for one member,
+        ``'s1.error'`` for a member of that name in every stacked
+        dataset — and without one read ``'<name>.<member>.error'``.
+        The dataset's own label fills the masked template of its
+        masked part and, without a ``'<name>.error'`` entry, labels
+        its combined error decoration (see the
         ``combine_stacked_error`` config option).
     styles : dict, optional
         Style overrides. Step histograms take the ``hist`` entry,
@@ -181,7 +186,9 @@ class HistogramPlot(MultiDataPlot):
           one per component.
         - ``isolate_error_legend`` (default False): give each error
           decoration its own legend entry, labeled by the
-          ``'<name>.error'`` entry of `label_map`.
+          ``'<name>.error'`` entry of `label_map`, or
+          ``'<name>.<member>.error'`` for a member of a stacked
+          histogram.
         - ``comparison_object_id`` (default
           ``'comparison_{reference}_{target}'``): the name given to
           each comparison component; its styles, colors and labels
@@ -400,11 +407,16 @@ class HistogramPlot(MultiDataPlot):
             error_styles = self.get_target_styles(error_format.artist, name, merge=False)
             isolate_error_legend = self.get_target_config('isolate_error_legend', name)
             if isolate_error_legend:
-                error_target = self.label_map.join(name, 'error')
                 # assigned, not defaulted: the styles resolution injected the
-                # dataset's own label, which the isolated entry replaces
-                error_styles['label'] = (
-                    self.get_target_label('error', name) or error_target)
+                # dataset's own label, which the isolated entries replace
+                if isinstance(data, StackedHistogram):
+                    # one entry per member, keyed under the member's domain
+                    error_styles['label'] = [
+                        self.get_isolated_error_label(self.label_map.join(name, member))
+                        for member in data.histograms
+                    ]
+                else:
+                    error_styles['label'] = self.get_isolated_error_label(name)
             else:
                 error_styles.setdefault('label', styles.get('label'))
             plot_options[name] = {
@@ -470,6 +482,27 @@ class HistogramPlot(MultiDataPlot):
             color = self.get_target_color(member, target)
             colors.append(self.get_next_color() if color is None else color)
         return colors
+
+    def get_isolated_error_label(self, target: str) -> str:
+        """
+        Resolve the legend label of a target's separate error entry.
+
+        Parameters
+        ----------
+        target : str
+            The target name, or the ``'<dataset>.<member>'`` domain of a
+            stacked dataset's member.
+
+        Returns
+        -------
+        str
+            The target's ``'<target>.error'`` label, or that key when no
+            entry addresses it.
+        """
+        return (
+            self.get_target_label('error', target)
+            or self.label_map.join(target, 'error')
+        )
 
     def resolve_masked_styles(
         self,
@@ -880,13 +913,17 @@ class HistogramPlot(MultiDataPlot):
                 error_color = None
             error_label = error_styles.get('label')
             # a stacked dataset's per-member labels do not label its one
-            # combined band: it takes its own entry, else the dataset's label
+            # combined band: it takes its own entry, else its isolated
+            # entry reads its key and its shared entry the dataset's label
             if isinstance(error_label, list):
-                error_label = (
-                    self.get_target_label('error', domain)
-                    or self.get_target_label(domain)
-                    or domain
-                )
+                if self.get_target_config('isolate_error_legend', domain):
+                    error_label = self.get_isolated_error_label(domain)
+                else:
+                    error_label = (
+                        self.get_target_label('error', domain)
+                        or self.get_target_label(domain)
+                        or domain
+                    )
             error_styles = mp.concat(
                 (error_styles, {'label': error_label}),
                 copy=True

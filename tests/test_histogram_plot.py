@@ -454,6 +454,60 @@ class TestStackMemberColors:
         assert mapped['s2'] == unmapped['s1']
 
 
+class TestStackMemberErrorColors:
+    """The error decoration of each member of a stacked dataset takes the
+    drawn color of that member and draws above it under error_on_top, as a
+    single histogram's does; an explicit error color stands and
+    inherit_color off leaves the color of the error styles entry."""
+
+    @staticmethod
+    def _members(**options):
+        """Per member: its drawn color, and the facecolor and z-order of
+        its own error decoration relative to the member's."""
+        stack = StackedHistogram({'s1': _hist(np.full(10, 3.0)),
+                                  's2': _hist(np.full(10, 2.0))})
+        config = {'isolate_error_legend': True, **options.pop('config', {})}
+        plot = HistogramPlot({'stk': stack}, config=config, **options)
+        plot.draw()
+        entries = plot.legend_data.to_flat_dict()
+        members = {}
+        for name in ('s1', 's2'):
+            key = plot.legend_data.format('stk', name)
+            error = entries[plot.legend_data.format(key, 'error')].handle
+            if isinstance(error, PolyCollection):
+                error_color, error_zorder = to_hex(error.get_facecolor()[0]), error.get_zorder()
+            else:
+                error_color = to_hex(error.patches[0].get_facecolor())
+                error_zorder = error.patches[0].get_zorder()
+            members[name] = (to_hex(plot.get_drawn_plot_color(key)), error_color,
+                             error_zorder > entries[key].handle.get_zorder())
+        return members
+
+    @pytest.mark.parametrize('error_format', ['shade', 'fill'])
+    def test_the_member_errors_take_their_members_colors(self, error_format):
+        members = self._members(config={'error_format': error_format})
+        assert all(error == plot for plot, error, _ in members.values())
+        assert len({plot for plot, _, _ in members.values()}) == 2
+
+    @pytest.mark.parametrize('error_on_top, above', [(True, True), (False, False)],
+                             ids=['on-top', 'below'])
+    def test_the_member_errors_follow_error_on_top(self, error_on_top, above):
+        members = self._members(config={'error_on_top': error_on_top})
+        assert all(drawn_above is above for _, _, drawn_above in members.values())
+
+    @pytest.mark.parametrize('color, expected', [
+        ('red', {'red', 'red'}),
+        (['red', 'blue'], {'red', 'blue'}),
+    ], ids=['one', 'per-member'])
+    def test_an_explicit_error_color_stands(self, color, expected):
+        members = self._members(styles={'stk.bar': {'color': color}})
+        assert {error for _, error, _ in members.values()} == {to_hex(c) for c in expected}
+
+    def test_inherit_color_off_leaves_the_styles_color(self):
+        members = self._members(config={'inherit_color': False})
+        assert {error for _, error, _ in members.values()} == {to_hex('gray')}
+
+
 class TestErrorLabelResolution:
     """The isolated error legend entry resolves through get_target_label, so
     templates fill, wildcards match, and an exact entry replaces the target's

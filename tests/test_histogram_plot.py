@@ -442,6 +442,39 @@ class TestErrorLabelResolution:
         assert expected <= set(legend_texts(plot.draw(show_error=True)))
 
 
+class TestErrorFirstLegendLabels:
+    """A dataset's legend entry reads the dataset's label whichever of its
+    plot and error artists is drawn first (the error_on_top config option);
+    the '<name>.error' label appears only when the error decoration has an
+    entry of its own (isolate_error_legend)."""
+
+    @staticmethod
+    def _plot(**options):
+        stack = StackedHistogram({'s1': poisson_hist(), 's2': poisson_hist()})
+        return HistogramPlot({'A': poisson_hist(), 'stk': stack}, **options)
+
+    @pytest.mark.parametrize('error_on_top', [True, False],
+                             ids=['error-on-top', 'error-first'])
+    def test_the_entry_reads_the_dataset_label(self, error_on_top):
+        """The dataset label, mapped or not, labels the shared entry of a
+        separate dataset and of each stack member."""
+        plot = self._plot(config={'error_on_top': error_on_top},
+                          label_map={'A': 'Signal'})
+        ax = plot.draw()
+        assert legend_texts(ax) == ['Signal', 's2', 's1']
+        assert {container.get_label() for container in ax.containers} == \
+               {'Signal', 's1', 's2'}
+
+    @pytest.mark.parametrize('error_on_top', [True, False],
+                             ids=['error-on-top', 'error-first'])
+    def test_an_isolated_error_keeps_its_own_entry(self, error_on_top):
+        """With isolate_error_legend the error decoration is a '<name>.error'
+        entry of its own, whichever artist is drawn first."""
+        plot = self._plot(config={'error_on_top': error_on_top,
+                                  'isolate_error_legend': True})
+        assert legend_texts(plot.draw(datasets=['A'])) == ['A', 'A.error']
+
+
 class TestInheritColor:
     """An error component inherits the realized color of the drawn artist it
     decorates, and the inheritance is gated by the per-target inherit_color

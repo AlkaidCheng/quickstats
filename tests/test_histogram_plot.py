@@ -9,6 +9,7 @@ import matplotlib.pyplot as plt
 
 from matplotlib.collections import PolyCollection
 from matplotlib.colors import to_hex
+from matplotlib.patches import Polygon
 
 from quickstats.concepts import Histogram1D, StackedHistogram
 from quickstats.maths.histograms import HistComparisonMode, histogram2d
@@ -379,6 +380,44 @@ class TestStackMemberLabels:
                           config={'combine_stacked_error': True})
         assert legend_texts(plot.draw()) == ['s2', 's1', 'Stack']
         assert self._entries(plot)['stk.error'] == 'Stack'
+
+
+class TestStackMemberColors:
+    """The members of a stacked dataset are coloured one by one: by a
+    '<dataset>.<member>' or bare member entry of color_map, else from the
+    cycle; the dataset's own colour colours no member."""
+
+    @staticmethod
+    def _member_colors(**options):
+        stack = StackedHistogram({'s1': _hist(np.full(10, 3.0)),
+                                  's2': _hist(np.full(10, 2.0))})
+        ax = HistogramPlot({'stk': stack}, **options).draw()
+        return {patch.get_label(): to_hex(patch.get_edgecolor())
+                for patch in ax.patches if isinstance(patch, Polygon)}
+
+    @pytest.mark.parametrize('color_map', [
+        {'stk.s1': 'red'},
+        {'s1': 'red'},
+        {'*.s1': 'red'},
+    ], ids=['member', 'bare', 'wildcard'])
+    def test_a_member_entry_colors_that_member(self, color_map):
+        colors = self._member_colors(color_map=color_map)
+        assert colors['s1'] == to_hex('red')
+        assert colors['s2'] != to_hex('red')
+
+    def test_the_dataset_color_colors_no_member(self):
+        """A colour on the dataset itself leaves the members on the cycle
+        rather than reaching the stacked draw as one colour."""
+        colors = self._member_colors(color_map={'stk': 'red'})
+        assert to_hex('red') not in colors.values()
+        assert len(set(colors.values())) == 2
+
+    def test_a_mapped_member_keeps_its_cycle_slot_free(self):
+        """A mapped member takes its map colour without consuming a cycle
+        colour, so the next member gets the first cycle colour."""
+        mapped = self._member_colors(color_map={'stk.s1': 'red'})
+        unmapped = self._member_colors()
+        assert mapped['s2'] == unmapped['s1']
 
 
 class TestErrorLabelResolution:

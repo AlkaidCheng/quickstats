@@ -6,9 +6,9 @@ matplotlib.use('Agg')
 
 import numpy as np
 import pytest
-from matplotlib.patches import Rectangle
+from matplotlib.patches import Polygon, Rectangle
 
-from quickstats.concepts import Histogram1D
+from quickstats.concepts import Histogram1D, StackedHistogram
 from quickstats.plots import DataModelingPlot
 from quickstats.plots.core import PlotFormat, ErrorDisplayFormat
 from tests.helpers import legend_texts
@@ -24,6 +24,16 @@ def hist():
 def hist2():
     return Histogram1D(bin_content=np.array([2., 3., 2.]),
                        bin_edges=np.array([0., 1., 2., 3.]))
+
+
+@pytest.fixture
+def stack():
+    """A two-member stack over the fixtures' binning."""
+    edges = np.array([0., 1., 2., 3.])
+    return StackedHistogram({
+        's1': Histogram1D(bin_content=np.array([2., 3., 2.]), bin_edges=edges),
+        's2': Histogram1D(bin_content=np.array([1., 1., 1.]), bin_edges=edges),
+    })
 
 
 @pytest.fixture
@@ -399,6 +409,102 @@ class TestStylesAndStability:
         legend_texts = [t.get_text() for t in ax.get_legend().get_texts()]
         assert 'Masked fit' in legend_texts
         assert any(line.get_linestyle() == ':' for line in ax.lines)
+
+
+def _step_colors(ax):
+    """The hex colour of each step histogram on `ax`, by its label."""
+    return {patch.get_label(): matplotlib.colors.to_hex(patch.get_edgecolor())
+            for patch in ax.patches if isinstance(patch, Polygon)}
+
+
+class TestStackedDataset:
+    """A stacked dataset draws as its members, one colour and one legend
+    entry each, whether it is drawn as a model or as data and in either
+    model mode; a member's colour and label come from its own map entries,
+    the dataset's own label fills its masked and combined-error entries."""
+
+    def test_a_stacked_model_draws_one_colour_per_member(self, hist, stack):
+        """A stacked model drawn as step histograms gets its members'
+        colours and labels, not the dataset's one colour."""
+        plot = DataModelingPlot({'obs': hist, 'bkg': stack})
+        ax = plot.draw('obs', 'bkg')
+        colors = _step_colors(ax)
+        assert set(colors) == {'obs', 's1', 's2'}
+        assert len(set(colors.values())) == 3
+        assert legend_texts(ax) == ['obs', 's2', 's1']
+        entries = {key: entry.label
+                   for key, entry in plot.legend_data.to_flat_dict().items()}
+        assert entries == {'obs': 'obs', 'bkg.s2': 's2', 'bkg.s1': 's1'}
+
+    def test_a_stacked_dataset_draws_as_data(self, hist, stack):
+        ax = DataModelingPlot({'obs': stack, 'fit': hist}).draw('obs', 'fit')
+        colors = _step_colors(ax)
+        assert set(colors) == {'s1', 's2', 'fit'}
+        assert len(set(colors.values())) == 3
+        assert legend_texts(ax) == ['s2', 's1', 'fit']
+
+    def test_an_analytic_stacked_model_draws_each_member_as_a_line(
+        self, hist, stack,
+    ):
+        """In the analytic mode each member draws as its own model line,
+        in its own colour and under its own name."""
+        plot = DataModelingPlot({'obs': hist, 'bkg': stack},
+                                analytic_model=True)
+        ax = plot.draw('obs', 'bkg')
+        colors = {container.get_label():
+                  matplotlib.colors.to_hex(container.lines[0].get_color())
+                  for container in ax.containers}
+        assert set(colors) == {'obs', 's1', 's2'}
+        assert len(set(colors.values())) == 3
+        assert legend_texts(ax) == ['obs', 's2', 's1']
+
+    @pytest.mark.parametrize('color_map', [
+        {'bkg.s1': 'red'},
+        {'s1': 'red'},
+        {'MODEL': 'blue', 'bkg.s1': 'red'},
+    ], ids=['member', 'bare', 'under-kind'])
+    def test_a_member_color_entry_colors_that_member(
+        self, hist, stack, color_map,
+    ):
+        """A '<dataset>.<member>' or bare member entry colours the member
+        it addresses; the other member takes a cycle colour, and a colour
+        on the whole kind colours no member."""
+        plot = DataModelingPlot({'obs': hist, 'bkg': stack},
+                                color_map=color_map)
+        colors = _step_colors(plot.draw('obs', 'bkg'))
+        assert colors['s1'] == matplotlib.colors.to_hex('red')
+        assert colors['s2'] not in {matplotlib.colors.to_hex('red'),
+                                    matplotlib.colors.to_hex('blue')}
+
+    def test_an_explicit_color_list_stands(self, hist, stack):
+        plot = DataModelingPlot(
+            {'obs': hist, 'bkg': stack},
+            styles={'bkg.hist': {'color': ['green', 'orange']}})
+        colors = _step_colors(plot.draw('obs', 'bkg'))
+        assert colors['s1'] == matplotlib.colors.to_hex('green')
+        assert colors['s2'] == matplotlib.colors.to_hex('orange')
+
+    def test_a_member_label_entry_relabels_that_member(self, hist, stack):
+        plot = DataModelingPlot({'obs': hist, 'bkg': stack},
+                                label_map={'bkg.s1': 'ttbar', 's2': 'W+jets'})
+        assert legend_texts(plot.draw('obs', 'bkg')) == \
+               ['obs', 'W+jets', 'ttbar']
+
+    def test_the_dataset_label_fills_the_masked_and_combined_entries(
+        self, hist, stack,
+    ):
+        """The dataset's own label, not a member's, fills the masked
+        template and labels the combined error band."""
+        plot = DataModelingPlot({'obs': hist, 'bkg': stack},
+                                analytic_model=True,
+                                label_map={'bkg': 'Background'})
+        ax = plot.draw('obs', 'bkg', mask_condition=(1.0, 2.0))
+        assert legend_texts(ax) == ['obs', 's2', 's1', 'Background (masked)']
+        plot = DataModelingPlot({'obs': hist, 'bkg': stack},
+                                label_map={'bkg': 'Background'},
+                                config={'combine_stacked_error': True})
+        assert legend_texts(plot.draw('obs', 'bkg')) == \
+               ['obs', 's2', 's1', 'Background']
 
 
 class TestDrawSurface:

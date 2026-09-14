@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Optional, Union, Any
 
-from quickstats.concepts import Histogram1D
+from quickstats.concepts import Histogram1D, StackedHistogram
 from collections.abc import Callable, Sequence
 
 from matplotlib.axes import Axes
@@ -71,14 +71,15 @@ class DataModelingPlot(HistogramPlot):
 
     Parameters
     ----------
-    data : dict of Histogram1D
+    data : dict of Histogram1D or StackedHistogram
         The input histograms, keyed by dataset name: at least two (the
-        data and the models drawn against them). A name may not
-        contain ``.`` or ``*`` or be one of the class's reserved words
-        (``DATA``, ``MODEL`` or ``COMPARISON``, and the ``error``,
-        ``masked`` and ``comparison`` of every histogram plot). A
-        single histogram on
-        its own belongs to
+        data and the models drawn against them). A stacked histogram
+        draws as its members, one colored and labeled artist each, in
+        the typical use case a model made of background components. A
+        name may not contain ``.`` or ``*`` or be one of the class's
+        reserved words (``DATA``, ``MODEL`` or ``COMPARISON``, and the
+        ``error``, ``masked`` and ``comparison`` of every histogram
+        plot). A single histogram on its own belongs to
         :class:`~quickstats.plots.HistogramPlot`.
     analytic_model : bool, default False
         Whether the models are continuous shapes rather than binned:
@@ -87,7 +88,10 @@ class DataModelingPlot(HistogramPlot):
         with shaded errors.
     color_map : dict, optional
         Colors by dataset name; unmapped datasets take the next color
-        from the color cycle.
+        from the color cycle. The members of a stacked dataset are
+        colored one by one, by a ``'<dataset>.<member>'`` entry
+        (``'bkg.ttbar'``) or a bare ``'<member>'`` entry, else from
+        the cycle.
     color_cycle : str or list or Colormap, optional
         The color cycle for datasets without a mapped color: a
         colormap name, a Colormap instance, or a list of colors.
@@ -98,7 +102,10 @@ class DataModelingPlot(HistogramPlot):
         masked section of a masked model takes an entry like
         ``'fit.masked'``, and its error band ``'fit.error'`` when the
         ``isolate_error_legend`` config gives the band its own legend
-        entry.
+        entry. The members of a stacked dataset are legend entries of
+        their own, labeled by their names unless a
+        ``'<dataset>.<member>'`` entry (``'bkg.ttbar'``) or a bare
+        ``'<member>'`` entry relabels them.
     styles : dict, optional
         Style overrides. The step histograms take the ``hist`` entry,
         the points and model lines ``errorbar``, a filled error band
@@ -347,9 +354,23 @@ class DataModelingPlot(HistogramPlot):
                     default_label=target,
                     aliases=aliases,
                 )
-                styles.setdefault(
-                    'color', styles.get('color') or self.get_next_color()
-                )
+                # the dataset's own label, which fills its masked entry's
+                # template
+                label = styles.get('label')
+                data = self.get_dataset(target, copy=False)
+                if isinstance(data, StackedHistogram):
+                    # the members are the drawn artists and the legend
+                    # entries, each colored and labeled under the dataset's
+                    # domain; an explicit per-member color list stands
+                    if not isinstance(styles.get('color'), list):
+                        styles['color'] = self.get_stack_member_colors(
+                            target, data.histograms)
+                    styles['label'] = self.get_stack_member_labels(
+                        target, data.histograms)
+                else:
+                    styles.setdefault(
+                        'color', styles.get('color') or self.get_next_color()
+                    )
 
                 error_format = ErrorDisplayFormat.parse(
                     self.get_target_config(
@@ -380,7 +401,7 @@ class DataModelingPlot(HistogramPlot):
                     'error_format': error_format,
                     'styles': styles,
                     'masked_styles': self.resolve_masked_styles(
-                        plot_format, target, aliases=aliases, label=styles.get('label')),
+                        plot_format, target, aliases=aliases, label=label),
                     'error_styles': error_styles
                 }
 

@@ -14,6 +14,7 @@ from quickstats.utils.common_utils import remove_duplicates
 from quickstats.concepts import Histogram1D, StackedHistogram
 from .core import PlotFormat, ErrorDisplayFormat
 from .colors import ColorType, ColormapType
+from .artists import get_artist_color_keys, inherit_style_colors
 from .histogram_plot import HistogramPlot
 from .comparison_options import DistributionComparisonComponent, DistributionComparisonOptions
 from quickstats.plots.core import as_dataframe
@@ -178,7 +179,15 @@ class VariableDistributionPlot(HistogramPlot):
           (as bins of zero content), and no masked styles apply.
     color_map : dict, optional
         Color overrides by sample or group name. An unmapped name
-        takes the next color of `color_cycle`.
+        takes the next color of `color_cycle`. The members of a stack
+        are colored one by one, each by its own entry. An entry for the
+        stack itself (``'stacked_0'``, the ``stacked_object_id`` config
+        option) colors the stack's own artists: its combined error band
+        (the ``combine_stacked_error`` config option), which otherwise
+        takes the color of the primary member or else of the first
+        member, and the masked parts of its members, which otherwise
+        draw in their members' colors. A ``'stacked_0.masked'`` entry
+        colors the masked parts alone.
     color_cycle : ColormapType, optional
         The color sequence for samples without a `color_map` entry.
     label_map : dict, optional
@@ -196,11 +205,14 @@ class VariableDistributionPlot(HistogramPlot):
         Style overrides. Step histograms take the ``hist`` entry,
         point draws ``errorbar``, and the filled / shaded error
         decorations ``fill_between`` / ``bar``; a key scoped to one
-        sample or group (``'ggF.hist'``) styles that one alone. The
-        masked part of a masked histogram drawn as points takes the
-        ``masked.errorbar`` entry, or ``'ggF.masked.errorbar'`` for
-        one sample, layered over the sample's own point styles;
-        without one the masked bins are left out.
+        sample or group (``'ggF.hist'``) styles that one alone, and
+        one scoped to a stack (``'stacked_0.hist'``) styles every
+        member of the stack, except for a color, which the members
+        take one by one (see `color_map`). The masked part of a masked
+        histogram drawn as points takes the ``masked.errorbar`` entry,
+        or ``'ggF.masked.errorbar'`` for one sample, layered over the
+        sample's own point styles; without one the masked bins are
+        left out.
     styles_map : dict, optional
         Per-sample style overrides, merged over `styles`.
     config : dict, optional
@@ -591,7 +603,15 @@ class VariableDistributionPlot(HistogramPlot):
                 styles_map, primary_target,
                 use_sequence_options=use_sequence_options
             )
-            styles = mp.concat((styles, self.get_target_styles(options['plot_format'].artist, target, merge=False)))
+            plot_artist = options['plot_format'].artist
+            stack_styles = self.get_target_styles(plot_artist, target, merge=False)
+            if len(components) > 1:
+                # the members draw one colour each, so a colour addressed to
+                # the stack cannot colour them: it colours the stack's own
+                # artists, its combined error band and its masked parts
+                for key in get_artist_color_keys(plot_artist):
+                    stack_styles.pop(key, None)
+            styles = mp.concat((styles, stack_styles))
             if len(components) > 1:
                 # the members are the legend entries, each labeled under the
                 # stack's domain; a label set in a member's own drawing
@@ -619,7 +639,16 @@ class VariableDistributionPlot(HistogramPlot):
                 error_styles_map, primary_target,
                 use_sequence_options=use_sequence_options
             )
-            error_styles = mp.concat((error_styles, self.get_target_styles(options['error_format'].artist, target, merge=False)))
+            error_artist = options['error_format'].artist
+            stack_error_styles = self.get_target_styles(error_artist, target, merge=False)
+            # an errorbar draw shows its errors per member whatever the config
+            combined_error = (
+                combine_stacked_error and options['plot_format'] != PlotFormat.ERRORBAR)
+            if len(components) > 1 and not combined_error:
+                # one error decoration per member, coloured after its member
+                for key in get_artist_color_keys(error_artist):
+                    stack_error_styles.pop(key, None)
+            error_styles = mp.concat((error_styles, stack_error_styles))
             if combine_stacked_error:
                 # one band covers the whole stack, so it belongs to the stack
                 # rather than to any target within it and is named by the stack
@@ -631,11 +660,19 @@ class VariableDistributionPlot(HistogramPlot):
             # the masked parts of a stack draw in one styles entry and share
             # one legend entry, so like the combined error band they belong
             # to the stack and are named by it
+            masked_styles = self.resolve_masked_styles(
+                options['plot_format'], target, label=label)
+            if len(components) > 1 and masked_styles is not None:
+                # the stack's mapped colour reaches the masked parts that
+                # name no colour of their own; without one they draw in the
+                # colours of their members
+                stack_color = self.get_target_color(target)
+                if stack_color is not None:
+                    inherit_style_colors(masked_styles, {'color': stack_color})
             options.update({
                 'styles': styles,
                 'error_styles': error_styles,
-                'masked_styles': self.resolve_masked_styles(
-                    options['plot_format'], target, label=label),
+                'masked_styles': masked_styles,
             })
             final_plot_options[target] = options
         return final_plot_options

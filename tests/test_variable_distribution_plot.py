@@ -429,6 +429,65 @@ class TestCombinedStackedErrorColor:
         plt.close('all')
 
 
+class TestStackColorEntry:
+    """A stack draws its members one colour each, so a colour entry for the
+    stack itself ('stacked_0') colours the stack's own artists: its combined
+    error band and the masked parts of its members, never the members."""
+
+    @staticmethod
+    def _member_colors(plot):
+        """The drawn colour of each member of the stack, by member name."""
+        return {name: to_hex(plot.get_drawn_plot_color(plot.legend_data.format('stacked_0', name)))
+                for name in ('A', 'B')}
+
+    @pytest.mark.parametrize('options', [
+        {'color_map': {'stacked_0': 'red'}},
+        {'styles': {'stacked_0.hist': {'color': 'red'}}},
+    ], ids=['color-map', 'styles'])
+    def test_the_members_keep_their_own_colours(self, data, options):
+        """A stack-level colour draws without error and reaches no member:
+        the members take their own entries, else the cycle, as when the
+        stack carries no colour."""
+        plot = VariableDistributionPlot(data, **options)
+        ax = plot.draw('x', stacked=True)
+        plain = VariableDistributionPlot(data)
+        plain.draw('x', stacked=True)
+        assert self._member_colors(plot) == self._member_colors(plain)
+        assert to_hex('red') not in visible_patch_colors(ax)
+
+    def test_a_member_entry_colours_that_member_alone(self, data):
+        """Next to a stack-level entry, a member's own entry colours that
+        member, and the other members draw as without the stack's entry."""
+        plot = VariableDistributionPlot(data, color_map={'stacked_0': 'red', 'A': 'green'})
+        plot.draw('x', stacked=True)
+        reference = VariableDistributionPlot(data, color_map={'A': 'green'})
+        reference.draw('x', stacked=True)
+        colors = self._member_colors(plot)
+        assert colors['A'] == to_hex('green')
+        assert colors == self._member_colors(reference)
+
+    def test_the_stack_entry_colours_the_combined_error_band(self, data):
+        """The combined band is the stack's own artist: it takes the stack's
+        colour entry, while the members stay coloured one by one."""
+        plot = VariableDistributionPlot(
+            data, color_map={'stacked_0': 'red'},
+            config={'combine_stacked_error': True})
+        plot.draw('x', stacked=True)
+        band = plot.get_handle('stacked_0.error')
+        assert to_hex(band.patches[0].get_facecolor()) == to_hex('red')
+        assert to_hex('red') not in self._member_colors(plot).values()
+
+    def test_the_per_member_errors_follow_their_members(self, data):
+        """Without a combined band, each member's error decoration takes its
+        member's colour, not the stack's."""
+        plot = VariableDistributionPlot(data, color_map={'stacked_0': 'red', 'A': 'green'})
+        plot.draw('x', stacked=True)
+        for name in ('A', 'B'):
+            plot_handle, error_handle = plot.get_handle(plot.legend_data.format('stacked_0', name))
+            assert (to_hex(error_handle.patches[0].get_facecolor())
+                    == to_hex(plot_handle.get_edgecolor()))
+
+
 class TestMaskedStyles:
     """A masked sample drawn as points takes its masked.errorbar styles: the
     sample's own entry over the base one, and the stack's entry for the
@@ -503,6 +562,27 @@ class TestMaskedStyles:
         lines = plot.axes[0].lines
         assert len([line for line in lines if line.get_linestyle() == ':']) == 2
         assert not [line for line in lines if line.get_linestyle() == '--']
+
+    @pytest.mark.parametrize('options, expected', [
+        ({}, 'red'),
+        ({'styles': {'stacked_0.masked.errorbar': {'color': 'blue'}}}, 'blue'),
+        ({'color_map': {'stacked_0.masked': 'blue'}}, 'blue'),
+    ], ids=['stack', 'masked-styles', 'masked-entry'])
+    def test_the_stack_colour_entry_reaches_the_masked_parts(self, counts, options, expected):
+        """The stack's own colour entry colours the masked parts of its
+        members when they name no colour of their own; the members keep
+        their own colours."""
+        color_map = {'stacked_0': 'red', 'A': 'green', **options.get('color_map', {})}
+        styles = {'masked.errorbar': {'linestyle': '--'}, **options.get('styles', {})}
+        plot = self._draw(counts, stacked=True, styles=styles, color_map=color_map)
+        masked = self._line(plot, 'stacked_0.masked')
+        assert to_hex(masked.get_color()) == to_hex(expected)
+        assert to_hex(self._line(plot, 'stacked_0.A').get_color()) == to_hex('green')
+        assert to_hex(self._line(plot, 'stacked_0.B').get_color()) not in {to_hex('red'), to_hex('green')}
+        # every member's masked part draws in the stack's colour
+        assert len([line for line in plot.axes[0].lines
+                    if line.get_linestyle() == '--'
+                    and to_hex(line.get_color()) == to_hex(expected)]) == 2
 
     @pytest.mark.parametrize('label_map, expected', [
         ({}, 'stacked_0 (masked)'),

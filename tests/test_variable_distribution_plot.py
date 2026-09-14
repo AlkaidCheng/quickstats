@@ -11,7 +11,7 @@ from matplotlib.colors import to_hex
 from matplotlib.container import ErrorbarContainer
 
 from quickstats.plots import VariableDistributionPlot, DistributionComparisonComponent, DistributionComparisonOptions
-from tests.helpers import visible_patch_colors
+from tests.helpers import legend_texts, visible_patch_colors
 
 
 def _frame(loc=0.0, n=200, seed=0):
@@ -372,6 +372,45 @@ class TestStacked:
         plot.draw('x')
         plot.draw('x', stacked=True)
         assert VariableDistributionPlot.STYLES == before
+
+
+class TestErrorFirstLegendLabels:
+    """A target's legend entry reads the target's label whichever of its
+    plot and error artists is drawn first (the error_on_top config option);
+    the '<name>.error' label appears only when the error decoration has an
+    entry of its own (isolate_error_legend)."""
+
+    @pytest.mark.parametrize('error_on_top', [True, False],
+                             ids=['error-on-top', 'error-first'])
+    @pytest.mark.parametrize('stacked, expected', [
+        (False, ['Signal', 'B']),
+        (True, ['B', 'Signal']),
+    ], ids=['separate', 'stacked'])
+    def test_the_entry_reads_the_target_label(self, data, error_on_top,
+                                              stacked, expected):
+        """The target label, mapped or not, labels the shared entry of a
+        separate target and of each stack member."""
+        plot = VariableDistributionPlot(data, config={'error_on_top': error_on_top},
+                                        label_map={'A': 'Signal'})
+        ax = plot.draw('x', stacked=stacked)
+        assert legend_texts(ax) == expected
+        assert {container.get_label() for container in ax.containers} == \
+               {'Signal', 'B'}
+
+    @pytest.mark.parametrize('error_on_top', [True, False],
+                             ids=['error-on-top', 'error-first'])
+    @pytest.mark.parametrize('stacked, expected', [
+        (False, ['A', 'A.error', 'B', 'B.error']),
+        (True, ['B', 'B.error', 'A', 'A.error']),
+    ], ids=['separate', 'stacked'])
+    def test_an_isolated_error_keeps_its_own_entry(self, data, error_on_top,
+                                                   stacked, expected):
+        """With isolate_error_legend each error decoration is a
+        '<name>.error' entry of its own, whichever artist is drawn first."""
+        plot = VariableDistributionPlot(
+            data, config={'error_on_top': error_on_top,
+                          'isolate_error_legend': True})
+        assert legend_texts(plot.draw('x', stacked=stacked)) == expected
 
 
 def _handle_colors(plot):

@@ -531,9 +531,15 @@ class VariableDistributionPlot(HistogramPlot):
             # merged underneath at the draw sites; injecting them here would trip
             # the cross-target consistency check for stacked targets
             error_styles = mp.concat(({}, options.get('error_styles', {})), copy=True)
-            error_target = self.label_map.join(target, 'error')
-            error_styles.setdefault(
-                'label', self.get_target_label('error', target) or error_target)
+            if self.get_target_config('isolate_error_legend', target):
+                error_target = self.label_map.join(target, 'error')
+                error_styles.setdefault(
+                    'label', self.get_target_label('error', target) or error_target)
+            else:
+                # the error decoration shares the target's legend entry, whose
+                # text is read from whichever of the two is drawn first, so it
+                # carries the target's own label
+                error_styles['label'] = styles.get('label')
 
             options.update({
                 'plot_format': plot_format,
@@ -657,6 +663,10 @@ class VariableDistributionPlot(HistogramPlot):
                     self.get_target_label('error', target)
                     or self.label_map.join(target, 'error')
                 )
+            elif len(components) > 1 and not self.get_target_config('isolate_error_legend', target):
+                # each member's error decoration shares that member's legend
+                # entry, labeled under the stack above
+                error_styles['label'] = list(styles['label'])
             # the masked parts of a stack draw in one styles entry and share
             # one legend entry, so like the combined error band they belong
             # to the stack and are named by it

@@ -355,6 +355,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- HistogramPlot and VariableDistributionPlot label the members of a stacked dataset by their own names, or by a '<dataset>.<member>' label_map entry, instead of repeating the dataset label, and label a stack's masked part after the stack rather than after a list of its members' labels. (!703)
 - Histogram1D.mask on an already masked histogram replaces the previous mask, where it zeroed the new bins in the raw content and left the visible content on the old mask. (!702)
 - StackedHistogram.mask masks the stacked content and every member with the same mask instead of raising AttributeError, so HistogramPlot.draw(mask_condition=...) draws a stacked dataset. (!699)
 - HistogramPlot and VariableDistributionPlot resolve masked styles for an errorbar draw only, so a masked.hist entry, which a histogram draw never uses, is no longer read. (!699)

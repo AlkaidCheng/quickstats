@@ -1,5 +1,5 @@
 from typing import Optional, Union, Any, TypeVar
-from collections.abc import Sequence, Callable
+from collections.abc import Sequence, Callable, Iterable
 
 import numpy as np
 from numpy.typing import NDArray
@@ -125,6 +125,14 @@ class HistogramPlot(MultiDataPlot):
         ``'<name>.masked'`` entry the masked part of a masked
         histogram, which otherwise takes the ``'masked'`` template,
         ``'%(label)s (masked)'`` with the dataset label filled in.
+        The members of a stacked histogram are legend entries of
+        their own, labeled by their names: a ``'<name>.<member>'``
+        entry (``'stk.s1'``) relabels one member of that dataset, a
+        bare ``'<member>'`` entry a member of that name in every
+        stacked dataset. The dataset's own label fills the masked
+        template of its masked part and, without a ``'<name>.error'``
+        entry, labels its combined error decoration (see the
+        ``combine_stacked_error`` config option).
     styles : dict, optional
         Style overrides. Step histograms take the ``hist`` entry,
         point draws ``errorbar``, and the filled / shaded error
@@ -364,6 +372,8 @@ class HistogramPlot(MultiDataPlot):
             styles = self.get_target_styles(
                 plot_format.artist, name, merge=False, default_label=name
             )
+            # the dataset's own label, which fills its masked entry's template
+            label = styles.get('label')
             data = self.get_dataset(name, copy=False)
             if isinstance(data, StackedHistogram):
                 # a stacked draw needs one color per component
@@ -372,6 +382,9 @@ class HistogramPlot(MultiDataPlot):
                     styles.get('color') or
                     [self.get_next_color() for _ in data.histograms]
                 )
+                # the members are the legend entries, each labeled under
+                # the dataset's domain
+                styles['label'] = self.get_stack_member_labels(name, data.histograms)
             else:
                 styles.setdefault(
                     'color',
@@ -396,9 +409,36 @@ class HistogramPlot(MultiDataPlot):
                 'error_format': error_format,
                 'styles': styles,
                 'error_styles': error_styles,
-                'masked_styles': self.resolve_masked_styles(plot_format, name, label=styles.get('label')),
+                'masked_styles': self.resolve_masked_styles(plot_format, name, label=label),
             }
         return plot_options
+
+    def get_stack_member_labels(
+        self,
+        target: str,
+        members: Iterable[str],
+    ) -> list[str]:
+        """
+        Resolve the legend labels of a stacked target's members.
+
+        Parameters
+        ----------
+        target : str
+            The name of the stacked target, the domain its members'
+            legend entries are keyed under (``'<target>.<member>'``).
+        members : iterable of str
+            The member names, in stacking order.
+
+        Returns
+        -------
+        List[str]
+            One label per member: its ``'<target>.<member>'`` label, or
+            its name when no entry addresses it.
+        """
+        return [
+            self.get_target_label(member, target) or member
+            for member in members
+        ]
 
     def resolve_masked_styles(
         self,
@@ -808,8 +848,14 @@ class HistogramPlot(MultiDataPlot):
             if isinstance(error_color, list):
                 error_color = None
             error_label = error_styles.get('label')
+            # a stacked dataset's per-member labels do not label its one
+            # combined band: it takes its own entry, else the dataset's label
             if isinstance(error_label, list):
-                error_label = self.get_target_label('error', domain) or domain
+                error_label = (
+                    self.get_target_label('error', domain)
+                    or self.get_target_label(domain)
+                    or domain
+                )
             error_styles = mp.concat(
                 (error_styles, {'label': error_label}),
                 copy=True
@@ -880,9 +926,9 @@ class HistogramPlot(MultiDataPlot):
             keys = list(histogram.histograms.keys())[::-1]
             plot_handles = plot_handles[::-1]
             for name, handle in zip(keys, plot_handles):
-                handles[f'{domain}.{name}'] = handle
+                handles[self.legend_data.format(domain, name)] = handle
             if histogram.has_errors():
-                handles[f'{domain}.error'] = error_handles[0]
+                handles[self.legend_data.format(domain, 'error')] = error_handles[0]
         else:
             if plot_format == PlotFormat.ERRORBAR and error_format == ErrorDisplayFormat.ERRORBAR:
                 error_handles = [None] * len(plot_handles)
@@ -894,7 +940,8 @@ class HistogramPlot(MultiDataPlot):
 
             if isinstance(histogram, StackedHistogram):
                 # reverse legend order for stacked histogram
-                keys = [f'{domain}.{name}' for name in histogram.histograms.keys()][::-1]
+                keys = [self.legend_data.format(domain, name)
+                        for name in histogram.histograms.keys()][::-1]
             else:
                 keys = [domain]
             plot_handles = plot_handles[::-1]
@@ -910,7 +957,7 @@ class HistogramPlot(MultiDataPlot):
                 else:
                     if isolate_error_legend:
                         handles[key] = plot_handle
-                        handles[f'{key}.error'] = error_handle
+                        handles[self.legend_data.format(key, 'error')] = error_handle
                     else:
                         handles[key] = (
                             (plot_handle, error_handle)
@@ -919,7 +966,7 @@ class HistogramPlot(MultiDataPlot):
                         )
 
         if len(masked_handles) > 0:
-            handles[f'{domain}.masked'] = masked_handles[0]
+            handles[self.legend_data.format(domain, 'masked')] = masked_handles[0]
 
         self.histograms[domain] = histogram
         self.update_legend_handles(handles)

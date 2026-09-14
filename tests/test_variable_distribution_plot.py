@@ -347,6 +347,24 @@ class TestStacked:
         texts = [t.get_text() for t in ax.get_legend().get_texts()]
         assert 'Total uncertainty' in texts
 
+    @pytest.mark.parametrize('options, expected', [
+        ({}, ['B', 'A']),
+        ({'label_map': {'stacked_0.A': 'Signal'}}, ['B', 'Signal']),
+        ({'label_map': {'A': 'Signal'}}, ['B', 'Signal']),
+        ({'label_map': {'stacked_0': 'Stack'}}, ['B', 'A']),
+        ({'label_map': {'stacked_0.A': 'Signal'},
+          'plot_options': {'A': {'styles': {'label': 'Own label'}}}}, ['B', 'Own label']),
+    ], ids=['default', 'member', 'bare', 'stack', 'plot-options'])
+    def test_the_members_are_labeled_under_the_stack(self, data, options, expected):
+        """The members of a stack are legend entries of their own: named by
+        default, relabeled by a '<stack>.<sample>' or bare sample entry,
+        untouched by the stack's own entry, and a label in the sample's
+        plot_options styles takes priority as in a separate draw."""
+        plot = VariableDistributionPlot(data, **options)
+        ax = plot.draw('x', stacked=True)
+        assert [t.get_text() for t in ax.get_legend().get_texts()] == expected
+        assert set(plot.legend_data.to_flat_dict()) == {'stacked_0.A', 'stacked_0.B'}
+
     def test_class_state_not_mutated(self, data):
         import copy
         before = copy.deepcopy(VariableDistributionPlot.STYLES)
@@ -485,6 +503,19 @@ class TestMaskedStyles:
         lines = plot.axes[0].lines
         assert len([line for line in lines if line.get_linestyle() == ':']) == 2
         assert not [line for line in lines if line.get_linestyle() == '--']
+
+    @pytest.mark.parametrize('label_map, expected', [
+        ({}, 'stacked_0 (masked)'),
+        ({'stacked_0': 'Stack'}, 'Stack (masked)'),
+    ], ids=['name', 'label'])
+    def test_the_stack_masked_entry_is_labeled_after_the_stack(self, counts, label_map, expected):
+        """The masked template fills with the stack's own label, its name
+        without one, rather than with the labels of its members."""
+        plot = self._draw(counts, stacked=True,
+                          styles={'masked.errorbar': {'linestyle': '--'}},
+                          label_map=label_map)
+        texts = [t.get_text() for t in plot.axes[0].get_legend().get_texts()]
+        assert texts == ['B', 'A', expected]
 
     @pytest.mark.parametrize('stacked', [False, True], ids=['single', 'stacked'])
     def test_a_hist_draw_resolves_no_masked_styles(self, counts, stacked):

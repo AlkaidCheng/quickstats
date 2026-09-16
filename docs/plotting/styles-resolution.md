@@ -177,7 +177,7 @@ Whether the masked part is drawn depends on the class:
   with nothing configured, while the data's masked bins stay out until a
   `masked.errorbar` or `'DATA.masked.errorbar'` entry names them. A stack
   drawn by `VariableDistributionPlot` draws its members' masked parts in the
-  stack's entry (`'stacked_0.masked.errorbar'`, labeled `'stacked_0.masked'`).
+  stack's entry (`'stacked_1.masked.errorbar'`, labeled `'stacked_1.masked'`).
 - `PdfDistributionPlot` always draws it for a curve (`masked.plot`, dashed
   by default) and for bars (`masked.bar`, half-transparent by default);
   points with error bars leave their masked bins out.

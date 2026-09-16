@@ -200,7 +200,7 @@ class TestParentSurface:
         """A stacked draw adds the combined histogram and reverses the legend."""
         stacked = ScoreDistributionPlot(data)
         ax = stacked.draw('score', stacked=True)
-        assert list(stacked.histograms) == ['sig', 'bkg', 'stacked_0']
+        assert list(stacked.histograms) == ['sig', 'bkg', 'stacked_1']
         assert legend_texts(ax) == ['bkg', 'sig']
 
         import matplotlib.pyplot as plt

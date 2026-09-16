@@ -337,22 +337,38 @@ class TestStacked:
         ax = VariableDistributionPlot(data).draw('x', stacked=True)
         assert ax.patches
 
+    def test_the_stacks_are_numbered_from_one(self, data):
+        """Samples with no stack_index share the stack 'stacked_1', so its
+        members register as 'stacked_1.<sample>' and no 'stacked_0' exists."""
+        plot = VariableDistributionPlot(data)
+        plot.draw('x', stacked=True)
+        assert list(plot.resolve_plot_options(stacked=True)) == ['stacked_1']
+        assert set(plot.legend_data.to_flat_dict()) == {'stacked_1.A', 'stacked_1.B'}
+
+    @pytest.mark.parametrize('index', [0, 3])
+    def test_an_explicit_stack_index_names_the_stack(self, data, index):
+        """A stack_index given in plot_options names the stack, 0 included."""
+        plot = VariableDistributionPlot(
+            data, plot_options={'A': {'stack_index': index}, 'B': {'stack_index': index}})
+        plot.draw('x', stacked=True)
+        assert set(plot.legend_data.to_flat_dict()) == {f'stacked_{index}.A', f'stacked_{index}.B'}
+
     def test_the_combined_stacked_error_is_named_by_its_stack(self, data):
         # the band covers the whole stack, so it is its own object: named by
         # config['stacked_object_id'] and addressable under that name
         plot = VariableDistributionPlot(
             data, config={'combine_stacked_error': True},
-            label_map={'stacked_0.error': 'Total uncertainty'})
+            label_map={'stacked_1.error': 'Total uncertainty'})
         ax = plot.draw('x', stacked=True, show_error=True)
         texts = [t.get_text() for t in ax.get_legend().get_texts()]
         assert 'Total uncertainty' in texts
 
     @pytest.mark.parametrize('options, expected', [
         ({}, ['B', 'A']),
-        ({'label_map': {'stacked_0.A': 'Signal'}}, ['B', 'Signal']),
+        ({'label_map': {'stacked_1.A': 'Signal'}}, ['B', 'Signal']),
         ({'label_map': {'A': 'Signal'}}, ['B', 'Signal']),
-        ({'label_map': {'stacked_0': 'Stack'}}, ['B', 'A']),
-        ({'label_map': {'stacked_0.A': 'Signal'},
+        ({'label_map': {'stacked_1': 'Stack'}}, ['B', 'A']),
+        ({'label_map': {'stacked_1.A': 'Signal'},
           'plot_options': {'A': {'styles': {'label': 'Own label'}}}}, ['B', 'Own label']),
     ], ids=['default', 'member', 'bare', 'stack', 'plot-options'])
     def test_the_members_are_labeled_under_the_stack(self, data, options, expected):
@@ -363,7 +379,7 @@ class TestStacked:
         plot = VariableDistributionPlot(data, **options)
         ax = plot.draw('x', stacked=True)
         assert [t.get_text() for t in ax.get_legend().get_texts()] == expected
-        assert set(plot.legend_data.to_flat_dict()) == {'stacked_0.A', 'stacked_0.B'}
+        assert set(plot.legend_data.to_flat_dict()) == {'stacked_1.A', 'stacked_1.B'}
 
     def test_class_state_not_mutated(self, data):
         import copy
@@ -437,7 +453,7 @@ class TestStackInheritColor:
         entries = plot.legend_data.to_flat_dict()
         colors = {}
         for name in ('A', 'B'):
-            key = plot.legend_data.format('stacked_0', name)
+            key = plot.legend_data.format('stacked_1', name)
             _, error = entries[key].handle
             colors[name] = (to_hex(plot.get_drawn_plot_color(key)),
                             to_hex(error.patches[0].get_facecolor()))
@@ -456,16 +472,16 @@ class TestStackInheritColor:
         assert all(plot != entry_color for plot, _ in colors.values())
 
     @pytest.mark.parametrize('options, expected', [
-        ({'config_map': {'stacked_0.A': {'inherit_color': False}}}, {'A': False, 'B': True}),
+        ({'config_map': {'stacked_1.A': {'inherit_color': False}}}, {'A': False, 'B': True}),
         ({'config_map': {'A': {'inherit_color': False}}}, {'A': False, 'B': True}),
-        ({'config_map': {'stacked_0': {'inherit_color': False}}}, {'A': False, 'B': False}),
-        ({'config_map': {'stacked_0': {'inherit_color': False}, 'A': {'inherit_color': True}}},
+        ({'config_map': {'stacked_1': {'inherit_color': False}}}, {'A': False, 'B': False}),
+        ({'config_map': {'stacked_1': {'inherit_color': False}, 'A': {'inherit_color': True}}},
          {'A': True, 'B': False}),
         ({'config': {'inherit_color': False}, 'config_map': {'A': {'inherit_color': True}}},
          {'A': True, 'B': False}),
     ], ids=['qualified', 'bare', 'stack', 'member-over-stack', 'member-over-plot'])
     def test_a_member_reads_its_own_entry_else_the_stack(self, data, options, expected):
-        """A member's own entry, 'stacked_0.A' or bare 'A', decides for that
+        """A member's own entry, 'stacked_1.A' or bare 'A', decides for that
         member; without one the stack's entry, else the plot's, decides."""
         assert self._member_inherits(data, **options) == expected
 
@@ -476,7 +492,7 @@ class TestStackInheritColor:
             data, config={'inherit_color': False},
             plot_options={'A': {'error_styles': {'color': 'purple'}}})
         plot.draw('x', stacked=True)
-        _, error = plot.legend_data.to_flat_dict()['stacked_0.A'].handle
+        _, error = plot.legend_data.to_flat_dict()['stacked_1.A'].handle
         assert to_hex(error.patches[0].get_facecolor()) == to_hex('purple')
 
 
@@ -527,18 +543,18 @@ class TestCombinedStackedErrorColor:
 
 class TestStackColorEntry:
     """A stack draws its members one colour each, so a colour entry for the
-    stack itself ('stacked_0') colours the stack's own artists: its combined
+    stack itself ('stacked_1') colors the stack's own artists: its combined
     error band and the masked parts of its members, never the members."""
 
     @staticmethod
     def _member_colors(plot):
         """The drawn colour of each member of the stack, by member name."""
-        return {name: to_hex(plot.get_drawn_plot_color(plot.legend_data.format('stacked_0', name)))
+        return {name: to_hex(plot.get_drawn_plot_color(plot.legend_data.format('stacked_1', name)))
                 for name in ('A', 'B')}
 
     @pytest.mark.parametrize('options', [
-        {'color_map': {'stacked_0': 'red'}},
-        {'styles': {'stacked_0.hist': {'color': 'red'}}},
+        {'color_map': {'stacked_1': 'red'}},
+        {'styles': {'stacked_1.hist': {'color': 'red'}}},
     ], ids=['color-map', 'styles'])
     def test_the_members_keep_their_own_colours(self, data, options):
         """A stack-level colour draws without error and reaches no member:
@@ -554,7 +570,7 @@ class TestStackColorEntry:
     def test_a_member_entry_colours_that_member_alone(self, data):
         """Next to a stack-level entry, a member's own entry colours that
         member, and the other members draw as without the stack's entry."""
-        plot = VariableDistributionPlot(data, color_map={'stacked_0': 'red', 'A': 'green'})
+        plot = VariableDistributionPlot(data, color_map={'stacked_1': 'red', 'A': 'green'})
         plot.draw('x', stacked=True)
         reference = VariableDistributionPlot(data, color_map={'A': 'green'})
         reference.draw('x', stacked=True)
@@ -566,20 +582,20 @@ class TestStackColorEntry:
         """The combined band is the stack's own artist: it takes the stack's
         colour entry, while the members stay coloured one by one."""
         plot = VariableDistributionPlot(
-            data, color_map={'stacked_0': 'red'},
+            data, color_map={'stacked_1': 'red'},
             config={'combine_stacked_error': True})
         plot.draw('x', stacked=True)
-        band = plot.get_handle('stacked_0.error')
+        band = plot.get_handle('stacked_1.error')
         assert to_hex(band.patches[0].get_facecolor()) == to_hex('red')
         assert to_hex('red') not in self._member_colors(plot).values()
 
     def test_the_per_member_errors_follow_their_members(self, data):
         """Without a combined band, each member's error decoration takes its
         member's colour, not the stack's."""
-        plot = VariableDistributionPlot(data, color_map={'stacked_0': 'red', 'A': 'green'})
+        plot = VariableDistributionPlot(data, color_map={'stacked_1': 'red', 'A': 'green'})
         plot.draw('x', stacked=True)
         for name in ('A', 'B'):
-            plot_handle, error_handle = plot.get_handle(plot.legend_data.format('stacked_0', name))
+            plot_handle, error_handle = plot.get_handle(plot.legend_data.format('stacked_1', name))
             assert (to_hex(error_handle.patches[0].get_facecolor())
                     == to_hex(plot_handle.get_edgecolor()))
 
@@ -647,10 +663,10 @@ class TestMaskedStyles:
         reach the stack."""
         plot = self._draw(counts, stacked=True,
                           styles={'A.masked.errorbar': {'linestyle': '--'},
-                                  'stacked_0.masked.errorbar': {'color': 'red',
+                                  'stacked_1.masked.errorbar': {'color': 'red',
                                                                 'linestyle': ':'}},
-                          label_map={'stacked_0.masked': 'blinded'})
-        masked = self._line(plot, 'stacked_0.masked')
+                          label_map={'stacked_1.masked': 'blinded'})
+        masked = self._line(plot, 'stacked_1.masked')
         assert masked is not None
         assert to_hex(masked.get_color()) == to_hex('red')
         assert masked.get_linestyle() == ':'
@@ -661,28 +677,28 @@ class TestMaskedStyles:
 
     @pytest.mark.parametrize('options, expected', [
         ({}, 'red'),
-        ({'styles': {'stacked_0.masked.errorbar': {'color': 'blue'}}}, 'blue'),
-        ({'color_map': {'stacked_0.masked': 'blue'}}, 'blue'),
+        ({'styles': {'stacked_1.masked.errorbar': {'color': 'blue'}}}, 'blue'),
+        ({'color_map': {'stacked_1.masked': 'blue'}}, 'blue'),
     ], ids=['stack', 'masked-styles', 'masked-entry'])
     def test_the_stack_colour_entry_reaches_the_masked_parts(self, counts, options, expected):
         """The stack's own colour entry colours the masked parts of its
         members when they name no colour of their own; the members keep
         their own colours."""
-        color_map = {'stacked_0': 'red', 'A': 'green', **options.get('color_map', {})}
+        color_map = {'stacked_1': 'red', 'A': 'green', **options.get('color_map', {})}
         styles = {'masked.errorbar': {'linestyle': '--'}, **options.get('styles', {})}
         plot = self._draw(counts, stacked=True, styles=styles, color_map=color_map)
-        masked = self._line(plot, 'stacked_0.masked')
+        masked = self._line(plot, 'stacked_1.masked')
         assert to_hex(masked.get_color()) == to_hex(expected)
-        assert to_hex(self._line(plot, 'stacked_0.A').get_color()) == to_hex('green')
-        assert to_hex(self._line(plot, 'stacked_0.B').get_color()) not in {to_hex('red'), to_hex('green')}
+        assert to_hex(self._line(plot, 'stacked_1.A').get_color()) == to_hex('green')
+        assert to_hex(self._line(plot, 'stacked_1.B').get_color()) not in {to_hex('red'), to_hex('green')}
         # every member's masked part draws in the stack's colour
         assert len([line for line in plot.axes[0].lines
                     if line.get_linestyle() == '--'
                     and to_hex(line.get_color()) == to_hex(expected)]) == 2
 
     @pytest.mark.parametrize('label_map, expected', [
-        ({}, 'stacked_0 (masked)'),
-        ({'stacked_0': 'Stack'}, 'Stack (masked)'),
+        ({}, 'stacked_1 (masked)'),
+        ({'stacked_1': 'Stack'}, 'Stack (masked)'),
     ], ids=['name', 'label'])
     def test_the_stack_masked_entry_is_labeled_after_the_stack(self, counts, label_map, expected):
         """The masked template fills with the stack's own label, its name
@@ -698,7 +714,7 @@ class TestMaskedStyles:
         """A histogram draw leaves its masked bins out, so neither a sample
         nor a stack carries masked styles from a masked.hist entry."""
         plot = VariableDistributionPlot(counts, styles={'masked.hist': {'alpha': 0.5},
-                                                        'stacked_0.masked.hist': {'alpha': 0.5}})
+                                                        'stacked_1.masked.hist': {'alpha': 0.5}})
         options = plot.resolve_plot_options(stacked=stacked)
-        assert list(options) == (['stacked_0'] if stacked else ['A', 'B'])
+        assert list(options) == (['stacked_1'] if stacked else ['A', 'B'])
         assert all(target['masked_styles'] is None for target in options.values())

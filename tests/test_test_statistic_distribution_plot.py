@@ -424,6 +424,19 @@ class TestAxes:
         assert ax.get_xlim() == (0.0, 12.0)
         assert ax.get_ylim()[1] == pytest.approx(50.0)
 
+    def test_the_label_styles_reach_the_axis_labels(self):
+        ax = make_plot(toy_data(), styles={'xlabel': {'fontsize': 9},
+                                           'ylabel': {'fontsize': 30}}).draw()
+        assert ax.xaxis.label.get_fontsize() == 9
+        assert ax.yaxis.label.get_fontsize() == 30
+
+    def test_the_linebreak_config_wraps_the_axis_labels(self):
+        ax = make_plot(toy_data(), config={'xlabellinebreak': 10,
+                                           'ylabellinebreak': 12}).draw(
+            xlabel='test statistic value', ylabel='Normalized entries per bin')
+        assert ax.get_xlabel() == 'test\nstatistic\nvalue'
+        assert ax.get_ylabel() == 'Normalized\nentries per\nbin'
+
 
 class TestAsymptoticCurves:
     """set_asymptotic_params arms the asymptotic overlay; draw() then adds

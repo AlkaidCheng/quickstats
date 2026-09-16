@@ -263,8 +263,6 @@ class TwoAxis1DPlot(General1DPlot):
                 f'columns are {list(self.data.columns)}'
             )
 
-        self.reset_metadata()
-
         ax1 = self.draw_frame(logx=logx, logy=logy_first)
         ax2 = ax1.twinx()
         if logy_second:

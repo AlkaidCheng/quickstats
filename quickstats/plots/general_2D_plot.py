@@ -707,8 +707,6 @@ class General2DPlot(MultiDataPlot):
           is enabled
         - The transform is applied before any normalization
         """
-        self.reset_metadata()
-
         ax = self.draw_frame(logx=logx, logy=logy)
 
         names = self.resolve_datasets(datasets)

@@ -436,8 +436,6 @@ class Embedding2DPlot(AbstractPlot):
         Axes
             The matplotlib axes containing the plot.
         """
-        self.reset_metadata()
-
         ax = self.draw_frame(logx=logx, logy=logy)
 
         classes = self.resolve_datasets(classes)

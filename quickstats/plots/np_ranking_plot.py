@@ -947,7 +947,6 @@ class NPRankingPlot(AbstractPlot):
         if sigma_bands:
             shade, show_prefit, show_postfit = False, False, False
 
-        self.reset_metadata()
         # a registered analysis label is drawn from a per-page adapted copy
         # (the rank range, the row-height loc scaling); the pristine artist
         # is restored after the draw so a later page adapts the original

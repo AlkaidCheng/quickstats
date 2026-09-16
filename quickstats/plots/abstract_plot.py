@@ -3560,7 +3560,6 @@ class AbstractPlot(AbstractObject):
         """Draw the plot: create the frame, render the registered artists,
         decorate the axes, and draw the legend when the ``draw_legend``
         config option is true. Returns the created axes."""
-        self.reset_metadata()
         ax = self.draw_frame(logx=logx, logy=logy)
 
         self.finalize()

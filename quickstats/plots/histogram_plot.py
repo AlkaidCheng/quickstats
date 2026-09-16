@@ -1384,8 +1384,6 @@ class HistogramPlot(MultiDataPlot):
             The main axes, or the (main, comparison) axes when a
             comparison panel is drawn.
         """
-        self.reset_metadata()
-
         plot_options = self.resolve_plot_options(datasets)
         if comparison_options is not None:
             comparison_options = DistributionComparisonOptions.parse(

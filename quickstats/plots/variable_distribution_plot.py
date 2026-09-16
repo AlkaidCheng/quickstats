@@ -1133,7 +1133,6 @@ class VariableDistributionPlot(HistogramPlot):
                 f"Using deduced bin range ({bin_range[0]:.3f}, {bin_range[1]:.3f})"
             )
 
-        self.reset_metadata()
         hist_options = {
             "bins": bins,
             "bin_range": bin_range,

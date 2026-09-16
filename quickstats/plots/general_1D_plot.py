@@ -489,7 +489,6 @@ class General1DPlot(MultiDataPlot):
         matplotlib.axes.Axes
             The plotted axes
         """
-        self.reset_metadata()
         ax = self.draw_frame(logx=logx, logy=logy)
 
         for name in self.resolve_datasets(datasets):

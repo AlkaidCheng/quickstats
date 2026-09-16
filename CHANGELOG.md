@@ -111,6 +111,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- VariableDistributionPlot numbers its stacks from 1, so the default stack is 'stacked_1' and every 'stacked_0' key in styles, styles_map, color_map, label_map, config_map, legend_order and a comparison component must become 'stacked_1'. (!710)
 - The masked part of a histogram drawn as points is styled by the masked.errorbar entry, bare or scoped as '<name>.masked.errorbar', and labeled '<label> (masked)', on HistogramPlot, VariableDistributionPlot and DataModelingPlot as on PdfDistributionPlot; the masked_errorbar key is no longer read, silently. (!692)
 - The histogram family and PdfDistributionPlot refuse a dataset named error, masked or comparison, the names of their legend suffixes and panel scope. (!692)
 - A padding fraction on a log scale is the share of the padded span in decades, as it is in value on a linear scale, so a pad leaves the same share of the axis beyond the data on either scale and a pair summing to 1 or more is refused. (!690)

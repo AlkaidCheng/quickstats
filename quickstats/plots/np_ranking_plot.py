@@ -23,7 +23,6 @@ from quickstats.plots.layout import AxesLayout
 from quickstats.plots.template import (
     centralize_axis,
     draw_hatches,
-    format_axis_ticks,
 )
 
 
@@ -51,8 +50,8 @@ class NPRankingPlot(AbstractPlot):
     ``correlation`` is off); colors resolve from ``color_map`` except for
     the outline-only prefit bars, whose visible color is their styles
     ``edgecolor``. The two x-axes are distinct styling domains: axis-side
-    styles (``xtick_params``, ``ytick_params``, ``xlabel``, ``axis``)
-    resolve under ``'pull_axis'`` for the bottom (pull) axis and
+    styles (``xtick_params``, ``ytick_params``, ``xlabel``, ``axis``,
+    ``xtick``) resolve under ``'pull_axis'`` for the bottom (pull) axis and
     ``'impact_axis'`` for the top (impact) axis, falling back to the base
     entries.
 
@@ -1009,26 +1008,26 @@ class NPRankingPlot(AbstractPlot):
             impact_xlabel = self.get_target_label(impact_label_key, values=label_values)
         else:
             impact_xlabel = self._fill_label_templates(impact_xlabel, values=label_values)
-        self.draw_axis_labels(
+        # only the x ticks are formatted: the y axis carries no tick marks,
+        # just the row labels ('y_axis' cannot sit in the styles entry, which
+        # the frame splats alongside its own explicit y_axis argument); the
+        # page layout below fits the labels once the rows are sized
+        x_ticks_only = {'axis': {'y_axis': False}}
+        self.draw_axis_components(
             ax_pull,
             xlabel=pull_xlabel,
+            xlim=(-theta_max, theta_max),
             combined_styles=self.get_target_styles(target='pull_axis'),
+            styles_overrides=x_ticks_only,
+            fit_labels=False,
         )
-        ax_pull.set_xlim((-theta_max, theta_max))
-        self.draw_axis_labels(
+        self.draw_axis_components(
             ax_impact,
             xlabel=impact_xlabel,
             combined_styles=self.get_target_styles(target='impact_axis'),
+            styles_overrides=x_ticks_only,
+            fit_labels=False,
         )
-        # only the x ticks are formatted: the y axis carries no tick marks,
-        # just the row labels ('y_axis' cannot sit in the styles entry, which
-        # the frame splats alongside its own explicit y_axis argument)
-        pull_axis_styles = self.get_target_styles('axis', target='pull_axis')
-        pull_axis_styles.setdefault('y_axis', False)
-        format_axis_ticks(ax_pull, **pull_axis_styles)
-        impact_axis_styles = self.get_target_styles('axis', target='impact_axis')
-        impact_axis_styles.setdefault('y_axis', False)
-        format_axis_ticks(ax_impact, **impact_axis_styles)
         ax_impact.xaxis.set_ticks_position('top')
 
         if legend_order is not None:

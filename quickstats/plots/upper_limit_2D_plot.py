@@ -911,7 +911,7 @@ class UpperLimit2DPlot(AbstractPlot):
 
         # the curve, highlight and any other registered artists are drawn
         # and legend-registered centrally
-        self.draw_artists(ax)
+        self.finalize()
 
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel,
                                   ylim=ylim, xlim=xlim)

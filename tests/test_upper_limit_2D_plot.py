@@ -12,6 +12,7 @@ from matplotlib.colors import to_hex
 from matplotlib.text import Annotation
 
 from quickstats.plots import UpperLimit2DPlot
+from tests.helpers import legend_texts
 
 
 def make_limits(n=9, offset=0.0):
@@ -941,3 +942,24 @@ class TestConstraintStacking:
         texts = [t.get_text() for t in ax.texts]
         assert any(t.startswith('B only:') for t in texts)
         assert any(t.startswith('Expected:') for t in texts)
+
+
+class TestRegisteredArtists:
+    """The draw finalizes the artist registry: an artist added to the plot
+    is drawn on the axes and reaches the legend under its name, on a redraw
+    as well."""
+
+    def test_an_added_artist_is_drawn_and_reaches_the_legend(self, limits):
+        plot = UpperLimit2DPlot(limits)
+        plot.add_point(3.0, 3.0, label='Best fit', name='bestfit')
+        ax = plot.draw('m')
+        assert 'bestfit' in plot.handles
+        assert 'Best fit' in legend_texts(ax)
+        assert [line for line in ax.lines if line.get_label() == 'Best fit']
+
+    def test_a_redraw_keeps_one_legend_entry_per_artist(self, limits):
+        plot = UpperLimit2DPlot(limits)
+        plot.add_point(3.0, 3.0, label='Best fit', name='bestfit')
+        plot.draw('m')
+        ax = plot.draw('m')
+        assert legend_texts(ax).count('Best fit') == 1

@@ -355,6 +355,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- VariableDistributionPlot draws a stack with the inherit_color config option off instead of failing with a missing color. (!709)
+- A member of a stacked dataset reads the inherit_color config option from its own entry, '<dataset>.<member>' or its bare name, before the dataset's, on HistogramPlot, DataModelingPlot and VariableDistributionPlot. (!709)
 - HistogramPlot and DataModelingPlot draw each member's error decoration of a stacked dataset in that member's color and above it under the error_on_top config option, instead of in the color of the bar or fill_between styles entry, underneath. (!708)
 - HistogramPlot with isolate_error_legend labels the error entry of each member of a stacked dataset by its '<dataset>.<member>.error' label_map entry, or by that key, instead of repeating the dataset's '<dataset>.error' label on every member. (!707)
 - VariableDistributionPlot with the error_on_top config option off labels each dataset's legend entry by the dataset's label instead of its '<name>.error' label, which now appears only under isolate_error_legend. (!706)

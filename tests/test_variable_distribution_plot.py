@@ -423,6 +423,63 @@ def _handle_colors(plot):
             for handle in legend.legend_handles]
 
 
+class TestStackInheritColor:
+    """A member of a stack reads inherit_color from its own entry, else the
+    stack's, else the plot's; a member that inherits nothing draws its
+    error decoration in the color of the error styles entry."""
+
+    @staticmethod
+    def _member_colors(data, **options):
+        """Per member: the drawn color of its histogram and the facecolor
+        of its error decoration, with the color of the error styles entry."""
+        plot = VariableDistributionPlot(data, **options)
+        plot.draw('x', stacked=True)
+        entries = plot.legend_data.to_flat_dict()
+        colors = {}
+        for name in ('A', 'B'):
+            key = plot.legend_data.format('stacked_0', name)
+            _, error = entries[key].handle
+            colors[name] = (to_hex(plot.get_drawn_plot_color(key)),
+                            to_hex(error.patches[0].get_facecolor()))
+        return colors, to_hex(plot.get_target_styles('bar')['color'])
+
+    @classmethod
+    def _member_inherits(cls, data, **options):
+        colors, _ = cls._member_colors(data, **options)
+        return {name: plot == error for name, (plot, error) in colors.items()}
+
+    def test_inherit_color_off_draws_the_stack(self, data):
+        """With inherit_color off the stack draws, and every member's error
+        decoration takes the color of the error styles entry."""
+        colors, entry_color = self._member_colors(data, config={'inherit_color': False})
+        assert {error for _, error in colors.values()} == {entry_color}
+        assert all(plot != entry_color for plot, _ in colors.values())
+
+    @pytest.mark.parametrize('options, expected', [
+        ({'config_map': {'stacked_0.A': {'inherit_color': False}}}, {'A': False, 'B': True}),
+        ({'config_map': {'A': {'inherit_color': False}}}, {'A': False, 'B': True}),
+        ({'config_map': {'stacked_0': {'inherit_color': False}}}, {'A': False, 'B': False}),
+        ({'config_map': {'stacked_0': {'inherit_color': False}, 'A': {'inherit_color': True}}},
+         {'A': True, 'B': False}),
+        ({'config': {'inherit_color': False}, 'config_map': {'A': {'inherit_color': True}}},
+         {'A': True, 'B': False}),
+    ], ids=['qualified', 'bare', 'stack', 'member-over-stack', 'member-over-plot'])
+    def test_a_member_reads_its_own_entry_else_the_stack(self, data, options, expected):
+        """A member's own entry, 'stacked_0.A' or bare 'A', decides for that
+        member; without one the stack's entry, else the plot's, decides."""
+        assert self._member_inherits(data, **options) == expected
+
+    def test_an_explicit_error_color_stands_without_inheritance(self, data):
+        """An error color given in a sample's plot_options is drawn whether
+        or not the sample inherits."""
+        plot = VariableDistributionPlot(
+            data, config={'inherit_color': False},
+            plot_options={'A': {'error_styles': {'color': 'purple'}}})
+        plot.draw('x', stacked=True)
+        _, error = plot.legend_data.to_flat_dict()['stacked_0.A'].handle
+        assert to_hex(error.patches[0].get_facecolor()) == to_hex('purple')
+
+
 class TestColorCycleConsumption:
     """The cycle advances only for a target that takes a color from it."""
 

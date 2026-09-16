@@ -503,6 +503,23 @@ class TestStackMemberErrorColors:
         members = self._members(styles={'stk.bar': {'color': color}})
         assert {error for _, error, _ in members.values()} == {to_hex(c) for c in expected}
 
+    @pytest.mark.parametrize('options, expected', [
+        ({'config_map': {'stk': {'inherit_color': False}}}, {'s1': False, 's2': False}),
+        ({'config_map': {'stk.s1': {'inherit_color': False}}}, {'s1': False, 's2': True}),
+        ({'config_map': {'s1': {'inherit_color': False}}}, {'s1': False, 's2': True}),
+        ({'config_map': {'stk.*': {'inherit_color': False}}}, {'s1': False, 's2': False}),
+        ({'config_map': {'stk': {'inherit_color': False}, 'stk.s1': {'inherit_color': True}}},
+         {'s1': True, 's2': False}),
+        ({'config': {'inherit_color': False}, 'config_map': {'s1': {'inherit_color': True}}},
+         {'s1': True, 's2': False}),
+    ], ids=['dataset', 'qualified', 'bare', 'wildcard', 'member-over-dataset', 'member-over-plot'])
+    def test_a_member_reads_inherit_color_for_itself_else_the_dataset(self, options, expected):
+        """A member's own inherit_color entry, '<dataset>.<member>', a wildcard
+        form or its bare name, decides for that member; without one the
+        dataset's entry, else the plot's, decides."""
+        members = self._members(**options)
+        assert {name: plot == error for name, (plot, error, _) in members.items()} == expected
+
     def test_inherit_color_off_leaves_the_styles_color(self):
         members = self._members(config={'inherit_color': False})
         assert {error for _, error, _ in members.values()} == {to_hex('gray')}

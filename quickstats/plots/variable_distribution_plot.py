@@ -24,7 +24,8 @@ T = TypeVar('T')
 def _merge_styles(
     styles_map: dict[str, dict[str, Any]],
     primary_key: Optional[str] = None,
-    use_sequence_options: bool = True
+    use_sequence_options: bool = True,
+    required_options: tuple[str, ...] = ('color', 'label'),
 ) -> dict[str, Any]:
     """
     Merge style dictionaries from multiple targets into a single style dictionary.
@@ -37,6 +38,10 @@ def _merge_styles(
         The key of the primary target whose styles should be prioritized
     use_sequence_options : bool, optional
         Whether to collect sequence options (like 'color', 'label') into lists
+    required_options : tuple of str, optional
+        The sequence options every target must set; a target without one
+        raises. A sequence option not listed here may be unset for a
+        target, which leaves None in its place in the list.
 
     Returns
     -------
@@ -70,7 +75,7 @@ def _merge_styles(
     if use_sequence_options:
         for option in sequence_options:
             merged_styles[option] = [styles.get(option) for styles in styles_map.values()]
-            if None in merged_styles[option]:
+            if option in required_options and None in merged_styles[option]:
                 missing_targets = [
                     target for target, styles in styles_map.items()
                     if styles.get(option) is None
@@ -235,7 +240,10 @@ class VariableDistributionPlot(HistogramPlot):
         - ``error_on_top`` (default True): draw the error decoration
           above its histogram instead of underneath.
         - ``inherit_color`` (default True): an error decoration with
-          no color of its own takes the drawn color of its group.
+          no color of its own takes the drawn color of its group. A
+          member of a stack reads the option from its own entry
+          (``'stacked_0.ggF'`` or its bare name), else from the
+          stack's (``'stacked_0'``).
         - ``combine_stacked_error`` (default False): draw one error
           decoration covering a whole stack instead of one per
           member.
@@ -631,19 +639,25 @@ class VariableDistributionPlot(HistogramPlot):
                 label = self.get_target_label(target) or target
             else:
                 label = styles.get('label')
+            if len(components) > 1:
+                inherit_colors = self.get_stack_member_config(
+                    'inherit_color', target, targets_group)
+            else:
+                inherit_colors = [
+                    self.get_target_config('inherit_color', t) for t in targets_group]
             error_styles_map = {}
-            for t in targets_group:
+            for t, inherit_color in zip(targets_group, inherit_colors):
                 member_error = components[t].pop('error_styles')
-                # a stack member's plot colour is fixed at resolve time (the
-                # stacked artist takes the colour list), so its error inherits
-                # that same colour here; the drawn stack realizes exactly it
-                if self.get_target_config('inherit_color', t):
+                # a member's plot color is fixed here, so its error takes it
+                # here when the member inherits; otherwise it keeps no color
+                if inherit_color:
                     member_error.setdefault('color', styles_map[t].get('color'))
                 error_styles_map[t] = member_error
             use_sequence_options &= not combine_stacked_error
             error_styles = _merge_styles(
                 error_styles_map, primary_target,
-                use_sequence_options=use_sequence_options
+                use_sequence_options=use_sequence_options,
+                required_options=('label',),
             )
             error_artist = options['error_format'].artist
             stack_error_styles = self.get_target_styles(error_artist, target, merge=False)

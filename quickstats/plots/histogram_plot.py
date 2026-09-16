@@ -177,7 +177,9 @@ class HistogramPlot(MultiDataPlot):
           above its histogram instead of underneath.
         - ``inherit_color`` (default True): an error decoration with
           no color of its own takes the drawn color of its dataset,
-          or of its member for a stacked histogram.
+          or of its member for a stacked histogram. A member reads
+          the option from its own entry (``'<dataset>.<member>'`` or
+          its bare name), else from the dataset's.
         - ``polygon_legend_handle`` (default ``'box'``): the sample
           drawn next to a step histogram's legend label — ``'box'``
           keeps the filled box, ``'line'`` draws a line matching the
@@ -483,6 +485,44 @@ class HistogramPlot(MultiDataPlot):
             color = self.get_target_color(member, target)
             colors.append(self.get_next_color() if color is None else color)
         return colors
+
+    def get_stack_member_config(
+        self,
+        option: str,
+        target: str,
+        members: Iterable[str],
+    ) -> list[Any]:
+        """
+        Resolve a config option for each member of a stacked target.
+
+        Parameters
+        ----------
+        option : str
+            The config option.
+        target : str
+            The name of the stacked target, the domain its members'
+            entries are keyed under (``'<target>.<member>'``).
+        members : iterable of str
+            The member names, in stacking order.
+
+        Returns
+        -------
+        List[Any]
+            One value per member: from an entry addressing the member
+            (``'<target>.<member>'``, a wildcard form or its bare
+            name), else from the target's own entry, else the plain
+            option.
+        """
+        values = []
+        for member in members:
+            scopes = self.config.matching_scopes(
+                self.config.join(target, member), domain_suffix=option)
+            scoped = next((scope for scope in scopes if scope != option), None)
+            values.append(
+                self.config[scoped] if scoped is not None
+                else self.get_target_config(option, target)
+            )
+        return values
 
     def get_isolated_error_label(self, target: str) -> str:
         """
@@ -850,6 +890,7 @@ class HistogramPlot(MultiDataPlot):
             histogram_current: HistogramType,
             styles_current: dict[str, Any],
             error_styles_current: dict[str, Any],
+            inherit_color: bool,
             masked_styles_current: Optional[dict[str, Any]] = None,
         ) -> None:
             if plot_format == PlotFormat.ERRORBAR:
@@ -878,7 +919,7 @@ class HistogramPlot(MultiDataPlot):
                 zorder = plot_handle.get_zorder()
                 if self.config['error_on_top']:
                     error_styles_current['zorder'] = zorder + 0.1
-                if self.get_target_config('inherit_color', domain):
+                if inherit_color:
                     error_styles_current['color'] = color
 
             if error_styles_current.get('color', None) is None:
@@ -942,7 +983,8 @@ class HistogramPlot(MultiDataPlot):
                     (masked_styles, {'label': masked_label}),
                     copy=True
                 )
-            custom_draw(histogram, styles, error_styles, masked_styles)
+            inherit_color = self.get_target_config('inherit_color', domain)
+            custom_draw(histogram, styles, error_styles, inherit_color, masked_styles)
         elif isinstance(histogram, StackedHistogram):
             def make_list(option: Any) -> list[Any]:
                 if option is None:
@@ -963,6 +1005,8 @@ class HistogramPlot(MultiDataPlot):
                 masked_labels = make_list(masked_styles.get('label', None))
             else:
                 masked_labels = [None] * histogram.count
+            inherit_colors = self.get_stack_member_config(
+                'inherit_color', domain, histogram.histograms.keys())
 
             for i, (_, histogram_i) in enumerate(histogram.offset_histograms()):
                 styles_i = mp.concat(
@@ -986,7 +1030,8 @@ class HistogramPlot(MultiDataPlot):
                     )
                 else:
                     masked_styles_i = None
-                custom_draw(histogram_i, styles_i, error_styles_i, masked_styles_i)
+                custom_draw(histogram_i, styles_i, error_styles_i, inherit_colors[i],
+                            masked_styles_i)
 
         handles = {}
         # there should be one-to-one correspondence between plot handle and error handle

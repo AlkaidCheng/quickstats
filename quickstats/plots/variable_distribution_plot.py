@@ -135,7 +135,7 @@ class VariableDistributionPlot(HistogramPlot):
         plot = VariableDistributionPlot(
             data,
             config={'combine_stacked_error': True},
-            label_map={'stacked_0.error': 'Stat. uncertainty'})
+            label_map={'stacked_1.error': 'Stat. uncertainty'})
         plot.draw('jet_pt', weight_name='weight', stacked=True)
 
     Parameters
@@ -173,7 +173,7 @@ class VariableDistributionPlot(HistogramPlot):
         - ``primary``: marks the group whose formats and styles
           govern the stack it belongs to.
         - ``stack_index``: groups sharing an index stack together
-          when drawn with ``stacked=True`` (default 0, one common
+          when drawn with ``stacked=True`` (default 1, one common
           stack).
         - ``mask_condition``: the bins to hide, given as a
           ``(start, end)`` range or as a function of the bin centers
@@ -186,12 +186,12 @@ class VariableDistributionPlot(HistogramPlot):
         Color overrides by sample or group name. An unmapped name
         takes the next color of `color_cycle`. The members of a stack
         are colored one by one, each by its own entry. An entry for the
-        stack itself (``'stacked_0'``, the ``stacked_object_id`` config
+        stack itself (``'stacked_1'``, the ``stacked_object_id`` config
         option) colors the stack's own artists: its combined error band
         (the ``combine_stacked_error`` config option), which otherwise
         takes the color of the primary member or else of the first
         member, and the masked parts of its members, which otherwise
-        draw in their members' colors. A ``'stacked_0.masked'`` entry
+        draw in their members' colors. A ``'stacked_1.masked'`` entry
         colors the masked parts alone.
     color_cycle : ColormapType, optional
         The color sequence for samples without a `color_map` entry.
@@ -202,7 +202,7 @@ class VariableDistributionPlot(HistogramPlot):
         ``'<name>.masked'`` entry the masked part of a histogram.
         The members of a stack are legend entries of their own,
         labeled as when drawn separately: a ``'<stack>.<name>'``
-        entry (``'stacked_0.ggF'``, see the ``stacked_object_id``
+        entry (``'stacked_1.ggF'``, see the ``stacked_object_id``
         config option) relabels a sample or group in that stack
         alone. The stack's own entry fills the masked template of
         its members' masked parts.
@@ -211,7 +211,7 @@ class VariableDistributionPlot(HistogramPlot):
         point draws ``errorbar``, and the filled / shaded error
         decorations ``fill_between`` / ``bar``; a key scoped to one
         sample or group (``'ggF.hist'``) styles that one alone, and
-        one scoped to a stack (``'stacked_0.hist'``) styles every
+        one scoped to a stack (``'stacked_1.hist'``) styles every
         member of the stack, except for a color, which the members
         take one by one (see `color_map`). The masked part of a masked
         histogram drawn as points takes the ``masked.errorbar`` entry,
@@ -242,8 +242,8 @@ class VariableDistributionPlot(HistogramPlot):
         - ``inherit_color`` (default True): an error decoration with
           no color of its own takes the drawn color of its group. A
           member of a stack reads the option from its own entry
-          (``'stacked_0.ggF'`` or its bare name), else from the
-          stack's (``'stacked_0'``).
+          (``'stacked_1.ggF'`` or its bare name), else from the
+          stack's (``'stacked_1'``).
         - ``combine_stacked_error`` (default False): draw one error
           decoration covering a whole stack instead of one per
           member.
@@ -256,12 +256,12 @@ class VariableDistributionPlot(HistogramPlot):
           outline, ``'box'`` keeps the filled box.
         - ``stacked_object_id`` (default ``'stacked_{index}'``): the
           name of each drawn stack of more than one group,
-          ``'stacked_0'`` for the default index. A stack's styles
-          and its members' legend labels (``'stacked_0.ggF'``) are
+          ``'stacked_1'`` for the default index. A stack's styles
+          and its members' legend labels (``'stacked_1.ggF'``) are
           addressed by that name, and so are its combined error
-          band (``'stacked_0.error'``) and the masked parts of its
-          members, which draw in the ``'stacked_0.masked.errorbar'``
-          entry under the ``'stacked_0.masked'`` label.
+          band (``'stacked_1.error'``) and the masked parts of its
+          members, which draw in the ``'stacked_1.masked.errorbar'``
+          entry under the ``'stacked_1.masked'`` label.
         - ``default_ylabel``: the y-axis labels used when
           :meth:`draw` is given no ``ylabel``, one per normalization
           state; the ``{bin_width}``, ``{unit}`` and ``{space}``
@@ -506,7 +506,7 @@ class VariableDistributionPlot(HistogramPlot):
             options.setdefault('samples', [target])
             options.setdefault('primary', False)
             options.setdefault('weight_scale', None)
-            options.setdefault('stack_index', 0)
+            options.setdefault('stack_index', 1)
             options.setdefault('mask_condition', None)
             options.setdefault('show_error', show_error)
 

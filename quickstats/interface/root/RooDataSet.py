@@ -22,6 +22,7 @@ from .roofit_extension import (
     deduce_category_index_map,
     isolate_category_observables
 )
+from .RooAbsData import RooAbsData
 from .RooRealVar import RooRealVar
 from .RooVectorDataStore import RooVectorDataStore
 
@@ -496,14 +497,14 @@ class RooDataSet(AbstractObject):
       # case multi-category data
         if category is not None:
             dataset_map = {}
-            data_cat = source.split(category, True)
+            category_datasets = RooAbsData.split(source, category)
             n_cat = len(category)
             observables = ROOT.RooArgSet()
             for i in range(n_cat):
                 category.setBin(i)
                 cat_name = category.getLabel()
                 pdf_i = pdf.getPdf(cat_name)
-                data_i = data_cat.FindObject(cat_name)
+                data_i = category_datasets[cat_name]
                 obs_i = pdf_i.getObservables(data_i).first()
                 _obs_i = data_i.get().find(obs_i.GetName())
                 w_i = ROOT.RooRealVar(f"weight_{i}", f"weight_{i}", 1)

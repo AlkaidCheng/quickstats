@@ -330,16 +330,10 @@ class TestWSBuilderIntegration(unittest.TestCase):
         if os.path.exists(self.test_dir):
             shutil.rmtree(self.test_dir)
 
-    @unittest.expectedFailure
     def test_build_counting_experiment(self):
         """
         [Integration] Build a fully functional Counting Experiment workspace.
         Verifies dataset creation, POI setup, and Expected Yield calculation.
-
-        Blocked on ROOT 6.40: RooAbsData::split returns
-        std::vector<std::unique_ptr<RooAbsData>> rather than a TList, and the
-        workspace summary still looks the category dataset up with FindObject,
-        so every completed build raises AttributeError.
         """
         config = Workspace(
             WorkspaceName="CountingWS",
@@ -387,18 +381,12 @@ class TestWSBuilderIntegration(unittest.TestCase):
         self.assertAlmostEqual(y_sig.getVal(), 5.0)
         self.assertAlmostEqual(y_bkg.getVal(), 5.0)
 
-    @unittest.expectedFailure
     def test_build_shape_experiment_with_systematics(self):
         """
         [Integration] Build a Shape Experiment with Systematics.
         Verifies:
             - Valid ModelConfig/NuisanceParameters structure.
             - Correct usage of `get_uncert_expr` (High/Low uncertainty variables created).
-
-        Blocked on ROOT 6.40: RooAbsData::split returns
-        std::vector<std::unique_ptr<RooAbsData>> rather than a TList, and the
-        workspace summary still looks the category dataset up with FindObject,
-        so every completed build raises AttributeError.
         """
         # Create a dummy data file for Shape analysis
         data_file = os.path.join(self.test_dir, "dummy.txt")
@@ -456,16 +444,10 @@ class TestWSBuilderIntegration(unittest.TestCase):
                 break
         self.assertTrue(has_uncert, "High Uncertainty expression was not created in Workspace")
 
-    @unittest.expectedFailure
     def test_asimov_generation_counting(self):
         """
         [Integration] Asimov Generation for Counting Analysis.
         Validates correct dataset creation when Type='counting' (no binning needed).
-
-        Blocked on ROOT 6.40: RooAbsData::split returns
-        std::vector<std::unique_ptr<RooAbsData>> rather than a TList, and the
-        workspace summary still looks the category dataset up with FindObject,
-        so every completed build raises AttributeError.
         """
         config = Workspace(
             WorkspaceName="AsimovCountingWS",
@@ -497,16 +479,10 @@ class TestWSBuilderIntegration(unittest.TestCase):
         self.assertAlmostEqual(data_mu1.sumEntries(), 10.0, delta=0.01)
         self.assertAlmostEqual(data_mu0.sumEntries(), 0.0, delta=0.01)
 
-    @unittest.expectedFailure
     def test_asimov_generation_shape(self):
         """
         [Integration] Asimov Generation for Shape Analysis.
         Validates correct dataset creation when Type='shape' (uses ASCIIData binning).
-
-        Blocked on ROOT 6.40: RooAbsData::split returns
-        std::vector<std::unique_ptr<RooAbsData>> rather than a TList, and the
-        workspace summary still looks the category dataset up with FindObject,
-        so every completed build raises AttributeError.
         """
         data_file = os.path.join(self.test_dir, "dummy.txt")
         with open(data_file, "w") as f:
@@ -609,16 +585,10 @@ class TestWSBuilderImports(unittest.TestCase):
             'import_items': [self.sample_json_path]
         }
 
-    @unittest.expectedFailure
     def test_build_from_nested_imports(self):
         """
         [Integration] Build a workspace from nested JSON/YAML files.
         Chain: Config -> Category(Dict) -> ImportItems(Sample File) -> ImportItems(Syst File).
-
-        Blocked on ROOT 6.40: RooAbsData::split returns
-        std::vector<std::unique_ptr<RooAbsData>> rather than a TList, and the
-        workspace summary still looks the category dataset up with FindObject,
-        so every completed build raises AttributeError.
         """
         config = {
             'WorkspaceName': 'ImportWS', 'ModelConfigName': 'ModelConfig',
@@ -647,15 +617,9 @@ class TestWSBuilderImports(unittest.TestCase):
         nps = mc.GetNuisanceParameters()
         self.assertIsNotNone(nps.find("LumiUncert"))
 
-    @unittest.expectedFailure
     def test_mixed_format_imports(self):
         """
         [Integration] Test mixing Python objects and File paths in one configuration.
-
-        Blocked on ROOT 6.40: RooAbsData::split returns
-        std::vector<std::unique_ptr<RooAbsData>> rather than a TList, and the
-        workspace summary still looks the category dataset up with FindObject,
-        so every completed build raises AttributeError.
         """
         py_sample = Sample(
             Name="Background", Model=CountingModel(Type="counting"), Norm=10.0

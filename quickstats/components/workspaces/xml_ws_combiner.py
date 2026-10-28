@@ -21,7 +21,7 @@ from quickstats.utils.common_utils import format_delimiter_enclosed_text
 from quickstats.utils.serialization_utils import load_data_file
 from quickstats.maths.numerics import is_float
 from quickstats.components.workspaces import XMLWSBase, WSObjectType, BracketType
-from quickstats.interface.root import RooDataSet
+from quickstats.interface.root import RooAbsData, RooDataSet
 from quickstats.components.discrete_nuisance import DiscreteNuisance
 
 class XMLWSCombiner(XMLWSBase):
@@ -803,8 +803,7 @@ class XMLWSCombiner(XMLWSBase):
         channel_data = self.tmp_ws.data(channel_data_name)
         if not channel_data:
             raise RuntimeError(f'missing data "{channel_data_name}" in the channel "{channel}"')
-        # split the original dataset
-        channel_data_list = channel_data.split(channel_cat, True)
+        channel_datasets = RooAbsData.split(channel_data, channel_cat)
 
         n_cat = channel_cat.size()
         for i in range(n_cat):
@@ -813,7 +812,7 @@ class XMLWSCombiner(XMLWSBase):
             new_cat_name_i = f"{channel_cat_name}_{cat_name_i}"
             self.stdout.info(f"Category {i+1}: {cat_name_i} --> {new_cat_name_i}", bare=True)
             pdf_i = channel_pdf.getPdf(cat_name_i)
-            data_i = channel_data_list.FindObject(cat_name_i)
+            data_i = channel_datasets[cat_name_i]
             observables_i = pdf_i.getObservables(data_i)
             obs_and_weight, weight_var = self._get_obs_and_weight(observables_i)
             # create new dataset

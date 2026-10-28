@@ -15,7 +15,7 @@ from quickstats.components import ExtendedModel
 from quickstats.utils.xml_tools import TXMLTree
 from quickstats.utils.common_utils import remove_list_duplicates, format_delimiter_enclosed_text
 from quickstats.maths.numerics import is_float, pretty_value
-from quickstats.interface.root import TH1, RooDataSet
+from quickstats.interface.root import TH1, RooAbsData, RooDataSet
 
 from quickstats.components.workspaces import (XMLWSBase, Sample, Systematic, SystematicsDomain, CoreArgumentSets)
 
@@ -196,7 +196,7 @@ class XMLWSBuilder(XMLWSBase):
         cat = pdf.indexCat()
         n_cat = len(cat)
         data = model.data
-        data_list = data.split(cat, True)
+        category_datasets = RooAbsData.split(data, cat)
         # start writing summary
         self.stdout.info("="*74, bare=True)
         title_str = format_delimiter_enclosed_text("Begin summary", "~")
@@ -206,7 +206,7 @@ class XMLWSBuilder(XMLWSBase):
             cat.setBin(i)
             cat_name = cat.getLabel()
             pdf_i = pdf.getPdf(cat_name)
-            data_i = data_list.FindObject(cat_name)
+            data_i = category_datasets[cat_name]
             sum_entries = pretty_value(data_i.sumEntries(), 5)
             self.stdout.info(f"\t\tIndex: {i}, Pdf: {pdf_i.GetName()}, Data: {data_i.GetName()}, SumEntries: {sum_entries}", bare=True)
         title_str = format_delimiter_enclosed_text("POI", "-")

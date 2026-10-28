@@ -132,3 +132,31 @@ class TestRooDataSet:
         binned_dataset = RooDataSet.bin_dataset(dataset)
         assert binned_dataset.numEntries() == _OBS_NBINS
         assert binned_dataset.sumEntries() == pytest.approx(dataset.sumEntries(), abs=1e-7)
+
+
+class TestFromRooDataHist:
+    """A binned dataset over several categories converts to a weighted
+    dataset that keeps the yield of each category."""
+
+    def test_each_category_keeps_its_yield(self):
+        x = ROOT.RooRealVar("x", "", 0, 10)
+        x.setBins(5)
+        channel = ROOT.RooCategory("channel", "")
+        for label in ("SR", "CR"):
+            channel.defineType(label)
+        pdf = ROOT.RooSimultaneous("simPdf", "", channel)
+        gaussians = [ROOT.RooGaussian(f"g_{label}", "", x, ROOT.RooFit.RooConst(5),
+                                      ROOT.RooFit.RooConst(2)) for label in ("SR", "CR")]
+        for label, gaussian in zip(("SR", "CR"), gaussians):
+            pdf.addPdf(gaussian, label)
+        binned = ROOT.RooDataHist("binned", "", ROOT.RooArgSet(x, channel))
+        for label, weight in (("SR", 3.0), ("CR", 7.0)):
+            channel.setLabel(label)
+            x.setVal(5.0)
+            binned.add(ROOT.RooArgSet(x, channel), weight)
+        dataset = RooDataSet.from_RooDataHist(binned, pdf)
+        yields = {}
+        for label in ("SR", "CR"):
+            selection = dataset.reduce(f"channel==channel::{label}")
+            yields[label] = selection.sumEntries()
+        assert yields == {"SR": 3.0, "CR": 7.0}

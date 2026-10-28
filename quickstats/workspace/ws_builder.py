@@ -1221,6 +1221,7 @@ class WSBuilder(WSBase):
         Generates a summary string of the built workspace.
         """
         from quickstats.components import ExtendedModel
+        from quickstats.interface.root import RooAbsData
         from quickstats.interface.root.helper import get_default_print_content
 
         model = ExtendedModel(ws, data_name=workspace.dataset_name, verbosity='warning')
@@ -1228,7 +1229,7 @@ class WSBuilder(WSBase):
         index_cat = main_pdf.indexCat()
         n_cat = len(index_cat)
         dataset = model.data
-        category_datasets = dataset.split(index_cat, True)
+        category_datasets = RooAbsData.split(dataset, index_cat)
 
         summary = ""
         summary += "=" * 74 + "\n"
@@ -1239,7 +1240,7 @@ class WSBuilder(WSBase):
             index_cat.setBin(i)
             category_name = index_cat.getLabel()
             category_pdf = main_pdf.getPdf(category_name)
-            category_dataset = category_datasets.FindObject(category_name)
+            category_dataset = category_datasets[category_name]
             sum_entries = pretty_value(category_dataset.sumEntries(), 5)
             summary += (f'    Index: {i}, Pdf: {category_pdf.GetName()}, '
                         f'Data: {category_dataset.GetName()}, '

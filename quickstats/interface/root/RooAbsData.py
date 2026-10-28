@@ -95,6 +95,39 @@ class RooAbsData:
         return mapping[etype]
 
     @staticmethod
+    def split(data: "ROOT.RooAbsData",
+              category: "ROOT.RooAbsCategory") -> dict[str, "ROOT.RooAbsData"]:
+        """
+        Split a dataset into one dataset per state of a category.
+
+        Wraps ``RooAbsData.split`` with ``createEmptyDataSets`` on, so every
+        state has a dataset.
+
+        Parameters
+        ----------
+        data : ROOT.RooAbsData
+            The dataset to split.
+        category : ROOT.RooAbsCategory
+            The category whose states define the split.
+
+        Returns
+        -------
+        dict of str to ROOT.RooAbsData
+            The datasets by category label. Python owns them.
+        """
+        ROOT = cached_import("ROOT")
+        datasets = {}
+        for dataset in data.split(category, True):
+            # from ROOT 6.38 split returns a vector of unique_ptr, which
+            # releases each dataset here; before, a TList that owns none
+            smart_pointer = dataset.__smartptr__()
+            if smart_pointer is not None:
+                dataset = smart_pointer.release()
+            ROOT.SetOwnership(dataset, True)
+            datasets[dataset.GetName()] = dataset
+        return datasets
+
+    @staticmethod
     def create_histogram(data:"ROOT.RooAbsData", *args):
         ROOT = cached_import("ROOT")
         h = data.createHistogram(*args)

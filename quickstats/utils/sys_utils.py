@@ -137,3 +137,8 @@ def set_argv(cmd: str, expandvars: bool = True):
     # handling cases with quotes and escaped characters appropriately.
     parsed_args = shlex.split(cmd)
     sys.argv = parsed_args
+
+
+def set_unlimited_stacksize():
+    import resource
+    resource.setrlimit(resource.RLIMIT_STACK, (resource.RLIM_INFINITY, resource.RLIM_INFINITY))

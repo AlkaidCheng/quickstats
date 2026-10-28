@@ -463,10 +463,6 @@ def filter_by_wildcards(targets: list[str], conditions: Optional[Union[str, list
 
     return [target for target in targets if any(fnmatch.fnmatch(target, condition) for condition in conditions)]
 
-def set_unlimited_stacksize():
-    import resource
-    resource.setrlimit(resource.RLIMIT_STACK, (resource.RLIM_INFINITY, resource.RLIM_INFINITY))
-
 def in_notebook() -> bool:
     try:
         from IPython import get_ipython

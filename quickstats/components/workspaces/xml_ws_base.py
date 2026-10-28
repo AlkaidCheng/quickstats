@@ -67,8 +67,7 @@ class XMLWSBase(AbstractObject):
             self.basedir = os.getcwd()
         self.path_manager = PathManager(self.basedir)
         if unlimited_stack:
-            set_unlimited_stacksize()
-            self.stdout.info("Set stack size to unlimited")
+            self.stdout.info(set_unlimited_stacksize().description)
         self.suppress_roofit_message()
         self.custom_classes = {}
 

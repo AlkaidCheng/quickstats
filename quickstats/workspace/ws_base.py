@@ -24,8 +24,7 @@ class WSBase(AbstractObject):
         self.custom_classes: dict[str, Any] = {}
 
         if unlimited_stack:
-            set_unlimited_stacksize()
-            self.stdout.info("Set stack size to unlimited.")
+            self.stdout.info(set_unlimited_stacksize().description)
 
     @staticmethod
     def suppress_roofit_message() -> None:

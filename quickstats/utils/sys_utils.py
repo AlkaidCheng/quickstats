@@ -1,7 +1,10 @@
+import functools
 import os
 import re
 import sys
 import shlex
+
+from quickstats.core.enums import DescriptiveEnum
 
 _SIZE_RE = re.compile(r"^\s*([0-9]+(?:\.[0-9]+)?)\s*([a-zA-Z]*)\s*$")
 _SI_UNITS = ["B", "kB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB"]
@@ -13,6 +16,11 @@ _UNIT_FACTORS = {
     "KIB": 1024, "MIB": 1024**2, "GIB": 1024**3, "TIB": 1024**4, "PIB": 1024**5,
     "EIB": 1024**6, "ZIB": 1024**7, "YIB": 1024**8,
 }
+
+# Personality flag that disables address-space randomization for a process,
+# as gdb and `setarch -R` set it;
+# https://github.com/torvalds/linux/blob/v6.8/include/uapi/linux/personality.h
+_ADDR_NO_RANDOMIZE = 0x0040000
 
 
 def format_bytes(size_in_bytes: int, digits: int = 2, binary: bool = False) -> str:
@@ -139,6 +147,76 @@ def set_argv(cmd: str, expandvars: bool = True):
     sys.argv = parsed_args
 
 
-def set_unlimited_stacksize():
-    import resource
-    resource.setrlimit(resource.RLIMIT_STACK, (resource.RLIM_INFINITY, resource.RLIM_INFINITY))
+class StackLimitStatus(DescriptiveEnum):
+    """Outcome of :func:`set_unlimited_stacksize`, described for the user."""
+
+    UNLIMITED = (0, "The stack size is set to unlimited.")
+    HARD_LIMIT = (1, "The stack size is set to the hard limit of this system.")
+    UNCHANGED = (
+        2,
+        "The stack size is left unchanged: the main thread keeps the stack "
+        "size Python started with.",
+    )
+    UNSUPPORTED = (
+        3,
+        "The stack size is left unchanged: this platform does not allow "
+        "changing it.",
+    )
+    # the kernel leaves at least 128 MiB below the stack, MIN_GAP in
+    # https://github.com/torvalds/linux/blob/v6.8/mm/util.c
+    RANDOMIZATION_OFF = (
+        4,
+        "The stack size is set to unlimited, but address-space randomization "
+        "is off (gdb, 'setarch -R' or kernel.randomize_va_space = 0), so the "
+        "main thread's stack can grow only into the room left when Python "
+        "started, 128 MiB unless the stack limit was higher then; run "
+        "'ulimit -s unlimited' before starting Python for an unlimited stack.",
+    )
+
+
+@functools.cache
+def set_unlimited_stacksize() -> StackLimitStatus:
+    """
+    Raise the stack size limit of the main thread as far as the system allows.
+
+    Building a large workspace makes ROOT recurse deeply, which can overflow
+    the default stack. The soft limit is raised to the hard limit, which is
+    unlimited on most Linux systems. The work is done once per process.
+
+    Returns
+    -------
+    StackLimitStatus
+        ``UNLIMITED`` when the main thread's stack can grow without a size
+        limit; otherwise the reason it cannot, with a description for the
+        user.
+    """
+    if sys.platform == "darwin":
+        # the Python executable fixes the main thread's stack size when it
+        # starts, and the stack size limit, ulimit included, does not change it
+        return StackLimitStatus.UNCHANGED
+    try:
+        import resource
+    except ImportError:
+        return StackLimitStatus.UNSUPPORTED
+    soft, hard = resource.getrlimit(resource.RLIMIT_STACK)
+    if soft == resource.RLIM_INFINITY:
+        # unlimited before Python started, so the stack has room to grow
+        return StackLimitStatus.UNLIMITED
+    # RLIM_INFINITY is -1 on Linux, so the limits are compared for equality
+    if soft != hard:
+        try:
+            resource.setrlimit(resource.RLIMIT_STACK, (hard, hard))
+        except (ValueError, OSError):
+            return StackLimitStatus.UNCHANGED
+    if hard != resource.RLIM_INFINITY:
+        return StackLimitStatus.HARD_LIMIT
+    try:
+        with open("/proc/self/personality") as stream:
+            personality = int(stream.read(), 16)
+        with open("/proc/sys/kernel/randomize_va_space") as stream:
+            randomize_va_space = int(stream.read())
+    except (OSError, ValueError):
+        return StackLimitStatus.UNLIMITED
+    if randomize_va_space != 0 and not (personality & _ADDR_NO_RANDOMIZE):
+        return StackLimitStatus.UNLIMITED
+    return StackLimitStatus.RANDOMIZATION_OFF

@@ -3,7 +3,7 @@ from typing import Any, Optional, Union, TYPE_CHECKING
 import quickstats
 from quickstats import AbstractObject, cached_import
 from quickstats.utils.root_utils import load_macro, get_macro_TClass
-from quickstats.utils.common_utils import set_unlimited_stacksize
+from quickstats.utils.sys_utils import set_unlimited_stacksize
 from quickstats.workspace.translation import get_object_name_type
 
 if TYPE_CHECKING:
@@ -24,8 +24,7 @@ class WSBase(AbstractObject):
         self.custom_classes: dict[str, Any] = {}
 
         if unlimited_stack:
-            set_unlimited_stacksize()
-            self.stdout.info("Set stack size to unlimited.")
+            self.stdout.info(set_unlimited_stacksize().description)
 
     @staticmethod
     def suppress_roofit_message() -> None:

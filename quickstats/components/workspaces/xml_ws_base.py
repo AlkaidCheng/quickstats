@@ -8,7 +8,7 @@ import quickstats
 from quickstats import semistaticmethod, AbstractObject, GeneralEnum, PathManager
 from quickstats.maths.numerics import to_bool
 from quickstats.utils.root_utils import load_macro, get_macro_TClass, get_macro_dir
-from quickstats.utils.common_utils import set_unlimited_stacksize
+from quickstats.utils.sys_utils import set_unlimited_stacksize
 from quickstats.utils.string_utils import split_str
 
 import ROOT
@@ -67,8 +67,7 @@ class XMLWSBase(AbstractObject):
             self.basedir = os.getcwd()
         self.path_manager = PathManager(self.basedir)
         if unlimited_stack:
-            set_unlimited_stacksize()
-            self.stdout.info("Set stack size to unlimited")
+            self.stdout.info(set_unlimited_stacksize().description)
         self.suppress_roofit_message()
         self.custom_classes = {}
 

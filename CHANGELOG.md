@@ -111,7 +111,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- set_unlimited_stacksize is imported from quickstats.utils.sys_utils instead of quickstats.utils.common_utils and returns a StackLimitStatus naming the outcome. (!715)
+- set_unlimited_stacksize is imported from quickstats.utils.sys_utils instead of quickstats.utils.common_utils and returns a StackLimitStatus naming the outcome. (!714)
 - VariableDistributionPlot numbers its stacks from 1, so the default stack is 'stacked_1' and every 'stacked_0' key in styles, styles_map, color_map, label_map, config_map, legend_order and a comparison component must become 'stacked_1'. (!710)
 - The masked part of a histogram drawn as points is styled by the masked.errorbar entry, bare or scoped as '<name>.masked.errorbar', and labeled '<label> (masked)', on HistogramPlot, VariableDistributionPlot and DataModelingPlot as on PdfDistributionPlot; the masked_errorbar key is no longer read, silently. (!692)
 - The histogram family and PdfDistributionPlot refuse a dataset named error, masked or comparison, the names of their legend suffixes and panel scope. (!692)
@@ -357,7 +357,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- The workspace builders no longer fail on macOS when raising the stack size limit, and log the stack size they obtained and why. (!715)
+- The workspace builders no longer fail on macOS when raising the stack size limit, and log the stack size they obtained and why. (!714)
 - Building workspaces, the XML workspace builders and combiner, and RooDataSet.from_RooDataHist work with ROOT 6.38 and later, where RooAbsData.split returns a vector of datasets instead of a TList. (!713)
 - VariableDistributionPlot draws a stack with the inherit_color config option off instead of failing with a missing color. (!709)
 - A member of a stacked dataset reads the inherit_color config option from its own entry, '<dataset>.<member>' or its bare name, before the dataset's, on HistogramPlot, DataModelingPlot and VariableDistributionPlot. (!709)

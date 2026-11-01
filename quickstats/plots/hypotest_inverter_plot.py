@@ -260,6 +260,7 @@ class HypoTestInverterPlot(AbstractPlot):
              ymax:float=0.55, draw_CL:bool=True,
              draw_observed:bool=True, legend_order:Optional[list]=None,
              xlabel:str=r'$\mu$', ylabel:str='p value',
+             title:Optional[str]=None,
              xmin:Optional[float]=None, xmax:Optional[float]=None,
              ymin:float=-0.01):
         r"""
@@ -283,6 +284,8 @@ class HypoTestInverterPlot(AbstractPlot):
             X-axis label.
         ylabel : str, default 'p value'
             Y-axis label.
+        title : str, optional
+            Title of the plot, drawn with the ``title`` styles entry.
         xmin, xmax : float, optional
             X-axis limits; when None, the scanned mu range is used.
         ymin : float, default -0.01
@@ -301,7 +304,7 @@ class HypoTestInverterPlot(AbstractPlot):
             xmin = float(self.data.poi_values.min())
         if xmax is None:
             xmax = float(self.data.poi_values.max())
-        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel,
+        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel, title=title,
                                   xlim=(xmin, xmax), ylim=(ymin, ymax))
 
         if draw_CL:

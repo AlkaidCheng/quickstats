@@ -829,6 +829,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
              shaded_benchmarks:Optional[list[str]]=None,
              # axes
              xlabel:Optional[str]=None, ylabel:Optional[str]=None,
+             title:Optional[str]=None,
              xticklabels:Optional[list[str]]=None,
              ylim=None, logy:bool=False,
              # legend and comparison panel
@@ -876,6 +877,8 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             the drawn benchmarks raises. Defaults to none.
         xlabel, ylabel : str, optional
             Axis labels; ``None`` (the default) draws none.
+        title : str, optional
+            Title of the plot, drawn with the ``title`` styles entry.
         xticklabels : list[str], optional
             An explicit tick label for every benchmark point, overriding the
             per-benchmark resolution (its length must match the drawn points).
@@ -998,7 +1001,8 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         eps = self.config['sigma_width'] / 2
         xmargin = self.config['xmargin']
         xlim = (0 - eps - xmargin, nbenchmark - 1 + eps + xmargin)
-        self.draw_axis_components(ax, ylabel=ylabel, xlabel=xlabel, ylim=ylim, xlim=xlim)
+        self.draw_axis_components(ax, ylabel=ylabel, xlabel=xlabel, title=title,
+                                  ylim=ylim, xlim=xlim)
 
         # datasets fan out horizontally within each benchmark slot, in
         # drawing order, so a comparison's bands sit beside one another

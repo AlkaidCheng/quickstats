@@ -423,6 +423,7 @@ class DataModelingPlot(HistogramPlot):
         model_targets: Union[str, list[str]],
         xlabel: Optional[str] = None,
         ylabel: Optional[str] = None,
+        title: Optional[str] = None,
         unit: Optional[str] = None,
         divide_bin_width: bool = False,
         normalize: bool = False,
@@ -458,6 +459,8 @@ class DataModelingPlot(HistogramPlot):
         ylabel : Optional[str], default None
             The y-axis label; defaults to the configured ``default_ylabel``
             template.
+        title : Optional[str], default None
+            Title of the plot, drawn with the ``title`` styles entry.
         unit : Optional[str], default None
             The unit of the observable, appended to the axis labels.
         divide_bin_width : bool, default False
@@ -514,6 +517,7 @@ class DataModelingPlot(HistogramPlot):
             datasets=targets,
             xlabel=xlabel,
             ylabel=ylabel,
+            title=title,
             unit=unit,
             divide_bin_width=divide_bin_width,
             normalize=normalize,

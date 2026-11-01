@@ -153,6 +153,7 @@ class TomographyPlot(AbstractPlot):
              yattrib: str,
              xlabel: Optional[str] = None,
              ylabel: Optional[str] = None,
+             title: Optional[str] = None,
              xmin: Optional[float] = None,
              xmax: Optional[float] = None,
              ymin: Optional[float] = None,
@@ -173,6 +174,8 @@ class TomographyPlot(AbstractPlot):
             be finite.
         xlabel, ylabel : Optional[str], default None
             Axis labels.
+        title : Optional[str], default None
+            Title of the plot, drawn with the ``title`` styles entry.
         xmin, xmax, ymin, ymax : Optional[float], default None
             Axis ranges.
         ypadlo, ypadhi : Optional[float], default 0.05
@@ -213,7 +216,7 @@ class TomographyPlot(AbstractPlot):
         ax.add_collection(line_collection)
         self.update_legend_handles({'segment': line_collection}, ax=ax)
 
-        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
+        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel, title=title)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax,
                             ymin=ymin, ymax=ymax,
                             ypadlo=ypadlo, ypadhi=ypadhi)

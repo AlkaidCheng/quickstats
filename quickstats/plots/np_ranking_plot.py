@@ -844,6 +844,7 @@ class NPRankingPlot(AbstractPlot):
         display_poi: str = r'$\mu$',
         pull_xlabel: Optional[str] = None,
         impact_xlabel: Optional[str] = None,
+        title: Optional[str] = None,
         legend_order: Optional[list[str]] = None,
     ) -> tuple[Axes, Axes]:
         r"""
@@ -892,6 +893,8 @@ class NPRankingPlot(AbstractPlot):
             with `display_poi`. Defaults to the ``absolute_impact_xlabel``
             label-map entry, or ``relative_impact_xlabel`` in
             relative-impact mode.
+        title : str, optional
+            Title of the plot, drawn with the ``title`` styles entry.
         legend_order : list of str, optional
             Legend entry names, taken verbatim; defaults to the class
             ``LEGEND_ORDER`` with registered artists trailing.
@@ -1017,6 +1020,7 @@ class NPRankingPlot(AbstractPlot):
             ax_pull,
             xlabel=pull_xlabel,
             xlim=(-theta_max, theta_max),
+            title=title,
             combined_styles=self.get_target_styles(target='pull_axis'),
             styles_overrides=x_ticks_only,
             fit_labels=False,

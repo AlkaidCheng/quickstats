@@ -986,7 +986,6 @@ class ForestPlot(AbstractPlot):
             # within a row, series dodge vertically, first series on top
             offsets = self._series_offsets(len(drawn_series), gaps)
 
-            self.reset_metadata()
             ax = self.draw_frame(logx=logx)
             if value is not None:
                 # draw_frame's reset drops transient atoms, the shortcut's

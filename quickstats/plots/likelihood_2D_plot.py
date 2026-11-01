@@ -900,7 +900,6 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             If the dataset selection is invalid or incompatible
             normalization options are specified
         """
-        self.reset_metadata()
         ax = self.draw_frame(logx=logx, logy=logy)
 
         names = self.resolve_datasets(datasets)

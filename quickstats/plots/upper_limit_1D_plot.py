@@ -388,7 +388,6 @@ class UpperLimit1DPlot(AbstractPlot):
         text_boundaries = np.linspace(1. - (value_width * n_value_columns), 1., n_value_columns + 1)
         text_centers = (text_boundaries[:-1] + text_boundaries[1:]) / 2
 
-        self.reset_metadata()
         ax = self.draw_frame(logx=logx)
         transform = create_transform(transform_x='axis', transform_y='data')
 

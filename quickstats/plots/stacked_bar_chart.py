@@ -316,6 +316,7 @@ class StackedBarChart(AbstractPlot):
 
     def draw(self, xlabel: Optional[str] = None,
              ylabel: Optional[str] = None,
+             title: Optional[str] = None,
              samples: Optional[list[str]] = None,
              categories: Optional[list[str]] = None,
              height: Optional[float] = None, add_text: bool = True,
@@ -326,6 +327,8 @@ class StackedBarChart(AbstractPlot):
         ----------
         xlabel, ylabel : Optional[str], default None
             Axis labels.
+        title : Optional[str], default None
+            Title of the plot, drawn with the ``title`` styles entry.
         samples : Optional[list[str]], default None
             Samples (rows) to draw, in order (default: all).
         categories : Optional[list[str]], default None
@@ -372,7 +375,7 @@ class StackedBarChart(AbstractPlot):
             self.get_target_label(sample, 'sample') or sample
             for sample in samples
         ]
-        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel,
+        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel, title=title,
                                   xticks=[], xticklabels=[],
                                   yticks=range(len(samples)),
                                   yticklabels=sample_labels,

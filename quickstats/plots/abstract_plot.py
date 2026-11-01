@@ -3547,6 +3547,7 @@ class AbstractPlot(AbstractObject):
         self,
         xlabel:Optional[str]=None,
         ylabel:Optional[str]=None,
+        title:Optional[str]=None,
         xmin: Optional[float] = None,
         xmax: Optional[float] = None,
         ymin: Optional[float] = None,
@@ -3563,7 +3564,7 @@ class AbstractPlot(AbstractObject):
         ax = self.draw_frame(logx=logx, logy=logy)
 
         self.finalize()
-        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
+        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel, title=title)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, xpad=xpad, ypad=ypad)
 
         if legend_order is None:

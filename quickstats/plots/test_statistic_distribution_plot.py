@@ -749,6 +749,7 @@ class TestStatisticDistributionPlot(AbstractPlot):
              nbins:int=75, xmax:Optional[float]=None, ymax:float=1e3,
              draw_annotation:bool=True, merge_quantile_legend:bool=True,
              ylabel:str='Normalized Entries / %(binwidth).3f',
+             title:Optional[str]=None,
              datasets:Optional[list[str]]=None):
         """
         Draw the test-statistic distributions of the selected records,
@@ -775,6 +776,8 @@ class TestStatisticDistributionPlot(AbstractPlot):
         ylabel : str, default ``'Normalized Entries / %(binwidth).3f'``
             Label of the y-axis; a ``%(binwidth)`` placeholder is filled
             with this draw's bin width.
+        title : str, optional
+            Title of the plot, drawn with the ``title`` styles entry.
         datasets : list of str, optional
             The records to draw, in order; ``None`` (the default) draws
             all of them. Later records stack their legends and stats
@@ -869,7 +872,7 @@ class TestStatisticDistributionPlot(AbstractPlot):
             blocks[0] = (domain, targets + ['asymptotic.null', 'asymptotic.alt'])
 
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel,
-                                  xlim=(0, xmax), ylim=(ymin, ymax))
+                                  xlim=(0, xmax), ylim=(ymin, ymax), title=title)
 
         # render any framework-registered artists (add_hline, ...) before the legend
         self.finalize()

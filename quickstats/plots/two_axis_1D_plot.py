@@ -154,6 +154,7 @@ class TwoAxis1DPlot(General1DPlot):
         xlabel: Optional[str] = None,
         ylabel_first: Optional[str] = None,
         ylabel_second: Optional[str] = None,
+        title: Optional[str] = None,
         xmin: Optional[float] = None,
         xmax: Optional[float] = None,
         ymin_first: Optional[float] = None,
@@ -190,6 +191,8 @@ class TwoAxis1DPlot(General1DPlot):
             Shared x-axis label.
         ylabel_first, ylabel_second : str, optional
             Labels for the primary and secondary y-axes.
+        title : str, optional
+            Title of the plot, drawn with the ``title`` styles entry.
         xmin, xmax : float, optional
             Shared x-axis limits.
         ymin_first, ymax_first : float, optional
@@ -302,6 +305,7 @@ class TwoAxis1DPlot(General1DPlot):
             ax1,
             xlabel=xlabel,
             ylabel=ylabel_first,
+            title=title,
             combined_styles=self.get_target_styles(target='primary_axis'),
         )
         self.draw_axis_components(

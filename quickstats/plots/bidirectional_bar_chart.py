@@ -340,6 +340,7 @@ class BidirectionalBarChart(AbstractPlot):
              width: float = 1,
              xlabel: Optional[str] = None,
              ylabel: Optional[str] = None,
+             title: Optional[str] = None,
              ymax: Optional[float] = None,
              ymin: Optional[float] = None,
              xticklabel_rotation: Optional[float] = None,
@@ -362,6 +363,8 @@ class BidirectionalBarChart(AbstractPlot):
             Bar width (the entry spacing follows it).
         xlabel, ylabel : str, optional
             Axis labels.
+        title : str, optional
+            Title of the plot, drawn with the ``title`` styles entry.
         ymin, ymax : float, optional
             Y-axis range.
         xticklabel_rotation : float, optional
@@ -414,7 +417,7 @@ class BidirectionalBarChart(AbstractPlot):
             dataset_names.append(name)
 
         self.draw_axis_components(
-            ax, xlabel=xlabel, ylabel=ylabel,
+            ax, xlabel=xlabel, ylabel=ylabel, title=title,
             xlim=(0, width * (n_label + 1)),
             ylim=(ymin, ymax),
             xticks=list(x),

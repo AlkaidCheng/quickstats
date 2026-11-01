@@ -769,6 +769,7 @@ class UpperLimit2DPlot(AbstractPlot):
 
     def draw(self, column:str,
              xlabel:Optional[str]=None, ylabel:Optional[str]=None,
+             title:Optional[str]=None,
              ylim:Optional[tuple[float, float]]=None,
              xlim:Optional[tuple[float, float]]=None,
              datasets:Optional[list[str]]=None,
@@ -789,6 +790,8 @@ class UpperLimit2DPlot(AbstractPlot):
             are drawn against (e.g. ``'mass'``).
         xlabel, ylabel : str, optional
             Axis labels; ``None`` (the default) draws none.
+        title : str, optional
+            Title of the plot, drawn with the ``title`` styles entry.
         ylim, xlim : Optional[tuple], default None
             Axis ranges.
         datasets : list[str], optional
@@ -913,7 +916,7 @@ class UpperLimit2DPlot(AbstractPlot):
         # and legend-registered centrally
         self.finalize()
 
-        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel,
+        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel, title=title,
                                   ylim=ylim, xlim=xlim)
 
         if draw_interval or draw_length:

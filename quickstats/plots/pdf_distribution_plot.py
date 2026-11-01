@@ -554,6 +554,7 @@ class PdfDistributionPlot(AbstractPlot):
         }
 
     def draw(self, xlabel:Optional[str]=None, ylabel:Optional[str]=None,
+             title:Optional[str]=None,
              datasets:Optional[list[str]]=None,
              logx:bool=False, logy:bool=False,
              mask_condition:Optional[Union[Sequence[float], Callable]]=None,
@@ -571,6 +572,8 @@ class PdfDistributionPlot(AbstractPlot):
         ----------
         xlabel, ylabel : Optional[str], default None
             Axis labels of the main panel.
+        title : Optional[str], default None
+            Title of the plot, drawn with the ``title`` styles entry.
         datasets : Optional[list[str]], default None
             Datasets to draw, by name (default: all loaded datasets).
         logx, logy : bool, default False
@@ -644,7 +647,7 @@ class PdfDistributionPlot(AbstractPlot):
                 default_order.append(masked_name)
         if legend_order is None:
             self.legend_order = default_order
-        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
+        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel, title=title)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, ypad=ypad)
         # render any framework-registered artists (add_hline, ...) on every panel
         self.finalize()

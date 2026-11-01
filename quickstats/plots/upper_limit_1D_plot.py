@@ -336,6 +336,7 @@ class UpperLimit1DPlot(AbstractPlot):
         value_fmt:str="{value:.2f}",
         line_indices:Optional[Union[tuple[int], list[int]]]=(0,),
         xlabel:Optional[str]=None,
+        title:Optional[str]=None,
         xpad:Union[float, tuple[float, float]]=0.3,
         ypad:Union[float, tuple[float, float]]=0.35,
         logx:bool=False,
@@ -364,6 +365,8 @@ class UpperLimit1DPlot(AbstractPlot):
             top (0 separates the value headers from the topmost row).
         xlabel : Optional[str], default None
             X-axis label.
+        title : Optional[str], default None
+            Title of the plot, drawn with the ``title`` styles entry.
         xpad, ypad : float or (lo, hi) pair, default 0.3 / 0.35
             Axis padding fractions: a scalar pads the upper end only,
             a ``(lo, hi)`` pair pads both ends.
@@ -465,6 +468,7 @@ class UpperLimit1DPlot(AbstractPlot):
         self.draw_axis_components(
             ax,
             xlabel=xlabel,
+            title=title,
             yticks=np.arange(n_targets) + 0.5,
             yticklabels=[self.get_target_label(target) or target
                          for target in targets]

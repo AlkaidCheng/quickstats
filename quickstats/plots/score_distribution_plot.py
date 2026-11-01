@@ -126,6 +126,7 @@ class ScoreDistributionPlot(VariableDistributionPlot):
         selection: Optional[str] = None,
         xlabel: Optional[str] = 'Score',
         ylabel: Optional[str] = None,
+        title: Optional[str] = None,
         unit: Optional[str] = None,
         bins: Union[int, Sequence[float]] = 25,
         bin_range: Optional[Sequence[float]] = (0, 1),
@@ -168,6 +169,8 @@ class ScoreDistributionPlot(VariableDistributionPlot):
         ylabel : str, optional
             Y-axis label; ``None`` resolves the ``default_ylabel``
             config entry for the normalization state.
+        title : str, optional
+            Title of the plot, drawn with the ``title`` styles entry.
         bins : int or sequence of float, default 25
             Number of bins, or the bin edges.
         bin_range : sequence of float, default (0, 1)
@@ -193,6 +196,7 @@ class ScoreDistributionPlot(VariableDistributionPlot):
             selection=selection,
             xlabel=xlabel,
             ylabel=ylabel,
+            title=title,
             unit=unit,
             bins=bins,
             bin_range=bin_range,

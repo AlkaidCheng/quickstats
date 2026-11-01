@@ -554,6 +554,7 @@ class UpperLimit3DPlot(AbstractPlot):
 
     def draw(self, x:str, y:str,
              xlabel:Optional[str]=None, ylabel:Optional[str]=None,
+             title:Optional[str]=None,
              scale_factor:Optional[float]=None,
              theory_grid:Optional[np.ndarray]=None,
              ylim:Optional[tuple[float, float]]=None,
@@ -569,6 +570,8 @@ class UpperLimit3DPlot(AbstractPlot):
             Data column names of the two scan parameters.
         xlabel, ylabel : str, optional
             Axis labels; not drawn when omitted.
+        title : str, optional
+            Title of the plot, drawn with the ``title`` styles entry.
         scale_factor : float, optional
             Scale the limit values by this factor (default 1).
         theory_grid : np.ndarray
@@ -635,7 +638,7 @@ class UpperLimit3DPlot(AbstractPlot):
                                   position=positions[name],
                                   cycle_color=cycle_color)
 
-        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel,
+        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel, title=title,
                                   xlim=xlim, ylim=ylim)
 
         if draw_sm_line:

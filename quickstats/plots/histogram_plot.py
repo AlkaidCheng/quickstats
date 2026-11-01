@@ -1301,6 +1301,7 @@ class HistogramPlot(MultiDataPlot):
         datasets: Optional[list[str]] = None,
         xlabel: Optional[str] = None,
         ylabel: Optional[str] = None,
+        title: Optional[str] = None,
         unit: Optional[str] = None,
         divide_bin_width: bool = False,
         normalize: bool = False,
@@ -1329,6 +1330,8 @@ class HistogramPlot(MultiDataPlot):
         xlabel, ylabel : Optional[str], default None
             Axis labels; the y-label defaults to the configured
             ``default_ylabel`` template.
+        title : Optional[str], default None
+            Title of the plot, drawn with the ``title`` styles entry.
         unit : Optional[str], default None
             The unit of the observable, appended to the axis labels.
         divide_bin_width : bool, default False
@@ -1424,7 +1427,7 @@ class HistogramPlot(MultiDataPlot):
             divide_bin_width=divide_bin_width,
             reference=primary_target
         )
-        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
+        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel, title=title)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, ypad=ypad)
         self.finalize()
 

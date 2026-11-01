@@ -996,6 +996,7 @@ class VariableDistributionPlot(HistogramPlot):
         selection: Optional[str] = None,
         xlabel: Optional[str] = None,
         ylabel: Optional[str] = None,
+        title: Optional[str] = None,
         unit: Optional[str] = None,
         bins: Union[int, Sequence[float]] = 25,
         bin_range: Optional[Sequence[float]] = None,
@@ -1040,6 +1041,8 @@ class VariableDistributionPlot(HistogramPlot):
             Label of y-axis; defaults to the configured ``default_ylabel``
             template ('Fraction of Events / {bin_width:.2g}{space}{unit}'
             when normalized).
+        title : str, optional
+            Title of the plot, drawn with the ``title`` styles entry.
         unit : str, optional
             Unit of the variable, by default None.
         bins : Union[int, Sequence], optional
@@ -1172,7 +1175,7 @@ class VariableDistributionPlot(HistogramPlot):
 
         self.finalize()
 
-        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel)
+        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel, title=title)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, ypad=ypad)
 
         if self.config['draw_legend']:

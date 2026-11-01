@@ -177,6 +177,25 @@ class TestLabelResolution:
         assert 'Corr' in labels
 
 
+class TestTitle:
+    """The title is drawn with the axis labels, styled by the ``title``
+    styles entry."""
+
+    def test_the_title_argument_sets_the_title(self, corr):
+        ax = CorrelationPlot(corr).draw(title='Correlation')
+        assert ax.get_title() == 'Correlation'
+        assert ax.title.get_fontsize() == 24
+
+    def test_no_title_by_default(self, corr):
+        assert CorrelationPlot(corr).draw().get_title() == ''
+
+    def test_the_title_styles_reach_the_title(self, corr):
+        plot = CorrelationPlot(corr, styles={'title': {'fontsize': 30, 'color': 'red'}})
+        ax = plot.draw(title='Correlation')
+        assert ax.title.get_fontsize() == 30
+        assert ax.title.get_color() == 'red'
+
+
 class TestMatrixLayout:
     """The figure sizes itself: every cell measures cell_size inches, the
     margins grow until the labels sit inside the figure, and the colorbar

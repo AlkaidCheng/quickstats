@@ -20,6 +20,7 @@ import pandas as pd
 import pytest
 
 from quickstats.plots.np_ranking_plot import NPRankingPlot
+from quickstats.plots.template import NumericFormatter
 from tests.helpers import legend_texts
 
 
@@ -358,6 +359,40 @@ class TestNPRankingFrameworkResolution:
         axes = {'pull': ax_pull, 'impact': ax_impact}
         assert axes[styled].xaxis.label.get_fontsize() == 11
         assert axes[other].xaxis.label.get_fontsize() == 18
+
+    def test_the_shared_label_styles_reach_both_axes(self):
+        ax_pull, ax_impact = NPRankingPlot(
+            _data(), styles={'xlabel': {'fontsize': 11}}).draw()
+        assert ax_pull.xaxis.label.get_fontsize() == 11
+        assert ax_impact.xaxis.label.get_fontsize() == 11
+
+    def test_the_linebreak_config_wraps_the_axis_labels(self):
+        ax_pull, ax_impact = NPRankingPlot(
+            _data(), config={'xlabellinebreak': 12}).draw(
+            pull_xlabel='pull of the nuisance parameter',
+            impact_xlabel='impact on the parameter of interest')
+        assert ax_pull.get_xlabel() == 'pull of the\nnuisance\nparameter'
+        assert ax_impact.get_xlabel() == 'impact on\nthe\nparameter of\ninterest'
+
+    def test_the_grid_config_draws_the_grid_on_both_axes(self):
+        ax_pull, ax_impact = NPRankingPlot(_data(), config={'draw_grid': True}).draw()
+        for ax in (ax_pull, ax_impact):
+            gridlines = ax.xaxis.get_gridlines()
+            assert gridlines and all(line.get_visible() for line in gridlines)
+
+    @pytest.mark.parametrize('domain, styled, other', [
+        pytest.param('impact_axis', 'impact', 'pull', id='impact-axis'),
+        pytest.param('pull_axis', 'pull', 'impact', id='pull-axis'),
+    ])
+    def test_an_axis_domain_tick_format_reaches_only_its_own_axis(
+            self, domain, styled, other):
+        """The tick formatter of the ``xtick`` styles entry resolves per
+        axis domain like the other axis-side entries."""
+        ax_pull, ax_impact = NPRankingPlot(
+            _data(), styles_map={domain: {'xtick': {'format': 'numeric'}}}).draw()
+        axes = {'pull': ax_pull, 'impact': ax_impact}
+        assert isinstance(axes[styled].xaxis.get_major_formatter(), NumericFormatter)
+        assert not isinstance(axes[other].xaxis.get_major_formatter(), NumericFormatter)
 
     def test_add_analysis_label_accepts_a_preset_name(self):
         plotter = NPRankingPlot(_data())

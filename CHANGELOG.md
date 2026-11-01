@@ -357,6 +357,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- NPRankingPlot honors the xlabellinebreak and draw_grid config options and formats both of its axes by the xtick styles entry and its pull_axis and impact_axis scopes, which its direct label calls ignored. (!716)
+- TestStatisticDistributionPlot wraps its axis labels under the xlabellinebreak and ylabellinebreak config options instead of ignoring them. (!716)
 - The workspace builders no longer fail on macOS when raising the stack size limit, and log the stack size they obtained and why. (!714)
 - Building workspaces, the XML workspace builders and combiner, and RooDataSet.from_RooDataHist work with ROOT 6.38 and later, where RooAbsData.split returns a vector of datasets instead of a TList. (!713)
 - VariableDistributionPlot draws a stack with the inherit_color config option off instead of failing with a missing color. (!709)

@@ -276,7 +276,7 @@ class CorrelationPlot(AbstractPlot):
 
         # the matrix layout pass fits the labels after the cell sizing
         self.draw_axis_components(
-            ax, xlabel=xlabel, ylabel=ylabel,
+            ax, xlabel=xlabel, ylabel=ylabel, title=title,
             xticks=np.arange(len(self.data.columns)),
             yticks=np.arange(len(self.data.index)),
             xticklabels=[self.get_target_label(label) or label
@@ -318,11 +318,6 @@ class CorrelationPlot(AbstractPlot):
                 ax.axhline(i + 0.5, **gridline_styles)
             for i in range(len(self.data.columns) - 1):
                 ax.axvline(i + 0.5, **gridline_styles)
-
-        if title is not None:
-            title_styles = self.get_target_styles('title')
-            title_styles['label'] = title
-            ax.set_title(**title_styles)
 
         self._apply_matrix_layout(ax)
         if draw_colorbar:

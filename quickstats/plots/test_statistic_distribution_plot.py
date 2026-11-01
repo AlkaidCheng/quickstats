@@ -804,7 +804,6 @@ class TestStatisticDistributionPlot(AbstractPlot):
         xlabel = fill(xlabel, {'teststat': self.get_target_label('teststat') or ''})
         ylabel = fill(ylabel, {'binwidth': binwidth})
         ax = self.draw_frame(logy=True)
-        self.draw_axis_labels(ax, xlabel=xlabel, ylabel=ylabel)
 
         unmapped_positions: list[str] = []
         for index, (name, record) in enumerate(records):
@@ -869,7 +868,8 @@ class TestStatisticDistributionPlot(AbstractPlot):
             domain, targets = blocks[0]
             blocks[0] = (domain, targets + ['asymptotic.null', 'asymptotic.alt'])
 
-        self.draw_axis_components(ax, xlim=(0, xmax), ylim=(ymin, ymax))
+        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel,
+                                  xlim=(0, xmax), ylim=(ymin, ymax))
 
         # render any framework-registered artists (add_hline, ...) before the legend
         self.finalize()

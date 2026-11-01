@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Every plot's draw takes a title option, drawn on the main axes with the title styles entry. (!717)
 - StatPlotConfig takes a measured_axis argument, so an ad-hoc vertical measure can compute its statistics along x. (!689)
 - BenchmarkComparisonOptions and BenchmarkComparisonComponent in quickstats.plots hold the comparison panel options of UpperLimitBenchmarkPlot.draw, which takes them as the object or as the dict. (!687)
 - ComparisonOptions and ComparisonComponent in quickstats.plots hold what every comparison panel shares, for a plot class to extend with its own options. (!687)

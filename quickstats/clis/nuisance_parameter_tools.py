@@ -235,7 +235,7 @@ def plot_pulls(**kwargs):
         config=config,
         styles={'text': {'fontsize': label_fontsize}},
     )
-    ranking_plot.add_analysis_label(**analysis_label_options)
+    ranking_plot.set_analysis_label(**analysis_label_options)
     ranking_plot.plot(**kwargs)
 
 @cli.command(name='np_correlation')

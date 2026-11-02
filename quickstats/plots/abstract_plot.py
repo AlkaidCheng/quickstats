@@ -16,7 +16,7 @@ from typing import (
     cast, NamedTuple
 )
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from collections import defaultdict
 
 import matplotlib.pyplot as plt
@@ -2330,7 +2330,7 @@ class AbstractPlot(AbstractObject):
                       label=label, styles=kwargs)
         self.add_artist(artist, name=name, axis_index=axis_index)
 
-    def add_analysis_label(
+    def set_analysis_label(
         self,
         preset: Optional[Union[str, dict[str, Any]]] = None,
         *,
@@ -2340,16 +2340,20 @@ class AbstractPlot(AbstractObject):
         lumi: Optional[str] = None,
         main_text: Optional[str] = None,
         extra_text: Optional[str] = None,
-        name: str = 'analysis_label',
-        axis_index: int = 0,
+        axis_index: Optional[int] = None,
         **kwargs: Any
     ) -> None:
         """
-        Add the analysis label block to the plot: the collaboration wordmark
+        Set the analysis label block of the plot: the collaboration wordmark
         with its result status, the energy / luminosity line, and any
-        surrounding text. Only the pieces given, directly or through
-        `preset`, are drawn; an explicit parameter overrides the preset's
-        entry, while None leaves the preset entry in force.
+        surrounding text.
+
+        A plot has one analysis label. The first call creates it from the
+        options given, directly or through `preset`, and only those pieces
+        are drawn. A later call updates the options it gives and keeps the
+        others. Within a call, an explicit parameter overrides the preset's
+        entry and None leaves the entry as it is; an empty string removes a
+        text piece. :meth:`unset_analysis_label` removes the label.
 
         Parameters
         ----------
@@ -2380,25 +2384,32 @@ class AbstractPlot(AbstractObject):
             Text below the energy / luminosity line, e.g. a channel or
             selection label (``'ggF category//2 b-tags'``); ``//`` starts
             a new line.
-        name : str, default 'analysis_label'
-            Registry name of the artist; also the styles domain, so
-            ``styles['<name>.text']`` styles the additional text lines.
-        axis_index : int, default 0
-            Index of the axis to draw on
+        axis_index : Optional[int], default None
+            Index of the axis to draw on. None keeps the label's current
+            axis, or the first axis when the label is created.
         **kwargs : Any
             The remaining label parameters (see
             :class:`~quickstats.plots.artists.AnalysisLabel`): `loc`,
             `fontsize`, `dy`, `dy_main`, `transform_x`, `transform_y`,
             `vertical_align`, `horizontal_align` and `text_options`, the
-            extra text options of the additional lines, merged over the
-            ``'text'`` styles entry.
+            text options of the additional lines, merged over the
+            ``'text'`` and ``'analysis_label.text'`` styles entries.
 
         Raises
         ------
         PlottingError
-            If the resolved options carry none of `collab`, `energy` and
-            `lumi`: the label refuses to draw as pure free text (use
-            :meth:`add_text` for that).
+            If the options carry none of `collab`, `energy` and `lumi`: the
+            label refuses to draw as pure free text (use :meth:`add_text`
+            for that).
+
+        Examples
+        --------
+        Label the plot with the ATLAS Run 2 preset, an internal result at
+        13 TeV and 140 fb$^{-1}$, then mark it preliminary; the second call
+        keeps the energy and luminosity::
+
+            plot.set_analysis_label('atlas_run2')
+            plot.set_analysis_label(status='prelim')
         """
         options = dict(template_analysis_label_options.parse(preset))
         explicit = {
@@ -2413,9 +2424,22 @@ class AbstractPlot(AbstractObject):
             {key: value for key, value in explicit.items() if value is not None}
         )
         options.update(kwargs)
-        text_options = options.pop('text_options', None)
-        artist = AnalysisLabel(styles=text_options, **options)
-        self.add_artist(artist, name=name, axis_index=axis_index)
+        if 'text_options' in options:
+            options['styles'] = options.pop('text_options')
+        name = 'analysis_label'
+        label = self._artists.get(name)
+        if label is None:
+            label = AnalysisLabel(**options)
+        else:
+            label = replace(label, **options)
+        if axis_index is None:
+            axis_index = self._artist_axis_indices.get(name, 0)
+        self.add_artist(label, name=name, axis_index=axis_index, overwrite=True)
+
+    def unset_analysis_label(self) -> None:
+        """Remove the analysis label block from the plot (no-op when none is
+        set)."""
+        self.remove_artist('analysis_label')
 
     def set_color_cycle(self, color_cycle: Optional[ColormapType] = None) -> None:
         """

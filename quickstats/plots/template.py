@@ -1196,12 +1196,11 @@ def draw_analysis_label(
         :class:`~quickstats.plots.artists.AnalysisLabel`): `loc`,
         `fontsize`, `status`, `energy`, `lumi`, `collab`, `main_text`,
         `extra_text`, `dy`, `dy_main`, `transform_x`, `transform_y`,
-        `vertical_align`, `horizontal_align` and `text_options`, the
-        text options of the additional lines
+        `vertical_align`, `horizontal_align` and `styles`, the matplotlib
+        text properties of the energy / luminosity and extra text lines
     """
     from .artists import AnalysisLabel
-    text_options = kwargs.pop('text_options', None)
-    AnalysisLabel(styles=text_options, **kwargs).draw(axis)
+    AnalysisLabel(**kwargs).draw(axis)
 
 
 def draw_text(

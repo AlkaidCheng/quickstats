@@ -2340,6 +2340,7 @@ class AbstractPlot(AbstractObject):
         lumi: Optional[str] = None,
         main_text: Optional[str] = None,
         extra_text: Optional[str] = None,
+        styles: Optional[dict[str, Any]] = None,
         axis_index: Optional[int] = None,
         **kwargs: Any
     ) -> None:
@@ -2384,6 +2385,12 @@ class AbstractPlot(AbstractObject):
             Text below the energy / luminosity line, e.g. a channel or
             selection label (``'ggF category//2 b-tags'``); ``//`` starts
             a new line.
+        styles : Optional[dict[str, Any]], default None
+            Matplotlib text properties of the energy / luminosity line and
+            the `extra_text` lines, e.g.
+            ``{'color': 'gray', 'fontsize': 16}``, merged over the
+            ``'text'`` and ``'analysis_label.text'`` styles entries. A later
+            call replaces the dict of an earlier one.
         axis_index : Optional[int], default None
             Index of the axis to draw on. None keeps the label's current
             axis, or the first axis when the label is created.
@@ -2391,9 +2398,7 @@ class AbstractPlot(AbstractObject):
             The remaining label parameters (see
             :class:`~quickstats.plots.artists.AnalysisLabel`): `loc`,
             `fontsize`, `dy`, `dy_main`, `transform_x`, `transform_y`,
-            `vertical_align`, `horizontal_align` and `text_options`, the
-            text options of the additional lines, merged over the
-            ``'text'`` and ``'analysis_label.text'`` styles entries.
+            `vertical_align` and `horizontal_align`.
 
         Raises
         ------
@@ -2419,13 +2424,12 @@ class AbstractPlot(AbstractObject):
             'lumi': lumi,
             'main_text': main_text,
             'extra_text': extra_text,
+            'styles': styles,
         }
         options.update(
             {key: value for key, value in explicit.items() if value is not None}
         )
         options.update(kwargs)
-        if 'text_options' in options:
-            options['styles'] = options.pop('text_options')
         name = 'analysis_label'
         label = self._artists.get(name)
         if label is None:

@@ -2926,19 +2926,19 @@ class TestSplatCollisions:
     the same key never raises a duplicate-kwarg TypeError."""
 
     def test_a_user_text_weight_survives_special_markup(self):
-        # the analysis label renders bold markup; a weight in its text
-        # options must not collide with the markup's font styles
+        # the analysis label renders bold markup; a weight in its styles
+        # must not collide with the markup's font styles
         plot = TestPlot()
         plot.set_analysis_label(collab='ATLAS', extra_text=r'\bold{X}',
-                                text_options={'weight': 'light'})
+                                styles={'weight': 'light'})
         ax = plot.draw_frame()
         plot.finalize()
         markup = next(t for t in ax.texts if t.get_text() == 'X')
         assert markup.get_fontweight() == 'bold'
 
-    def test_multirow_analysis_label_takes_user_text_options(self):
+    def test_multirow_analysis_label_takes_user_styles(self):
         plot = TestPlot()
-        plot.set_analysis_label('atlas_run2', text_options={'fontsize': 11.0})
+        plot.set_analysis_label('atlas_run2', styles={'fontsize': 11.0})
         axes = plot.draw_frame(frametype='multirow', nrows=2)
         plot.finalize()
         assert any(t.get_fontsize() == 11.0
@@ -2991,6 +2991,13 @@ class TestAnalysisLabelArtist:
         label = plot.artists['analysis_label']
         assert (label.collab, label.status, label.lumi, label.extra_text) == \
                ('ATLAS', 'prelim', '140 fb$^{-1}$', 'ggF')
+
+    def test_a_later_styles_option_replaces_the_earlier_one(self, plot):
+        plot.set_analysis_label(collab='ATLAS', styles={'color': 'green'})
+        plot.set_analysis_label(status='prelim')
+        assert plot.artists['analysis_label'].styles == {'color': 'green'}
+        plot.set_analysis_label(styles={'fontsize': 11})
+        assert plot.artists['analysis_label'].styles == {'fontsize': 11}
 
     def test_an_empty_string_removes_a_text_piece(self, plot):
         plot.set_analysis_label(collab='ATLAS', extra_text='ggF')
@@ -3046,7 +3053,7 @@ class TestAnalysisLabelArtist:
         from quickstats.plots.template import draw_analysis_label
         plot = TestPlot()
         ax = plot.draw_frame()
-        draw_analysis_label(ax, energy='13 TeV', text_options={'fontsize': 11.0})
+        draw_analysis_label(ax, energy='13 TeV', styles={'fontsize': 11.0})
         elumi = self.elumi_line(ax)
         assert elumi.get_fontsize() == 11.0
 
@@ -3063,10 +3070,10 @@ class TestAnalysisLabelArtist:
         ax = self.finalized(plot)
         assert self.elumi_line(ax).get_color() == 'blue'
 
-    def test_a_text_options_kwarg_wins_over_the_styles(self):
+    def test_the_styles_option_wins_over_the_styles_entries(self):
         plot = TestPlot(styles={'text': {'color': 'red'},
                                 'analysis_label.text': {'color': 'blue'}})
-        plot.set_analysis_label('atlas_run2', text_options={'color': 'green'})
+        plot.set_analysis_label('atlas_run2', styles={'color': 'green'})
         ax = self.finalized(plot)
         assert self.elumi_line(ax).get_color() == 'green'
 

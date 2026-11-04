@@ -296,6 +296,8 @@ class TwoAxis1DPlot(General1DPlot):
                     offset_error=offset_error,
                 )
 
+        self.finalize()
+
         # Per-axis component styling: the primary axis keeps its ticks/labels
         # on the left, the secondary on the right. The overrides live in
         # STYLES_MAP and are resolved into a fresh combined-styles copy, never
@@ -318,9 +320,6 @@ class TwoAxis1DPlot(General1DPlot):
                             ymin=ymin_first, ymax=ymax_first, ypad=ypad_first)
         self.set_axis_range(ax2, xmin=xmin, xmax=xmax,
                             ymin=ymin_second, ymax=ymax_second, ypad=ypad_second)
-
-        # render any framework-registered artists (add_hline, ...) on both axes
-        self.finalize()
 
         if self.config['draw_legend']:
             handles, labels = self.get_legend_handles_labels(targets=legend_order)

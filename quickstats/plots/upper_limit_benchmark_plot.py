@@ -1060,8 +1060,6 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         ax.set_xticks(np.arange(nbenchmark))
         ax.set_xticklabels(xticklabels, **self.get_target_styles('xticklabel'))
 
-        # draw artists registered through the framework (add_hline, ...) on every
-        # panel by their axis_index, so a ratio-panel reference line is not lost
         self.finalize()
 
         # after draw_frame, which resets the order along with the rest of the

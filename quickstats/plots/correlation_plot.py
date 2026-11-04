@@ -323,7 +323,6 @@ class CorrelationPlot(AbstractPlot):
         if draw_colorbar:
             self._draw_colorbar(ax, handle, colorbar_label)
 
-        # render any framework-registered artists (add_hline, ...)
         self.finalize()
 
         return ax

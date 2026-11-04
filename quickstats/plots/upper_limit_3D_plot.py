@@ -656,8 +656,6 @@ class UpperLimit3DPlot(AbstractPlot):
             ax.hlines(sm_values[1], xmin=0, xmax=1, transform=transform,
                       **sm_line_styles)
 
-        # render any framework-registered artists (add_highlight, add_hline,
-        # ...) before the legend
         self.finalize()
         # the default legend shows each standard entry once, through the
         # global handles the first drawn dataset provides, with registered

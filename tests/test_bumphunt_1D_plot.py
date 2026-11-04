@@ -320,6 +320,15 @@ class TestSignificancePanel:
         _, ax_significance = plot.draw(ylim_significance=(-3.0, 3.0))
         assert ax_significance.get_ylim() == (-3.0, 3.0)
 
+    def test_a_registered_artist_enters_the_centered_range(self, hists):
+        data, ref, sig = hists
+        plot = BumpHunt1DPlot(data, ref, sig_hist=sig)
+        plot.add_hline(9.0, axis_index=1)
+        _, ax_significance = plot.draw()
+        low, high = ax_significance.get_ylim()
+        assert high > 9.0
+        assert low == pytest.approx(-high)
+
 
 class TestStandardIntake:
     """The histograms load through the standard dataset surface as the named

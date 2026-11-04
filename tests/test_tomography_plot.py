@@ -59,6 +59,22 @@ class TestDefaults:
         ax = TomographyPlot(data).draw('xlo', 'xhi', 'y', logy=True)
         assert ax.get_yscale() == 'log'
 
+    @pytest.mark.parametrize('logy', [False, True])
+    def test_the_range_fits_the_segments(self, logy):
+        frame = pd.DataFrame({'xlo': [1.0, 3.0], 'xhi': [2.0, 4.0],
+                              'y': [0.01, 700.0]})
+        ax = TomographyPlot(frame).draw('xlo', 'xhi', 'y', logy=logy,
+                                        ypadlo=0.0, ypadhi=0.0)
+        assert ax.get_xlim() == (1.0, 4.0)
+        assert ax.get_ylim() == pytest.approx((0.01, 700.0))
+
+    def test_a_registered_artist_enters_the_range(self, data):
+        plot = TomographyPlot(data)
+        plot.add_point(data['xhi'].max() + 5.0, data['y'].max() + 5.0)
+        ax = plot.draw('xlo', 'xhi', 'y')
+        assert ax.get_xlim()[1] == data['xhi'].max() + 5.0
+        assert ax.get_ylim()[1] > data['y'].max() + 5.0
+
     def test_a_redraw_leaves_the_shared_state_intact(self, data):
         """A second draw keeps the user reading and mutates no shared dict."""
         styles = {'line_collection': {'linewidths': 4}}

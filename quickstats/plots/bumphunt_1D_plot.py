@@ -443,6 +443,9 @@ class BumpHunt1DPlot(AbstractPlot):
                                        domain='significance',
                                        ax=ax_significance)
 
+        self.finalize()
+
+        if ax_significance is not None:
             if ylim_significance is None:
                 centralize_axis(ax_significance, which="y", ref_value=0,
                                 padding=ypad_significance)
@@ -463,8 +466,6 @@ class BumpHunt1DPlot(AbstractPlot):
         self.set_axis_range(ax, xmin=xmin, xmax=xmax,
                             ymin=ymin, ymax=ymax, ypad=ypad)
 
-        # render any framework-registered artists (add_hline, ...) on every panel
-        self.finalize()
         if self.config['draw_legend']:
             self.draw_legend(ax)
 

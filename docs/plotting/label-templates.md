@@ -95,12 +95,11 @@ whose `%(label)s` the draw fills with the dataset's own resolved label — its
 `label_map` entry, else its name — and registers under the `'<name>.masked'`
 legend entry. Data without a label, as in `BumpHunt1DPlot` under
 `label_map={'data': None}`, gives the template nothing to fill, so its masked
-part takes no legend entry unless a plain-text entry names it. The template is resolved as the `masked` key of the dataset's
-target (`get_target_label('masked', name)`), so a `'<name>.masked'` entry in
+part takes no legend entry unless a plain-text entry names it. The template
+is resolved as the `masked` key of the dataset's target
+(`get_target_label('masked', name)`), so a `'<name>.masked'` entry in
 `label_map` replaces it for that dataset alone, while a `'masked'` entry
-rewrites it for every dataset. A dataset named `masked` in a class that
-does not reserve the name needs a `label_map` entry of its own, or it takes
-this default:
+rewrites it for every dataset:
 
 ```python
 import numpy as np

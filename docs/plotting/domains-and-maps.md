@@ -92,17 +92,18 @@ Two tiers are reserved, and they are reserved differently:
   against the whole name, so a plain word reserves itself and a class whose
   own keys are generated from a template reserves their shape — for example
   `TestStatisticDistributionPlot` reserves `dataset_\d+`, the domains naming
-  a record by its drawing position. Per-class, and a subclass replaces it
-  wholesale.
+  a record by its drawing position. A subclass adds to the words of its
+  parents, and `AbstractPlot` reserves `masked` for every class.
 
-The suffixes and scopes a class appends to a dataset's name are reserved the
-same way. The histogram plots (`HistogramPlot`, `VariableDistributionPlot`,
-`DataModelingPlot`) reserve `error`, `masked` and `comparison`, and
-`PdfDistributionPlot` reserves `masked` and `comparison`: `error` and `masked`
-are the fixed suffixes of a dataset's separate error entry and of its masked
-part (`'<name>.error'`, `'<name>.masked'`, the `'<name>.masked.<artist>'`
-styles domain), and `comparison` is the scope of the comparison panel's
-styles and config (`'comparison.ylabel'`, `'comparison.draw_reference_line'`).
+The suffixes and scopes appended to a dataset's name are reserved the same
+way. Every class reserves `masked`, the fixed suffix of a target's masked part
+(`'<name>.masked'`, the `'<name>.masked.<artist>'` styles domain). The
+histogram plots (`HistogramPlot`, `VariableDistributionPlot`,
+`DataModelingPlot`) add `error` and `comparison`, and `PdfDistributionPlot`
+adds `comparison`: `error` is the fixed suffix of a dataset's separate error
+entry (`'<name>.error'`), and `comparison` is the scope of the comparison
+panel's styles and config (`'comparison.ylabel'`,
+`'comparison.draw_reference_line'`).
 A dataset so named would take their labels, styles and config, so the name is
 refused (`DataModelingPlot` adds its kind names `DATA`, `MODEL` and
 `COMPARISON`):

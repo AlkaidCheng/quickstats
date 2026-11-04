@@ -1064,6 +1064,16 @@ class TestNamingGrammar:
             plot._register_name(name, role, atomic=atomic)
         assert plot._name_roles == {}
 
+    def test_a_class_declaring_no_reserved_names_refuses_masked(self):
+        with pytest.raises(ValueError, match='is reserved'):
+            TestPlot()._register_name('masked', 'target')
+
+    def test_a_subclass_adds_to_the_reserved_names_of_its_parents(self):
+        class ChildPlot(ReservingPlot):
+            RESERVED_NAMES = frozenset({'extra'})
+
+        assert ChildPlot.RESERVED_NAMES == {'masked', 'value', r'slot_\d+', 'extra'}
+
     @pytest.mark.parametrize('build, first, second, match, survivor', [
         pytest.param(ReservingPlot,
                      dict(name='x', role='target'), dict(name='x', role='series'),

@@ -149,7 +149,7 @@ class DataModelingPlot(HistogramPlot):
     """
 
     # These names identify the kind of dataset or panel being drawn.
-    RESERVED_NAMES = HistogramPlot.RESERVED_NAMES | {'DATA', 'MODEL', 'COMPARISON'}
+    RESERVED_NAMES = frozenset({'DATA', 'MODEL', 'COMPARISON'})
 
     # a data/model pair is the class's point: the input is a mapping of at
     # least two named datasets (the minimum is enforced in parse_data)

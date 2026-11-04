@@ -3059,16 +3059,24 @@ class AbstractPlot(AbstractObject):
         """
         combined_styles = combined_styles or self.base_styles
 
+        # matplotlib passes an axis label's text on as 'label', which a
+        # 'label' key in the styles entry would collide with
         if xlabel is not None:
-            xlabel = _wrap_axis_label(xlabel, xlabellinebreak)
-            ax.set_xlabel(xlabel, **combined_styles["xlabel"])
+            xlabel_styles = dict(combined_styles["xlabel"])
+            xlabel_styles.pop("label", None)
+            xlabel_styles["xlabel"] = _wrap_axis_label(xlabel, xlabellinebreak)
+            ax.set_xlabel(**xlabel_styles)
 
         if ylabel is not None:
-            ylabel = _wrap_axis_label(ylabel, ylabellinebreak)
-            ax.set_ylabel(ylabel, **combined_styles["ylabel"])
+            ylabel_styles = dict(combined_styles["ylabel"])
+            ylabel_styles.pop("label", None)
+            ylabel_styles["ylabel"] = _wrap_axis_label(ylabel, ylabellinebreak)
+            ax.set_ylabel(**ylabel_styles)
 
         if title is not None:
-            ax.set_title(title, **combined_styles["title"])
+            title_styles = dict(combined_styles["title"])
+            title_styles["label"] = title
+            ax.set_title(**title_styles)
 
     def draw_axis_components(
         self,
@@ -3190,7 +3198,8 @@ class AbstractPlot(AbstractObject):
             xticklabel_styles = dict(combined_styles.get('xticklabel', {}))
             pad = xticklabel_styles.pop('pad', None)
             position = xticklabel_styles.pop('position', None)
-            ax.set_xticklabels(xticklabels, **xticklabel_styles)
+            xticklabel_styles['labels'] = xticklabels
+            ax.set_xticklabels(**xticklabel_styles)
             if pad is not None:
                 ax.tick_params(axis='x', which='major', pad=pad)
             if position is not None:
@@ -3199,7 +3208,8 @@ class AbstractPlot(AbstractObject):
             yticklabel_styles = dict(combined_styles.get('yticklabel', {}))
             pad = yticklabel_styles.pop('pad', None)
             position = yticklabel_styles.pop('position', None)
-            ax.set_yticklabels(yticklabels, **yticklabel_styles)
+            yticklabel_styles['labels'] = yticklabels
+            ax.set_yticklabels(**yticklabel_styles)
             if pad is not None:
                 ax.tick_params(axis='y', which='major', pad=pad)
             if position is not None:

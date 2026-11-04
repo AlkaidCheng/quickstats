@@ -1997,16 +1997,19 @@ class AbstractPlot(AbstractObject):
         """
         masked_domain = self.styles.join(target, 'masked')
         masked_aliases = tuple(self.styles.join(alias, 'masked') for alias in aliases)
-        # the masked part is styled when some entry names the masked domain;
-        # the artist's bare entry belongs to the visible part
         scopes = self.styles.matching_scopes(masked_domain, aliases=masked_aliases,
                                              domain_suffix=artist)
+        # no masked style specification: at most the artist's bare entry
+        # matches, and that entry styles the visible part
         if all(scope == artist for scope in scopes):
             return None
+        # fills the %(label)s placeholder of the 'masked' label template
         values = {'label': target if label is None else label}
         masked_styles = self.get_target_styles(artist, masked_domain, merge=False,
                                                aliases=masked_aliases, values=values)
-        masked_styles['label'] = self.get_target_label('masked', target, values=values)
+        # a suppressed label stays explicit: a draw layers these entries over
+        # the target's styles, which carry the target's label
+        masked_styles.setdefault('label', None)
         return masked_styles
 
     def get_target_label(

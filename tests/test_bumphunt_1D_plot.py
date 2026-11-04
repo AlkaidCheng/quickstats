@@ -212,6 +212,21 @@ class TestMaskedStyles:
                             label_map={'data.masked': 'Blinded'}).draw()
         assert legend_texts(ax) == ['Data', 'Reference', 'Blinded']
 
+    @pytest.mark.parametrize('label_map, legend', [
+        pytest.param({'data': None}, ['Reference'], id='no-label'),
+        pytest.param({'data': None, 'masked': 'Blinded'}, ['Reference', 'Blinded'], id='plain-template'),
+        pytest.param({'data': None, 'data.masked': 'Blinded'}, ['Reference', 'Blinded'], id='own-entry'),
+    ])
+    def test_data_without_a_label_labels_the_masked_part_by_its_own_entry(
+            self, hists, label_map, legend):
+        """Without a data label the masked part draws with no legend entry,
+        unless a plain-text entry names it."""
+        data, ref = self._blinded(hists)
+        ax = BumpHunt1DPlot(data, ref, styles={'masked.errorbar': {'color': 'red'}},
+                            label_map=label_map).draw()
+        assert len(ax.containers) == 2
+        assert legend_texts(ax) == legend
+
     def test_the_masked_part_naming_no_color_follows_the_data(self, hists):
         data, ref = self._blinded(hists)
         plot = BumpHunt1DPlot(data, ref, color_map={'data': 'b'},

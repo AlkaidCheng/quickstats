@@ -410,6 +410,24 @@ class TestStylesAndStability:
         assert 'Masked fit' in legend_texts
         assert any(line.get_linestyle() == ':' for line in ax.lines)
 
+    @pytest.mark.parametrize('label_map, label', [
+        ({'MODEL.masked': 'Masked model'}, 'Masked model'),
+        ({'MODEL.masked': 'Masked model', 'fit.masked': 'Masked fit'}, 'Masked fit'),
+    ], ids=['kind', 'dataset-over-kind'])
+    def test_a_kind_label_map_entry_labels_the_masked_part(self, label_map, label):
+        content = np.array([5., 8., 13., 8., 5., 3.])
+        edges = np.linspace(0., 6., 7)
+        data = Histogram1D(bin_content=content, bin_edges=edges)
+        model = Histogram1D(bin_content=content + 1., bin_edges=edges)
+        plot = DataModelingPlot({'obs': data, 'fit': model},
+                                analytic_model=True,
+                                label_map=label_map,
+                                styles={'MODEL.masked.errorbar': {
+                                    'linestyle': ':'
+                                }})
+        ax = plot.draw('obs', 'fit', mask_condition=(2.0, 4.0))
+        assert [t.get_text() for t in ax.get_legend().get_texts()] == ['obs', 'fit', label]
+
 
 def _step_colors(ax):
     """The hex colour of each step histogram on `ax`, by its label."""

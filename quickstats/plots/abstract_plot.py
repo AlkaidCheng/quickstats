@@ -361,7 +361,10 @@ class AbstractPlot(AbstractObject):
     DATASETS_REQUIRED: bool = False
     COLOR_MAP: dict[str, Optional[ColorType]] = {}
     COLOR_CYCLE: str = "default"
-    LABEL_MAP: dict[str, Optional[str]] = {}
+    LABEL_MAP: dict[str, Optional[str]] = {
+        # the masked part of a target; %(label)s is the target's label
+        'masked': '%(label)s (masked)',
+    }
     STYLES: dict[str, Any] = {
         "reference_line": {
             "color": "gray",
@@ -1958,6 +1961,64 @@ class AbstractPlot(AbstractObject):
 
         formatter = PartialPercentFormatter(missing_key_handler=resolve_from_map)
         return formatter.format_map(label, values)
+
+    def get_masked_styles(
+        self,
+        artist: str,
+        target: str,
+        aliases: Sequence[str] = (),
+        label: Optional[str] = None,
+    ) -> Optional[dict[str, Any]]:
+        """
+        Resolve the styles of the masked part of a target.
+
+        Parameters
+        ----------
+        artist : str
+            The artist the target draws with, e.g. ``'errorbar'``. The
+            ``masked.<artist>`` entry styles the masked part of every
+            target.
+        target : str
+            The target name. Its own entry
+            (``'<target>.masked.<artist>'``) is merged over the
+            ``masked.<artist>`` entry.
+        aliases : sequence of str, optional
+            Alternative names of the target, in priority order after
+            it, such as the kind a dataset is drawn as.
+        label : str, optional
+            The target's legend label, the ``%(label)s`` value of the
+            ``'masked'`` label template. Without one, a template using
+            it leaves the masked part unlabeled.
+
+        Returns
+        -------
+        Optional[Dict[str, Any]]
+            The entries of the masked domain, labeled by the
+            ``'<target>.masked'`` label, or None when no entry styles
+            the masked part, which is then left out of the draw. The
+            target's own styles are not included: a draw layers the
+            masked entries over them.
+        """
+        masked_domain = self.styles.join(target, 'masked')
+        masked_aliases = tuple(self.styles.join(alias, 'masked') for alias in aliases)
+        scopes = self.styles.matching_scopes(masked_domain, aliases=masked_aliases,
+                                             domain_suffix=artist)
+        # no masked style specification: at most the artist's bare entry
+        # matches, and that entry styles the visible part
+        if all(scope == artist for scope in scopes):
+            return None
+        # fills the %(label)s placeholder of the 'masked' label template
+        masked_styles = self.get_target_styles(artist, masked_domain, merge=False,
+                                               aliases=masked_aliases, values={'label': label})
+        # a target without a label gives the template nothing to fill, so the
+        # masked part stays unlabeled unless a plain entry names it
+        template = self._lookup_label('masked', target, aliases=aliases)
+        if label is None and '%(label)' in (template or ''):
+            masked_styles['label'] = None
+        # a suppressed label stays explicit: a draw layers these entries over
+        # the target's styles, which carry the target's label
+        masked_styles.setdefault('label', None)
+        return masked_styles
 
     def get_target_label(
         self,

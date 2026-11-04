@@ -180,11 +180,6 @@ class PdfDistributionPlot(AbstractPlot):
     RESERVED_NAMES = frozenset({'masked', 'comparison'})
     DATA_FORMAT = DataFormat.MAPPING
 
-    LABEL_MAP = {
-        # the masked part of a dataset; %(label)s is the dataset label
-        'masked': '%(label)s (masked)',
-    }
-
     STYLES = {
         'errorbar': {
             "marker": 'o',
@@ -356,14 +351,9 @@ class PdfDistributionPlot(AbstractPlot):
             styles.setdefault(key, value)
         if not masked:
             return styles, None
-        label = styles.get('label')
-        masked_domain = self.styles.join(name, 'masked')
-        # the masked domain's styles resolve their own label, the 'masked'
-        # template, which takes the dataset label as its placeholder value
-        masked_styles = mp.concat(
-            (styles, self.get_target_styles(artist, masked_domain, merge=False,
-                                            values={'label': label})), copy=True)
-        masked_styles['label'] = self.get_target_label('masked', name, values={'label': label})
+        masked_styles = self.get_masked_styles(artist, name, label=styles.get('label'))
+        if masked_styles is not None:
+            masked_styles = mp.concat((styles, masked_styles), copy=True)
         return styles, masked_styles
 
     def _draw_points(self, ax, points: MaskedSeries, name:Optional[str]=None, *,

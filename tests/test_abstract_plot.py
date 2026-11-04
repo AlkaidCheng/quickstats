@@ -1884,6 +1884,7 @@ class TestLookupScopeMaps:
             'robust.estimate': 'tab:blue',
         }
         assert dict(plot.label_map) == {
+            **AbstractPlot.LABEL_MAP,
             'estimate': 'Estimate',
             'robust.estimate': 'Robust estimate',
         }
@@ -2178,6 +2179,33 @@ STORES = [
 ]
 
 
+class TestMaskedStyles:
+    """The masked part of a target, on a class declaring no masked keys."""
+
+    def test_the_bare_artist_entry_leaves_the_masked_part_out(self):
+        assert AbstractPlot().get_masked_styles('errorbar', 'data') is None
+
+    def test_a_masked_entry_takes_the_default_label(self):
+        plot = AbstractPlot(styles={'masked.errorbar': {'alpha': 0.5}})
+        masked_styles = plot.get_masked_styles('errorbar', 'data', label='Sideband data')
+        assert masked_styles['alpha'] == 0.5
+        assert masked_styles['label'] == 'Sideband data (masked)'
+
+    def test_a_target_without_a_label_leaves_the_template_out(self):
+        plot = AbstractPlot(styles={'masked.errorbar': {'alpha': 0.5}})
+        assert plot.get_masked_styles('errorbar', 'data')['label'] is None
+
+    def test_a_plain_entry_labels_a_target_without_a_label(self):
+        plot = AbstractPlot(styles={'masked.errorbar': {'alpha': 0.5}},
+                            label_map={'masked': 'Blinded region'})
+        assert plot.get_masked_styles('errorbar', 'data')['label'] == 'Blinded region'
+
+    def test_a_suppressed_label_stays_explicit(self):
+        plot = AbstractPlot(styles={'masked.errorbar': {'alpha': 0.5}},
+                            label_map={'masked': None})
+        assert plot.get_masked_styles('errorbar', 'data')['label'] is None
+
+
 class TestScopedStores:
     """styles and config are each one flat scoped store: a live first-level
     view, a nested update channel and a nested constructor form all address
@@ -2254,7 +2282,8 @@ class TestScopedStores:
         incoming = {'observed': 'caller'}
         plot = ClassDictPlot(**{store: incoming})
         lookup = getattr(plot, store)
-        assert dict(lookup) == {'expected': class_value, 'observed': 'caller'}
+        assert dict(lookup) == {**getattr(AbstractPlot, attribute),
+                                'expected': class_value, 'observed': 'caller'}
 
         lookup['expected'] = 'reassigned'
         lookup['observed'] = 'reassigned'

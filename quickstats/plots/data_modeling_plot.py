@@ -100,7 +100,8 @@ class DataModelingPlot(HistogramPlot):
     label_map : dict, optional
         Legend labels by dataset name (default: the name itself). The
         masked section of a masked model takes an entry like
-        ``'fit.masked'``, and its error band ``'fit.error'`` when the
+        ``'fit.masked'``, or ``'MODEL.masked'`` for every model, and
+        its error band ``'fit.error'`` when the
         ``isolate_error_legend`` config gives the band its own legend
         entry. The members of a stacked dataset are legend entries of
         their own, labeled by their names unless a

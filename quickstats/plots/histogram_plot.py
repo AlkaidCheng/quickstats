@@ -248,11 +248,6 @@ class HistogramPlot(MultiDataPlot):
     # labels, styles and config
     RESERVED_NAMES = frozenset({'error', 'masked', 'comparison'})
 
-    LABEL_MAP = {
-        # the masked part of a dataset; %(label)s is the dataset label
-        'masked': '%(label)s (masked)',
-    }
-
     CONFIG = {
         'plot_format': 'hist',
         'error_format': 'shade',
@@ -571,33 +566,17 @@ class HistogramPlot(MultiDataPlot):
             it, such as the kind a dataset is drawn as.
         label : str, optional
             The target's legend label, the ``%(label)s`` value of the
-            ``'masked'`` label template; the target name by default.
+            ``'masked'`` label template.
 
         Returns
         -------
         Optional[Dict[str, Any]]
-            The entries of the masked domain, labeled by the
-            ``'<target>.masked'`` label, or None when the format draws
-            no masked part or no entry styles it, which is then left
-            out of the draw. The target's own point styles are not
-            included: the draw layers the masked entries over them.
+            The result of :meth:`get_masked_styles`, or None when the
+            format draws no masked part.
         """
         if plot_format != PlotFormat.ERRORBAR:
             return None
-        artist = plot_format.artist
-        masked_domain = self.styles.join(target, 'masked')
-        masked_aliases = tuple(self.styles.join(alias, 'masked') for alias in aliases)
-        # the masked part is styled when some entry names the masked domain;
-        # the artist's bare entry belongs to the visible part
-        scopes = self.styles.matching_scopes(masked_domain, aliases=masked_aliases,
-                                             domain_suffix=artist)
-        if all(scope == artist for scope in scopes):
-            return None
-        values = {'label': target if label is None else label}
-        masked_styles = self.get_target_styles(artist, masked_domain, merge=False,
-                                               aliases=masked_aliases, values=values)
-        masked_styles['label'] = self.get_target_label('masked', target, values=values)
-        return masked_styles
+        return self.get_masked_styles(plot_format.artist, target, aliases=aliases, label=label)
 
     def get_comparison_defaults(self) -> dict[str, Any]:
         """The defaults of the comparison panel options left unset: the
@@ -705,8 +684,9 @@ class HistogramPlot(MultiDataPlot):
             Additional style options, by default None
         masked_styles : Optional[Dict[str, Any]], optional
             Style options of the masked part of a masked histogram, drawn
-            as a separate handle over `styles`; without them the masked
-            bins are left out, by default None
+            as a separate handle over `styles`, whose label it does not
+            take; without them the masked bins are left out, by default
+            None
         with_error : bool, optional
             Whether to display error bars, by default True
 
@@ -734,7 +714,8 @@ class HistogramPlot(MultiDataPlot):
                 raise RuntimeError('Histogram is fully masked, nothing to draw')
             if not masked_styles:
                 return series.draw(ax, 'errorbar', styles)
-            return series.draw(ax, 'errorbar', styles, mp.concat((styles, masked_styles), copy=True))
+            masked_part_styles = mp.concat((styles, {'label': None}, masked_styles), copy=True)
+            return series.draw(ax, 'errorbar', styles, masked_part_styles)
         except RuntimeError:
             raise
         except Exception as e:
@@ -861,7 +842,7 @@ class HistogramPlot(MultiDataPlot):
             Style options for error representation, by default None
         masked_styles : Optional[Dict[str, Any]], optional
             Style options for the masked section of a masked histogram,
-            by default None
+            as returned by :meth:`resolve_masked_styles`, by default None
         domain : str, optional
             Domain name for legend labels, by default 'main'
 
@@ -872,9 +853,6 @@ class HistogramPlot(MultiDataPlot):
         """
         styles = styles or {}
         error_styles = error_styles or {}
-        if masked_styles is not None:
-            masked_styles.setdefault('label', self.get_target_label(
-                'masked', domain, values={'label': styles.get('label') or domain}))
         plot_format = PlotFormat.parse(plot_format)
         error_format = ErrorDisplayFormat.parse(error_format)
 
@@ -976,13 +954,6 @@ class HistogramPlot(MultiDataPlot):
                 error_styles.pop('color', None)
             else:
                 error_styles['color'] = error_color
-            if masked_styles is not None:
-                masked_label = self.get_target_label(
-                    'masked', domain, values={'label': styles.get('label') or domain}) or domain
-                masked_styles = mp.concat(
-                    (masked_styles, {'label': masked_label}),
-                    copy=True
-                )
             inherit_color = self.get_target_config('inherit_color', domain)
             custom_draw(histogram, styles, error_styles, inherit_color, masked_styles)
         elif isinstance(histogram, StackedHistogram):

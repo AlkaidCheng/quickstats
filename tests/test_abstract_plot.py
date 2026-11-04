@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 import pandas as pd
 import matplotlib.pyplot as plt
+from matplotlib.axes import Axes
 from matplotlib.colors import is_color_like, to_hex, to_rgba
 from matplotlib.lines import Line2D
 from matplotlib.patches import Rectangle
@@ -395,6 +396,33 @@ class TestAxisLabelLineBreak:
         plot.draw_axis_components(ax, xlabel=label, ylabel=label)
         assert ax.get_xlabel() == label
         assert ax.get_ylabel() == label
+
+
+class TestLabelTextInStyles:
+    """The text given to a draw wins over a text key in the styles entry."""
+
+    @pytest.mark.parametrize('entry, key, text_of', [
+        pytest.param('title', 'label', Axes.get_title, id='title-label'),
+        pytest.param('xlabel', 'xlabel', Axes.get_xlabel, id='xlabel-xlabel'),
+        pytest.param('xlabel', 'label', Axes.get_xlabel, id='xlabel-label'),
+        pytest.param('ylabel', 'ylabel', Axes.get_ylabel, id='ylabel-ylabel'),
+        pytest.param('ylabel', 'label', Axes.get_ylabel, id='ylabel-label'),
+    ])
+    def test_axis_labels_and_title(self, entry, key, text_of):
+        plot = TestPlot(styles={entry: {key: 'from styles'}})
+        ax = plot.draw_frame()
+        plot.draw_axis_labels(ax, **{entry: 'from the draw'})
+        assert text_of(ax) == 'from the draw'
+        assert plot.styles[entry][key] == 'from styles'
+
+    @pytest.mark.parametrize('axis', ['x', 'y'])
+    def test_tick_labels(self, axis):
+        plot = TestPlot(styles={f'{axis}ticklabel': {'labels': ['from styles']}})
+        ax = plot.draw_frame()
+        plot.draw_axis_components(ax, **{f'{axis}ticks': [0.5],
+                                         f'{axis}ticklabels': ['from the draw']})
+        labels = getattr(ax, f'get_{axis}ticklabels')()
+        assert [label.get_text() for label in labels] == ['from the draw']
 
 
 class ResolverPlot(AbstractPlot):

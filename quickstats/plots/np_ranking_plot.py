@@ -723,7 +723,9 @@ class NPRankingPlot(AbstractPlot):
         y_ticks = np.arange(-padding, n + 1) * height
         y_ticks_label = np.concatenate(([''] * padding, data['nuis_label'], [''] * 1))
         ax.set_yticks(y_ticks)
-        ax.set_yticklabels(y_ticks_label, **self.get_target_styles('yticklabel'))
+        yticklabel_styles = self.get_target_styles('yticklabel')
+        yticklabel_styles['labels'] = y_ticks_label
+        ax.set_yticklabels(**yticklabel_styles)
         ax.set_ylim((-padding * height, n * height + height / 2))
 
     def _apply_page_layout(

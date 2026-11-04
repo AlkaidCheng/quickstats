@@ -359,6 +359,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A text key in the title, xlabel, ylabel, xticklabel or yticklabel styles entry no longer raises TypeError, and the text given to the draw applies. (!722)
 - StackedBarChart fits its labels at its final y limits, which removes the strip of empty space below the bars. (!721)
 - UpperLimitBenchmarkPlot keeps rotated tick labels inside the figure and applies the xticklabel styles to the labels of the comparison panel. (!721)
 - Artists added through add_point, add_hline and similar methods enter the automatic axis range of General1DPlot, HistogramPlot and seven other plot classes, so one outside the data stays in view. (!720)

@@ -702,6 +702,11 @@ class TestMaskedStyles:
         assert legend_texts(plot.draw(mask_condition=(3.0, 6.0))) == \
                ['Data', 'Data (masked)', 'B', 'Blinded']
 
+    def test_a_none_masked_label_leaves_out_the_legend_entry(self):
+        plot = self._masked_plot(**{'masked.errorbar': {'linestyle': '--'}},
+                                 label_map={'masked': None})
+        assert legend_texts(plot.draw(mask_condition=(3.0, 6.0))) == ['A', 'B']
+
     @pytest.mark.parametrize('entry', ['masked.hist', 'A.masked.hist', 'masked.errorbar'])
     def test_a_hist_draw_resolves_no_masked_styles(self, entry):
         """A histogram draw leaves its masked bins out, so its plot options

@@ -856,9 +856,9 @@ class HistogramPlot(MultiDataPlot):
         """
         styles = styles or {}
         error_styles = error_styles or {}
-        if masked_styles is not None:
-            masked_styles.setdefault('label', self.get_target_label(
-                'masked', domain, values={'label': styles.get('label') or domain}))
+        if masked_styles is not None and 'label' not in masked_styles:
+            masked_styles = {**masked_styles, 'label': self.get_target_label(
+                'masked', domain, values={'label': styles.get('label') or domain})}
         plot_format = PlotFormat.parse(plot_format)
         error_format = ErrorDisplayFormat.parse(error_format)
 
@@ -960,13 +960,6 @@ class HistogramPlot(MultiDataPlot):
                 error_styles.pop('color', None)
             else:
                 error_styles['color'] = error_color
-            if masked_styles is not None:
-                masked_label = self.get_target_label(
-                    'masked', domain, values={'label': styles.get('label') or domain}) or domain
-                masked_styles = mp.concat(
-                    (masked_styles, {'label': masked_label}),
-                    copy=True
-                )
             inherit_color = self.get_target_config('inherit_color', domain)
             custom_draw(histogram, styles, error_styles, inherit_color, masked_styles)
         elif isinstance(histogram, StackedHistogram):

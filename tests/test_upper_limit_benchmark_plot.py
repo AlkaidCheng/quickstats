@@ -255,6 +255,33 @@ class TestMapGrammar:
         plot.draw(datasets=['nominal', 'run2'])
 
 
+class TestTickLabels:
+
+    NAMES = ['first long benchmark name', 'second long benchmark name',
+             'third long benchmark name']
+    ROTATED = {'xticklabel': {'rotation': 90}}
+
+    @staticmethod
+    def _lowest_label_edge(ax):
+        ax.figure.canvas.draw()
+        return min(label.get_window_extent().y0 for label in ax.get_xticklabels())
+
+    def test_rotated_labels_stay_inside_the_figure(self):
+        ax = UpperLimitBenchmarkPlot(_frame(self.NAMES), styles=self.ROTATED).draw()
+        assert self._lowest_label_edge(ax) >= 0
+
+    def test_the_comparison_panel_carries_the_label_styles(self):
+        plot = UpperLimitBenchmarkPlot(
+            {'nominal': _frame(self.NAMES), 'run2': _frame(self.NAMES, 1.3)},
+            styles=self.ROTATED)
+        _, ax_ratio = plot.draw(
+            datasets=['nominal', 'run2'],
+            comparison_options={'components': [
+                {'reference': 'nominal', 'target': 'run2'}]})
+        assert [label.get_rotation() for label in ax_ratio.get_xticklabels()] == [90.0] * 3
+        assert self._lowest_label_edge(ax_ratio) >= 0
+
+
 class TestComparisonOptionErrors:
     """A malformed comparison_options is refused with a message naming what is
     missing or wrong, not a bare KeyError."""

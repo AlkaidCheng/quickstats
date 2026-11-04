@@ -100,6 +100,15 @@ class TestFigsize:
             StackedBarChart(df, styles={'figure': {'figsize': 'tiny'}}).draw()
 
 
+class TestLabelFit:
+
+    def test_labels_inside_the_figure_leave_its_size(self, df):
+        fitted = StackedBarChart(df).draw().figure.get_size_inches()
+        unfitted = StackedBarChart(
+            df, config={'autofit_labels': False}).draw().figure.get_size_inches()
+        assert tuple(fitted) == tuple(unfitted)
+
+
 class TestValueText:
     """The percentage printed in each bar section takes its precision, place
     and color from the draw arguments, the config and the color map."""

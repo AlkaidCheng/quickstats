@@ -377,19 +377,19 @@ class StackedBarChart(AbstractPlot):
             self.get_target_label(sample, 'sample') or sample
             for sample in samples
         ]
-        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel, title=title,
-                                  xticks=[], xticklabels=[],
-                                  yticks=range(len(samples)),
-                                  yticklabels=sample_labels,
-                                  xlim=(0, 100))
         base_styles = self.get_target_styles('barh')
         if height is not None:
             base_styles['height'] = height
         bar_height = base_styles['height']
         # a bar as tall as (or taller than) the row spacing gets no margin
         padding = max(0.0, 1 - bar_height)
-        ax.set_ylim(0 - bar_height / 2 - padding,
-                    len(samples) - 1 + bar_height / 2 + padding)
+        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel, title=title,
+                                  xticks=[], xticklabels=[],
+                                  yticks=range(len(samples)),
+                                  yticklabels=sample_labels,
+                                  xlim=(0, 100),
+                                  ylim=(0 - bar_height / 2 - padding,
+                                        len(samples) - 1 + bar_height / 2 + padding))
         y = np.arange(len(samples))
         handles = {}
         for i, category in enumerate(categories):

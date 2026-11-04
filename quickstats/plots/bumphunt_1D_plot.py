@@ -301,27 +301,6 @@ class BumpHunt1DPlot(AbstractPlot):
         ax.axvline(bump_edge[1], **styles)
         return handle
 
-    def _resolve_masked_styles(self, artist: str, target: str,
-                               styles: dict[str, Any]) -> Optional[dict[str, Any]]:
-        """Resolve the styles of the masked part of a target drawn as
-        `artist`: the artist's entry under the target's ``masked`` domain
-        layered over the target's own `styles`, labeled by the ``'masked'``
-        label template with the target label filled in; None when no entry
-        names the masked domain, which leaves the masked part out."""
-        masked_domain = self.styles.join(target, 'masked')
-        # the masked part is styled when some entry names the masked domain;
-        # the artist's bare entry belongs to the visible part
-        scopes = self.styles.matching_scopes(masked_domain, domain_suffix=artist)
-        if all(scope == artist for scope in scopes):
-            return None
-        label = styles.get('label')
-        values = {'label': target if label is None else label}
-        masked_styles = mp.concat(
-            (styles, self.get_target_styles(artist, masked_domain, merge=False, values=values)),
-            copy=True)
-        masked_styles['label'] = self.get_target_label('masked', target, values=values)
-        return masked_styles
-
     def draw(self,
              xlabel: Optional[str] = None,
              ylabel: Optional[str] = None,
@@ -415,7 +394,9 @@ class BumpHunt1DPlot(AbstractPlot):
         handles['ref'] = ref_handle
 
         styles = self.get_target_styles('errorbar', 'data')
-        masked_styles = self._resolve_masked_styles('errorbar', 'data', styles)
+        masked_styles = self.get_masked_styles('errorbar', 'data', label=styles.get('label'))
+        if masked_styles is not None:
+            masked_styles = mp.concat((styles, masked_styles), copy=True)
         series = MaskedSeries.from_histogram(data_hist, xerr=self.config['xerr'], yerr=show_error)
         handle = series.draw(ax, 'errorbar', styles, masked_styles)
         # a masked draw returns the (visible, masked) pair, two legend entries

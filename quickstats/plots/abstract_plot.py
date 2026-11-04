@@ -1959,6 +1959,56 @@ class AbstractPlot(AbstractObject):
         formatter = PartialPercentFormatter(missing_key_handler=resolve_from_map)
         return formatter.format_map(label, values)
 
+    def get_masked_styles(
+        self,
+        artist: str,
+        target: str,
+        aliases: Sequence[str] = (),
+        label: Optional[str] = None,
+    ) -> Optional[dict[str, Any]]:
+        """
+        Resolve the styles of the masked part of a target.
+
+        Parameters
+        ----------
+        artist : str
+            The artist the target draws with, e.g. ``'errorbar'``. The
+            ``masked.<artist>`` entry styles the masked part of every
+            target.
+        target : str
+            The target name. Its own entry
+            (``'<target>.masked.<artist>'``) is merged over the
+            ``masked.<artist>`` entry.
+        aliases : sequence of str, optional
+            Alternative names of the target, in priority order after
+            it, such as the kind a dataset is drawn as.
+        label : str, optional
+            The target's legend label, the ``%(label)s`` value of the
+            ``'masked'`` label template; the target name by default.
+
+        Returns
+        -------
+        Optional[Dict[str, Any]]
+            The entries of the masked domain, labeled by the
+            ``'<target>.masked'`` label, or None when no entry styles
+            the masked part, which is then left out of the draw. The
+            target's own styles are not included: a draw layers the
+            masked entries over them.
+        """
+        masked_domain = self.styles.join(target, 'masked')
+        masked_aliases = tuple(self.styles.join(alias, 'masked') for alias in aliases)
+        # the masked part is styled when some entry names the masked domain;
+        # the artist's bare entry belongs to the visible part
+        scopes = self.styles.matching_scopes(masked_domain, aliases=masked_aliases,
+                                             domain_suffix=artist)
+        if all(scope == artist for scope in scopes):
+            return None
+        values = {'label': target if label is None else label}
+        masked_styles = self.get_target_styles(artist, masked_domain, merge=False,
+                                               aliases=masked_aliases, values=values)
+        masked_styles['label'] = self.get_target_label('masked', target, values=values)
+        return masked_styles
+
     def get_target_label(
         self,
         name: str,

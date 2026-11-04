@@ -576,28 +576,12 @@ class HistogramPlot(MultiDataPlot):
         Returns
         -------
         Optional[Dict[str, Any]]
-            The entries of the masked domain, labeled by the
-            ``'<target>.masked'`` label, or None when the format draws
-            no masked part or no entry styles it, which is then left
-            out of the draw. The target's own point styles are not
-            included: the draw layers the masked entries over them.
+            The result of :meth:`get_masked_styles`, or None when the
+            format draws no masked part.
         """
         if plot_format != PlotFormat.ERRORBAR:
             return None
-        artist = plot_format.artist
-        masked_domain = self.styles.join(target, 'masked')
-        masked_aliases = tuple(self.styles.join(alias, 'masked') for alias in aliases)
-        # the masked part is styled when some entry names the masked domain;
-        # the artist's bare entry belongs to the visible part
-        scopes = self.styles.matching_scopes(masked_domain, aliases=masked_aliases,
-                                             domain_suffix=artist)
-        if all(scope == artist for scope in scopes):
-            return None
-        values = {'label': target if label is None else label}
-        masked_styles = self.get_target_styles(artist, masked_domain, merge=False,
-                                               aliases=masked_aliases, values=values)
-        masked_styles['label'] = self.get_target_label('masked', target, values=values)
-        return masked_styles
+        return self.get_masked_styles(plot_format.artist, target, aliases=aliases, label=label)
 
     def get_comparison_defaults(self) -> dict[str, Any]:
         """The defaults of the comparison panel options left unset: the

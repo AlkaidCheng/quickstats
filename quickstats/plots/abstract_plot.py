@@ -3395,6 +3395,8 @@ class AbstractPlot(AbstractObject):
         ylim: Optional[Sequence[float]] = None,
         ypad: Optional[float] = 0.1,
         reference_value: Optional[float] = None,
+        xticks: Optional[Sequence[float]] = None,
+        xticklabels: Optional[Sequence[str]] = None,
     ) -> None:
         """
         Decorate a comparison axis (ratio or difference plot).
@@ -3425,6 +3427,10 @@ class AbstractPlot(AbstractObject):
             takes the named mode's own value, 1 for a ratio and 0 for a
             difference, and for a callable mode draws no line and does not
             centre, as no histogram is at hand here
+        xticks : Optional[Sequence[float]], default None
+            X-axis tick positions
+        xticklabels : Optional[Sequence[str]], default None
+            X-axis tick labels, styled by the ``xticklabel`` styles entry
         """
         if ylim is not None:
             ax_ratio.set_ylim(ylim)
@@ -3448,6 +3454,7 @@ class AbstractPlot(AbstractObject):
             ylabel = default_ylabel
         self.draw_axis_components(
             ax_ratio, xlabel=xlabel, ylabel=ylabel,
+            xticks=xticks, xticklabels=xticklabels,
             combined_styles=self.get_target_styles(target='comparison'),
         )
         ax.set(xlabel=None)

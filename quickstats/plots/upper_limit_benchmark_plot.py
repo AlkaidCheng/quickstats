@@ -1001,8 +1001,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         eps = self.config['sigma_width'] / 2
         xmargin = self.config['xmargin']
         xlim = (0 - eps - xmargin, nbenchmark - 1 + eps + xmargin)
-        self.draw_axis_components(ax, ylabel=ylabel, xlabel=xlabel, title=title,
-                                  ylim=ylim, xlim=xlim)
+        xticks = np.arange(nbenchmark)
 
         # datasets fan out horizontally within each benchmark slot, in
         # drawing order, so a comparison's bands sit beside one another
@@ -1013,6 +1012,25 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                                   shaded_benchmarks=shaded_benchmarks,
                                   benchmarks=benchmarks,
                                   offset=dataset_offset)
+
+        if draw_theory:
+            # theory is one shared prediction, not a dataset's: its parameter
+            # columns are read from the drawn frames (first-seen per
+            # benchmark) and its styling stays on the bare 'theory' domain
+            frames = [kwargs['data'] for kwargs in dataset_kwargs.values()]
+            theory_df = frames[0] if len(frames) == 1 else (
+                pd.concat(frames)
+                .loc[lambda joined: ~joined.index.duplicated(keep='first')]
+            )
+            self.draw_theory_points(ax, df=theory_df,
+                                    shaded_benchmarks=shaded_benchmarks,
+                                    benchmarks=benchmarks)
+
+        self.finalize()
+
+        self.draw_axis_components(ax, ylabel=ylabel, xlabel=xlabel, title=title,
+                                  ylim=ylim, xlim=xlim,
+                                  xticks=xticks, xticklabels=xticklabels)
 
         if comparison_options is not None:
             for component in comparison_options.components:
@@ -1033,7 +1051,8 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                                           compare_keys=component.compare_keys)
             self.decorate_comparison_axis(
                 ax, ax_ratio, mode=comparison_options.mode, ylabel=comparison_options.ylabel,
-                ylim=comparison_options.ylim, ypad=comparison_options.ypad)
+                ylim=comparison_options.ylim, ypad=comparison_options.ypad,
+                xticks=xticks, xticklabels=xticklabels)
 
             shade_comparison_panel = self.config['shade_comparison_panel']
             if shaded_benchmarks and shade_comparison_panel:
@@ -1045,22 +1064,6 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                     index = benchmarks.index(name)
                     ax_ratio.fill_between([index - eps, index + eps], 0, 1,
                                           **fill_styles)
-        if draw_theory:
-            # theory is one shared prediction, not a dataset's: its parameter
-            # columns are read from the drawn frames (first-seen per
-            # benchmark) and its styling stays on the bare 'theory' domain
-            frames = [kwargs['data'] for kwargs in dataset_kwargs.values()]
-            theory_df = frames[0] if len(frames) == 1 else (
-                pd.concat(frames)
-                .loc[lambda joined: ~joined.index.duplicated(keep='first')]
-            )
-            self.draw_theory_points(ax, df=theory_df,
-                                    shaded_benchmarks=shaded_benchmarks,
-                                    benchmarks=benchmarks)
-        ax.set_xticks(np.arange(nbenchmark))
-        ax.set_xticklabels(xticklabels, **self.get_target_styles('xticklabel'))
-
-        self.finalize()
 
         # after draw_frame, which resets the order along with the rest of the
         # per-draw metadata; a caller's legend_order is taken verbatim (its

@@ -321,10 +321,11 @@ class UpperLimit1DPlot(AbstractPlot):
     ) -> list[str]:
         rows = list(self.get_dataset(copy=False).index)
         targets = self._resolve_selection(targets, rows, 'row')
-        # the rows come from the index and are re-derived every draw, so they
-        # are bound rather than declared; a row of '125.09' is a mass point
+        # the rows come from the index and are re-derived every draw, replacing
+        # the last draw's; a row of '125.09' is a mass point
+        self._unregister_names('row')
         for target in targets:
-            self._register_name(target, 'row', atomic=False, transient=True)
+            self._register_name(target, 'row', atomic=False)
         return targets
 
     def draw(

@@ -353,13 +353,15 @@ class StackedBarChart(AbstractPlot):
             selected row cannot be normalized (zero row sum or non-finite
             values).
         """
-        self.reset_metadata()
         samples = self._resolve_names(samples, self.data.index, 'sample')
         categories = self._resolve_names(categories, self.data.columns, 'category')
+        # the names are re-derived every draw, replacing the last draw's
+        self._unregister_names('sample')
+        self._unregister_names('category')
         for sample in samples:
-            self._register_name(sample, 'sample', transient=True)
+            self._register_name(sample, 'sample')
         for category in categories:
-            self._register_name(category, 'category', transient=True)
+            self._register_name(category, 'category')
         data, data_cumsum = self._resolve_composition(samples, categories)
         # the per-category fallback colors, in column order: the first colors
         # of the cycle, resampled only when the cycle has fewer colors than

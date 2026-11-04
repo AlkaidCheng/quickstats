@@ -767,6 +767,8 @@ class General2DPlot(MultiDataPlot):
             )
 
         # Finalize plot
+        self.finalize()
+
         self.draw_axis_components(
             ax,
             xlabel=xlabel,
@@ -781,8 +783,6 @@ class General2DPlot(MultiDataPlot):
             ymin=ymin,
             ymax=ymax
         )
-
-        self.finalize()
 
         if legend_order is not None:
             self.legend_order = legend_order

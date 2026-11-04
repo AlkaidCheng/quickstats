@@ -268,6 +268,15 @@ class TestDrawOptions:
         assert ax.get_xlim() == (0.5, 3.5)
         assert ax.get_ylim() == (0.0, 20.0)
 
+    def test_a_registered_artist_enters_the_automatic_range(self, frame):
+        """An artist outside the data widens the range, an explicit limit
+        stays verbatim."""
+        plot = General1DPlot(frame)
+        plot.add_point(10.0, 100.0)
+        ax = plot.draw('x', 'y', ymax=20.0)
+        assert ax.get_xlim()[1] > 10.0
+        assert ax.get_ylim()[1] == 20.0
+
     def test_ypad_clears_room_above_the_data(self, frame):
         tight = General1DPlot(frame).draw('x', 'y', ypad=0.0).get_ylim()
         padded = General1DPlot(frame).draw('x', 'y', ypad=0.5).get_ylim()

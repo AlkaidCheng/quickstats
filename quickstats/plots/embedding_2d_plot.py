@@ -466,6 +466,10 @@ class Embedding2DPlot(AbstractPlot):
         # legend_order prunes and orders by class name.
         self.update_legend_handles(handles, ax=ax)
 
+        # Artists registered via add_point, add_annotation, etc. render
+        # before the legend so a labeled one takes its legend entry.
+        self.finalize()
+
         # Axis configuration
         self.draw_axis_components(
             ax, xlabel=xlabel, ylabel=ylabel, title=title
@@ -489,10 +493,6 @@ class Embedding2DPlot(AbstractPlot):
             grid_styles = self.get_target_styles("grid")
             grid_styles.setdefault('visible', True)
             ax.grid(**grid_styles)
-
-        # Artists registered via add_point, add_annotation, etc. render
-        # before the legend so a labeled one takes its legend entry.
-        self.finalize()
 
         # Legend. The default order is the order the class handles were
         # registered above (the drawn `classes` order); a caller's

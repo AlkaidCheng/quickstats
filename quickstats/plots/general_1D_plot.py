@@ -505,10 +505,11 @@ class General1DPlot(MultiDataPlot):
                 offset_error=offset_error,
             )
 
+        self.finalize()
+
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel,
                                    title=title)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, ypad=ypad)
-        self.finalize()
 
         if self.config['draw_legend']:
             self.draw_legend(ax, targets=legend_order)

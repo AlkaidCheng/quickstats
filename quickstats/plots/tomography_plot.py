@@ -206,23 +206,22 @@ class TomographyPlot(AbstractPlot):
         styles = self.get_target_styles('line_collection', 'segment')
         line_collection = LineCollection(segments, **styles)
 
-        data_xmin = np.min(xlo_arr)
-        data_xmax = np.max(xhi_arr)
-        data_ymin = np.min(y_arr)
-        data_ymax = np.max(y_arr)
-        ax.set_xlim(data_xmin, data_xmax)
-        ax.set_ylim(data_ymin, data_ymax)
-
-        ax.add_collection(line_collection)
+        # a collection's own data limits are wrong on a log axis
+        ax.add_collection(line_collection, autolim=False)
+        ax.update_datalim(np.reshape(segments, (-1, 2)))
         self.update_legend_handles({'segment': line_collection}, ax=ax)
+
+        # render any framework-registered artists (add_hline, ...) before the legend
+        self.finalize()
+
+        # the range fits the segments and the registered artists exactly
+        ax.margins(0)
 
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel, title=title)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax,
                             ymin=ymin, ymax=ymax,
                             ypadlo=ypadlo, ypadhi=ypadhi)
 
-        # render any framework-registered artists (add_hline, ...) before the legend
-        self.finalize()
         # nothing carries a visible label by default, so no legend appears
         # unless the user maps one (label_map) or adds labeled artists
         if self.config['draw_legend']:

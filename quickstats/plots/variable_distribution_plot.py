@@ -630,7 +630,7 @@ class VariableDistributionPlot(HistogramPlot):
                 # the members are the legend entries, each labeled under the
                 # stack's domain; a label set in a member's own drawing
                 # options takes priority, as in a separate draw
-                member_labels = self.get_stack_member_labels(target, targets_group)
+                member_labels = self.get_member_labels(target, targets_group)
                 styles['label'] = [
                     (plot_options.get(t, {}).get('styles') or {}).get('label') or member_label
                     for t, member_label in zip(targets_group, member_labels)
@@ -640,7 +640,7 @@ class VariableDistributionPlot(HistogramPlot):
             else:
                 label = styles.get('label')
             if len(components) > 1:
-                inherit_colors = self.get_stack_member_config(
+                inherit_colors = self.get_member_config(
                     'inherit_color', target, targets_group)
             else:
                 inherit_colors = [

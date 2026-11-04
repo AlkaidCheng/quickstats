@@ -2109,6 +2109,117 @@ class AbstractPlot(AbstractObject):
             )
         return label
 
+    def get_member_labels(
+        self,
+        target: str,
+        members: Iterable[str],
+        *,
+        aliases: Sequence[str] = (),
+    ) -> list[str]:
+        """
+        Resolve the labels of a target's members.
+
+        Parameters
+        ----------
+        target : str
+            The domain the members' labels are keyed under
+            (``'<target>.<member>'``), which may be dotted.
+        members : iterable of str
+            The member names.
+        aliases : sequence of str, optional
+            Alternative domains for `target`, as in
+            :meth:`get_target_label`.
+
+        Returns
+        -------
+        List[str]
+            One label per member: its ``'<target>.<member>'`` label, or
+            its name when no entry addresses it.
+        """
+        return [
+            self.get_target_label(member, target, aliases=aliases) or member
+            for member in members
+        ]
+
+    def get_member_colors(
+        self,
+        target: str,
+        members: Iterable[str],
+        *,
+        aliases: Sequence[str] = (),
+    ) -> list[ColorType]:
+        """
+        Resolve the colors of a target's members.
+
+        Parameters
+        ----------
+        target : str
+            The domain the members' colors are keyed under
+            (``'<target>.<member>'``), which may be dotted.
+        members : iterable of str
+            The member names.
+        aliases : sequence of str, optional
+            Alternative domains for `target`, as in
+            :meth:`get_target_color`.
+
+        Returns
+        -------
+        List[ColorType]
+            One color per member: its ``'<target>.<member>'`` color, or
+            the next color of the cycle when no entry addresses it.
+        """
+        colors = []
+        for member in members:
+            color = self.get_target_color(member, target, aliases=aliases)
+            colors.append(self.get_next_color() if color is None else color)
+        return colors
+
+    def get_member_config(
+        self,
+        option: str,
+        target: str,
+        members: Iterable[str],
+        *,
+        aliases: Sequence[str] = (),
+    ) -> list[Any]:
+        """
+        Resolve a config option for each of a target's members.
+
+        Parameters
+        ----------
+        option : str
+            The config option.
+        target : str
+            The domain the members' entries are keyed under
+            (``'<target>.<member>'``), which may be dotted.
+        members : iterable of str
+            The member names.
+        aliases : sequence of str, optional
+            Alternative domains for `target`, as in
+            :meth:`get_target_config`.
+
+        Returns
+        -------
+        List[Any]
+            One value per member: from an entry addressing the member
+            (``'<target>.<member>'``, a wildcard form or its bare
+            name), else from the target's own entry, else the plain
+            option.
+        """
+        values = []
+        for member in members:
+            scopes = self.config.matching_scopes(
+                self.config.join(target, member),
+                aliases=[self.config.join(alias, member) for alias in aliases],
+                domain_suffix=option,
+            )
+            scoped = next((scope for scope in scopes if scope != option), None)
+            values.append(
+                self.config[scoped] if scoped is not None
+                else self.get_target_config(option, target, aliases=aliases)
+            )
+        return values
+
     def add_artist(
         self,
         artist: LazyArtist,

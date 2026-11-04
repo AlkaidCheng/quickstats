@@ -1,5 +1,5 @@
 from typing import Optional, Union, Any, TypeVar
-from collections.abc import Sequence, Callable, Iterable
+from collections.abc import Sequence, Callable
 
 import numpy as np
 from numpy.typing import NDArray
@@ -390,9 +390,9 @@ class HistogramPlot(MultiDataPlot):
                 # each colored and labeled under the dataset's domain; an
                 # explicit per-member color list stands
                 if not isinstance(styles.get('color'), list):
-                    styles['color'] = self.get_stack_member_colors(
+                    styles['color'] = self.get_member_colors(
                         name, data.histograms)
-                styles['label'] = self.get_stack_member_labels(name, data.histograms)
+                styles['label'] = self.get_member_labels(name, data.histograms)
             else:
                 styles.setdefault(
                     'color',
@@ -425,99 +425,6 @@ class HistogramPlot(MultiDataPlot):
                 'masked_styles': self.resolve_masked_styles(plot_format, name, label=label),
             }
         return plot_options
-
-    def get_stack_member_labels(
-        self,
-        target: str,
-        members: Iterable[str],
-    ) -> list[str]:
-        """
-        Resolve the legend labels of a stacked target's members.
-
-        Parameters
-        ----------
-        target : str
-            The name of the stacked target, the domain its members'
-            legend entries are keyed under (``'<target>.<member>'``).
-        members : iterable of str
-            The member names, in stacking order.
-
-        Returns
-        -------
-        List[str]
-            One label per member: its ``'<target>.<member>'`` label, or
-            its name when no entry addresses it.
-        """
-        return [
-            self.get_target_label(member, target) or member
-            for member in members
-        ]
-
-    def get_stack_member_colors(
-        self,
-        target: str,
-        members: Iterable[str],
-    ) -> list[ColorType]:
-        """
-        Resolve the colors of a stacked target's members.
-
-        Parameters
-        ----------
-        target : str
-            The name of the stacked target, the domain its members'
-            colors are keyed under (``'<target>.<member>'``).
-        members : iterable of str
-            The member names, in stacking order.
-
-        Returns
-        -------
-        List[ColorType]
-            One color per member: its ``'<target>.<member>'`` color, or
-            the next color of the cycle when no entry addresses it.
-        """
-        colors = []
-        for member in members:
-            color = self.get_target_color(member, target)
-            colors.append(self.get_next_color() if color is None else color)
-        return colors
-
-    def get_stack_member_config(
-        self,
-        option: str,
-        target: str,
-        members: Iterable[str],
-    ) -> list[Any]:
-        """
-        Resolve a config option for each member of a stacked target.
-
-        Parameters
-        ----------
-        option : str
-            The config option.
-        target : str
-            The name of the stacked target, the domain its members'
-            entries are keyed under (``'<target>.<member>'``).
-        members : iterable of str
-            The member names, in stacking order.
-
-        Returns
-        -------
-        List[Any]
-            One value per member: from an entry addressing the member
-            (``'<target>.<member>'``, a wildcard form or its bare
-            name), else from the target's own entry, else the plain
-            option.
-        """
-        values = []
-        for member in members:
-            scopes = self.config.matching_scopes(
-                self.config.join(target, member), domain_suffix=option)
-            scoped = next((scope for scope in scopes if scope != option), None)
-            values.append(
-                self.config[scoped] if scoped is not None
-                else self.get_target_config(option, target)
-            )
-        return values
 
     def get_isolated_error_label(self, target: str) -> str:
         """
@@ -976,7 +883,7 @@ class HistogramPlot(MultiDataPlot):
                 masked_labels = make_list(masked_styles.get('label', None))
             else:
                 masked_labels = [None] * histogram.count
-            inherit_colors = self.get_stack_member_config(
+            inherit_colors = self.get_member_config(
                 'inherit_color', domain, histogram.histograms.keys())
 
             for i, (_, histogram_i) in enumerate(histogram.offset_histograms()):

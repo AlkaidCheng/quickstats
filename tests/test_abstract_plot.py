@@ -2189,6 +2189,41 @@ STORES = [
 ]
 
 
+class TestMemberResolvers:
+    """One value per member of a target, read under the target's domain,
+    a dotted one included, and under its aliases."""
+
+    @pytest.mark.parametrize('target, aliases', [
+        ('stack', ()),
+        ('run2.stack', ()),
+        ('other', ('stack',)),
+    ], ids=['target', 'dotted-target', 'alias'])
+    def test_an_entry_under_the_target_reaches_the_member(self, target, aliases):
+        key = f'{target}.a' if not aliases else 'stack.a'
+        plot = AbstractPlot(
+            label_map={key: 'A'},
+            color_map={key: 'red'},
+            config={'inherit_color': True},
+            config_map={key: {'inherit_color': False}},
+        )
+        options = {'aliases': aliases}
+        assert plot.get_member_labels(target, ['a', 'b'], **options) == ['A', 'b']
+        assert plot.get_member_colors(target, ['a'], **options) == ['red']
+        assert plot.get_member_config(
+            'inherit_color', target, ['a', 'b'], **options) == [False, True]
+
+    def test_a_member_without_a_color_takes_the_next_of_the_cycle(self):
+        plot = AbstractPlot(color_cycle=['red', 'green'], color_map={'b': 'blue'})
+        assert plot.get_member_colors('stack', ['a', 'b', 'c']) == [
+            'red', 'blue', 'green']
+
+    def test_a_member_without_a_config_entry_reads_its_target(self):
+        plot = AbstractPlot(config_map={
+            'stack': {'inherit_color': False}, 'a': {'inherit_color': True}})
+        assert plot.get_member_config('inherit_color', 'stack', ['a', 'b']) == [
+            True, False]
+
+
 class TestMaskedStyles:
     """The masked part of a target, on a class declaring no masked keys."""
 

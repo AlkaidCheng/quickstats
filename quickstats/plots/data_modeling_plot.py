@@ -364,9 +364,9 @@ class DataModelingPlot(HistogramPlot):
                     # entries, each colored and labeled under the dataset's
                     # domain; an explicit per-member color list stands
                     if not isinstance(styles.get('color'), list):
-                        styles['color'] = self.get_stack_member_colors(
+                        styles['color'] = self.get_member_colors(
                             target, data.histograms)
-                    styles['label'] = self.get_stack_member_labels(
+                    styles['label'] = self.get_member_labels(
                         target, data.histograms)
                 else:
                     styles.setdefault(

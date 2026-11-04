@@ -374,59 +374,94 @@ class HistogramPlot(MultiDataPlot):
         if not datasets:
             raise RuntimeError('No datasets to draw')
         self.reset_color_index()
-        plot_options = {}
-        for name in datasets:
-            plot_format = PlotFormat.parse(
-                self.get_target_config('plot_format', name)
+        return {name: self.resolve_dataset_options(name) for name in datasets}
+
+    def resolve_dataset_options(
+        self,
+        name: str,
+        aliases: Sequence[str] = (),
+    ) -> dict[str, Any]:
+        """
+        Resolve the drawing options of one dataset.
+
+        Parameters
+        ----------
+        name : str
+            The dataset name.
+        aliases : sequence of str, optional
+            Alternative domains for `name`, read after it in every
+            lookup.
+
+        Returns
+        -------
+        Dict[str, Any]
+            The options of :meth:`draw_histogram_data` for the dataset.
+        """
+        plot_format = PlotFormat.parse(
+            self.get_target_config('plot_format', name, aliases=aliases)
+        )
+        styles = self.get_target_styles(
+            plot_format.artist, name, merge=False, default_label=name, aliases=aliases
+        )
+        # the dataset's own label, which fills its masked entry's template
+        label = styles.get('label')
+        data = self.get_dataset(name, copy=False)
+        if isinstance(data, StackedHistogram):
+            # the members are the drawn artists and the legend entries,
+            # each colored and labeled under the dataset's domain; an
+            # explicit per-member color list stands
+            if not isinstance(styles.get('color'), list):
+                styles['color'] = self.get_member_colors(
+                    name, data.histograms, aliases=aliases)
+            styles['label'] = self.get_member_labels(
+                name, data.histograms, aliases=aliases)
+        else:
+            styles.setdefault(
+                'color',
+                styles.get('color') or self.get_next_color()
             )
-            styles = self.get_target_styles(
-                plot_format.artist, name, merge=False, default_label=name
-            )
-            # the dataset's own label, which fills its masked entry's template
-            label = styles.get('label')
-            data = self.get_dataset(name, copy=False)
+
+        error_format = ErrorDisplayFormat.parse(
+            self.get_target_config('error_format', name, aliases=aliases)
+        )
+        error_styles = self.get_target_styles(
+            error_format.artist, name, merge=False, aliases=aliases
+        )
+        isolate_error_legend = self.get_target_config(
+            'isolate_error_legend', name, aliases=aliases
+        )
+        if isolate_error_legend:
+            # assigned, not defaulted: the styles resolution injected the
+            # dataset's own label, which the isolated entries replace
             if isinstance(data, StackedHistogram):
-                # the members are the drawn artists and the legend entries,
-                # each colored and labeled under the dataset's domain; an
-                # explicit per-member color list stands
-                if not isinstance(styles.get('color'), list):
-                    styles['color'] = self.get_member_colors(
-                        name, data.histograms)
-                styles['label'] = self.get_member_labels(name, data.histograms)
+                # one entry per member, keyed under the member's domain
+                error_styles['label'] = [
+                    self.get_isolated_error_label(
+                        self.label_map.join(name, member),
+                        aliases=[self.label_map.join(alias, member) for alias in aliases],
+                    )
+                    for member in data.histograms
+                ]
             else:
-                styles.setdefault(
-                    'color',
-                    styles.get('color') or self.get_next_color()
-                )
+                error_styles['label'] = self.get_isolated_error_label(name, aliases=aliases)
+        else:
+            error_styles.setdefault('label', styles.get('label'))
+        return {
+            'plot_format': plot_format,
+            'error_format': error_format,
+            'styles': styles,
+            'error_styles': error_styles,
+            'masked_styles': self.resolve_masked_styles(
+                plot_format, name, aliases=aliases, label=label),
+            'aliases': aliases,
+        }
 
-            error_format = ErrorDisplayFormat.parse(
-                self.get_target_config('error_format', name)
-            )
-            error_styles = self.get_target_styles(error_format.artist, name, merge=False)
-            isolate_error_legend = self.get_target_config('isolate_error_legend', name)
-            if isolate_error_legend:
-                # assigned, not defaulted: the styles resolution injected the
-                # dataset's own label, which the isolated entries replace
-                if isinstance(data, StackedHistogram):
-                    # one entry per member, keyed under the member's domain
-                    error_styles['label'] = [
-                        self.get_isolated_error_label(self.label_map.join(name, member))
-                        for member in data.histograms
-                    ]
-                else:
-                    error_styles['label'] = self.get_isolated_error_label(name)
-            else:
-                error_styles.setdefault('label', styles.get('label'))
-            plot_options[name] = {
-                'plot_format': plot_format,
-                'error_format': error_format,
-                'styles': styles,
-                'error_styles': error_styles,
-                'masked_styles': self.resolve_masked_styles(plot_format, name, label=label),
-            }
-        return plot_options
-
-    def get_isolated_error_label(self, target: str) -> str:
+    def get_isolated_error_label(
+        self,
+        target: str,
+        *,
+        aliases: Sequence[str] = (),
+    ) -> str:
         """
         Resolve the legend label of a target's separate error entry.
 
@@ -435,6 +470,9 @@ class HistogramPlot(MultiDataPlot):
         target : str
             The target name, or the ``'<dataset>.<member>'`` domain of a
             stacked dataset's member.
+        aliases : sequence of str, optional
+            Alternative domains for `target`, as in
+            :meth:`get_target_label`.
 
         Returns
         -------
@@ -443,7 +481,7 @@ class HistogramPlot(MultiDataPlot):
             entry addresses it.
         """
         return (
-            self.get_target_label('error', target)
+            self.get_target_label('error', target, aliases=aliases)
             or self.label_map.join(target, 'error')
         )
 
@@ -728,7 +766,8 @@ class HistogramPlot(MultiDataPlot):
         styles: Optional[dict[str, Any]] = None,
         error_styles: Optional[dict[str, Any]] = None,
         masked_styles: Optional[dict[str, Any]] = None,
-        domain: str = 'main'
+        domain: str = 'main',
+        aliases: Sequence[str] = (),
     ) -> None:
         """
         Draw histogram data with specified plot and error formats.
@@ -752,6 +791,9 @@ class HistogramPlot(MultiDataPlot):
             as returned by :meth:`resolve_masked_styles`, by default None
         domain : str, optional
             Domain name for legend labels, by default 'main'
+        aliases : sequence of str, optional
+            Alternative domains for `domain`, read after it in the
+            label and config lookups
 
         Raises
         ------
@@ -843,11 +885,11 @@ class HistogramPlot(MultiDataPlot):
             # combined band: it takes its own entry, else its isolated
             # entry reads its key and its shared entry the dataset's label
             if isinstance(error_label, list):
-                if self.get_target_config('isolate_error_legend', domain):
-                    error_label = self.get_isolated_error_label(domain)
+                if self.get_target_config('isolate_error_legend', domain, aliases=aliases):
+                    error_label = self.get_isolated_error_label(domain, aliases=aliases)
                 else:
                     error_label = (
-                        self.get_target_label('error', domain)
+                        self.get_target_label('error', domain, aliases=aliases)
                         or self.get_target_label(domain)
                         or domain
                     )
@@ -861,7 +903,7 @@ class HistogramPlot(MultiDataPlot):
                 error_styles.pop('color', None)
             else:
                 error_styles['color'] = error_color
-            inherit_color = self.get_target_config('inherit_color', domain)
+            inherit_color = self.get_target_config('inherit_color', domain, aliases=aliases)
             custom_draw(histogram, styles, error_styles, inherit_color, masked_styles)
         elif isinstance(histogram, StackedHistogram):
             def make_list(option: Any) -> list[Any]:
@@ -884,7 +926,7 @@ class HistogramPlot(MultiDataPlot):
             else:
                 masked_labels = [None] * histogram.count
             inherit_colors = self.get_member_config(
-                'inherit_color', domain, histogram.histograms.keys())
+                'inherit_color', domain, histogram.histograms.keys(), aliases=aliases)
 
             for i, (_, histogram_i) in enumerate(histogram.offset_histograms()):
                 styles_i = mp.concat(

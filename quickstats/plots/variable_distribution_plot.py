@@ -540,9 +540,7 @@ class VariableDistributionPlot(HistogramPlot):
             # the cross-target consistency check for stacked targets
             error_styles = mp.concat(({}, options.get('error_styles', {})), copy=True)
             if self.get_target_config('isolate_error_legend', target):
-                error_target = self.label_map.join(target, 'error')
-                error_styles.setdefault(
-                    'label', self.get_target_label('error', target) or error_target)
+                error_styles.setdefault('label', self.get_isolated_error_label(target))
             else:
                 # the error decoration shares the target's legend entry, whose
                 # text is read from whichever of the two is drawn first, so it
@@ -673,10 +671,7 @@ class VariableDistributionPlot(HistogramPlot):
                 # one band covers the whole stack, so it belongs to the stack
                 # rather than to any target within it and is named by the stack
                 # (config['stacked_object_id'])
-                error_styles['label'] = (
-                    self.get_target_label('error', target)
-                    or self.label_map.join(target, 'error')
-                )
+                error_styles['label'] = self.get_isolated_error_label(target)
             elif len(components) > 1 and not self.get_target_config('isolate_error_legend', target):
                 # each member's error decoration shares that member's legend
                 # entry, labeled under the stack above

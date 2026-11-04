@@ -180,11 +180,6 @@ class PdfDistributionPlot(AbstractPlot):
     RESERVED_NAMES = frozenset({'masked', 'comparison'})
     DATA_FORMAT = DataFormat.MAPPING
 
-    LABEL_MAP = {
-        # the masked part of a dataset; %(label)s is the dataset label
-        'masked': '%(label)s (masked)',
-    }
-
     STYLES = {
         'errorbar': {
             "marker": 'o',

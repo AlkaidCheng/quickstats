@@ -180,8 +180,6 @@ class BumpHunt1DPlot(AbstractPlot):
     LABEL_MAP = {
         'bump': 'Bump',
         'data': 'Data',
-        # the masked part of the data histogram; %(label)s is the data label
-        'masked': '%(label)s (masked)',
         'ref': 'Reference',
         'significance': 'Significance',
         'significance.data': 'Significance',

@@ -85,9 +85,9 @@ untouched.
 
 ## The masked template
 
-The histogram plots and `PdfDistributionPlot` label the masked part of a
-dataset (see [the masked part](styles-resolution.md#the-masked-part)) through
-one class default,
+The plots that draw a masked part label it (see
+[the masked part](styles-resolution.md#the-masked-part)) through one default
+shared by every plot class,
 
     'masked': '%(label)s (masked)'
 
@@ -96,7 +96,9 @@ whose `%(label)s` the draw fills with the dataset's own resolved label — its
 legend entry. The template is resolved as the `masked` key of the dataset's
 target (`get_target_label('masked', name)`), so a `'<name>.masked'` entry in
 `label_map` replaces it for that dataset alone, while a `'masked'` entry
-rewrites it for every dataset:
+rewrites it for every dataset. A dataset named `masked` in a class that
+does not reserve the name needs a `label_map` entry of its own, or it takes
+this default:
 
 ```python
 import numpy as np

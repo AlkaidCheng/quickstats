@@ -248,11 +248,6 @@ class HistogramPlot(MultiDataPlot):
     # labels, styles and config
     RESERVED_NAMES = frozenset({'error', 'masked', 'comparison'})
 
-    LABEL_MAP = {
-        # the masked part of a dataset; %(label)s is the dataset label
-        'masked': '%(label)s (masked)',
-    }
-
     CONFIG = {
         'plot_format': 'hist',
         'error_format': 'shade',

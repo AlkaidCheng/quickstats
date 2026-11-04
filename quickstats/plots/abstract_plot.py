@@ -361,7 +361,10 @@ class AbstractPlot(AbstractObject):
     DATASETS_REQUIRED: bool = False
     COLOR_MAP: dict[str, Optional[ColorType]] = {}
     COLOR_CYCLE: str = "default"
-    LABEL_MAP: dict[str, Optional[str]] = {}
+    LABEL_MAP: dict[str, Optional[str]] = {
+        # the masked part of a target; %(label)s is the target's label
+        'masked': '%(label)s (masked)',
+    }
     STYLES: dict[str, Any] = {
         "reference_line": {
             "color": "gray",

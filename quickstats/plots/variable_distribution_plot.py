@@ -759,42 +759,6 @@ class VariableDistributionPlot(HistogramPlot):
                 relevant_samples.extend(component['samples'])
         return remove_duplicates(relevant_samples)
 
-    def resolve_legend_order(
-        self,
-        plot_options: dict[str, dict[str, Any]]
-    ) -> list[str]:
-        """
-        Resolve the order of legend entries.
-
-        Parameters
-        ----------
-        plot_options : Dict[str, Dict[str, Any]]
-            Plot options dictionary
-
-        Returns
-        -------
-        List[str]
-            List of legend keys in the desired order
-        """
-        legend_order = []
-        combine_stacked_error = self.config['combine_stacked_error']
-        isolate_error_legend = self.config['isolate_error_legend']
-
-        for target, options in plot_options.items():
-            if len(options['components']) == 1:
-                legend_order.append(target)
-                if isolate_error_legend:
-                    legend_order.append(f'{target}.error')
-            else:
-                for subtarget in options['components'].keys():
-                    legend_order.append(f'{target}.{subtarget}')
-                    if isolate_error_legend:
-                        legend_order.append(f'{target}.{subtarget}.error')
-                if combine_stacked_error:
-                    legend_order.append(f'{target}.error')
-
-        return legend_order
-
     def get_sample_data(
         self,
         samples: list[str],

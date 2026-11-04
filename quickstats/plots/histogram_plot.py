@@ -684,8 +684,9 @@ class HistogramPlot(MultiDataPlot):
             Additional style options, by default None
         masked_styles : Optional[Dict[str, Any]], optional
             Style options of the masked part of a masked histogram, drawn
-            as a separate handle over `styles`; without them the masked
-            bins are left out, by default None
+            as a separate handle over `styles`, whose label it does not
+            take; without them the masked bins are left out, by default
+            None
         with_error : bool, optional
             Whether to display error bars, by default True
 
@@ -713,7 +714,8 @@ class HistogramPlot(MultiDataPlot):
                 raise RuntimeError('Histogram is fully masked, nothing to draw')
             if not masked_styles:
                 return series.draw(ax, 'errorbar', styles)
-            return series.draw(ax, 'errorbar', styles, mp.concat((styles, masked_styles), copy=True))
+            masked_part_styles = mp.concat((styles, {'label': None}, masked_styles), copy=True)
+            return series.draw(ax, 'errorbar', styles, masked_part_styles)
         except RuntimeError:
             raise
         except Exception as e:

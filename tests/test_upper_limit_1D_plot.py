@@ -220,10 +220,19 @@ class TestRowAndColumnRoles:
 
     # Lifetimes.
 
-    def test_a_column_is_persistent_and_a_row_is_transient(self):
+    def test_a_column_is_persistent(self):
         plot = UpperLimit1DPlot(self._limits(['chanA']))
         plot.draw()
         assert plot._name_roles['expected'] == ('column', False)
+
+    def test_a_draw_binds_its_rows_until_the_next_draw(self):
+        plot = UpperLimit1DPlot(self._limits(['chanA', 'chanB']))
+        plot.draw(targets=['chanA'])
+        with pytest.raises(ValueError, match='one role'):
+            plot.add_text('text', 0.5, 0.5, name='chanA')
+        plot.draw(targets=['chanB'])
+        plot.add_text('text', 0.5, 0.5, name='chanA')
+        assert 'chanA' in plot.artists
 
     def test_a_redraw_rebinds_the_rows(self):
         plot = UpperLimit1DPlot(self._limits(['chanA']))

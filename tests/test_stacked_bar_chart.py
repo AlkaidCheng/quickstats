@@ -226,6 +226,15 @@ class TestNameValidation:
         with pytest.raises(ValueError, match=match):
             StackedBarChart(rename(df)).draw()
 
+    def test_a_draw_binds_its_names_until_the_next_draw(self, df):
+        plot = StackedBarChart(df)
+        plot.draw(samples=['ggF'])
+        with pytest.raises(ValueError, match='one role'):
+            plot.add_text('text', 0.5, 0.5, name='ggF')
+        plot.draw(samples=['VBF'])
+        plot.add_text('text', 0.5, 0.5, name='ggF')
+        assert 'ggF' in plot.artists
+
     @pytest.mark.parametrize('build, match', [
         pytest.param(lambda df: df.assign(catA=[30.0, 0.0, 25.0],
                                           catB=[50.0, 0.0, 25.0],

@@ -1691,8 +1691,9 @@ class AbstractPlot(AbstractObject):
         only ever looked up whole, such as a row labelling an axis.
 
         `transient` says a draw binds the name from the data;
-        :meth:`reset_metadata` drops it at the top of the next draw. A
-        persistent name lives until the thing it names is removed through
+        :meth:`reset_metadata` drops it when the next frame is drawn, so a
+        draw registers it after :meth:`draw_frame`. A persistent name lives
+        until the thing it names is removed through
         :meth:`_unregister_names`.
         """
         if not isinstance(name, str) or not name:

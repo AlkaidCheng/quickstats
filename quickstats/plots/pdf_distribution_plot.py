@@ -647,7 +647,6 @@ class PdfDistributionPlot(AbstractPlot):
                 default_order.append(masked_name)
         if legend_order is None:
             self.legend_order = default_order
-        # render any framework-registered artists (add_hline, ...) on every panel
         self.finalize()
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel, title=title)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, ypad=ypad)

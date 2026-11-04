@@ -211,7 +211,6 @@ class TomographyPlot(AbstractPlot):
         ax.update_datalim(np.reshape(segments, (-1, 2)))
         self.update_legend_handles({'segment': line_collection}, ax=ax)
 
-        # render any framework-registered artists (add_hline, ...) before the legend
         self.finalize()
 
         # the range fits the segments and the registered artists exactly

@@ -422,7 +422,6 @@ class StackedBarChart(AbstractPlot):
         if self.get_target_styles('legend').get('ncol') == 'auto':
             legend_kwargs['ncol'] = len(categories)
 
-        # render any framework-registered artists (add_hline, ...) before the legend
         self.finalize()
         if self.config['draw_legend']:
             self.draw_legend(ax, **legend_kwargs)

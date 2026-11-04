@@ -426,7 +426,6 @@ class BidirectionalBarChart(AbstractPlot):
                 'xticklabel': {'rotation': xticklabel_rotation}},
         )
 
-        # render any framework-registered artists (add_hline, ...) before the legends
         self.finalize()
 
         # the canonical legend entries: the variation proxies and, for a

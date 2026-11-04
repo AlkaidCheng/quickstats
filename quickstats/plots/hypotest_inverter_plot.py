@@ -311,8 +311,6 @@ class HypoTestInverterPlot(AbstractPlot):
             line_styles = self.get_target_styles('cl_line')
             ax.axhline(self.config['cl_threshold'], **line_styles)
 
-        # render any framework-registered artists (add_hline, ...) before the
-        # legend, so their handles reach it
         self.finalize()
         # the default order is the class LEGEND_ORDER (further artists trail);
         # a caller's legend_order overrides it

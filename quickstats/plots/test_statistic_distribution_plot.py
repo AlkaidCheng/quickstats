@@ -874,7 +874,6 @@ class TestStatisticDistributionPlot(AbstractPlot):
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel,
                                   xlim=(0, xmax), ylim=(ymin, ymax), title=title)
 
-        # render any framework-registered artists (add_hline, ...) before the legend
         self.finalize()
         self._draw_record_legends(ax, blocks)
 

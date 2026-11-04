@@ -296,7 +296,6 @@ class TwoAxis1DPlot(General1DPlot):
                     offset_error=offset_error,
                 )
 
-        # render any framework-registered artists (add_hline, ...) on both axes
         self.finalize()
 
         # Per-axis component styling: the primary axis keeps its ticks/labels

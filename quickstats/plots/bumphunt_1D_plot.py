@@ -443,7 +443,6 @@ class BumpHunt1DPlot(AbstractPlot):
                                        domain='significance',
                                        ax=ax_significance)
 
-        # render any framework-registered artists (add_hline, ...) on every panel
         self.finalize()
 
         if ax_significance is not None:

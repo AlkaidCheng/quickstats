@@ -912,8 +912,6 @@ class UpperLimit2DPlot(AbstractPlot):
             self.add_curve(theo_x, theo_y, theo_yerrlo, theo_yerrhi,
                            offset_error=self._theory_offset_error)
 
-        # the curve, highlight and any other registered artists are drawn
-        # and legend-registered centrally
         self.finalize()
 
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel, title=title,

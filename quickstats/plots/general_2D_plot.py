@@ -766,7 +766,6 @@ class General2DPlot(MultiDataPlot):
                 domain=name,
             )
 
-        # Finalize plot
         self.finalize()
 
         self.draw_axis_components(

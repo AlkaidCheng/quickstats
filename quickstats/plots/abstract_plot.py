@@ -423,8 +423,7 @@ class AbstractPlot(AbstractObject):
     LEGEND_ORDER: tuple[str, ...] = ()
     # the characters the dotted-domain grammar owns, mapped to what each one
     # means, and private because they belong to the grammar rather than to a
-    # class: a naming atom (see _register_name) may not carry any of them, and
-    # a subclass replacing RESERVED_NAMES cannot drop them
+    # class: a naming atom (see _register_name) may not carry any of them
     _RESERVED_CHARS: dict[str, str] = {
         SCOPE_SEPARATOR: (
             "the scope separator. Use a separator-free name and put the "
@@ -435,12 +434,18 @@ class AbstractPlot(AbstractObject):
               "would address scopes of unrelated targets (e.g. the "
               "styles key 'primary.*.fill_between')."),
     }
-    # role words a subclass reserves for itself in the dotted-domain grammar;
-    # a naming atom (see _register_name) may not use them. Each entry is
-    # matched as a regular expression against the whole name, so a plain
-    # word reserves itself and a class whose own keys are generated from a
-    # template reserves their shape (r'dataset_\d+' for a positional domain)
-    RESERVED_NAMES: frozenset[str] = frozenset()
+    # role words of the dotted-domain grammar; a naming atom (see
+    # _register_name) may not use them. Each entry is matched as a regular
+    # expression against the whole name, so a plain word reserves itself and
+    # a class whose own keys are generated from a template reserves their
+    # shape (r'dataset_\d+' for a positional domain). A subclass adds to the
+    # words of its parents. 'masked' is the suffix of a target's masked part
+    RESERVED_NAMES: frozenset[str] = frozenset({'masked'})
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        cls.RESERVED_NAMES = frozenset().union(
+            *(getattr(base, 'RESERVED_NAMES', ()) for base in cls.__mro__))
 
     def __init__(
         self,

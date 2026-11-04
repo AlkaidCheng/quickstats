@@ -18,8 +18,9 @@ Three name categories, declared by the input, are the whole vocabulary:
 
 Plus five reserved role words: `value_text`, `target_label`, `group_label`
 and `row_band` for the non-data objects, and `uncertainty_text` for the value
-text's uncertainty-half label entry. (`'value'` itself is only the spec
-binding keyword — a column, series or row named `value` is fine.)
+text's uncertainty-half label entry. Every plot class also reserves `masked`.
+(`'value'` itself is only the spec binding keyword — a column, series or row
+named `value` is fine.)
 
 Validation makes the atoms usable as key components: each must be a
 non-empty, non-reserved string carrying neither `.` nor `*`, and the three

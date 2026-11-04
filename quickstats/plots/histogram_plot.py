@@ -246,7 +246,7 @@ class HistogramPlot(MultiDataPlot):
     # the legend suffixes of a dataset's error and masked entries and the
     # scope of the comparison panel; a dataset so named would take their
     # labels, styles and config
-    RESERVED_NAMES = frozenset({'error', 'masked', 'comparison'})
+    RESERVED_NAMES = frozenset({'error', 'comparison'})
 
     CONFIG = {
         'plot_format': 'hist',

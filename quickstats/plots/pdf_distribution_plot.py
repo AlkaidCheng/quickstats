@@ -177,7 +177,7 @@ class PdfDistributionPlot(AbstractPlot):
     # the legend suffix of a dataset's masked entry and the scope of the
     # comparison panel; a dataset so named would take their labels,
     # styles and config
-    RESERVED_NAMES = frozenset({'masked', 'comparison'})
+    RESERVED_NAMES = frozenset({'comparison'})
     DATA_FORMAT = DataFormat.MAPPING
 
     STYLES = {

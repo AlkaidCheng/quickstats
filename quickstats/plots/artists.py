@@ -695,7 +695,7 @@ class AnalysisLabel(SingleArtist):
         ax,
         x: float,
         y: float,
-        text_options: StylesType
+        styles: StylesType
     ) -> None:
         """Draw the energy / luminosity line and the extra text lines."""
         texts = []
@@ -714,7 +714,7 @@ class AnalysisLabel(SingleArtist):
                 x,
                 y - self.dy,
                 text,
-                **text_options
+                **styles
             )
             y -= self.dy
 
@@ -726,11 +726,11 @@ class AnalysisLabel(SingleArtist):
         label: Optional[str] = None,
         color: Optional[str] = None
     ):
-        text_options = self.resolve_styles(style_map, keys='text', domain=domain)
+        styles = self.resolve_styles(style_map, keys='text', domain=domain)
         with change_axis(ax):
             x, y = self.loc
             y = self._draw_main_texts(ax, x, y)
-            self._draw_additional_texts(ax, x, y, text_options)
+            self._draw_additional_texts(ax, x, y, styles)
         # a text artist has no matplotlib legend representation: no handle is
         # returned and the artist registers no legend entry
         return None

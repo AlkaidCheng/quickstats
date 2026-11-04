@@ -64,7 +64,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A PartialPercentFormatter string utility formatting printf-style %(name)s templates with partial values. (!565)
 - A normalize option on ScoreDistributionPlot.draw, with the default y-axis label following the normalization state. (!558)
 - Panel-scoped styling in the panel plot classes: a '<panel>.<dataset>' entry in color_map, label_map, styles or config_map overrides the bare entry for that panel alone. (!557)
-- An add_analysis_label method on AbstractPlot drawing the analysis label as a registered artist, with options presets and per-domain text styling. (!553)
+- set_analysis_label and unset_analysis_label methods on AbstractPlot that set, update and remove the plot's one analysis label, drawn as a registered artist with options presets and per-domain text styling. (!553, !718)
 - A Sphinx documentation site skeleton building the plotting design notes and a generated quickstats.plots API reference, installable via the docs optional-dependency extra. (!541)
 - Custom axis domain names on the multirow frame: draw_frame(frametype='multirow', domains=...) keys each axis's styles and color cycle by name. (!519)
 - An offset_error option on ErrorBand, add_errorband and UpperLimit2DPlot's curve inputs, reading band values as offsets from the curve. (!508)
@@ -204,6 +204,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The plotting docstrings cross-reference the design notes as documentation links and render cleanly in the Sphinx build. (!554)
 - UpperLimit2DPlot, UpperLimit3DPlot and TestStatisticDistributionPlot no longer draw an analysis label by default. (!553)
 - draw_analysis_label takes collab in place of colab and no longer assumes a default collaboration or status. (!553)
+- draw_analysis_label takes styles in place of text_options. (!718)
 - The plotting docstrings are trimmed to user-facing reference prose, with missing docstrings added on the major public draw surfaces. (!552)
 - PdfDistributionPlot's blind-segment and comparison reference lines are styled through the styles surface, its draw gains a legend_order option, and the blind_linestyle and ratio_line_styles config entries are removed. (!551)
 - Axis limits and legend borders route through the shared framework mechanisms in the limit and distribution plots. (!547)
@@ -320,7 +321,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The sec_data option of TestStatisticDistributionPlot. (!571)
 - DataModelingPlot's un-named single-histogram input and the [None] target spelling. (!568)
 - NPRankingPlot's extract_pull_results and get_processed_data methods and draw's data and rank_start parameters. (!566)
-- The analysis_label_options constructor option of the plot classes and the analysis-label parameter of the frame builders; the label is added through add_analysis_label. (!553)
+- The analysis_label_options constructor option of the plot classes and the analysis-label parameter of the frame builders; the label is set through set_analysis_label. (!553)
 - General2DPlot's config_map constructor option, which nothing in its chain consumed. (!551)
 - UpperLimit2DPlot's add_data method, the additional_data constructor option, and the built-in primary/secondary dataset vocabulary with its hatch and colour defaults. (!546)
 - The unused per-dataset config parameter of UpperLimit2DPlot.add_data and draw_single_data. (!542)
@@ -332,7 +333,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The CollectiveDataPlot class, superseded by MultiDataPlot. (!521)
 - BumpHunt1DPlot's color_cycle constructor option and its line_collection and line styles entries, superseded by the color map and the dedicated line domains. (!511)
 - The make_multiline_text and insert_breaks_preserving_words utilities, unified into wrap_text. (!505)
-- NPRankingPlot's module-level style surface and per-call analysis-label arguments, superseded by the framework template and analysis_label_options. (!501)
+- NPRankingPlot's module-level style surface and per-call analysis-label arguments, superseded by the framework template and set_analysis_label. (!501)
 - NPRankingPlot's version option and the version-1 pull-result format, including the run_pulls plot_pulls --version flag. (!501)
 - The format-specific parse_config_json and parse_config_yaml methods of the XML workspace combiner and modifier, superseded by parse_config_file. (!498)
 - The json_load and load_json_or_yaml_file helpers in quickstats.utils.common_utils; use json.load or load_data_file. (!497)
@@ -358,6 +359,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- NPRankingPlot no longer repeats the rank line of its analysis label on the page drawn after a failed draw. (!718)
 - NPRankingPlot honors the xlabellinebreak and draw_grid config options and formats both of its axes by the xtick styles entry and its pull_axis and impact_axis scopes, which its direct label calls ignored. (!716)
 - TestStatisticDistributionPlot wraps its axis labels under the xlabellinebreak and ylabellinebreak config options instead of ignoring them. (!716)
 - The workspace builders no longer fail on macOS when raising the stack size limit, and log the stack size they obtained and why. (!714)

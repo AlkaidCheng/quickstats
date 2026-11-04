@@ -2334,7 +2334,7 @@ class ExtendedModel(AbstractObject):
                     histogram.mask(hide_i)
             plotter = DataModelingPlot(histograms, **init_options_i)
             if analysis_label_options is not None:
-                plotter.add_analysis_label(analysis_label_options)
+                plotter.set_analysis_label(analysis_label_options)
 
             if merge:
                 obs_name = 'Observable'

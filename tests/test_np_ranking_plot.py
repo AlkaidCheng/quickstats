@@ -133,16 +133,37 @@ class TestNPRankingRender:
         the page the draw selected."""
         plotter = NPRankingPlot(_data())
         if label:
-            plotter.add_analysis_label(collab='ATLAS', status='int')
+            plotter.set_analysis_label(collab='ATLAS', status='int')
         ax_pull, _ = plotter.draw(*page)
         assert {t.get_text() for t in ax_pull.texts} == texts
 
     def test_ranking_label_off_drops_the_rank_range(self):
         """ranking_label=False keeps the analysis label but drops its rank line."""
         plotter = NPRankingPlot(_data(), config={'ranking_label': False})
-        plotter.add_analysis_label(collab='ATLAS', status='int')
+        plotter.set_analysis_label(collab='ATLAS', status='int')
         ax_pull, _ = plotter.draw()
         assert {t.get_text() for t in ax_pull.texts} == {'ATLAS', '  Internal'}
+
+    def test_each_page_adapts_the_set_label(self):
+        """A page's rank line is added to a copy, so the next page names
+        only its own range."""
+        plotter = NPRankingPlot(_data())
+        plotter.set_analysis_label(collab='ATLAS', status='int')
+        plotter.draw(1, 2)
+        ax_pull, _ = plotter.draw(3, 3)
+        assert {t.get_text() for t in ax_pull.texts} == \
+               {'ATLAS', '  Internal', 'Rank 3 to 3'}
+
+    def test_a_failed_draw_keeps_the_set_label(self, monkeypatch):
+        def fail(ax):
+            raise RuntimeError('draw failed')
+
+        plotter = NPRankingPlot(_data())
+        plotter.set_analysis_label(collab='ATLAS', extra_text='ggF')
+        monkeypatch.setattr(plotter, 'draw_artists', fail)
+        with pytest.raises(RuntimeError, match='draw failed'):
+            plotter.draw()
+        assert plotter.artists['analysis_label'].extra_text == 'ggF'
 
     @pytest.mark.parametrize('config, bars, visible, entries', [
         pytest.param({}, 12, True,
@@ -394,9 +415,9 @@ class TestNPRankingFrameworkResolution:
         assert isinstance(axes[styled].xaxis.get_major_formatter(), NumericFormatter)
         assert not isinstance(axes[other].xaxis.get_major_formatter(), NumericFormatter)
 
-    def test_add_analysis_label_accepts_a_preset_name(self):
+    def test_set_analysis_label_accepts_a_preset_name(self):
         plotter = NPRankingPlot(_data())
-        plotter.add_analysis_label('atlas_run2')
+        plotter.set_analysis_label('atlas_run2')
         assert plotter.has_artist('analysis_label')
         ax_pull, _ = plotter.draw()
         assert any('13 TeV' in t.get_text() for t in ax_pull.texts)

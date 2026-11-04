@@ -55,8 +55,8 @@ class NPRankingPlot(AbstractPlot):
     ``'impact_axis'`` for the top (impact) axis, falling back to the base
     entries.
 
-    An analysis label added through
-    :meth:`~AbstractPlot.add_analysis_label` is adapted to each page: the
+    An analysis label set through
+    :meth:`~AbstractPlot.set_analysis_label` is adapted to each page: the
     rank range is appended to its extra text while the ``ranking_label``
     config option is on, and with ``transform_y='data'`` its ``loc[1]`` is
     in row heights.
@@ -949,26 +949,6 @@ class NPRankingPlot(AbstractPlot):
         if sigma_bands:
             shade, show_prefit, show_postfit = False, False, False
 
-        # a registered analysis label is drawn from a per-page adapted copy
-        # (the rank range, the row-height loc scaling); the pristine artist
-        # is restored after the draw so a later page adapts the original
-        pristine_label = self._artists.get('analysis_label')
-        if pristine_label is not None:
-            adapted_label = self._adapt_analysis_label(
-                pristine_label,
-                n_rows=len(data),
-                height=height,
-                padding=padding,
-                rank_start=rank_start,
-                rank_end=rank_end,
-                ranking_label=ranking_label,
-            )
-            self.add_artist(
-                adapted_label,
-                name='analysis_label',
-                axis_index=self.artist_axis_indices.get('analysis_label', 0),
-                overwrite=True,
-            )
         ax_pull = self.draw_frame()
         ax_impact = ax_pull.twiny()
         self._setup_axes(ax_pull, ax_impact)
@@ -995,9 +975,30 @@ class NPRankingPlot(AbstractPlot):
         self._draw_np_labels(ax_impact, data, padding=padding, height=height)
 
         self.update_legend_handles(handles)
-        self.finalize()
-        if pristine_label is not None:
-            self._artists['analysis_label'] = pristine_label
+        # the analysis label draws from a copy adapted to the page (the rank
+        # range, the row-height loc scaling); the set label is restored after
+        # the draw so the next page adapts it afresh
+        label = self.artists.get('analysis_label')
+        if label is None:
+            self.finalize()
+        else:
+            axis_index = self.artist_axis_indices.get('analysis_label', 0)
+            page_label = self._adapt_analysis_label(
+                label,
+                n_rows=n,
+                height=height,
+                padding=padding,
+                rank_start=rank_start,
+                rank_end=rank_end,
+                ranking_label=ranking_label,
+            )
+            self.add_artist(page_label, name='analysis_label',
+                            axis_index=axis_index, overwrite=True)
+            try:
+                self.finalize()
+            finally:
+                self.add_artist(label, name='analysis_label',
+                                axis_index=axis_index, overwrite=True)
 
         label_values = {'poi': display_poi}
         if pull_xlabel is None:
@@ -1071,8 +1072,8 @@ class NPRankingPlot(AbstractPlot):
         Each page is one :meth:`draw` call over its rank range. The display
         toggles and the output policy (``ranking``, ``combine_pdf``,
         ``fix_axis_scale``) are set through the constructor's `config`
-        options; the analysis label block is added through
-        :meth:`~AbstractPlot.add_analysis_label` and adapted per page (the
+        options; the analysis label block is set through
+        :meth:`~AbstractPlot.set_analysis_label` and adapted per page (the
         rank range, the row-height loc scaling).
 
         Parameters

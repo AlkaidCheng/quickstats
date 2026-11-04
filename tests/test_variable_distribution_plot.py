@@ -199,6 +199,24 @@ class TestComparisonOptionsObject:
         (container,) = self._comparison_errorbars(ax_ratio)
         assert to_hex(container.lines[0].get_color()) == to_hex('blue')
 
+    @pytest.mark.parametrize('stacked', [False, True], ids=['separate', 'stacked'])
+    @pytest.mark.parametrize('color', [(0.0, 0.5, 0.0), [0.0, 0.5, 0.0]],
+                             ids=['tuple', 'list'])
+    def test_a_component_takes_an_rgb_target_color(self, data, stacked, color):
+        _, ax_ratio = VariableDistributionPlot(data, color_map={'B': color}).draw(
+            'x', stacked=stacked, comparison_options=[{'reference': 'A', 'target': 'B'}])
+        (container,) = self._comparison_errorbars(ax_ratio)
+        assert to_hex(container.lines[0].get_color()) == to_hex(color)
+
+    def test_a_stack_member_takes_its_cycle_color_from_a_colormap(self, data):
+        """The cycle of a colormap gives RGB colors, which reach the
+        comparison of a stack member like a named color."""
+        plot = VariableDistributionPlot(data, color_cycle='viridis')
+        _, ax_ratio = plot.draw(
+            'x', stacked=True, comparison_options=[{'reference': 'A', 'target': 'B'}])
+        (container,) = self._comparison_errorbars(ax_ratio)
+        assert to_hex(container.lines[0].get_color()) == to_hex(plot.get_colors()[1])
+
     def test_the_panel_error_format_is_the_component_default(self, data):
         _, ax_ratio = VariableDistributionPlot(data).draw(
             'x', comparison_options={'components': [{'reference': 'A', 'target': 'B'}],

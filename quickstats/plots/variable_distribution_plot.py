@@ -7,6 +7,7 @@ import pandas as pd
 import numpy as np
 
 from matplotlib.axes import Axes
+from matplotlib.colors import is_color_like
 
 from quickstats.core import mappings as mp
 from quickstats.core.typing import is_indexable_sequence
@@ -714,9 +715,9 @@ class VariableDistributionPlot(HistogramPlot):
             if stack is None:
                 return None
             color = stack[key].get('color')
-            if is_indexable_sequence(color):
+            if is_indexable_sequence(color) and not is_color_like(color):
                 color = color[list(stack['components']).index(target)]
-        return None if is_indexable_sequence(color) else color
+        return color if is_color_like(color) else None
 
     def _comparison_styles(
         self,

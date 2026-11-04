@@ -359,6 +359,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- StackedBarChart fits its labels at its final y limits, which removes the strip of empty space below the bars. (!721)
+- UpperLimitBenchmarkPlot keeps rotated tick labels inside the figure and applies the xticklabel styles to the labels of the comparison panel. (!721)
 - Artists added through add_point, add_hline and similar methods enter the automatic axis range of General1DPlot, HistogramPlot and seven other plot classes, so one outside the data stays in view. (!720)
 - StackedBarChart and UpperLimit1DPlot refuse an artist named after a drawn sample, category or row when it is added instead of at the next draw. (!719)
 - NPRankingPlot no longer repeats the rank line of its analysis label on the page drawn after a failed draw. (!718)

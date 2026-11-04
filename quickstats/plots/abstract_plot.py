@@ -1987,7 +1987,8 @@ class AbstractPlot(AbstractObject):
             it, such as the kind a dataset is drawn as.
         label : str, optional
             The target's legend label, the ``%(label)s`` value of the
-            ``'masked'`` label template; the target name by default.
+            ``'masked'`` label template. Without one, a template using
+            it leaves the masked part unlabeled.
 
         Returns
         -------
@@ -2007,9 +2008,13 @@ class AbstractPlot(AbstractObject):
         if all(scope == artist for scope in scopes):
             return None
         # fills the %(label)s placeholder of the 'masked' label template
-        values = {'label': target if label is None else label}
         masked_styles = self.get_target_styles(artist, masked_domain, merge=False,
-                                               aliases=masked_aliases, values=values)
+                                               aliases=masked_aliases, values={'label': label})
+        # a target without a label gives the template nothing to fill, so the
+        # masked part stays unlabeled unless a plain entry names it
+        template = self._lookup_label('masked', target, aliases=aliases)
+        if label is None and '%(label)' in (template or ''):
+            masked_styles['label'] = None
         # a suppressed label stays explicit: a draw layers these entries over
         # the target's styles, which carry the target's label
         masked_styles.setdefault('label', None)

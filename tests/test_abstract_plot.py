@@ -2191,9 +2191,14 @@ class TestMaskedStyles:
         assert masked_styles['alpha'] == 0.5
         assert masked_styles['label'] == 'Sideband data (masked)'
 
-    def test_the_target_name_fills_a_missing_label(self):
+    def test_a_target_without_a_label_leaves_the_template_out(self):
         plot = AbstractPlot(styles={'masked.errorbar': {'alpha': 0.5}})
-        assert plot.get_masked_styles('errorbar', 'data')['label'] == 'data (masked)'
+        assert plot.get_masked_styles('errorbar', 'data')['label'] is None
+
+    def test_a_plain_entry_labels_a_target_without_a_label(self):
+        plot = AbstractPlot(styles={'masked.errorbar': {'alpha': 0.5}},
+                            label_map={'masked': 'Blinded region'})
+        assert plot.get_masked_styles('errorbar', 'data')['label'] == 'Blinded region'
 
     def test_a_suppressed_label_stays_explicit(self):
         plot = AbstractPlot(styles={'masked.errorbar': {'alpha': 0.5}},

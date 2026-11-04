@@ -566,7 +566,7 @@ class HistogramPlot(MultiDataPlot):
             it, such as the kind a dataset is drawn as.
         label : str, optional
             The target's legend label, the ``%(label)s`` value of the
-            ``'masked'`` label template; the target name by default.
+            ``'masked'`` label template.
 
         Returns
         -------
@@ -840,7 +840,7 @@ class HistogramPlot(MultiDataPlot):
             Style options for error representation, by default None
         masked_styles : Optional[Dict[str, Any]], optional
             Style options for the masked section of a masked histogram,
-            by default None
+            as returned by :meth:`resolve_masked_styles`, by default None
         domain : str, optional
             Domain name for legend labels, by default 'main'
 
@@ -851,9 +851,6 @@ class HistogramPlot(MultiDataPlot):
         """
         styles = styles or {}
         error_styles = error_styles or {}
-        if masked_styles is not None and 'label' not in masked_styles:
-            masked_styles = {**masked_styles, 'label': self.get_target_label(
-                'masked', domain, values={'label': styles.get('label') or domain})}
         plot_format = PlotFormat.parse(plot_format)
         error_format = ErrorDisplayFormat.parse(error_format)
 

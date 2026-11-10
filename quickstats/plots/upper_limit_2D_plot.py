@@ -7,7 +7,6 @@ import pandas as pd
 from matplotlib.axes import Axes
 
 from quickstats import mappings as mp
-from quickstats.core.scopes import scope_applies_to
 from quickstats.concepts import Graph1D
 from quickstats.plots import AbstractPlot
 from quickstats.plots.core import DataFormat, as_dataframe
@@ -560,25 +559,6 @@ class UpperLimit2DPlot(AbstractPlot):
                        styles=override)
         self.add_artist(artist, name=name, overwrite=True)
 
-    def _color_scoped(self, key:str, domain:Optional[str]) -> bool:
-        """Whether an entry scoped to `domain` colors `key`.
-
-        Follows the :meth:`get_target_color` cascade: the first
-        value-bearing scope decides, and an entry that also addresses the
-        bare key does not count as scoped."""
-        if domain is None:
-            return False
-        for scope, _ in self.color_map.iter_resolved_items(
-            domain,
-            domain_suffix=key,
-        ):
-            return not scope_applies_to(
-                scope,
-                key,
-                separator=self.color_map.separator,
-            )
-        return False
-
     def draw_single_data(self, ax:Axes, data:pd.DataFrame,
                          column:str,
                          scale_theory:bool=False,
@@ -867,8 +847,8 @@ class UpperLimit2DPlot(AbstractPlot):
             band_default = (index == 0) if comparison else True
             if comparison and index:
                 position = self.POSITION_DOMAIN_FMT.format(index=index + 1)
-                if any(not self._color_scoped(key, name)
-                       and not self._color_scoped(key, position)
+                if any(not self.color_map.is_domain_specific(name, key)
+                       and not self.color_map.is_domain_specific(position, key)
                        for key in ('expected', 'observed')):
                     unmapped_positions.append(position)
             dataset_options[name] = {
@@ -891,15 +871,7 @@ class UpperLimit2DPlot(AbstractPlot):
                                   draw_errorband=options['draw_errorband'],
                                   target=name)
 
-        if unmapped_positions:
-            wanted = ', '.join(
-                f"'{position}.expected' / '{position}.observed'"
-                for position in unmapped_positions)
-            self.stdout.warning(
-                f'No color entries for {wanted}, so these datasets repeat '
-                'the colors of the first; add the entries to color_map to '
-                'tell them apart.'
-            )
+        self._warn_unmapped_positions(unmapped_positions, ('expected', 'observed'))
 
         if draw_theory_curve and (self.theory_func is not None) and ('curve' not in self._artists):
             # the curve spans the drawn datasets' scan range

@@ -812,6 +812,38 @@ class AbstractPlot(AbstractObject):
             for index, name in enumerate(names)
         }
 
+    def _warn_unmapped_positions(
+        self,
+        positions: Sequence[str],
+        keys: Sequence[str],
+        subjects: str = 'datasets',
+    ) -> None:
+        """
+        Warn that positions without color entries repeat the colors of
+        the first dataset.
+
+        Parameters
+        ----------
+        positions : sequence of str
+            The position domains no color entry addresses, in drawing
+            order (``'dataset_4'``). An empty sequence warns nothing.
+        keys : sequence of str
+            The color keys each position needs (``'expected'``).
+        subjects : str, default 'datasets'
+            What the positions draw, as the warning names them.
+        """
+        if not positions:
+            return
+        wanted = ', '.join(
+            ' / '.join(f"'{self.color_map.join(position, key)}'" for key in keys)
+            for position in positions
+        )
+        self.stdout.warning(
+            f'No color entries for {wanted}, so these {subjects} repeat '
+            'the colors of the first; add the entries to color_map to '
+            'tell them apart.'
+        )
+
     def resolve_datasets(self, datasets: Optional[list[str]] = None) -> list[Optional[str]]:
         """
         Resolve a ``datasets=`` selection against the data.

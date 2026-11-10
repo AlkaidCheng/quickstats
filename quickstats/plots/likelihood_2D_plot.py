@@ -11,7 +11,6 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import Polygon, Rectangle
 
 from quickstats.core import mappings as mp
-from quickstats.core.scopes import scope_applies_to
 from quickstats.core.typing import ARRAY_TYPES
 from quickstats.maths.numerics import get_nan_shapes
 from quickstats.utils.string_utils import remove_neg_zero
@@ -367,68 +366,6 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
     DATASET_ELEMENTS = ('colormesh', 'contour', 'contourf', 'scatter',
                         'bestfit')
     DEFAULT_DATASET_ELEMENTS = ('contour', 'bestfit')
-
-    def _level_color_scoped(
-        self,
-        key: str,
-        name: Optional[str],
-        position: str
-    ) -> bool:
-        """Whether an entry scoped to the dataset or its position colors
-        the contour level `key`.
-
-        Follows the level-color cascade: the first value-bearing scope
-        decides, and an entry that also addresses the dataset-independent
-        ``contour.<key>`` target does not count as scoped. The draw
-        warning rests on this: a dataset none of whose drawn levels are
-        scoped repeats the first dataset's colors.
-
-        Parameters
-        ----------
-        key : str
-            The level's color key, e.g. '1_sigma' or '0p95_CL'.
-        name : Optional[str]
-            The dataset, as its styling domain; None for the unnamed
-            dataset of single-frame data, which no entry can scope.
-        position : str
-            The dataset's drawing-position domain, e.g. 'dataset_2'.
-
-        Returns
-        -------
-        bool
-            True when an entry naming the dataset or its position
-            colors the level.
-
-        Examples
-        --------
-        With the class defaults, the second position's levels are scoped
-        by the class entries while a fourth dataset only reaches the bare
-        key, which is what makes it warn::
-
-            self._level_color_scoped('1_sigma', 'b', 'dataset_2')  # True
-            self._level_color_scoped('1_sigma', 'd', 'dataset_4')  # False
-
-        An entry naming the dataset scopes it wherever it is drawn: with
-        ``color_map={'d.contour.1_sigma': 'green'}`` the second call
-        above returns True.
-        """
-        domain = self.color_map.join(name or position, 'contour')
-        aliases = (
-            (self.color_map.join(position, 'contour'),)
-            if name is not None else ()
-        )
-        base = self.color_map.join('contour', key)
-        for scope, _ in self.color_map.iter_resolved_items(
-            domain,
-            aliases=aliases,
-            domain_suffix=key,
-        ):
-            return not scope_applies_to(
-                scope,
-                base,
-                separator=self.color_map.separator,
-            )
-        return False
 
     def resolve_target_styles(self, **kwargs) -> dict[str, dict[str, Any]]:
         """Resolve styles for targets with level-specific colors.
@@ -950,7 +887,9 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             selection = drawn_elements[name]
             if (position and level_specs
                     and ({'contour', 'contourf'} & selection)
-                    and any(not self._level_color_scoped(key, name, position)
+                    and any(not self.color_map.is_domain_specific(
+                                name, self.color_map.join('contour', key),
+                                aliases=(position,))
                             for key in level_specs)):
                 unmapped_positions.append(position)
 
@@ -970,15 +909,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
                 position=position
             )
 
-        if unmapped_positions:
-            wanted = ', '.join(
-                f"'{position}.contour.<level>'"
-                for position in unmapped_positions)
-            self.stdout.warning(
-                f'No color entries for {wanted}, so these datasets repeat '
-                'the colors of the first; add the entries to color_map to '
-                'tell them apart.'
-            )
+        self._warn_unmapped_positions(unmapped_positions, ('contour.<level>',))
 
         self.finalize()
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel, title=title)

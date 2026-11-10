@@ -370,6 +370,30 @@ class HistogramPlot(MultiDataPlot):
         self,
         datasets: Optional[list[str]] = None
     ) -> dict[str, Any]:
+        """
+        Resolve the drawing options of the selected datasets.
+
+        :meth:`draw` calls this with its `datasets` selection; a
+        subclass that selects datasets in another form overrides it.
+
+        Parameters
+        ----------
+        datasets : list of str, optional
+            The datasets to draw, all of them by default.
+
+        Returns
+        -------
+        Dict[str, Any]
+            A map from dataset name to its drawing options, as returned
+            by :meth:`resolve_dataset_options`.
+
+        Raises
+        ------
+        ValueError
+            If `datasets` names an unknown or duplicated dataset.
+        RuntimeError
+            If no data is loaded or no dataset is selected.
+        """
         datasets = self.resolve_datasets(datasets)
         if not datasets:
             raise RuntimeError('No datasets to draw')

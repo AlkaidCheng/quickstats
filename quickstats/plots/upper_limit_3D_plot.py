@@ -78,7 +78,8 @@ class UpperLimit3DPlot(AbstractPlot):
         },
         'sm_line': {
             'color': 'gray',
-            'linestyle': '--'
+            'linestyle': '--',
+            'zorder': 2
         },
         # highlighted marker (e.g. the SM point); self-contained (resolved
         # without the base 'plot' entry), like UpperLimit2DPlot's
@@ -307,17 +308,13 @@ class UpperLimit3DPlot(AbstractPlot):
         out, inn = 0, 1
         segment1_start = paths[0].vertices[0]
         segment1_end = paths[0].vertices[-1]
-        try:
-            if len(paths) == 2 and (segment1_start != segment1_end).all():
-                segment2_start = paths[1].vertices[0]
-                segment2_end = paths[1].vertices[-1]
-                if np.sum(np.square(segment2_start - segment2_end)) > np.sum(np.square(segment1_start - segment1_end)):
-                    out, inn = 1, 0
-                return (paths[out].vertices, paths[inn].vertices)
-            else:
-                return (np.concatenate([i.vertices for i in paths]),)
-        except Exception:
-            return (np.concatenate([i.vertices for i in paths]),)
+        if len(paths) == 2 and (segment1_start != segment1_end).all():
+            segment2_start = paths[1].vertices[0]
+            segment2_end = paths[1].vertices[-1]
+            if np.sum(np.square(segment2_start - segment2_end)) > np.sum(np.square(segment1_start - segment1_end)):
+                out, inn = 1, 0
+            return (paths[out].vertices, paths[inn].vertices)
+        return (np.concatenate([i.vertices for i in paths]),)
 
     @staticmethod
     def get_level_paths(cp):
@@ -447,6 +444,7 @@ class UpperLimit3DPlot(AbstractPlot):
                          domain:Optional[str]=None,
                          position:Optional[str]=None,
                          cycle_color=None):
+        from scipy import interpolate
 
         if scale_factor is None:
             scale_factor = 1.0
@@ -475,7 +473,6 @@ class UpperLimit3DPlot(AbstractPlot):
         for i in expectation_point_list.keys():
             if i == 'points':
                 continue
-            from scipy import interpolate
             exp_grids[i] = interpolate.griddata(expectation_point_list['points'],
                                                 expectation_point_list[i], np.stack((X_grid, Y_grid), axis=2))
 
@@ -490,15 +487,17 @@ class UpperLimit3DPlot(AbstractPlot):
         Z_grid[theory_grid - exp_grids['-1sigma'] < 0] = -1.5
         Z_grid[theory_grid - exp_grids['-2sigma'] < 0] = -2.5
 
-        contour_exp = ax.contour(X_grid, Y_grid, Z_grid, levels=[-2, -1, 0, 1, 2], linewidths=2, alpha=0, zorder=0)
-        #ax.contourf(X_grid, Y_grid, Z_grid, levels=[-2, -1, 0, 1, 2], linewidths=2, alpha=1, zorder=0, cmap='GnBu')
+        # the contours are traced for their paths, which the bands and limit
+        # lines are drawn from, and stay invisible themselves; each level
+        # lies between two of the values above
+        contour_exp = ax.contour(X_grid, Y_grid, Z_grid, levels=[-2, -1, 0, 1, 2], alpha=0)
 
         if draw_observed:
             Z_grid_obs = np.zeros(theory_grid.shape)
             Z_grid_obs[theory_grid - exp_grids['obs'] >= 0] = 0.5
             Z_grid_obs[theory_grid - exp_grids['obs'] < 0] = -0.5
 
-            contour_obs = ax.contour(X_grid, Y_grid, Z_grid_obs, levels=[0], linewidths=2, alpha=0, zorder=0)
+            contour_obs = ax.contour(X_grid, Y_grid, Z_grid_obs, levels=[0], alpha=0)
 
         # Plot 1 and 2 sigma bands
         self.plot_bands(ax, contour_exp,
@@ -615,19 +614,19 @@ class UpperLimit3DPlot(AbstractPlot):
                                   xlim=xlim, ylim=ylim)
 
         if draw_sm_line:
-            # zorder assigned on the copy so a user zorder in the sm_line
-            # styles cannot collide with the splatted literal; the transform
-            # is computed per line and never lives in the styles entry
+            # each line spans the axes, so its extent is in axes coordinates
             sm_line_styles = self.get_target_styles('sm_line')
-            sm_line_styles.setdefault('zorder', 2)
-            sm_line_styles.pop('transform', None)
-            sm_values = self.config['sm_values']
-            transform = create_transform(transform_y="axis", transform_x="data")
-            ax.vlines(sm_values[0], ymin=0, ymax=1, transform=transform,
-                      **sm_line_styles)
-            transform = create_transform(transform_x="axis", transform_y="data")
-            ax.hlines(sm_values[1], xmin=0, xmax=1, transform=transform,
-                      **sm_line_styles)
+            sm_x, sm_y = self.config['sm_values']
+            vline_styles = dict(
+                sm_line_styles, ymin=0, ymax=1,
+                transform=create_transform(transform_x='data', transform_y='axis'),
+            )
+            ax.vlines(sm_x, **vline_styles)
+            hline_styles = dict(
+                sm_line_styles, xmin=0, xmax=1,
+                transform=create_transform(transform_x='axis', transform_y='data'),
+            )
+            ax.hlines(sm_y, **hline_styles)
 
         self.finalize()
         # the default legend shows each standard entry once, through the

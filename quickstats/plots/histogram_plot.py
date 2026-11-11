@@ -598,7 +598,7 @@ class HistogramPlot(MultiDataPlot):
         ValueError
             If the histogram cannot be drawn or its type is unsupported
         """
-        styles = mp.concat((self.styles["hist"], styles), copy=True)
+        styles = mp.concat((self.get_target_styles("hist"), styles), copy=True)
 
         try:
             if isinstance(histogram, StackedHistogram):
@@ -763,7 +763,7 @@ class HistogramPlot(MultiDataPlot):
         ValueError
             If error bar shading fails
         """
-        styles = mp.concat((self.styles["bar"], styles), copy=True)
+        styles = mp.concat((self.get_target_styles("bar"), styles), copy=True)
         x = histogram.bin_centers
         y = histogram.bin_content
         yerr = histogram.bin_errors

@@ -3222,7 +3222,7 @@ class AbstractPlot(AbstractObject):
         if (tuple not in handler_map):
             handler_map[tuple] = CustomHandlerTuple(clip_to_patch=clip_legend_patch)
         handler_map = mp.concat((CUSTOM_HANDLER_MAP, handler_map))
-        styles = mp.concat((self.styles["legend"], kwargs), copy=True)
+        styles = mp.concat((self.get_target_styles("legend"), kwargs), copy=True)
         styles["handler_map"] = handler_map
 
         handles = remake_handles(

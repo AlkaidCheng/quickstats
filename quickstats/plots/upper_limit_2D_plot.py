@@ -103,7 +103,8 @@ class UpperLimit2DPlot(AbstractPlot):
             "marker": 'o',
         },
         'annotate': {
-            "fontsize": 18
+            "fontsize": 18,
+            "xycoords": "axes fraction"
         },
         # expected/observed limit lines
         'expected.plot': {
@@ -742,7 +743,6 @@ class UpperLimit2DPlot(AbstractPlot):
                 texts.append(self.get_target_label(
                     f'{key}_length', target, values={'length': length}))
         annotate_styles = self.get_target_styles('annotate', target)
-        annotate_styles.setdefault('xycoords', 'axes fraction')
         for i, text in enumerate(texts, start=first_line):
             ax.annotate(text, (loc[0], loc[1] - i * dy), **annotate_styles)
         return len(texts)

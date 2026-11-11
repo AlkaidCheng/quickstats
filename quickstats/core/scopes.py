@@ -1152,6 +1152,55 @@ class ScopeMap(MutableMapping[Scope, ValueT], Generic[ValueT]):
             if scope in self._values_by_scope:
                 yield scope, self._values_by_scope[scope]
 
+    def is_domain_specific(
+        self,
+        domain: Domain | None,
+        key: str,
+        *,
+        aliases: Sequence[Domain] = (),
+    ) -> bool:
+        """Return whether the value of `key` under `domain` is specific to it.
+
+        The value resolved for ``'<domain>.<key>'`` comes from the first
+        matching scope. It is specific to the domain when that scope does
+        not also apply to `key` on its own: an entry naming the domain or
+        one of its aliases is, a bare ``'<key>'`` entry is not.
+
+        Parameters
+        ----------
+        domain : str or None
+            Concrete domain of the lookup. ``None`` names no domain, so no
+            value is specific to it.
+        key : str
+            Path resolved under the domain, which may be dotted.
+        aliases : sequence of str, optional
+            Alternative concrete domains, as in :meth:`iter_resolved_items`.
+
+        Returns
+        -------
+        bool
+            True when the resolved value comes from a scope that does not
+            apply to `key` alone; False when it does, when no scope
+            matches, or when `domain` is ``None``.
+
+        Examples
+        --------
+        >>> colors = ScopeMap({'expected': 'black', 'run2.expected': 'red'})
+        >>> colors.is_domain_specific('run2', 'expected')
+        True
+        >>> colors.is_domain_specific('run3', 'expected')
+        False
+        """
+        if domain is None:
+            return False
+        for scope, _ in self.iter_resolved_items(
+            domain,
+            aliases=aliases,
+            domain_suffix=key,
+        ):
+            return not scope_applies_to(scope, key, separator=self.separator)
+        return False
+
     def resolve(
         self,
         domain: Domain | None,

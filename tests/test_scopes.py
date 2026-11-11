@@ -821,6 +821,38 @@ class TestScopeMap(unittest.TestCase):
         )
 
 
+class TestDomainSpecificValues(unittest.TestCase):
+    """A value is specific to a domain when the scope it resolves from does
+    not also apply to the key alone."""
+
+    def setUp(self):
+        self.colors = ScopeMap({
+            'expected': 'black',
+            'run2.expected': 'red',
+            'dataset_2.expected': 'blue',
+            'contour.1_sigma': 'gray',
+            'b.contour.1_sigma': 'green',
+        })
+
+    def test_an_entry_naming_the_domain_is_specific(self):
+        self.assertTrue(self.colors.is_domain_specific('run2', 'expected'))
+
+    def test_an_entry_naming_an_alias_is_specific(self):
+        self.assertTrue(self.colors.is_domain_specific(
+            'run3', 'expected', aliases=('dataset_2',)))
+
+    def test_a_bare_entry_is_not_specific(self):
+        self.assertFalse(self.colors.is_domain_specific('run3', 'expected'))
+
+    def test_a_dotted_key_is_specific_only_beyond_its_own_entry(self):
+        self.assertTrue(self.colors.is_domain_specific('b', 'contour.1_sigma'))
+        self.assertFalse(self.colors.is_domain_specific('d', 'contour.1_sigma'))
+
+    def test_no_entry_and_no_domain_are_not_specific(self):
+        self.assertFalse(self.colors.is_domain_specific('run2', 'observed'))
+        self.assertFalse(self.colors.is_domain_specific(None, 'expected'))
+
+
 class TestScopeMapView(unittest.TestCase):
 
     def setUp(self):

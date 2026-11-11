@@ -5,7 +5,6 @@ from typing import Optional, Union
 import numpy as np
 from matplotlib.lines import Line2D
 
-from quickstats.core.scopes import ScopeMap, scope_applies_to
 from quickstats.plots import AbstractPlot
 from quickstats.plots.core import DataFormat
 from quickstats.plots.artists import get_artist_color_keys
@@ -416,10 +415,9 @@ class TestStatisticDistributionPlot(AbstractPlot):
         styles = self.get_target_styles('errorbar', target)
         if target is not None:
             record, distribution = self.label_map.split(target)
-            if record is not None and not self._has_record_override(
-                self.label_map,
-                distribution,
+            if record is not None and not self.label_map.is_domain_specific(
                 record,
+                distribution,
             ):
                 distribution_label = styles.get('label')
                 if distribution_label is not None:
@@ -646,26 +644,6 @@ class TestStatisticDistributionPlot(AbstractPlot):
         return {key: self.get_target_color(key, target)
                 for key in ('observed', 'expected', '1sigma', '2sigma')}
 
-    def _has_record_override(
-        self,
-        scope_map: ScopeMap,
-        key: str,
-        record: Optional[str],
-    ) -> bool:
-        """Return whether `scope_map` selects a record-specific value."""
-        if record is None:
-            return False
-        for scope, _ in scope_map.iter_resolved_items(
-            record,
-            domain_suffix=key,
-        ):
-            return not scope_applies_to(
-                scope,
-                key,
-                separator=scope_map.separator,
-            )
-        return False
-
     def _can_merge_quantile_legend(self, datasets:list[Optional[str]]) -> bool:
         # a merged legend shows one shared set of quantile lines plus a
         # linestyle key per record, which is faithful only for exactly two
@@ -815,18 +793,10 @@ class TestStatisticDistributionPlot(AbstractPlot):
             # '<dataset>.<key>' domains (bare keys for a single record)
             for key in ('null', 'alt'):
                 color = None
-                if index and not self._has_record_override(
-                    self.color_map,
-                    key,
-                    name,
-                ):
+                if index and not self.color_map.is_domain_specific(name, key):
                     # no entry names this record, so its distributions take
                     # the colors of its drawing position
-                    if not self._has_record_override(
-                        self.color_map,
-                        key,
-                        position,
-                    ):
+                    if not self.color_map.is_domain_specific(position, key):
                         # no entry for the position either: the record would
                         # repeat the base colors, which is worth saying
                         if position not in unmapped_positions:
@@ -848,14 +818,8 @@ class TestStatisticDistributionPlot(AbstractPlot):
                                            index=index,
                                            draw_header=name is not None)
 
-        if unmapped_positions:
-            wanted = ', '.join(f"'{position}.null' / '{position}.alt'"
-                               for position in unmapped_positions)
-            self.stdout.warning(
-                f'No color entries for {wanted}, so these records repeat '
-                'the colors of the first; add the entries to color_map to '
-                'tell them apart.'
-            )
+        self._warn_unmapped_positions(
+            unmapped_positions, ('null', 'alt'), subjects='records')
 
         # every draw call above registers its handles by name in legend_data;
         # the legend blocks select and order them by target name. The

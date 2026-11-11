@@ -205,29 +205,27 @@ class TestRequiredInputs:
 
 
 class TestFillStyleChannels:
-    """The documented fill override channels resolve from the styles_map
-    store: 'fill' < '<band>.fill' < '<dataset>.fill' < '<dataset>.<band>.fill'."""
+    """The documented fill entries, from the least to the most specific:
+    'fill', '<band>.fill', '<dataset>.*.fill', '<dataset>.<band>.fill'."""
 
-    def test_band_fill_override_lands(self):
-        plot = UpperLimit3DPlot(make_grid(), num_grid_points=N,
-                                styles={'2sigma.fill': {'alpha': 0.11}})
-        ax = draw(plot)
-        assert 0.11 in {patch.get_alpha() for patch in ax.patches}
+    STYLES = {'fill': {'alpha': 0.1},
+              '2sigma.fill': {'alpha': 0.2},
+              '1sigma.fill': {'alpha': 0.25},
+              'nominal.*.fill': {'alpha': 0.3},
+              'nominal.2sigma.fill': {'alpha': 0.4}}
 
-    def test_channel_precedence_is_documented_order(self):
-        plot = UpperLimit3DPlot(
-            {'nominal': make_grid(), 'alt': make_grid(scale=1.3)},
-            num_grid_points=N,
-            styles={'fill': {'alpha': 0.1},
-                    '2sigma.fill': {'alpha': 0.2},
-                    'nominal.fill': {'alpha': 0.3},
-                    'nominal.2sigma.fill': {'alpha': 0.4}})
-        resolved = plot.resolve_fill_styles('2sigma', 'nominal')
-        assert resolved['alpha'] == 0.4
-        resolved = plot.resolve_fill_styles('1sigma', 'nominal')
-        assert resolved['alpha'] == 0.3
-        resolved = plot.resolve_fill_styles('2sigma')
-        assert resolved['alpha'] == 0.2
+    @staticmethod
+    def band_alphas(ax):
+        return {patch.get_label(): patch.get_alpha() for patch in ax.patches
+                if patch.get_label() in (ONE_SIGMA, TWO_SIGMA)}
+
+    def test_band_entries_apply_without_a_dataset(self):
+        plot = UpperLimit3DPlot(make_grid(), num_grid_points=N, styles=self.STYLES)
+        assert self.band_alphas(draw(plot)) == {TWO_SIGMA: 0.2, ONE_SIGMA: 0.25}
+
+    def test_dataset_entries_override_the_band_entries(self):
+        ax = draw(two_datasets(styles=self.STYLES), datasets=['nominal', 'alt'])
+        assert self.band_alphas(ax) == {TWO_SIGMA: 0.4, ONE_SIGMA: 0.3}
 
 
 class TestFillHatching:
@@ -235,7 +233,7 @@ class TestFillHatching:
 
     @pytest.mark.parametrize('styles, hatches', [
         pytest.param({}, {None}, id='default'),
-        pytest.param({'nominal.fill': {'hatch': '\\\\\\'}},
+        pytest.param({'nominal.*.fill': {'hatch': '\\\\\\'}},
                      {'\\\\\\', None}, id='scoped'),
     ])
     def test_the_bands_hatch_only_where_a_scoped_style_asks(self, styles, hatches):

@@ -108,7 +108,7 @@ class UpperLimit3DPlot(AbstractPlot):
             'zorder': 2
         },
         # sigma-band fill options; overridable per band ('<band>.fill', e.g.
-        # '2sigma.fill'), per dataset ('<dataset>.fill'), or both
+        # '2sigma.fill'), per dataset ('<dataset>.*.fill'), or both
         # ('<dataset>.<band>.fill'), the dataset domains being the keys of
         # several datasets. Per-dataset distinctions (a hatch, a transparency)
         # are user-supplied under the dataset-scoped keys; the class declares
@@ -220,10 +220,15 @@ class UpperLimit3DPlot(AbstractPlot):
             its default. See :attr:`UpperLimit3DPlot.COLUMN_MAP`.
         styles : dict or str, optional
             Style overrides. The band fills are styled through the
-            ``'fill'`` entry, one band through ``'<band>.fill'``, and one
-            dataset's fills through ``'<dataset>.fill'`` - the place for
-            a hatch or transparency telling overlaid datasets apart. See
-            :attr:`UpperLimit3DPlot.STYLES` for the defaults.
+            ``'fill'`` entry, one band through ``'<band>.fill'``
+            (``'2sigma.fill'``), all the fills of one dataset through
+            ``'<dataset>.*.fill'`` - the place for a hatch or
+            transparency telling overlaid datasets apart - and one band
+            of one dataset through ``'<dataset>.<band>.fill'``. An entry
+            naming the dataset overrides one naming the band alone, and
+            one naming both overrides either. The fill colors come from
+            `color_map`. See :attr:`UpperLimit3DPlot.STYLES` for the
+            defaults.
         styles_map : dict, optional
             Per-dataset style overrides, merged over `styles`.
         config : dict, optional
@@ -332,21 +337,6 @@ class UpperLimit3DPlot(AbstractPlot):
                                 for start, end in zip(starts, ends)])
         return level_paths
 
-    def resolve_fill_styles(self, band:str, domain:Optional[str]=None) -> dict:
-        """Return the fill options of one band (`band` is '1sigma',
-        '2sigma' or 'excluded'), for the dataset `domain` names when
-        several are loaded. Style entries naming the band, the dataset,
-        or both win over the general ``'fill'`` entry, in that order."""
-        def domain_entry(scope: str) -> dict:
-            return self.styles.get(self.styles.join(scope, 'fill'), {})
-
-        styles = self.get_target_styles('fill')
-        styles.update(domain_entry(band))
-        if domain is not None:
-            styles.update(domain_entry(domain))
-            styles.update(domain_entry(self.styles.join(domain, band)))
-        return styles
-
     def _resolve_line_color(self, key:str, domain:Optional[str]=None,
                             position:Optional[str]=None,
                             cycle_color=None):
@@ -399,43 +389,31 @@ class UpperLimit3DPlot(AbstractPlot):
         # their limit lines
         bands = position is None
 
-        styles_2sigma = self.resolve_fill_styles('2sigma', domain)
-        styles_1sigma = self.resolve_fill_styles('1sigma', domain)
+        styles_2sigma = self.get_target_styles('fill', self.styles.join(domain, '2sigma'))
+        styles_1sigma = self.get_target_styles('fill', self.styles.join(domain, '1sigma'))
+        # the label goes only on the outer fill of each band
+        inner_styles_2sigma = dict(styles_2sigma)
+        inner_styles_2sigma.pop('label', None)
         # the excluded-region masks take the band alpha but are never hatched
-        styles_excluded = self.resolve_fill_styles('excluded', domain)
+        styles_excluded = self.get_target_styles('fill', self.styles.join(domain, 'excluded'))
         styles_excluded.pop('hatch', None)
 
-        # band colors resolve through the color map, scoped to the dataset's
-        # domain with fallback to the standard keys
-        # setdefault: an explicit facecolor in the fill styles surface wins
-        # over the color map
-        styles_2sigma.setdefault('facecolor', self.get_target_color('2sigma', domain))
-        styles_1sigma.setdefault('facecolor', self.get_target_color('1sigma', domain))
-        styles_excluded.setdefault('facecolor', self.get_target_color('excluded', domain))
-
-        # the label goes only on the outer fill of each band
-        labeled_2sigma = dict(styles_2sigma)
-        labeled_2sigma['label'] = self.get_target_label('2sigma', domain)
-        labeled_1sigma = dict(styles_1sigma)
-        labeled_1sigma['label'] = self.get_target_label('1sigma', domain)
         # fill outside-in; a band whose level had no path is skipped.
         handle_2sigma = handle_1sigma = handle_expected = handle_observed = None
         if bands and (outer2 is not None):
             handle_2sigma = ax.fill(outer2[0][:,0], outer2[0][:,1],
-                                    **labeled_2sigma)
+                                    **styles_2sigma)
         if bands and (outer1 is not None):
             handle_1sigma = ax.fill(outer1[0][:,0], outer1[0][:,1],
-                                    **labeled_1sigma)
+                                    **styles_1sigma)
         if center is not None:
-            expected_target = f'{domain}.expected' if domain else 'expected'
-            expected_styles = self.get_target_styles('plot', expected_target)
+            expected_styles = self.get_target_styles('plot', self.styles.join(domain, 'expected'))
             expected_styles['color'] = self._resolve_line_color(
                 'expected', domain, position, cycle_color)
-            expected_styles['label'] = self.get_target_label('expected', domain)
             handle_expected = ax.plot(center[0][:,0], center[0][:,1],
                                       **expected_styles)
         if bands and (inner1 is not None):
-            ax.fill(inner1[0][:,0], inner1[0][:,1], **styles_2sigma)
+            ax.fill(inner1[0][:,0], inner1[0][:,1], **inner_styles_2sigma)
         if bands and (inner2 is not None):
             ax.fill(inner2[0][:,0], inner2[0][:,1], **styles_excluded)
         if bands and (outer2 is not None) and (len(outer2) > 1):
@@ -444,11 +422,9 @@ class UpperLimit3DPlot(AbstractPlot):
             ax.fill(outer2[1][:,0], outer2[1][:,1], **styles_excluded)
 
         if cp_obs and (observ is not None):
-            observed_target = f'{domain}.observed' if domain else 'observed'
-            observed_styles = self.get_target_styles('plot', observed_target)
+            observed_styles = self.get_target_styles('plot', self.styles.join(domain, 'observed'))
             observed_styles['color'] = self._resolve_line_color(
                 'observed', domain, position, cycle_color)
-            observed_styles['label'] = self.get_target_label('observed', domain)
             handle_observed = ax.plot(observ[0][:,0], observ[0][:,1],
                                       **observed_styles)
 

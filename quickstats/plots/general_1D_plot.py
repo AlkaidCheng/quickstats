@@ -323,7 +323,7 @@ class General1DPlot(MultiDataPlot):
         # '<domain>.<key>' map or styles entry overrides the bare '<key>'
         # entry for that panel alone, while the right-anchored cascade keeps
         # bare entries shared across panels
-        target = key if domain is None else f'{domain}.{key}'
+        target = self.styles.join(domain, key)
         config_target = identity if domain is None else target
         # get_target_styles injects the mapped color as 'color' and, when the
         # target is unmapped and unlabeled, falls back to its identity
@@ -338,8 +338,7 @@ class General1DPlot(MultiDataPlot):
             # the error is its own sub-domain: styles, color and label resolve
             # from '<name>.error', with the raw domain as the label fallback
             error_target = self.label_map.join(identity, 'error')
-            error_scope = (error_target if domain is None
-                           else f'{domain}.{error_target}')
+            error_scope = self.styles.join(domain, error_target)
             error_styles = self.get_target_styles(error_format.artist, error_scope,
                                                   default_label=error_target)
             isolate_error_legend = self.get_target_config('isolate_error_legend', config_target)

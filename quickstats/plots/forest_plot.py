@@ -1498,7 +1498,7 @@ class ForestPlot(AbstractPlot):
         """
         for tick_label, target in zip(ax.get_yticklabels(), targets):
             extra = self.get_target_styles(
-                "yticklabel", f"{target}.target_label", merge=False
+                "yticklabel", self.styles.join(target, "target_label"), merge=False
             )
             extra.pop("label", None)
             for prop, value in extra.items():
@@ -1529,7 +1529,7 @@ class ForestPlot(AbstractPlot):
         transform = create_transform(transform_x="axis", transform_y="data")
         for target, y in zip(targets, y_positions):
             styles = self.get_target_styles(
-                "text", f"{target}.target_label"
+                "text", self.styles.join(target, "target_label")
             )
             styles.pop("label", None)
             styles["transform"] = transform
@@ -1659,7 +1659,7 @@ class ForestPlot(AbstractPlot):
                 bottom_edge = y_last - gap_below / 2.0
                 y_label = top_edge + ypos * (bottom_edge - top_edge)
             styles = self.get_target_styles(
-                "text", f"{label}.group_label"
+                "text", self.styles.join(label, "group_label")
             )
             styles.pop("label", None)
             if self.config["draw_group_label_frame"]:

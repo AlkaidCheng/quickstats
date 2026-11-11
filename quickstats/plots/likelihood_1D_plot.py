@@ -367,8 +367,7 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
             ``'obs.level_interval.interval'`` and
             ``'obs.level_interval.separator'``).
         """
-        target = ('level_interval' if domain is None
-                  else f'{domain}.level_interval')
+        target = self.label_map.join(domain, 'level_interval')
         parts = [
             self.get_target_label('interval', target,
                                   values={'lo': lo, 'hi': hi})

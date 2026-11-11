@@ -352,15 +352,14 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         later edits to the caller's frame."""
         return as_dataframe(data).copy()
 
-    @staticmethod
-    def _element_domain(key:str, dataset:Optional[str]=None,
+    def _element_domain(self, key:str, dataset:Optional[str]=None,
                         benchmark:Optional[str]=None) -> str:
         """
         The resolution domain of a drawn object:
         ``'<dataset>.<benchmark>.<key>'``, with absent components omitted.
         The result is the ``target`` passed to :meth:`get_target_styles`.
         """
-        return '.'.join(part for part in (dataset, benchmark, key) if part)
+        return self.styles.join(*(part for part in (dataset, benchmark, key) if part))
 
     def _register_benchmarks(self, df:pd.DataFrame) -> None:
         """Register a frame's benchmark names as transient draw-bound names."""

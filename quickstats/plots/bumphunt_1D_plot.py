@@ -409,7 +409,7 @@ class BumpHunt1DPlot(AbstractPlot):
 
         if ax_significance is not None:
             significance_handles = {}
-            styles = self.get_target_styles('hist', 'significance.data')
+            styles = self.get_target_styles('hist', self.styles.join('significance', 'data'))
             _, _, sig_handle = ax_significance.hist(x=sig_hist.bin_centers,
                                                     bins=sig_hist.bin_edges,
                                                     weights=sig_hist.bin_content,
@@ -417,7 +417,7 @@ class BumpHunt1DPlot(AbstractPlot):
             significance_handles['data'] = sig_handle
             if show_bump and (bump_edge is not None):
                 significance_handles['bump'] = self._draw_bump_edges(
-                    ax_significance, bump_edge, target='significance.bump')
+                    ax_significance, bump_edge, target=self.styles.join('significance', 'bump'))
             self.update_legend_handles(significance_handles,
                                        domain='significance',
                                        ax=ax_significance)
@@ -430,7 +430,7 @@ class BumpHunt1DPlot(AbstractPlot):
                                 padding=ypad_significance)
 
             if self.config['significance_ref']:
-                line_styles = self.get_target_styles('line', 'significance.ref')
+                line_styles = self.get_target_styles('line', self.styles.join('significance', 'ref'))
                 ax_significance.axhline(0, **line_styles)
 
             self.draw_axis_components(ax, ylabel=ylabel, title=title)

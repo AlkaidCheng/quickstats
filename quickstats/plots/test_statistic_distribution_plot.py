@@ -479,11 +479,14 @@ class TestStatisticDistributionPlot(AbstractPlot):
         # the asymptotic curves reuse the null / alt hue via color_map fallback
         # (no 'asymptotic.<key>' color entry); the label (with %(teststat)s filled)
         # is injected by get_target_styles from the 'asymptotic.<key>' domain
-        null_styles = self.get_target_styles('plot', 'asymptotic.null')
+        null_styles = self.get_target_styles('plot', self.styles.join('asymptotic', 'null'))
         h_asym_null = ax.plot(bin_centers, asym_curve_null, **null_styles)
-        alt_styles = self.get_target_styles('plot', 'asymptotic.alt')
+        alt_styles = self.get_target_styles('plot', self.styles.join('asymptotic', 'alt'))
         h_asym_alt  = ax.plot(bin_centers, asym_curve_alt, **alt_styles)
-        handles = {'asymptotic.null': h_asym_null[0], 'asymptotic.alt': h_asym_alt[0]}
+        handles = {
+            self.legend_data.format('asymptotic', 'null'): h_asym_null[0],
+            self.legend_data.format('asymptotic', 'alt'): h_asym_alt[0],
+        }
         self.update_legend_handles(handles)
         return handles
 
@@ -555,11 +558,11 @@ class TestStatisticDistributionPlot(AbstractPlot):
         base_styles = self._record_quantile_styles(target, index)
 
         def draw_line(x, color_key, label_key):
-            leaf = f'{target}.{label_key}' if target else label_key
+            leaf = self.styles.join(target, label_key)
             styles = dict(base_styles)
             styles.update(self.get_target_styles('quantile', leaf, merge=False))
             styles['color'] = self.get_target_color(color_key, target)
-            styles['label'] = self.get_target_label(f'quantile.{label_key}', target)
+            styles['label'] = self.get_target_label(self.label_map.join('quantile', label_key), target)
             styles.setdefault('ymin', 0)
             styles.setdefault('ymax', ymax)
             return ax.axvline(x, **styles)
@@ -833,7 +836,8 @@ class TestStatisticDistributionPlot(AbstractPlot):
         if (self.asymptotic_mu is not None) and (self.asymptotic_sigma is not None):
             self.draw_asymptotic(ax, xmax, nbins)
             domain, targets = blocks[0]
-            blocks[0] = (domain, targets + ['asymptotic.null', 'asymptotic.alt'])
+            blocks[0] = (domain, targets + [self.legend_data.format('asymptotic', key)
+                                            for key in ('null', 'alt')])
 
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel,
                                   xlim=(0, xmax), ylim=(ymin, ymax), title=title)

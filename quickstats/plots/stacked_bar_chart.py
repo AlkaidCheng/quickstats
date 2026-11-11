@@ -396,7 +396,7 @@ class StackedBarChart(AbstractPlot):
             # and label; an unmapped category falls back to the cycle color
             # (an explicit user styles color wins over the cycle)
             barh_styles = self.get_target_styles(
-                'barh', f'category.{category}', default_label=category)
+                'barh', self.styles.join('category', category), default_label=category)
             if height is not None:
                 barh_styles['height'] = height
             barh_styles.setdefault('color', cycle_colors[i])

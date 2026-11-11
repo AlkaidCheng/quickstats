@@ -677,7 +677,7 @@ class NPRankingPlot(AbstractPlot):
                 ('2', x_neg_type2, neg_type2, x_pos_type2, pos_type2, y_type2),
             ):
                 key = f'{impact_type}_{suffix}'
-                target = key if correlation else f'sigma.{key}'
+                target = key if correlation else self.styles.join('sigma', key)
                 bar_styles = self.get_target_styles('bar', target=target)
                 # a negative-valued bar spans [value, 0]; a positive one [0, value]
                 x = np.concatenate([x_neg, np.zeros(len(x_pos))])

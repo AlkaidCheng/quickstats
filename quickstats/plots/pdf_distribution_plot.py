@@ -210,6 +210,10 @@ class PdfDistributionPlot(AbstractPlot):
         'masked.bar': {
             'alpha': 0.5
         },
+        # the error band or boxes of a dataset drawn as points, above them
+        'fill_between': {
+            'zorder': 5
+        },
         # the comparison panel's reference line; the inherited entry pins
         # zorder 0, the class keeps the line at the artist default
         'reference_line': {
@@ -391,7 +395,6 @@ class PdfDistributionPlot(AbstractPlot):
             return handle
         decoration_styles = self.get_target_styles('fill_between', name, overrides=error_styles)
         decoration_styles.pop('label', None)
-        decoration_styles.setdefault('zorder', 5)
         if error_format == ErrorDisplayFormat.FILL:
             decoration = points.draw(ax, 'fill_between', decoration_styles)
         elif error_format == ErrorDisplayFormat.SHADE:

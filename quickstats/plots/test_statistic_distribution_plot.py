@@ -141,7 +141,8 @@ class TestStatisticDistributionPlot(AbstractPlot):
         # further record instead takes the next 'record_linestyles' config
         # entry, unless a '<record>.quantile' entry sets its own
         'quantile': {
-            'linestyle': '-'
+            'linestyle': '-',
+            'ymin': 0
         },
         # a '<leaf>.quantile' entry styles one marker line: here the -2 sigma
         # line, which is drawn unclipped so it stays visible at the axes edge
@@ -563,7 +564,6 @@ class TestStatisticDistributionPlot(AbstractPlot):
             styles.update(self.get_target_styles('quantile', leaf, merge=False))
             styles['color'] = self.get_target_color(color_key, target)
             styles['label'] = self.get_target_label(self.label_map.join('quantile', label_key), target)
-            styles.setdefault('ymin', 0)
             styles.setdefault('ymax', ymax)
             return ax.axvline(x, **styles)
 

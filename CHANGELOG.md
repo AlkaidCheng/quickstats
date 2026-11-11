@@ -113,6 +113,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Likelihood1DPlot's level lines take their zorder from the level_line styles entry, so a zorder in the base line entry no longer reaches them. (!731)
 - UpperLimit3DPlot styles all the fills of one dataset through '<dataset>.*.fill', and a '<dataset>.fill' entry no longer applies. (!727)
 - UpperLimit3DPlot band colors come from color_map ahead of a facecolor in the fill styles, as in the other plot classes. (!727)
 - HistogramPlot.draw_histogram_data and draw_errorbar take the label of the masked part from masked_styles alone, so a dict without a label adds no legend entry. (!723)

@@ -66,7 +66,8 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
         },
         'level_line': {
             'color': 'gray',
-            'linestyle': '--'
+            'linestyle': '--',
+            'zorder': 0
         },
         'level_text': {
             'x': 0.98,
@@ -248,10 +249,9 @@ class Likelihood1DPlot(LikelihoodMixin, General1DPlot):
             copy=True
         )
 
-        x_pos = text_styles.get('x', 0.98)
+        x_pos = text_styles['x']
         text_styles.setdefault('va', 'bottom' if (0 < x_pos < 1) else 'center')
         transform = create_transform(transform_x="axis", transform_y="data")
-        line_styles.setdefault('zorder', 0)
         line_styles['transform'] = transform
         text_styles['transform'] = transform
 

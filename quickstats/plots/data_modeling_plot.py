@@ -2,13 +2,13 @@ from __future__ import annotations
 
 from typing import Optional, Union, Any
 
-from quickstats.concepts import Histogram1D, StackedHistogram
+from quickstats.concepts import Histogram1D
 from collections.abc import Callable, Sequence
 
 from matplotlib.axes import Axes
 
 from quickstats.core import mappings as mp
-from .core import DataFormat, PlotFormat, ErrorDisplayFormat
+from .core import DataFormat
 from .histogram_plot import HistogramPlot
 from .comparison_options import DistributionComparisonOptions
 from .colors import ColormapType, ColorType
@@ -105,8 +105,10 @@ class DataModelingPlot(HistogramPlot):
         ``isolate_error_legend`` config gives the band its own legend
         entry. The members of a stacked dataset are legend entries of
         their own, labeled by their names unless a
-        ``'<dataset>.<member>'`` entry (``'bkg.ttbar'``) or a bare
-        ``'<member>'`` entry relabels them.
+        ``'<dataset>.<member>'`` entry (``'bkg.ttbar'``), a
+        ``'MODEL.<member>'`` entry or a bare ``'<member>'`` entry
+        relabels them. Their separate error entries take the same
+        forms with ``.error`` appended (``'bkg.ttbar.error'``).
     styles : dict, optional
         Style overrides. The step histograms take the ``hist`` entry,
         the points and model lines ``errorbar``, a filled error band
@@ -299,9 +301,8 @@ class DataModelingPlot(HistogramPlot):
         Returns
         -------
         Dict[str, Any]
-            A map from target name to its resolved ``plot_format``,
-            ``error_format``, ``styles``, ``masked_styles`` and
-            ``error_styles``.
+            A map from target name to its drawing options, as returned
+            by :meth:`resolve_dataset_options`.
 
         Raises
         ------
@@ -338,75 +339,11 @@ class DataModelingPlot(HistogramPlot):
                 f'{", ".join(overlap_targets)}'
             )
         self.reset_color_index()
-        plot_options = {}
-        for kind, kind_targets in [('DATA', data_targets),
-                                   ('MODEL', model_targets)]:
-            aliases = (kind,)
-            for target in kind_targets:
-                plot_format = PlotFormat.parse(
-                    self.get_target_config(
-                        'plot_format', target, aliases=aliases
-                    )
-                )
-                styles = self.get_target_styles(
-                    plot_format.artist,
-                    target,
-                    merge=False,
-                    default_label=target,
-                    aliases=aliases,
-                )
-                # the dataset's own label, which fills its masked entry's
-                # template
-                label = styles.get('label')
-                data = self.get_dataset(target, copy=False)
-                if isinstance(data, StackedHistogram):
-                    # the members are the drawn artists and the legend
-                    # entries, each colored and labeled under the dataset's
-                    # domain; an explicit per-member color list stands
-                    if not isinstance(styles.get('color'), list):
-                        styles['color'] = self.get_stack_member_colors(
-                            target, data.histograms)
-                    styles['label'] = self.get_stack_member_labels(
-                        target, data.histograms)
-                else:
-                    styles.setdefault(
-                        'color', styles.get('color') or self.get_next_color()
-                    )
-
-                error_format = ErrorDisplayFormat.parse(
-                    self.get_target_config(
-                        'error_format', target, aliases=aliases
-                    )
-                )
-                error_styles = self.get_target_styles(
-                    error_format.artist,
-                    target,
-                    merge=False,
-                    aliases=aliases,
-                )
-                isolate_error_legend = self.get_target_config(
-                    'isolate_error_legend', target, aliases=aliases
-                )
-                if isolate_error_legend:
-                    error_target = self.label_map.join(target, 'error')
-                    error_styles.setdefault(
-                        'label',
-                        self.get_target_label(
-                            'error', target, aliases=aliases
-                        ) or error_target,
-                    )
-                else:
-                    error_styles.setdefault('label', styles['label'])
-                plot_options[target] = {
-                    'plot_format': plot_format,
-                    'error_format': error_format,
-                    'styles': styles,
-                    'masked_styles': self.resolve_masked_styles(
-                        plot_format, target, aliases=aliases, label=label),
-                    'error_styles': error_styles
-                }
-
-        return plot_options
+        return {
+            target: self.resolve_dataset_options(target, aliases=(kind,))
+            for kind, kind_targets in (('DATA', data_targets), ('MODEL', model_targets))
+            for target in kind_targets
+        }
 
     def get_comparison_defaults(self) -> dict[str, Any]:
         """The defaults of the comparison panel options left unset: the

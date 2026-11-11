@@ -373,10 +373,7 @@ class StackedBarChart(AbstractPlot):
             cycle_colors = get_cmap_rgba(self.cmap, len(categories))
         ax = self.draw_frame(
             styles={'figure': self._resolve_figure_options(len(samples))})
-        sample_labels = [
-            self.get_target_label(sample, 'sample') or sample
-            for sample in samples
-        ]
+        sample_labels = self.get_member_labels('sample', samples)
         base_styles = self.get_target_styles('barh')
         if height is not None:
             base_styles['height'] = height

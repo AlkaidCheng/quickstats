@@ -435,6 +435,87 @@ def _step_colors(ax):
             for patch in ax.patches if isinstance(patch, Polygon)}
 
 
+class TestErrorEntries:
+    """A separate error entry reads the same keys as in HistogramPlot, the
+    kind forms included, whatever the dataset's own label."""
+
+    ISOLATED = {'isolate_error_legend': True}
+
+    @staticmethod
+    def _labels(plot):
+        return {key: entry.label
+                for key, entry in plot.legend_data.to_flat_dict().items()}
+
+    @pytest.mark.parametrize('key', ['fit.error', 'MODEL.error'])
+    def test_the_error_entry_of_a_labeled_dataset_reads_its_key(self, hist, hist2, key):
+        plot = DataModelingPlot({'obs': hist, 'fit': hist2}, config=self.ISOLATED,
+                                label_map={'fit': 'Fit', key: 'Fit uncertainty'})
+        plot.draw('obs', 'fit')
+        labels = self._labels(plot)
+        assert labels['fit'] == 'Fit'
+        assert labels['fit.error'] == 'Fit uncertainty'
+
+    def test_a_labeled_dataset_without_an_error_entry_reads_the_key_name(self, hist, hist2):
+        plot = DataModelingPlot({'obs': hist, 'fit': hist2}, config=self.ISOLATED,
+                                label_map={'fit': 'Fit'})
+        plot.draw('obs', 'fit')
+        assert self._labels(plot)['fit.error'] == 'fit.error'
+
+    @pytest.mark.parametrize('key', ['bkg.s1.error', 'MODEL.s1.error', 's1.error'])
+    def test_each_stack_member_reads_its_own_error_entry(self, hist, stack, key):
+        plot = DataModelingPlot({'obs': hist, 'bkg': stack}, config=self.ISOLATED,
+                                label_map={key: 'First'})
+        plot.draw('obs', 'bkg')
+        labels = self._labels(plot)
+        assert labels['bkg.s1.error'] == 'First'
+        assert labels['bkg.s2.error'] == 'bkg.s2.error'
+
+    def test_the_combined_band_reads_the_kind_entry(self, hist, stack):
+        plot = DataModelingPlot(
+            {'obs': hist, 'bkg': stack},
+            config={**self.ISOLATED, 'combine_stacked_error': True},
+            label_map={'MODEL.error': 'Total uncertainty'})
+        plot.draw('obs', 'bkg')
+        assert self._labels(plot)['bkg.error'] == 'Total uncertainty'
+
+
+class TestKindEntriesOnStackMembers:
+    """A ``'MODEL.<member>'`` entry addresses a member of every stacked
+    model, below the entry of the dataset itself."""
+
+    def test_a_kind_entry_labels_and_colors_the_member(self, hist, stack):
+        plot = DataModelingPlot({'obs': hist, 'bkg': stack},
+                                label_map={'MODEL.s1': 'First'},
+                                color_map={'MODEL.s1': 'red'})
+        ax = plot.draw('obs', 'bkg')
+        assert _step_colors(ax)['First'] == matplotlib.colors.to_hex('red')
+
+    def test_the_dataset_entry_takes_priority(self, hist, stack):
+        plot = DataModelingPlot({'obs': hist, 'bkg': stack},
+                                label_map={'MODEL.s1': 'Kind', 'bkg.s1': 'Dataset'})
+        assert 'Dataset' in legend_texts(plot.draw('obs', 'bkg'))
+
+    @pytest.mark.parametrize('dataset, inherits', [
+        ('fit', False), ('bkg', False), ('obs', True),
+    ])
+    def test_a_kind_config_entry_reaches_the_error_decoration(
+        self, hist, hist2, stack, dataset, inherits,
+    ):
+        """The ``'MODEL'`` config entry reaches a model's error decoration,
+        each stack member's included, and leaves the data alone."""
+        plot = DataModelingPlot(
+            {'obs': hist, 'fit': hist2, 'bkg': stack},
+            config={'isolate_error_legend': True},
+            config_map={'MODEL': {'inherit_color': False}})
+        plot.draw('obs', ['fit', 'bkg'])
+        entries = plot.legend_data.to_flat_dict()
+        key = plot.legend_data.format(dataset, 's1') if dataset == 'bkg' else dataset
+        error = entries[plot.legend_data.format(key, 'error')].handle
+        same_color = (matplotlib.colors.to_hex(error.patches[0].get_facecolor())
+                      == matplotlib.colors.to_hex(plot.get_drawn_plot_color(key)))
+        assert same_color is inherits
+
+
 class TestStackedDataset:
     """A stacked dataset draws as its members, one colour and one legend
     entry each, whether it is drawn as a model or as data and in either

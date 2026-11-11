@@ -305,6 +305,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- VariableDistributionPlot.resolve_legend_order, which had no caller. (!725)
 - HistogramPlot.resolve_comparison_options and VariableDistributionPlot.resolve_comparison_options; draw reads the panel through ComparisonOptions.parse with the class's get_comparison_defaults. (!684, !685)
 - The colors attribute of PdfDistributionPlot, replaced by get_drawn_color, which reads a dataset's drawn color off its legend handle. (!681)
 - The dedicated x grid (xerr) of ErrorBand and AbstractPlot.add_errorband, which had no caller. (!675)
@@ -362,6 +363,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A separate error entry of DataModelingPlot reads the same label_map keys as in HistogramPlot, '<dataset>.<member>.error' for a stack member, instead of the dataset's label. (!725)
+- DataModelingPlot applies 'DATA.<member>' and 'MODEL.<member>' label_map and color_map entries to the members of a stacked dataset, and a 'DATA' or 'MODEL' inherit_color entry to the error decoration. (!725)
+- The comparison panel of VariableDistributionPlot takes the color of a stack member drawn in an RGB color instead of the default color. (!725)
 - DataModelingPlot applies a 'DATA.masked' or 'MODEL.masked' label_map entry to the masked part of every data or model target instead of ignoring it. (!723)
 - HistogramPlot and VariableDistributionPlot leave the masked part out of the legend when its label is None instead of repeating the target's label. (!723)
 - BumpHunt1DPlot leaves the masked part out of the legend when the data label is None instead of naming it after the target. (!723)

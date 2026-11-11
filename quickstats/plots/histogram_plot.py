@@ -336,7 +336,6 @@ class HistogramPlot(MultiDataPlot):
         divide_bin_width: bool = False,
         remove_errors: bool = False,
         mask_condition: Optional[Union[Sequence[float], Callable]] = None,
-        **kwargs,
     ) -> Histogram1D:
         """
         Return a copy of the named dataset's histogram with the requested
@@ -357,7 +356,6 @@ class HistogramPlot(MultiDataPlot):
         reference: str,
         target: str,
         mode: Union[str, HistComparisonMode] = "ratio",
-        **kwargs,
     ) -> Histogram1D:
         for key in [reference, target]:
             if key not in self.histograms:
@@ -1072,7 +1070,6 @@ class HistogramPlot(MultiDataPlot):
         styles: Optional[dict[str, Any]] = None,
         error_styles: Optional[dict[str, Any]] = None,
         show_error: Optional[bool] = None,
-        **kwargs
     ) -> None:
         """
         Draw comparison data on the plot.

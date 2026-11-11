@@ -483,11 +483,11 @@ class Embedding2DPlot(AbstractPlot):
             ypad=ypad,
         )
 
-        if not self.config["draw_spines"]:
+        if not self.get_target_config("draw_spines"):
             for spine in ax.spines.values():
                 spine.set_visible(False)
 
-        if self.config["draw_grid"]:
+        if self.get_target_config("draw_grid"):
             grid_styles = self.get_target_styles("grid")
             grid_styles.setdefault('visible', True)
             ax.grid(**grid_styles)
@@ -495,7 +495,7 @@ class Embedding2DPlot(AbstractPlot):
         # Legend. The default order is the order the class handles were
         # registered above (the drawn `classes` order); a caller's
         # legend_order overrides it.
-        if self.config["draw_legend"]:
+        if self.get_target_config("draw_legend"):
             if legend_order is not None:
                 self.legend_order = list(legend_order)
             self.draw_legend(ax)

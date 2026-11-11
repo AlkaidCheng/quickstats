@@ -651,7 +651,7 @@ class UpperLimit2DPlot(AbstractPlot):
     def get_interval_and_length(
         self, x:np.ndarray, y:np.ndarray, scale_theory:bool=False
     ) -> tuple[Optional[np.ndarray], Optional[float]]:
-        theo_x = np.linspace(np.min(x), np.max(x), self.config['theory_granularity'])
+        theo_x = np.linspace(np.min(x), np.max(x), self.get_target_config('theory_granularity'))
         use_signal_strength = self.get_interval_options()['use_signal_strength']
         if (not use_signal_strength) and (scale_theory and (self.theory_func is not None)):
             _, scale_y, _, _ = self.get_theory_prediction(x)
@@ -879,7 +879,7 @@ class UpperLimit2DPlot(AbstractPlot):
                      for options in dataset_options.values()]
             xmin = min(span.min() for span in spans)
             xmax = max(span.max() for span in spans)
-            theo_x = np.linspace(xmin, xmax, self.config['theory_granularity'] + 1)
+            theo_x = np.linspace(xmin, xmax, self.get_target_config('theory_granularity') + 1)
             theo_x, theo_y, theo_yerrlo, theo_yerrhi = self.get_theory_prediction(theo_x)
             self.add_curve(theo_x, theo_y, theo_yerrlo, theo_yerrhi,
                            offset_error=self._theory_offset_error)

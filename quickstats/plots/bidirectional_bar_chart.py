@@ -442,7 +442,7 @@ class BidirectionalBarChart(AbstractPlot):
                 dict(zip(('primary', 'secondary'), dataset_handles)), ax=ax,
                 labels=dict(zip(('primary', 'secondary'), dataset_labels)))
 
-        if self.config['merge_legend']:
+        if self.get_target_config('merge_legend'):
             self.draw_legend(ax)
         else:
             updown_styles = self.get_target_styles('legend', 'updown')

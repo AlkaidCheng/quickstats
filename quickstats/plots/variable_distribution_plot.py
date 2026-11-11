@@ -516,7 +516,8 @@ class VariableDistributionPlot(HistogramPlot):
             if len(set(options['samples'])) != len(options['samples']):
                 raise ValueError(f'Found duplicated samples for target "{target}": {options["samples"]}')
 
-            plot_format = PlotFormat.parse(options.get('plot_format', self.config['plot_format']))
+            plot_format = PlotFormat.parse(
+                options.get('plot_format', self.get_target_config('plot_format')))
             # resolve the base artist styles through the framework so the
             # styles_map domain cascade and the color_map / label_map
             # injection apply, then layer the per-target plot_options on top
@@ -532,7 +533,8 @@ class VariableDistributionPlot(HistogramPlot):
             error_format = ErrorDisplayFormat.parse(
                 options.get(
                     'error_format',
-                    'errorbar' if plot_format == 'errorbar' else self.config['error_format']
+                    'errorbar' if plot_format == 'errorbar'
+                    else self.get_target_config('error_format')
                 )
             )
 
@@ -607,7 +609,7 @@ class VariableDistributionPlot(HistogramPlot):
             if len(components) == 1:
                 target = targets_group[0]
             else:
-                target = self.config["stacked_object_id"].format(index=index)
+                target = self.get_target_config("stacked_object_id").format(index=index)
 
             styles_map = {t: components[t].pop('styles') for t in targets_group}
             combine_stacked_error = self.get_target_config('combine_stacked_error', target)
@@ -1138,7 +1140,7 @@ class VariableDistributionPlot(HistogramPlot):
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel, title=title)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, ypad=ypad)
 
-        if self.config['draw_legend']:
+        if self.get_target_config('draw_legend'):
             if legend_order is None:
                 legend_order = self.get_labeled_legend_domains()
             self.draw_legend(ax, targets=legend_order)

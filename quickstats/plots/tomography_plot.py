@@ -223,7 +223,7 @@ class TomographyPlot(AbstractPlot):
 
         # nothing carries a visible label by default, so no legend appears
         # unless the user maps one (label_map) or adds labeled artists
-        if self.config['draw_legend']:
+        if self.get_target_config('draw_legend'):
             self.draw_legend(ax)
 
         return ax

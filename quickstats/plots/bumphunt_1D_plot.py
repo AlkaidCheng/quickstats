@@ -395,7 +395,8 @@ class BumpHunt1DPlot(AbstractPlot):
         masked_styles = self.get_masked_styles('errorbar', 'data', label=styles.get('label'))
         if masked_styles is not None:
             masked_styles = mp.concat((styles, masked_styles), copy=True)
-        series = MaskedSeries.from_histogram(data_hist, xerr=self.config['xerr'], yerr=show_error)
+        series = MaskedSeries.from_histogram(
+            data_hist, xerr=self.get_target_config('xerr'), yerr=show_error)
         handle = series.draw(ax, 'errorbar', styles, masked_styles)
         # a masked draw returns the (visible, masked) pair, two legend entries
         if type(handle) is tuple:
@@ -429,7 +430,7 @@ class BumpHunt1DPlot(AbstractPlot):
                 centralize_axis(ax_significance, which="y", ref_value=0,
                                 padding=ypad_significance)
 
-            if self.config['significance_ref']:
+            if self.get_target_config('significance_ref'):
                 line_styles = self.get_target_styles('line', self.styles.join('significance', 'ref'))
                 ax_significance.axhline(0, **line_styles)
 
@@ -445,7 +446,7 @@ class BumpHunt1DPlot(AbstractPlot):
         self.set_axis_range(ax, xmin=xmin, xmax=xmax,
                             ymin=ymin, ymax=ymax, ypad=ypad)
 
-        if self.config['draw_legend']:
+        if self.get_target_config('draw_legend'):
             self.draw_legend(ax)
 
         if ax_significance is not None:

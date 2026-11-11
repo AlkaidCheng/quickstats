@@ -3168,7 +3168,7 @@ class AbstractPlot(AbstractObject):
         Only a polygon with an edge and no fill is ever converted; a filled
         band keeps its box either way.
         """
-        setting = self.config['polygon_legend_handle']
+        setting = self.get_target_config('polygon_legend_handle')
         if setting not in ('box', 'line'):
             raise ValueError(
                 f"config option 'polygon_legend_handle' must be 'box' or "
@@ -3222,13 +3222,13 @@ class AbstractPlot(AbstractObject):
         if (tuple not in handler_map):
             handler_map[tuple] = CustomHandlerTuple(clip_to_patch=clip_legend_patch)
         handler_map = mp.concat((CUSTOM_HANDLER_MAP, handler_map))
-        styles = mp.concat((self.styles["legend"], kwargs), copy=True)
+        styles = mp.concat((self.get_target_styles("legend"), kwargs), copy=True)
         styles["handler_map"] = handler_map
 
         handles = remake_handles(
             handles,
             polygon_to_line=self._resolve_polygon_legend_handle(),
-            fill_border=self.config['polygon_legend_border'],
+            fill_border=self.get_target_config('polygon_legend_border'),
             border_styles=self.get_target_styles('legend_border'),
         )
 
@@ -3369,8 +3369,8 @@ class AbstractPlot(AbstractObject):
             ax,
             xlabel,
             ylabel,
-            xlabellinebreak=self.config["xlabellinebreak"],
-            ylabellinebreak=self.config["ylabellinebreak"],
+            xlabellinebreak=self.get_target_config("xlabellinebreak"),
+            ylabellinebreak=self.get_target_config("ylabellinebreak"),
             combined_styles=combined_styles,
             title=title,
         )
@@ -3444,7 +3444,7 @@ class AbstractPlot(AbstractObject):
         """The clearance kept between fitted labels and the figure
         edge: the rendered y-tick length plus the ``margin_pad`` config
         option, in inches."""
-        return self._margin_pad_inches() + float(self.config['margin_pad'])
+        return self._margin_pad_inches() + float(self.get_target_config('margin_pad'))
 
     def fit_axis_labels(
         self,
@@ -3492,7 +3492,7 @@ class AbstractPlot(AbstractObject):
         inch-designed layout products, so they hold their place in
         inches rather than drifting with the figure fractions.
         """
-        if not self.config['autofit_labels']:
+        if not self.get_target_config('autofit_labels'):
             return
         owner = ax if through is None else through
         layout = AxesLayout(owner)
@@ -3827,7 +3827,7 @@ class AbstractPlot(AbstractObject):
         else:
             self.legend_order = list(legend_order)
 
-        if self.config['draw_legend']:
+        if self.get_target_config('draw_legend'):
             self.draw_legend(ax, targets=legend_order)
 
         return ax

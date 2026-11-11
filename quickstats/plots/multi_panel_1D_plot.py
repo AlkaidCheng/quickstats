@@ -333,7 +333,7 @@ class MultiPanel1DPlot(General1DPlot):
                 ypad=kwargs['ypads'][index]
             )
 
-        if self.config['draw_legend']:
+        if self.get_target_config('draw_legend'):
             # every entry registers under its panel's axis domain, so without
             # an explicit order each panel legends its own labeled entries in
             # registration order; the framework default targets carry the full

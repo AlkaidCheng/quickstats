@@ -598,7 +598,7 @@ class HistogramPlot(MultiDataPlot):
         ValueError
             If the histogram cannot be drawn or its type is unsupported
         """
-        styles = mp.concat((self.styles["hist"], styles), copy=True)
+        styles = mp.concat((self.get_target_styles("hist"), styles), copy=True)
 
         try:
             if isinstance(histogram, StackedHistogram):
@@ -677,7 +677,7 @@ class HistogramPlot(MultiDataPlot):
         styles = self.get_target_styles('errorbar', overrides=styles)
         series = MaskedSeries.from_histogram(
             histogram,
-            xerr=with_error and self.config['show_xerr'],
+            xerr=with_error and self.get_target_config('show_xerr'),
             yerr=with_error,
         )
         try:
@@ -763,7 +763,7 @@ class HistogramPlot(MultiDataPlot):
         ValueError
             If error bar shading fails
         """
-        styles = mp.concat((self.styles["bar"], styles), copy=True)
+        styles = mp.concat((self.get_target_styles("bar"), styles), copy=True)
         x = histogram.bin_centers
         y = histogram.bin_content
         yerr = histogram.bin_errors
@@ -1113,7 +1113,7 @@ class HistogramPlot(MultiDataPlot):
         if show_error is False:
             histogram.remove_errors()
 
-        domain = self.config['comparison_object_id'].format(reference=reference,
+        domain = self.get_target_config('comparison_object_id').format(reference=reference,
                                                             target=target)
         self.histograms[domain] = histogram
 
@@ -1196,7 +1196,7 @@ class HistogramPlot(MultiDataPlot):
         PlottingError
             If the reference histogram cannot be accessed
         """
-        ylabel = ylabel or self.config['default_ylabel'].get(
+        ylabel = ylabel or self.get_target_config('default_ylabel').get(
             'normalized' if normalize else 'unnormalized', ''
         )
         field_names = get_field_names(ylabel)
@@ -1377,7 +1377,7 @@ class HistogramPlot(MultiDataPlot):
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel, title=title)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, ypad=ypad)
 
-        if self.config['draw_legend']:
+        if self.get_target_config('draw_legend'):
             if legend_order is None:
                 legend_order = self.get_labeled_legend_domains()
             self.draw_legend(ax, targets=legend_order)

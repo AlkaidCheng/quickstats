@@ -339,7 +339,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             The level's color, and the `color_index` to pass to the next
             call.
         """
-        distinct_colors = self.config['distinct_colors']
+        distinct_colors = self.get_target_config('distinct_colors')
         domain = self.color_map.join(target, artist)
         aliases = (
             (self.color_map.join(position, artist),)
@@ -725,7 +725,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
             self.draw_bestfit(ax, x, y, z, styles=styles.get('bestfit'),
                               domain=domain, position=position)
 
-        if self.config['shade_nan_points']:
+        if self.get_target_config('shade_nan_points'):
             self.draw_nan_shapes(
                 ax,
                 self.nan_shapes.get(domain),
@@ -915,7 +915,7 @@ class Likelihood2DPlot(LikelihoodMixin, General2DPlot):
         self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel, title=title)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax)
 
-        if self.config['draw_legend']:
+        if self.get_target_config('draw_legend'):
             self.draw_legend(ax, targets=legend_order)
 
         return ax

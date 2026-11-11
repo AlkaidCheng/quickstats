@@ -309,7 +309,7 @@ class HypoTestInverterPlot(AbstractPlot):
 
         if draw_CL:
             line_styles = self.get_target_styles('cl_line')
-            ax.axhline(self.config['cl_threshold'], **line_styles)
+            ax.axhline(self.get_target_config('cl_threshold'), **line_styles)
 
         self.finalize()
         # the default order is the class LEGEND_ORDER (further artists trail);

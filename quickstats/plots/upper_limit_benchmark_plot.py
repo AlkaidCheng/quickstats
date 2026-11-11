@@ -553,7 +553,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         """
         if n_datasets < 2:
             return [0.0]
-        step = self.config['dataset_offset']
+        step = self.get_target_config('dataset_offset')
         if step is None:
             step = 1.0 / (n_datasets + 1)
         step = float(step)
@@ -570,7 +570,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                          update_handle:bool=True,
                          offset:float=0.0):
         keys = self._resolve_data_keys(data_keys)
-        hide_shaded = self.config['hide_shaded_data']
+        hide_shaded = self.get_target_config('hide_shaded_data')
         df = data
         # the benchmark axis and its order are `benchmarks`; a row's x position
         # is its index there, and a row whose name is off the axis is skipped. A
@@ -580,7 +580,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
         positions = {name: index for index, name in enumerate(benchmarks)}
         shaded = set(shaded_benchmarks or [])
         self._register_benchmarks(df)
-        eps = self.config['sigma_width'] / 2
+        eps = self.get_target_config('sigma_width') / 2
         handle_keys = {}
         for key in self.LEGEND_ORDER:
             handle_keys[key] = key if target is None else self.legend_data.format(target, key)
@@ -633,7 +633,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                 if not default_registered:
                     self.update_legend_handles(default_handles)
                     default_registered = True
-        shade_main_panel = self.config['shade_main_panel']
+        shade_main_panel = self.get_target_config('shade_main_panel')
         if shaded and shade_main_panel:
             # the shade spans the widest band's extent
             shade_lo, shade_hi = self.column_map['2sigma']
@@ -778,8 +778,8 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                       else combine_dict(base_unc_styles, unc_styles))
         # theory is one shared prediction; `target` is only its styling domain
         df_theory = self.get_theory_scale(df=df)
-        eps = self.config['sigma_width'] / 2
-        hide_shaded = self.config['hide_shaded_data']
+        eps = self.get_target_config('sigma_width') / 2
+        hide_shaded = self.get_target_config('hide_shaded_data')
         # theory rows are placed by benchmark name, like the limits; a standalone
         # call with no axis falls back to this frame's own order
         if benchmarks is None:
@@ -997,8 +997,8 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
             ax = self.draw_frame(frametype='single', logy=logy)
             ax_ratio = None
 
-        eps = self.config['sigma_width'] / 2
-        xmargin = self.config['xmargin']
+        eps = self.get_target_config('sigma_width') / 2
+        xmargin = self.get_target_config('xmargin')
         xlim = (0 - eps - xmargin, nbenchmark - 1 + eps + xmargin)
         xticks = np.arange(nbenchmark)
 
@@ -1053,7 +1053,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
                 ylim=comparison_options.ylim, ypad=comparison_options.ypad,
                 xticks=xticks, xticklabels=xticklabels)
 
-            shade_comparison_panel = self.config['shade_comparison_panel']
+            shade_comparison_panel = self.get_target_config('shade_comparison_panel')
             if shaded_benchmarks and shade_comparison_panel:
                 transform = create_transform(transform_x='data', transform_y='axis')
                 fill_styles = self.get_target_styles(
@@ -1076,7 +1076,7 @@ class UpperLimitBenchmarkPlot(AbstractPlot):
 
         # legend handles come from the registry, ordered by self.legend_order;
         # a single legend on the main panel (the ratio panel carries none)
-        if self.config['draw_legend']:
+        if self.get_target_config('draw_legend'):
             self.draw_legend(ax)
 
         if comparison_options is not None:

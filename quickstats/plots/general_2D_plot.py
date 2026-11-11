@@ -454,7 +454,7 @@ class General2DPlot(MultiDataPlot):
         """
         interp_method = self.config.get('interpolation')
         if interp_method:
-            n = self.config['num_grid_points']
+            n = self.get_target_config('num_grid_points')
             # collinear points (a constant x or y column) give the underlying
             # triangulation no area to work with; raise an actionable error
             # instead of a raw scipy QhullError
@@ -570,8 +570,8 @@ class General2DPlot(MultiDataPlot):
             handles['contourf'] = contourf
             contour_handle = contourf
 
-        if self.config['contour_shape'] and (contour_handle is not None):
-            alpha = self.config['alphashape_alpha']
+        if self.get_target_config('contour_shape') and (contour_handle is not None):
+            alpha = self.get_target_config('alphashape_alpha')
             self.contour_shapes[domain] = contour_to_shapes(contour_handle, alpha)
 
         if draw_scatter:
@@ -788,7 +788,7 @@ class General2DPlot(MultiDataPlot):
         else:
             self.legend_order = self.get_labeled_legend_domains()
 
-        if self.config['draw_legend']:
+        if self.get_target_config('draw_legend'):
             self.draw_legend(ax)
 
         return ax

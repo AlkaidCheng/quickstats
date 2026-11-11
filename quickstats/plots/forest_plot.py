@@ -994,7 +994,7 @@ class ForestPlot(AbstractPlot):
                 # it does for declared series
                 self._register_series_atoms(value, transient=True)
 
-            if self.config["draw_row_bands"]:
+            if self.get_target_config("draw_row_bands"):
                 self._draw_row_bands(ax, targets, y_positions, gaps)
 
             # one cycle color per drawn series (in draw order, stable across
@@ -1080,7 +1080,7 @@ class ForestPlot(AbstractPlot):
             if ypad is None:
                 # pad in row-gap units: explicit limits bypass the
                 # fractional autoscale margin entirely
-                pad = float(self.config["row_pad"])
+                pad = float(self.get_target_config("row_pad"))
                 if not np.isfinite(pad) or pad < 0:
                     raise ValueError(
                         f"config option 'row_pad' must be a non-negative "
@@ -1132,9 +1132,9 @@ class ForestPlot(AbstractPlot):
 
             self._apply_row_spacing_height(ax, gaps, n_targets)
             self._apply_row_height_floor(ax, n_targets)
-            if not use_inside_target_labels and self.config["autosize_row_labels"]:
+            if not use_inside_target_labels and self.get_target_config("autosize_row_labels"):
                 self._apply_row_label_margin(ax)
-            if self.config["autosize_value_texts"]:
+            if self.get_target_config("autosize_value_texts"):
                 self._apply_value_text_margin(ax)
 
             return ax
@@ -1183,7 +1183,7 @@ class ForestPlot(AbstractPlot):
         """
         if n_series < 2:
             return [0.0]
-        step = self.config["series_offset"]
+        step = self.get_target_config("series_offset")
         if step is None:
             step = float(np.min(gaps)) / (n_series + 1)
         step = float(step)
@@ -1483,7 +1483,7 @@ class ForestPlot(AbstractPlot):
             transform_x="axis", transform_y="data"
         )
         self._value_texts.append(
-            ax.text(float(self.config["value_xpos"]), y, text, **styles)
+            ax.text(float(self.get_target_config("value_xpos")), y, text, **styles)
         )
 
     def _style_target_labels(self, ax: Axes, targets: Sequence[str]) -> None:
@@ -1662,7 +1662,7 @@ class ForestPlot(AbstractPlot):
                 "text", self.styles.join(label, "group_label")
             )
             styles.pop("label", None)
-            if self.config["draw_group_label_frame"]:
+            if self.get_target_config("draw_group_label_frame"):
                 styles.setdefault(
                     "bbox", dict(self.get_target_styles("group_label_frame"))
                 )
@@ -1851,7 +1851,7 @@ class ForestPlot(AbstractPlot):
             ]
             if not self._resolve_auto("draw_legend", len(drawn_series) > 1):
                 return
-            if self.config["draw_legend"] == "auto":
+            if self.get_target_config("draw_legend") == "auto":
                 # the band entries would repeat one swatch per series,
                 # so the auto legend names the series alone
                 self.legend_order = list(drawn_series)
@@ -1935,14 +1935,14 @@ class ForestPlot(AbstractPlot):
         leftward by the shortfall so no label runs off its edge. Labels
         that already fit leave the layout untouched.
         """
-        cap = float(self.config["row_label_max_width"])
+        cap = float(self.get_target_config("row_label_max_width"))
         if not np.isfinite(cap) or not 0.0 <= cap <= 1.0:
             raise ValueError(
                 f"config option 'row_label_max_width' must be a finite "
                 f"fraction of the figure width, between 0 and 1; "
                 f"got {cap!r}."
             )
-        min_axes = float(self.config["min_axes_width"])
+        min_axes = float(self.get_target_config("min_axes_width"))
         if not np.isfinite(min_axes) or min_axes <= 0:
             raise ValueError(
                 f"config option 'min_axes_width' must be a positive "
@@ -1973,7 +1973,7 @@ class ForestPlot(AbstractPlot):
         """Grow the figure until every row clears the ``row_height``
         floor — a number in inches, or ``'auto'`` to track the row-label
         height times ``row_height_leading``."""
-        setting = self.config["row_height"]
+        setting = self.get_target_config("row_height")
         if isinstance(setting, str):
             if setting != "auto":
                 raise ValueError(
@@ -1982,7 +1982,7 @@ class ForestPlot(AbstractPlot):
                 )
             AxesLayout(ax).set_row_height(
                 n_targets,
-                leading=float(self.config["row_height_leading"]),
+                leading=float(self.get_target_config("row_height_leading")),
             )
         elif float(setting) > 0:
             AxesLayout(ax).set_row_height(n_targets, height=float(setting))

@@ -510,7 +510,7 @@ class General1DPlot(MultiDataPlot):
                                    title=title)
         self.set_axis_range(ax, xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax, ypad=ypad)
 
-        if self.config['draw_legend']:
+        if self.get_target_config('draw_legend'):
             self.draw_legend(ax, targets=legend_order)
 
         return ax

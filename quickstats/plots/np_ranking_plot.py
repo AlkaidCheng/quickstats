@@ -548,7 +548,7 @@ class NPRankingPlot(AbstractPlot):
             raise ValueError('no data to draw')
         rows = self.data
         if 'impact_postfit_total' in rows.columns:
-            if self.config['ranking']:
+            if self.get_target_config('ranking'):
                 rows = rows.sort_values('impact_postfit_total', ascending=False)
             if threshold is not None:
                 rows = rows[rows['impact_postfit_total'] >= threshold]
@@ -762,7 +762,7 @@ class NPRankingPlot(AbstractPlot):
             label and legend.
         """
         layout = AxesLayout(ax_pull)
-        row_height = self.config['row_height']
+        row_height = self.get_target_config('row_height')
         span = n_rows + padding + 0.5
         if isinstance(row_height, str):
             if row_height != 'auto':
@@ -772,7 +772,7 @@ class NPRankingPlot(AbstractPlot):
                 )
             layout.set_row_height(
                 span,
-                leading=float(self.config['row_height_leading']),
+                leading=float(self.get_target_config('row_height_leading')),
                 grow_only=False,
             )
         elif row_height is not None:
@@ -780,15 +780,15 @@ class NPRankingPlot(AbstractPlot):
                 span, height=float(row_height), grow_only=False,
             )
         pad = self._label_margin_pad()
-        if self.config['autosize_row_labels']:
-            cap = float(self.config['row_label_max_width'])
+        if self.get_target_config('autosize_row_labels'):
+            cap = float(self.get_target_config('row_label_max_width'))
             if not np.isfinite(cap) or not 0.0 <= cap <= 1.0:
                 raise ValueError(
                     f"config option 'row_label_max_width' must be a "
                     f"finite fraction of the figure width, between 0 "
                     f"and 1; got {cap!r}"
                 )
-            min_axes = float(self.config['min_axes_width'])
+            min_axes = float(self.get_target_config('min_axes_width'))
             if not np.isfinite(min_axes) or min_axes <= 0:
                 raise ValueError(
                     f"config option 'min_axes_width' must be a positive "
@@ -937,17 +937,19 @@ class NPRankingPlot(AbstractPlot):
         rank_end = min(rank_end, last_rank)
         # the page's rows, bottom row (last rank) first
         data = ranked.iloc[rank_start - 1:rank_end].iloc[::-1]
-        show_sigma = self.config['show_sigma']
-        sigma_bands = self.config['sigma_bands']
-        sigma_lines = self.config['sigma_lines']
-        shade = self.config['shade']
-        correlation = self.config['correlation']
-        onesided = self.config['onesided']
-        relative = self.config['relative']
-        ranking_label = self.config['ranking_label']
+        show_sigma = self.get_target_config('show_sigma')
+        sigma_bands = self.get_target_config('sigma_bands')
+        sigma_lines = self.get_target_config('sigma_lines')
+        shade = self.get_target_config('shade')
+        correlation = self.get_target_config('correlation')
+        onesided = self.get_target_config('onesided')
+        relative = self.get_target_config('relative')
+        ranking_label = self.get_target_config('ranking_label')
         # an impact type is drawn only when configured and present in the data
-        show_prefit = self.config['show_prefit'] and ('impact_prefit_up' in data.columns)
-        show_postfit = self.config['show_postfit'] and ('impact_postfit_up' in data.columns)
+        show_prefit = (self.get_target_config('show_prefit')
+                       and ('impact_prefit_up' in data.columns))
+        show_postfit = (self.get_target_config('show_postfit')
+                        and ('impact_postfit_up' in data.columns))
         if sigma_bands:
             shade, show_prefit, show_postfit = False, False, False
 
@@ -1039,7 +1041,7 @@ class NPRankingPlot(AbstractPlot):
 
         if legend_order is not None:
             self.legend_order = list(legend_order)
-        if self.config['draw_legend']:
+        if self.get_target_config('draw_legend'):
             self.draw_legend(ax_pull)
 
         # hide the impact axis if no impacts are plotted
@@ -1136,9 +1138,9 @@ class NPRankingPlot(AbstractPlot):
         n_plot = ceildiv(num_data, rank_per_plot)
         if not os.path.exists(outdir):
             os.makedirs(outdir)
-        write_combined_pdf = self.config['combine_pdf'] and ('pdf' in formats)
+        write_combined_pdf = self.get_target_config('combine_pdf') and ('pdf' in formats)
         page_formats = sorted(formats - {'pdf'} if write_combined_pdf else formats)
-        basename_format = self.config['output_basename']
+        basename_format = self.get_target_config('output_basename')
         if write_combined_pdf:
             pdf_name = os.path.join(
                 outdir,
@@ -1146,7 +1148,7 @@ class NPRankingPlot(AbstractPlot):
                                        rank_end=num_data) + '.pdf'
             )
             pdf_pages = PdfPages(pdf_name)
-        fix_axis_scale = self.config['fix_axis_scale']
+        fix_axis_scale = self.get_target_config('fix_axis_scale')
         dpi = self.get_target_styles('figure').get('dpi')
         nominal_xlim = None
         pages: list[tuple[Axes, Axes]] = []

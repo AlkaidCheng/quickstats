@@ -312,7 +312,7 @@ class CorrelationPlot(AbstractPlot):
                 cell_styles['color'] = text_color
                 ax.text(j, i, fmt_str.format(z), **cell_styles)
 
-        if self.config['draw_gridlines']:
+        if self.get_target_config('draw_gridlines'):
             gridline_styles = self.get_target_styles('gridline')
             for i in range(len(self.data.index) - 1):
                 ax.axhline(i + 0.5, **gridline_styles)
@@ -349,11 +349,12 @@ class CorrelationPlot(AbstractPlot):
         # below, so the pin is redundant
         ax.set_aspect('auto')
         layout = AxesLayout(ax)
-        cell = float(self.config['cell_size'])
+        cell_size = self.get_target_config('cell_size')
+        cell = float(cell_size)
         if cell <= 0 or not np.isfinite(cell):
             raise ValueError(
                 f"config option 'cell_size' must be a positive number of "
-                f"inches; got {self.config['cell_size']!r}"
+                f"inches; got {cell_size!r}"
             )
         layout.set_axes_size(width=len(self.data.columns) * cell,
                              height=len(self.data.index) * cell)

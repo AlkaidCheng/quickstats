@@ -244,7 +244,7 @@ class StackedBarChart(AbstractPlot):
         ColorType
             The resolved text color.
         """
-        if r * g * b < self.config['text_color_threshold']:
+        if r * g * b < self.get_target_config('text_color_threshold'):
             return self.get_target_color('text_on_dark')
         return self.get_target_color('text_on_light')
 
@@ -279,8 +279,8 @@ class StackedBarChart(AbstractPlot):
                     f"'auto', got {figsize!r}"
                 )
             figure_options['figsize'] = (
-                self.config['fig_bar_width'],
-                self.config['fig_bar_height'] * n_samples,
+                self.get_target_config('fig_bar_width'),
+                self.get_target_config('fig_bar_height') * n_samples,
             )
         return figure_options
 
@@ -405,7 +405,7 @@ class StackedBarChart(AbstractPlot):
                 text_styles = self.get_target_styles('value_text')
                 text_styles.setdefault(
                     'color', self.get_text_color(*to_rgb(barh_styles['color'])))
-                anchor_x, anchor_y = self.config['value_text_anchor']
+                anchor_x, anchor_y = self.get_target_config('value_text_anchor')
                 xpositions = starts + widths * anchor_x
                 ypositions = anchor_y * bar_height - bar_height / 2
                 for row, (x, value) in enumerate(zip(xpositions, widths)):
@@ -420,7 +420,7 @@ class StackedBarChart(AbstractPlot):
             legend_kwargs['ncol'] = len(categories)
 
         self.finalize()
-        if self.config['draw_legend']:
+        if self.get_target_config('draw_legend'):
             self.draw_legend(ax, **legend_kwargs)
 
         return ax

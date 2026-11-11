@@ -616,7 +616,7 @@ class UpperLimit3DPlot(AbstractPlot):
         if draw_sm_line:
             # each line spans the axes, so its extent is in axes coordinates
             sm_line_styles = self.get_target_styles('sm_line')
-            sm_x, sm_y = self.config['sm_values']
+            sm_x, sm_y = self.get_target_config('sm_values')
             vline_styles = dict(
                 sm_line_styles, ymin=0, ymax=1,
                 transform=create_transform(transform_x='data', transform_y='axis'),

@@ -227,7 +227,7 @@ class BidirectionalBarChart(AbstractPlot):
         handles = {}
         for direction, y, yerr in (('up', yup, yuperr), ('down', ydown, ydownerr)):
             bars = Graph1D(x, y, yerr=yerr)
-            styles = self.get_target_styles('bar', f'{dataset}.{direction}')
+            styles = self.get_target_styles('bar', self.styles.join(dataset, direction))
             styles.pop('label', None)
             # the bars are outline-only: ax.bar's color feeds the face, so
             # the resolved color must also reach the edge
@@ -237,7 +237,7 @@ class BidirectionalBarChart(AbstractPlot):
             handles[direction] = ax.bar(bars.x, bars.y, **styles)
             if bars.has_yerr:
                 error_styles = self.get_target_styles(
-                    'bar', f'{dataset}.{direction}.error')
+                    'bar', self.styles.join(dataset, direction, 'error'))
                 error_styles.pop('label', None)
                 error_styles['width'] = width
                 bottom, top = bars.y_bounds

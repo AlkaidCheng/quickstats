@@ -371,11 +371,15 @@ class TestStacked:
         plot.draw('x', stacked=True)
         assert set(plot.legend_data.to_flat_dict()) == {f'stacked_{index}.A', f'stacked_{index}.B'}
 
-    def test_the_combined_stacked_error_is_named_by_its_stack(self, data):
+    @pytest.mark.parametrize('config', [
+        pytest.param({'combine_stacked_error': True}, id='plain'),
+        pytest.param({'stacked_1.combine_stacked_error': True}, id='stack-scoped'),
+    ])
+    def test_the_combined_stacked_error_is_named_by_its_stack(self, data, config):
         # the band covers the whole stack, so it is its own object: named by
         # config['stacked_object_id'] and addressable under that name
         plot = VariableDistributionPlot(
-            data, config={'combine_stacked_error': True},
+            data, config=config,
             label_map={'stacked_1.error': 'Total uncertainty'})
         ax = plot.draw('x', stacked=True, show_error=True)
         texts = [t.get_text() for t in ax.get_legend().get_texts()]

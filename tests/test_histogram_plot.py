@@ -333,6 +333,47 @@ class TestHistogramDraw:
         assert any(np.all(np.asarray(line.get_ydata()) == 1.0) for line in ax_ratio.lines)
 
 
+class TestDatasetErrorOptions:
+    """A dataset reads error_on_top, isolate_error_legend and
+    combine_stacked_error from its own '<dataset>.<option>' config entry
+    ahead of the plain option."""
+
+    @pytest.mark.parametrize('config, entries', [
+        pytest.param({'A.isolate_error_legend': True}, ['A', 'A.error', 'B'], id='isolated'),
+        pytest.param({'isolate_error_legend': True, 'A.isolate_error_legend': False},
+                     ['A', 'B', 'B.error'], id='shared'),
+    ])
+    def test_a_dataset_gives_its_error_its_own_entry_or_not(self, config, entries):
+        ax = HistogramPlot({'A': poisson_hist(), 'B': poisson_hist()}, config=config).draw()
+        assert legend_texts(ax) == entries
+
+    def test_a_dataset_draws_its_error_underneath(self):
+        plot = HistogramPlot({'A': poisson_hist(), 'B': poisson_hist()},
+                             config={'A.error_on_top': False})
+        ax = plot.draw()
+        assert {(type(patch).__name__, patch.get_zorder()) for patch in ax.patches} == {
+            ('Polygon', 2), ('Rectangle', 1), ('Rectangle', 2.1)}
+        assert [type(handle).__name__ for handle in plot.legend_data['A'].handle] == [
+            'BarContainer', 'Polygon']
+        assert [type(handle).__name__ for handle in plot.legend_data['B'].handle] == [
+            'Polygon', 'BarContainer']
+
+    def test_a_stack_combines_its_errors(self):
+        stack = StackedHistogram({'s1': poisson_hist(), 's2': poisson_hist()})
+        ax = HistogramPlot({'stk': stack, 'B': poisson_hist()},
+                           config={'stk.combine_stacked_error': True}).draw()
+        assert legend_texts(ax) == ['s2', 's1', 'stk', 'B']
+
+    def test_a_comparison_takes_the_plot_color_of_a_target_drawn_over_its_error(self):
+        _, ax_ratio = _comparison_axes(
+            {'reference': 'A', 'target': 'B', 'error_format': 'shade'},
+            styles={'B.hist': {'color': 'red'}, 'B.bar': {'color': 'blue'}},
+            config={'B.error_on_top': False})
+        colors = visible_patch_colors(ax_ratio)
+        assert to_hex('red') in colors
+        assert to_hex('blue') not in colors
+
+
 class TestStackMemberLabels:
     """The members of a stacked dataset are legend entries of their own,
     keyed '<dataset>.<member>' and labeled by their names unless a label_map

@@ -287,6 +287,7 @@ class HistogramPlot(MultiDataPlot):
         verbosity: Union[int, str] = 'INFO'
     ):
         self.histograms = {}
+        self._plot_handles = {}
         super().__init__(
             data=data,
             color_map=color_map,
@@ -304,6 +305,7 @@ class HistogramPlot(MultiDataPlot):
     def reset_metadata(self) -> None:
         super().reset_metadata()
         self.histograms = {}
+        self._plot_handles = {}
 
     def set_plot_format(self, plot_format: str) -> None:
         """
@@ -828,6 +830,14 @@ class HistogramPlot(MultiDataPlot):
         error_styles = error_styles or {}
         plot_format = PlotFormat.parse(plot_format)
         error_format = ErrorDisplayFormat.parse(error_format)
+        error_on_top = self.get_target_config('error_on_top', domain, aliases=aliases)
+        isolate_error_legend = self.get_target_config(
+            'isolate_error_legend', domain, aliases=aliases)
+        # errorbar plots draw errors per individual histogram
+        combine_stacked_error = (
+            plot_format != PlotFormat.ERRORBAR
+            and self.get_target_config('combine_stacked_error', domain, aliases=aliases)
+        )
 
         plot_handles: list[Artist] = []
         masked_handles: list[Artist] = []
@@ -868,7 +878,7 @@ class HistogramPlot(MultiDataPlot):
                     plot_handle = plot_handle[0]
 
                 zorder = plot_handle.get_zorder()
-                if self.config['error_on_top']:
+                if error_on_top:
                     error_styles_current['zorder'] = zorder + 0.1
                 if inherit_color:
                     error_styles_current['color'] = color
@@ -892,11 +902,6 @@ class HistogramPlot(MultiDataPlot):
                 )
                 error_handles.append(handle)
 
-        combine_stacked_error = self.config['combine_stacked_error']
-        # errorbar plots draw errors per individual histogram
-        if plot_format == PlotFormat.ERRORBAR:
-            combine_stacked_error = False
-
         if (not isinstance(histogram, StackedHistogram)) or \
            (isinstance(histogram, StackedHistogram) and combine_stacked_error):
             error_color = error_styles.get('color')
@@ -909,7 +914,7 @@ class HistogramPlot(MultiDataPlot):
             # combined band: it takes its own entry, else its isolated
             # entry reads its key and its shared entry the dataset's label
             if isinstance(error_label, list):
-                if self.get_target_config('isolate_error_legend', domain, aliases=aliases):
+                if isolate_error_legend:
                     error_label = self.get_isolated_error_label(domain, aliases=aliases)
                 else:
                     error_label = (
@@ -990,7 +995,9 @@ class HistogramPlot(MultiDataPlot):
             keys = list(histogram.histograms.keys())[::-1]
             plot_handles = plot_handles[::-1]
             for name, handle in zip(keys, plot_handles):
-                handles[self.legend_data.format(domain, name)] = handle
+                key = self.legend_data.format(domain, name)
+                handles[key] = handle
+                self._plot_handles[key] = handle
             if histogram.has_errors():
                 handles[self.legend_data.format(domain, 'error')] = error_handles[0]
         else:
@@ -1010,11 +1017,11 @@ class HistogramPlot(MultiDataPlot):
                 keys = [domain]
             plot_handles = plot_handles[::-1]
             error_handles = error_handles[::-1]
-            isolate_error_legend = self.config['isolate_error_legend']
             for key, plot_handle, error_handle in zip(keys, plot_handles, error_handles):
                 # hist plots with histtype 'step' or 'stepfilled' yield a list
                 if isinstance(plot_handle, list):
                     plot_handle = plot_handle[0]
+                self._plot_handles[key] = plot_handle
 
                 if error_handle is None:
                     handles[key] = plot_handle
@@ -1025,7 +1032,7 @@ class HistogramPlot(MultiDataPlot):
                     else:
                         handles[key] = (
                             (plot_handle, error_handle)
-                            if self.config['error_on_top']
+                            if error_on_top
                             else (error_handle, plot_handle)
                         )
 
@@ -1042,8 +1049,8 @@ class HistogramPlot(MultiDataPlot):
         Parameters
         ----------
         domain : str
-            The domain the artist was registered under (a dataset name, or
-            a comparison object id).
+            The domain the artist was drawn for (a dataset name, or a
+            comparison object id).
 
         Returns
         -------
@@ -1052,12 +1059,7 @@ class HistogramPlot(MultiDataPlot):
             plot artist (not drawn, or the per-member entries of a stacked
             histogram).
         """
-        entry = self.legend_data.get(domain)
-        handle = getattr(entry, 'handle', None)
-        if isinstance(handle, tuple):
-            # a (plot, error) pair, drawn in the order error_on_top gives
-            handle = handle[0] if self.config['error_on_top'] else handle[1]
-        return resolve_artist_color(handle)
+        return resolve_artist_color(self._plot_handles.get(domain))
 
     def draw_comparison_data(
         self,

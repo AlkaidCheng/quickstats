@@ -610,7 +610,7 @@ class VariableDistributionPlot(HistogramPlot):
                 target = self.config["stacked_object_id"].format(index=index)
 
             styles_map = {t: components[t].pop('styles') for t in targets_group}
-            combine_stacked_error = self.config['combine_stacked_error']
+            combine_stacked_error = self.get_target_config('combine_stacked_error', target)
             use_sequence_options = len(components) > 1
             styles = _merge_styles(
                 styles_map, primary_target,

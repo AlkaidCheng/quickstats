@@ -367,6 +367,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A per-dataset isolate_error_legend in the config_map of HistogramPlot and its subclasses gives that dataset's error its own legend entry or keeps it in the dataset's, where the legend dropped the error entry or repeated the dataset label. (!728)
+- HistogramPlot and its subclasses apply a per-dataset error_on_top or combine_stacked_error from config_map, which they ignored. (!728)
 - UpperLimit3DPlot.draw raises ValueError before opening a figure for a theory_grid of the wrong shape or data holding NaN values, checks that python -O skipped. (!727)
 - A separate error entry of DataModelingPlot reads the same label_map keys as in HistogramPlot, '<dataset>.<member>.error' for a stack member, instead of the dataset's label. (!725)
 - DataModelingPlot applies 'DATA.<member>' and 'MODEL.<member>' label_map and color_map entries to the members of a stacked dataset, and a 'DATA' or 'MODEL' inherit_color entry to the error decoration. (!725)

@@ -113,6 +113,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- UpperLimit3DPlot styles all the fills of one dataset through '<dataset>.*.fill', and a '<dataset>.fill' entry no longer applies. (!727)
+- UpperLimit3DPlot band colors come from color_map ahead of a facecolor in the fill styles, as in the other plot classes. (!727)
 - HistogramPlot.draw_histogram_data and draw_errorbar take the label of the masked part from masked_styles alone, so a dict without a label adds no legend entry. (!723)
 - Every plot class reserves the name masked, so a dataset or labeled artist named masked raises ValueError in the classes that accepted it. (!724)
 - A RESERVED_NAMES declared on an AbstractPlot subclass adds to the names of its parents instead of replacing them. (!724)
@@ -306,6 +308,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- UpperLimit3DPlot.resolve_fill_styles, replaced by get_target_styles('fill', '<dataset>.<band>'). (!727)
 - VariableDistributionPlot.resolve_legend_order, which had no caller. (!725)
 - HistogramPlot.resolve_comparison_options and VariableDistributionPlot.resolve_comparison_options; draw reads the panel through ComparisonOptions.parse with the class's get_comparison_defaults. (!684, !685)
 - The colors attribute of PdfDistributionPlot, replaced by get_drawn_color, which reads a dataset's drawn color off its legend handle. (!681)
@@ -364,6 +367,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- UpperLimit3DPlot.draw raises ValueError before opening a figure for a theory_grid of the wrong shape or data holding NaN values, checks that python -O skipped. (!727)
 - A separate error entry of DataModelingPlot reads the same label_map keys as in HistogramPlot, '<dataset>.<member>.error' for a stack member, instead of the dataset's label. (!725)
 - DataModelingPlot applies 'DATA.<member>' and 'MODEL.<member>' label_map and color_map entries to the members of a stacked dataset, and a 'DATA' or 'MODEL' inherit_color entry to the error decoration. (!725)
 - The comparison panel of VariableDistributionPlot takes the color of a stack member drawn in an RGB color instead of the default color. (!725)

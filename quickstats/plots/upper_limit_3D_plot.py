@@ -78,7 +78,8 @@ class UpperLimit3DPlot(AbstractPlot):
         },
         'sm_line': {
             'color': 'gray',
-            'linestyle': '--'
+            'linestyle': '--',
+            'zorder': 2
         },
         # highlighted marker (e.g. the SM point); self-contained (resolved
         # without the base 'plot' entry), like UpperLimit2DPlot's
@@ -108,7 +109,7 @@ class UpperLimit3DPlot(AbstractPlot):
             'zorder': 2
         },
         # sigma-band fill options; overridable per band ('<band>.fill', e.g.
-        # '2sigma.fill'), per dataset ('<dataset>.fill'), or both
+        # '2sigma.fill'), per dataset ('<dataset>.*.fill'), or both
         # ('<dataset>.<band>.fill'), the dataset domains being the keys of
         # several datasets. Per-dataset distinctions (a hatch, a transparency)
         # are user-supplied under the dataset-scoped keys; the class declares
@@ -220,10 +221,15 @@ class UpperLimit3DPlot(AbstractPlot):
             its default. See :attr:`UpperLimit3DPlot.COLUMN_MAP`.
         styles : dict or str, optional
             Style overrides. The band fills are styled through the
-            ``'fill'`` entry, one band through ``'<band>.fill'``, and one
-            dataset's fills through ``'<dataset>.fill'`` - the place for
-            a hatch or transparency telling overlaid datasets apart. See
-            :attr:`UpperLimit3DPlot.STYLES` for the defaults.
+            ``'fill'`` entry, one band through ``'<band>.fill'``
+            (``'2sigma.fill'``), all the fills of one dataset through
+            ``'<dataset>.*.fill'`` - the place for a hatch or
+            transparency telling overlaid datasets apart - and one band
+            of one dataset through ``'<dataset>.<band>.fill'``. An entry
+            naming the dataset overrides one naming the band alone, and
+            one naming both overrides either. The fill colors come from
+            `color_map`. See :attr:`UpperLimit3DPlot.STYLES` for the
+            defaults.
         styles_map : dict, optional
             Per-dataset style overrides, merged over `styles`.
         config : dict, optional
@@ -302,17 +308,13 @@ class UpperLimit3DPlot(AbstractPlot):
         out, inn = 0, 1
         segment1_start = paths[0].vertices[0]
         segment1_end = paths[0].vertices[-1]
-        try:
-            if len(paths) == 2 and (segment1_start != segment1_end).all():
-                segment2_start = paths[1].vertices[0]
-                segment2_end = paths[1].vertices[-1]
-                if np.sum(np.square(segment2_start - segment2_end)) > np.sum(np.square(segment1_start - segment1_end)):
-                    out, inn = 1, 0
-                return (paths[out].vertices, paths[inn].vertices)
-            else:
-                return (np.concatenate([i.vertices for i in paths]),)
-        except Exception:
-            return (np.concatenate([i.vertices for i in paths]),)
+        if len(paths) == 2 and (segment1_start != segment1_end).all():
+            segment2_start = paths[1].vertices[0]
+            segment2_end = paths[1].vertices[-1]
+            if np.sum(np.square(segment2_start - segment2_end)) > np.sum(np.square(segment1_start - segment1_end)):
+                out, inn = 1, 0
+            return (paths[out].vertices, paths[inn].vertices)
+        return (np.concatenate([i.vertices for i in paths]),)
 
     @staticmethod
     def get_level_paths(cp):
@@ -331,21 +333,6 @@ class UpperLimit3DPlot(AbstractPlot):
             level_paths.append([Path(vertices[start:end], codes[start:end])
                                 for start, end in zip(starts, ends)])
         return level_paths
-
-    def resolve_fill_styles(self, band:str, domain:Optional[str]=None) -> dict:
-        """Return the fill options of one band (`band` is '1sigma',
-        '2sigma' or 'excluded'), for the dataset `domain` names when
-        several are loaded. Style entries naming the band, the dataset,
-        or both win over the general ``'fill'`` entry, in that order."""
-        def domain_entry(scope: str) -> dict:
-            return self.styles.get(self.styles.join(scope, 'fill'), {})
-
-        styles = self.get_target_styles('fill')
-        styles.update(domain_entry(band))
-        if domain is not None:
-            styles.update(domain_entry(domain))
-            styles.update(domain_entry(self.styles.join(domain, band)))
-        return styles
 
     def _resolve_line_color(self, key:str, domain:Optional[str]=None,
                             position:Optional[str]=None,
@@ -399,43 +386,31 @@ class UpperLimit3DPlot(AbstractPlot):
         # their limit lines
         bands = position is None
 
-        styles_2sigma = self.resolve_fill_styles('2sigma', domain)
-        styles_1sigma = self.resolve_fill_styles('1sigma', domain)
+        styles_2sigma = self.get_target_styles('fill', self.styles.join(domain, '2sigma'))
+        styles_1sigma = self.get_target_styles('fill', self.styles.join(domain, '1sigma'))
+        # the label goes only on the outer fill of each band
+        inner_styles_2sigma = dict(styles_2sigma)
+        inner_styles_2sigma.pop('label', None)
         # the excluded-region masks take the band alpha but are never hatched
-        styles_excluded = self.resolve_fill_styles('excluded', domain)
+        styles_excluded = self.get_target_styles('fill', self.styles.join(domain, 'excluded'))
         styles_excluded.pop('hatch', None)
 
-        # band colors resolve through the color map, scoped to the dataset's
-        # domain with fallback to the standard keys
-        # setdefault: an explicit facecolor in the fill styles surface wins
-        # over the color map
-        styles_2sigma.setdefault('facecolor', self.get_target_color('2sigma', domain))
-        styles_1sigma.setdefault('facecolor', self.get_target_color('1sigma', domain))
-        styles_excluded.setdefault('facecolor', self.get_target_color('excluded', domain))
-
-        # the label goes only on the outer fill of each band
-        labeled_2sigma = dict(styles_2sigma)
-        labeled_2sigma['label'] = self.get_target_label('2sigma', domain)
-        labeled_1sigma = dict(styles_1sigma)
-        labeled_1sigma['label'] = self.get_target_label('1sigma', domain)
         # fill outside-in; a band whose level had no path is skipped.
         handle_2sigma = handle_1sigma = handle_expected = handle_observed = None
         if bands and (outer2 is not None):
             handle_2sigma = ax.fill(outer2[0][:,0], outer2[0][:,1],
-                                    **labeled_2sigma)
+                                    **styles_2sigma)
         if bands and (outer1 is not None):
             handle_1sigma = ax.fill(outer1[0][:,0], outer1[0][:,1],
-                                    **labeled_1sigma)
+                                    **styles_1sigma)
         if center is not None:
-            expected_target = f'{domain}.expected' if domain else 'expected'
-            expected_styles = self.get_target_styles('plot', expected_target)
+            expected_styles = self.get_target_styles('plot', self.styles.join(domain, 'expected'))
             expected_styles['color'] = self._resolve_line_color(
                 'expected', domain, position, cycle_color)
-            expected_styles['label'] = self.get_target_label('expected', domain)
             handle_expected = ax.plot(center[0][:,0], center[0][:,1],
                                       **expected_styles)
         if bands and (inner1 is not None):
-            ax.fill(inner1[0][:,0], inner1[0][:,1], **styles_2sigma)
+            ax.fill(inner1[0][:,0], inner1[0][:,1], **inner_styles_2sigma)
         if bands and (inner2 is not None):
             ax.fill(inner2[0][:,0], inner2[0][:,1], **styles_excluded)
         if bands and (outer2 is not None) and (len(outer2) > 1):
@@ -444,11 +419,9 @@ class UpperLimit3DPlot(AbstractPlot):
             ax.fill(outer2[1][:,0], outer2[1][:,1], **styles_excluded)
 
         if cp_obs and (observ is not None):
-            observed_target = f'{domain}.observed' if domain else 'observed'
-            observed_styles = self.get_target_styles('plot', observed_target)
+            observed_styles = self.get_target_styles('plot', self.styles.join(domain, 'observed'))
             observed_styles['color'] = self._resolve_line_color(
                 'observed', domain, position, cycle_color)
-            observed_styles['label'] = self.get_target_label('observed', domain)
             handle_observed = ax.plot(observ[0][:,0], observ[0][:,1],
                                       **observed_styles)
 
@@ -471,9 +444,8 @@ class UpperLimit3DPlot(AbstractPlot):
                          domain:Optional[str]=None,
                          position:Optional[str]=None,
                          cycle_color=None):
+        from scipy import interpolate
 
-        assert(theory_grid.shape == (self.num_grid_points, self.num_grid_points)), '`theory_grid` in draw() fails to have shape of (`self.num_grid_points`, `self.num_grid_points`)'
-        assert(not df.isnull().values.any()), 'input dataframe contains NAN'
         if scale_factor is None:
             scale_factor = 1.0
 
@@ -501,7 +473,6 @@ class UpperLimit3DPlot(AbstractPlot):
         for i in expectation_point_list.keys():
             if i == 'points':
                 continue
-            from scipy import interpolate
             exp_grids[i] = interpolate.griddata(expectation_point_list['points'],
                                                 expectation_point_list[i], np.stack((X_grid, Y_grid), axis=2))
 
@@ -516,15 +487,17 @@ class UpperLimit3DPlot(AbstractPlot):
         Z_grid[theory_grid - exp_grids['-1sigma'] < 0] = -1.5
         Z_grid[theory_grid - exp_grids['-2sigma'] < 0] = -2.5
 
-        contour_exp = ax.contour(X_grid, Y_grid, Z_grid, levels=[-2, -1, 0, 1, 2], linewidths=2, alpha=0, zorder=0)
-        #ax.contourf(X_grid, Y_grid, Z_grid, levels=[-2, -1, 0, 1, 2], linewidths=2, alpha=1, zorder=0, cmap='GnBu')
+        # the contours are traced for their paths, which the bands and limit
+        # lines are drawn from, and stay invisible themselves; each level
+        # lies between two of the values above
+        contour_exp = ax.contour(X_grid, Y_grid, Z_grid, levels=[-2, -1, 0, 1, 2], alpha=0)
 
         if draw_observed:
             Z_grid_obs = np.zeros(theory_grid.shape)
             Z_grid_obs[theory_grid - exp_grids['obs'] >= 0] = 0.5
             Z_grid_obs[theory_grid - exp_grids['obs'] < 0] = -0.5
 
-            contour_obs = ax.contour(X_grid, Y_grid, Z_grid_obs, levels=[0], linewidths=2, alpha=0, zorder=0)
+            contour_obs = ax.contour(X_grid, Y_grid, Z_grid_obs, levels=[0], alpha=0)
 
         # Plot 1 and 2 sigma bands
         self.plot_bands(ax, contour_exp,
@@ -587,6 +560,13 @@ class UpperLimit3DPlot(AbstractPlot):
         Returns
         -------
         Axes
+
+        Raises
+        ------
+        ValueError
+            If `num_grid_points` or `theory_grid` is missing, `theory_grid`
+            has another shape than the interpolation grid, or a drawn
+            dataset holds NaN values.
         """
         if self.num_grid_points is None:
             raise ValueError(
@@ -600,8 +580,18 @@ class UpperLimit3DPlot(AbstractPlot):
                 "grid; draw() compares them against the limit bands to build the "
                 "exclusion contours."
             )
+        grid_shape = (self.num_grid_points, self.num_grid_points)
+        if np.shape(theory_grid) != grid_shape:
+            raise ValueError(
+                f"theory_grid must have the shape {grid_shape} of the "
+                f"interpolation grid, got {np.shape(theory_grid)}."
+            )
         # validate before the frame exists, so a refused call opens no figure
         drawn = self.resolve_datasets(datasets)
+        for name in drawn:
+            if self.get_dataset(name, copy=False).isnull().values.any():
+                subject = 'The data' if name is None else f'Dataset {name!r}'
+                raise ValueError(f'{subject} contains NaN values.')
 
         ax = self.draw_frame()
 
@@ -624,19 +614,19 @@ class UpperLimit3DPlot(AbstractPlot):
                                   xlim=xlim, ylim=ylim)
 
         if draw_sm_line:
-            # zorder assigned on the copy so a user zorder in the sm_line
-            # styles cannot collide with the splatted literal; the transform
-            # is computed per line and never lives in the styles entry
+            # each line spans the axes, so its extent is in axes coordinates
             sm_line_styles = self.get_target_styles('sm_line')
-            sm_line_styles.setdefault('zorder', 2)
-            sm_line_styles.pop('transform', None)
-            sm_values = self.config['sm_values']
-            transform = create_transform(transform_y="axis", transform_x="data")
-            ax.vlines(sm_values[0], ymin=0, ymax=1, transform=transform,
-                      **sm_line_styles)
-            transform = create_transform(transform_x="axis", transform_y="data")
-            ax.hlines(sm_values[1], xmin=0, xmax=1, transform=transform,
-                      **sm_line_styles)
+            sm_x, sm_y = self.config['sm_values']
+            vline_styles = dict(
+                sm_line_styles, ymin=0, ymax=1,
+                transform=create_transform(transform_x='data', transform_y='axis'),
+            )
+            ax.vlines(sm_x, **vline_styles)
+            hline_styles = dict(
+                sm_line_styles, xmin=0, xmax=1,
+                transform=create_transform(transform_x='axis', transform_y='data'),
+            )
+            ax.hlines(sm_y, **hline_styles)
 
         self.finalize()
         # the default legend shows each standard entry once, through the

@@ -79,14 +79,14 @@ class AxesLayout:
 
     Examples
     --------
-    Grow the figure until the y tick labels fit, with a 6 pt pad:
+    Grow the figure until the y tick labels fit, with a 6 pt pad::
 
-    >>> layout = AxesLayout(ax)
-    >>> layout.fit(ax.get_yticklabels(), side='left', pad=6 / 72)
+        layout = AxesLayout(ax)
+        layout.fit(ax.get_yticklabels(), side='left', pad=6 / 72)
 
-    Fix the axes height at 0.35 inches per row, never shrinking:
+    Fix the axes height at 0.35 inches per row, never shrinking::
 
-    >>> layout.set_axes_size(height=0.35 * n_rows, grow_only=True)
+        layout.set_axes_size(height=0.35 * n_rows, grow_only=True)
     """
 
     def __init__(self, ax: Axes) -> None:

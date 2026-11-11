@@ -79,15 +79,12 @@ def get_cmap(
 
     Examples
     --------
-    >>> # Get a built-in colormap
-    >>> cmap1 = get_cmap('viridis', size=10)
+    A built-in colormap by name, a colormap through a list of colors, and an
+    existing colormap resampled::
 
-    >>> # Create from list of colors
-    >>> colors = ['#FF0000', '#00FF00', '#0000FF']
-    >>> cmap2 = get_cmap(colors, size=5)
-
-    >>> # Use existing colormap
-    >>> cmap3 = get_cmap(plt.cm.viridis, size=256)
+        cmap1 = get_cmap('viridis', size=10)
+        cmap2 = get_cmap(['#FF0000', '#00FF00', '#0000FF'], size=5)
+        cmap3 = get_cmap(plt.cm.viridis, size=256)
     """
     try:
         # Validate size if provided
@@ -142,14 +139,11 @@ def get_cmap_rgba(
 
     Examples
     --------
-    >>> # Get RGBA values from built-in colormap
-    >>> rgba1 = get_cmap_rgba('viridis', size=10)
-    >>> print(rgba1.shape)  # (10, 4)
+    One row of RGBA values per color, from a built-in colormap and from a
+    list of colors::
 
-    >>> # Get RGBA values from custom colors
-    >>> colors = ['#FF0000', '#00FF00', '#0000FF']
-    >>> rgba2 = get_cmap_rgba(colors, size=5)
-    >>> print(rgba2.shape)  # (5, 4)
+        get_cmap_rgba('viridis', size=10).shape                        # (10, 4)
+        get_cmap_rgba(['#FF0000', '#00FF00', '#0000FF'], size=5).shape  # (5, 4)
     """
     cmap = get_cmap(source, size=size)
     rgba_values = cmap(np.linspace(0, 1, cmap.N))
@@ -182,9 +176,11 @@ def get_rgba(
 
     Examples
     --------
-    >>> get_rgba('blue', alpha=0.5)  # (0.0, 0.0, 1.0, 0.5)
-    >>> get_rgba('#FF5733', alpha=0.8)  # (1.0, 0.341, 0.2, 0.8)
-    >>> get_rgba((1.0, 0.0, 0.0))  # (1.0, 0.0, 0.0, 1.0)
+    A named, a hex and an RGB color::
+
+        get_rgba('blue', alpha=0.5)    # (0.0, 0.0, 1.0, 0.5)
+        get_rgba('#FF5733', alpha=0.8)  # (1.0, 0.341, 0.2, 0.8)
+        get_rgba((1.0, 0.0, 0.0))      # (1.0, 0.0, 0.0, 1.0)
     """
     try:
         if not 0 <= alpha <= 1:
@@ -213,9 +209,11 @@ def validate_color(color: ColorType) -> None:
 
     Examples
     --------
-    >>> validate_color('blue')  # OK
-    >>> validate_color('#FF5733')  # OK
-    >>> validate_color('not_a_color')  # Raises ColorValidationError
+    A valid name and hex code pass; anything else raises::
+
+        validate_color('blue')
+        validate_color('#FF5733')
+        validate_color('not_a_color')  # raises ColorValidationError
     """
     try:
         to_rgba(color)
@@ -306,20 +304,22 @@ def register_colors(colors: dict[str, Union[ColorType, dict[str, ColorType]]]) -
 
     Examples
     --------
-    >>> # Register simple colors
-    >>> register_colors({
-    ...     'primary': '#FF0000',
-    ...     'secondary': '#00FF00'
-    ... })
+    Two colors by name::
 
-    >>> # Register color groups
-    >>> register_colors({
-    ...     'brand': {
-    ...         'light': '#FFE4E1',
-    ...         'main': '#FF4136',
-    ...         'dark': '#85144B'
-    ...     }
-    ... })
+        register_colors({
+            'primary': '#FF0000',
+            'secondary': '#00FF00'
+        })
+
+    A group of colors under one name::
+
+        register_colors({
+            'brand': {
+                'light': '#FFE4E1',
+                'main': '#FF4136',
+                'dark': '#85144B'
+            }
+        })
     """
     try:
         grouped_colors = {}
@@ -365,16 +365,18 @@ def register_cmaps(
 
     Examples
     --------
-    >>> # Register simple sequential colormap
-    >>> register_cmaps({
-    ...     'red_to_blue': ['#FF0000', '#0000FF']
-    ... })
+    A sequential colormap from two colors::
 
-    >>> # Register multiple colormaps
-    >>> register_cmaps({
-    ...     'sunset': ['#FF7E5F', '#FEB47B', '#FFE66D'],
-    ...     'ocean': ['#1A2980', '#26D0CE']
-    ... })
+        register_cmaps({
+            'red_to_blue': ['#FF0000', '#0000FF']
+        })
+
+    Several colormaps at once::
+
+        register_cmaps({
+            'sunset': ['#FF7E5F', '#FEB47B', '#FFE66D'],
+            'deep_sea': ['#1A2980', '#26D0CE']
+        })
     """
     try:
         for name, colors in listed_colors.items():
@@ -484,13 +486,11 @@ def get_color_cycle(
 
     Examples
     --------
-    >>> # Create from list of colors
-    >>> cycle1 = get_color_cycle(['#FF0000', '#00FF00', '#0000FF'])
-    >>> plt.rc('axes', prop_cycle=cycle1)
+    A cycle through a list of colors, and one through a built-in colormap,
+    each set as the default axes cycle::
 
-    >>> # Create from built-in colormap
-    >>> cycle2 = get_color_cycle('viridis')
-    >>> plt.rc('axes', prop_cycle=cycle2)
+        plt.rc('axes', prop_cycle=get_color_cycle(['#FF0000', '#00FF00', '#0000FF']))
+        plt.rc('axes', prop_cycle=get_color_cycle('viridis'))
     """
     cmap = get_cmap(source, size=size)
     colors = (
@@ -554,15 +554,11 @@ def plot_color_gradients(
 
     Examples
     --------
-    >>> # Plot standard colormaps
-    >>> plot_color_gradients(['viridis', 'plasma', 'inferno'])
+    Three built-in colormaps, then three resampled to 128 colors on a fixed
+    figure size::
 
-    >>> # Plot custom sized gradients
-    >>> plot_color_gradients(
-    ...     ['Blues', 'Greens', 'Reds'],
-    ...     size=128,
-    ...     figsize=(8, 6)
-    ... )
+        plot_color_gradients(['viridis', 'plasma', 'inferno'])
+        plot_color_gradients(['Blues', 'Greens', 'Reds'], size=128, figsize=(8, 6))
     """
     # Create gradient array
     gradient = np.linspace(0, 1, 256)

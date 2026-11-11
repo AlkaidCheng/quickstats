@@ -113,6 +113,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- HistogramPlot.get_histogram_data, get_comparison_data and draw_comparison_data raise TypeError for a keyword argument they do not take, which they ignored. (!732)
 - Likelihood1DPlot's level lines take their zorder from the level_line styles entry, so a zorder in the base line entry no longer reaches them. (!731)
 - UpperLimit3DPlot styles all the fills of one dataset through '<dataset>.*.fill', and a '<dataset>.fill' entry no longer applies. (!727)
 - UpperLimit3DPlot band colors come from color_map ahead of a facecolor in the fill styles, as in the other plot classes. (!727)

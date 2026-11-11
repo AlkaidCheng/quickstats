@@ -335,18 +335,20 @@ class AbstractPlot(AbstractObject):
 
     Examples
     --------
-    >>> # Create a basic plot
-    >>> plot = AbstractPlot()
-    >>> plot.set_color_cycle('viridis')
-    >>> plot.add_point(1, 1, label='Point 1')
-    >>> ax = plot.draw_frame()
-    >>> plot.finalize()
-    >>> plot.draw_legends()
+    A plot of one labeled point with its legend::
 
-    >>> # Create a ratio plot with custom styles
-    >>> plot = AbstractPlot(styles={'figure': {'figsize': (10, 8)}})
-    >>> ax_main, ax_ratio = plot.draw_frame(frametype="ratio")
-    >>> plot.draw_axis_labels(ax_main, xlabel='X', ylabel='Y')
+        plot = AbstractPlot()
+        plot.set_color_cycle('viridis')
+        plot.add_point(1, 1, label='Point 1')
+        ax = plot.draw_frame()
+        plot.finalize()
+        plot.draw_legends()
+
+    A main panel above a ratio panel, on a larger figure::
+
+        plot = AbstractPlot(styles={'figure': {'figsize': (10, 8)}})
+        ax_main, ax_ratio = plot.draw_frame(frametype="ratio")
+        plot.draw_axis_labels(ax_main, xlabel='X', ylabel='Y')
     """
 
     SCOPE_SEPARATOR: str = '.'

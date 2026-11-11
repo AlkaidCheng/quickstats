@@ -41,6 +41,13 @@ def make_grid(columns=STANDARD, scale=1.0):
     return pd.DataFrame(data)
 
 
+def with_nan():
+    """A grid frame missing one expected-limit value."""
+    frame = make_grid()
+    frame.loc[3, '0'] = np.nan
+    return frame
+
+
 def two_datasets(**kwargs):
     """A comparison plot: a nominal grid and a scaled alternative."""
     return UpperLimit3DPlot({'nominal': make_grid(),
@@ -190,8 +197,8 @@ class TestLegendOrder:
 
 
 class TestRequiredInputs:
-    """draw() needs both a theory grid and a grid resolution; a missing one
-    must raise a clear error, not crash on None.shape deep in draw_single_data."""
+    """draw() needs a grid resolution, a theory grid of the interpolation
+    grid's shape and data without NaN values."""
 
     @pytest.mark.parametrize('num_grid_points, kwargs, match', [
         pytest.param(N, {}, 'theory_grid is required', id='no-theory-grid'),
@@ -202,6 +209,21 @@ class TestRequiredInputs:
         plot = UpperLimit3DPlot(make_grid(), num_grid_points=num_grid_points)
         with pytest.raises(ValueError, match=match):
             plot.draw(x='klambda', y='k2v', **kwargs)
+
+    @pytest.mark.parametrize('data, theory_grid, match', [
+        pytest.param(make_grid(), THEORY[:-1], r'shape \(30, 30\)', id='theory-grid-shape'),
+        pytest.param(with_nan(), THEORY, 'The data contains NaN values', id='nan'),
+        pytest.param({'nominal': make_grid(), 'alt': with_nan()}, THEORY,
+                     "Dataset 'alt' contains NaN values", id='nan-in-a-named-dataset'),
+    ])
+    def test_invalid_input_raises_before_a_figure_opens(self, data, theory_grid, match):
+        import matplotlib.pyplot as plt
+        plt.close('all')
+        plot = UpperLimit3DPlot(data, num_grid_points=N)
+        datasets = list(data) if isinstance(data, dict) else None
+        with pytest.raises(ValueError, match=match):
+            plot.draw(x='klambda', y='k2v', theory_grid=theory_grid, datasets=datasets)
+        assert not plt.get_fignums()
 
 
 class TestFillStyleChannels:

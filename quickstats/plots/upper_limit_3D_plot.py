@@ -448,8 +448,6 @@ class UpperLimit3DPlot(AbstractPlot):
                          position:Optional[str]=None,
                          cycle_color=None):
 
-        assert(theory_grid.shape == (self.num_grid_points, self.num_grid_points)), '`theory_grid` in draw() fails to have shape of (`self.num_grid_points`, `self.num_grid_points`)'
-        assert(not df.isnull().values.any()), 'input dataframe contains NAN'
         if scale_factor is None:
             scale_factor = 1.0
 
@@ -563,6 +561,13 @@ class UpperLimit3DPlot(AbstractPlot):
         Returns
         -------
         Axes
+
+        Raises
+        ------
+        ValueError
+            If `num_grid_points` or `theory_grid` is missing, `theory_grid`
+            has another shape than the interpolation grid, or a drawn
+            dataset holds NaN values.
         """
         if self.num_grid_points is None:
             raise ValueError(
@@ -576,8 +581,18 @@ class UpperLimit3DPlot(AbstractPlot):
                 "grid; draw() compares them against the limit bands to build the "
                 "exclusion contours."
             )
+        grid_shape = (self.num_grid_points, self.num_grid_points)
+        if np.shape(theory_grid) != grid_shape:
+            raise ValueError(
+                f"theory_grid must have the shape {grid_shape} of the "
+                f"interpolation grid, got {np.shape(theory_grid)}."
+            )
         # validate before the frame exists, so a refused call opens no figure
         drawn = self.resolve_datasets(datasets)
+        for name in drawn:
+            if self.get_dataset(name, copy=False).isnull().values.any():
+                subject = 'The data' if name is None else f'Dataset {name!r}'
+                raise ValueError(f'{subject} contains NaN values.')
 
         ax = self.draw_frame()
 

@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- AbstractPlot.resolve_axis_range resolves an axis range from the caller's limits and the range the class computes, widened to show the registered artists. (!734)
 - ScopeMap.is_domain_specific tells whether the value of a key under a domain comes from an entry specific to that domain rather than one that applies to the key alone. (!726)
 - Every plot's draw takes a title option, drawn on the main axes with the title styles entry. (!717)
 - StatPlotConfig takes a measured_axis argument, so an ad-hoc vertical measure can compute its statistics along x. (!689)
@@ -370,6 +371,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- HypoTestInverterPlot, TestStatisticDistributionPlot, UpperLimit3DPlot and BidirectionalBarChart show an artist added with add_hline, add_point and the like in an x range taken from the data or a range left automatic by a None limit, where it fell outside the axes. (!734)
 - Text from add_text and the analysis label keeps the bold, italic and plain parts of a line in order when right- or center-aligned or placed in data coordinates, where the parts overlapped. (!733)
 - A per-dataset isolate_error_legend in the config_map of HistogramPlot and its subclasses gives that dataset's error its own legend entry or keeps it in the dataset's, where the legend dropped the error entry or repeated the dataset label. (!728)
 - HistogramPlot and its subclasses apply a per-dataset error_on_top or combine_stacked_error from config_map, which they ignored. (!728)

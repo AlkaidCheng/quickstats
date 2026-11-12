@@ -1,6 +1,8 @@
 from typing import Optional, Union, Any, ClassVar
 
+from matplotlib.cbook import normalize_kwargs
 from matplotlib.patches import Ellipse as Ellipse_mpl
+from matplotlib.text import Text as Text_mpl
 
 from quickstats import ScopeMap
 from quickstats.core import mappings as mp
@@ -14,6 +16,7 @@ from .template import (
     ResultStatus,
     TransformType,
     change_axis,
+    create_transform,
     draw_multiline_text,
     draw_text
 )
@@ -625,10 +628,22 @@ class AnalysisLabel(SingleArtist):
     The analysis label block: the collaboration name and result status,
     the energy / luminosity line, and any extra text.
 
-    The main lines (`main_text`, then the collaboration name with the
-    result status) draw with `fontsize` and the alignment fields; the
-    additional lines (energy / luminosity, `extra_text`) draw with the
-    `styles` field, merged over the ``'text'`` styles entry at draw time.
+    Every line takes the text properties of the ``'text'`` and
+    ``'analysis_label.text'`` styles entries and of the `styles` field,
+    merged in that order, so a color or font set there reaches the
+    collaboration name as well as the lines below it. The main lines
+    (`main_text`, then the collaboration name with the result status)
+    are sized by `fontsize`, and `vertical_align` places the first of
+    them at `loc`; the additional lines (energy / luminosity,
+    `extra_text`) take their size and vertical alignment from the
+    styles, each `dy` below the line above. `horizontal_align`,
+    `transform_x` and `transform_y` apply to every line; left as None,
+    each takes the styles' ``horizontalalignment``, ``transform_x`` or
+    ``transform_y``, else left alignment in axes coordinates.
+
+    `loc` is read in the `transform_x` / `transform_y` coordinates when
+    the label is drawn, and the lines below it are placed in axes
+    coordinates from the measured extent of the line above.
 
     At least one of `collab`, `energy` or `lumi` must be given: the label
     refuses to draw as pure free text (`status` renders only alongside
@@ -647,10 +662,10 @@ class AnalysisLabel(SingleArtist):
     extra_text: Optional[str] = None
     dy: Real = 0.02
     dy_main: Real = 0.01
-    transform_x: Union[str, TransformType] = "axis"
-    transform_y: Union[str, TransformType] = "axis"
+    transform_x: Optional[Union[str, TransformType]] = None
+    transform_y: Optional[Union[str, TransformType]] = None
     vertical_align: str = "top"
-    horizontal_align: str = "left"
+    horizontal_align: Optional[str] = None
 
     def __post_init__(self):
         if not (self.collab or self.energy or self.lumi):
@@ -660,7 +675,7 @@ class AnalysisLabel(SingleArtist):
                 'standalone text belongs to a text artist'
             )
 
-    def _draw_main_texts(self, ax, x: float, y: float) -> float:
+    def _draw_main_texts(self, ax, x: float, y: float, styles: StylesType) -> float:
         """Draw the main lines and return the y position below them."""
         texts = []
         if self.main_text:
@@ -675,18 +690,10 @@ class AnalysisLabel(SingleArtist):
                 if status_text:
                     collab_text += "  " + status_text
             texts.append(collab_text)
+        main_styles = dict(styles, fontsize=self.fontsize,
+                           verticalalignment=self.vertical_align)
         for text in texts:
-            _, _, y, _ = draw_text(
-                ax,
-                x,
-                y,
-                text,
-                fontsize=self.fontsize,
-                transform_x=self.transform_x,
-                transform_y=self.transform_y,
-                horizontalalignment=self.horizontal_align,
-                verticalalignment=self.vertical_align
-            )
+            _, _, y, _ = draw_text(ax, x, y, text, **main_styles)
             y -= self.dy_main
         return y
 
@@ -726,10 +733,22 @@ class AnalysisLabel(SingleArtist):
         label: Optional[str] = None,
         color: Optional[str] = None
     ):
-        styles = self.resolve_styles(style_map, keys='text', domain=domain)
+        styles = normalize_kwargs(
+            self.resolve_styles(style_map, keys='text', domain=domain), Text_mpl)
+        styles_transform_x = styles.pop('transform_x', None)
+        styles_transform_y = styles.pop('transform_y', None)
+        transform_x = self.transform_x or styles_transform_x or TransformType.AXIS
+        transform_y = self.transform_y or styles_transform_y or TransformType.AXIS
+        if self.horizontal_align is not None:
+            styles['horizontalalignment'] = self.horizontal_align
         with change_axis(ax):
             x, y = self.loc
-            y = self._draw_main_texts(ax, x, y)
+            # the lines are placed in axes coordinates, so loc, given in the
+            # label's transforms, is converted to an axes position
+            if (transform_x, transform_y) != (TransformType.AXIS, TransformType.AXIS):
+                anchor = create_transform(transform_x, transform_y).transform((x, y))
+                x, y = ax.transAxes.inverted().transform(anchor)
+            y = self._draw_main_texts(ax, x, y, styles)
             self._draw_additional_texts(ax, x, y, styles)
         # a text artist has no matplotlib legend representation: no handle is
         # returned and the artist registers no legend entry

@@ -3193,6 +3193,65 @@ class TestAnalysisLabelArtist:
         assert any(t.get_text() == 'ATLAS' for t in ax_ratio.texts)
 
 
+
+class TestAnalysisLabelLines:
+    """Every line of the analysis label takes the label's text options:
+    the styles, the horizontal alignment and the transforms reach the
+    collaboration name and the lines below it alike, while `fontsize`
+    sizes the main lines and the styles size the lines below."""
+
+    LABEL = dict(collab='ATLAS', status='int', energy='13 TeV', extra_text='Signal region')
+
+    @staticmethod
+    def extents(**options):
+        """Each drawn piece of the label: its text, its extent in axes
+        coordinates and its text properties."""
+        plot = TestPlot()
+        plot.set_analysis_label(**{**TestAnalysisLabelLines.LABEL, **options})
+        ax = plot.draw_frame()
+        ax.set_xlim(0, 10)
+        plot.finalize()
+        ax.figure.canvas.draw()
+        to_axes = ax.transAxes.inverted()
+        return {text.get_text().strip(): (text.get_window_extent().transformed(to_axes), text)
+                for text in ax.texts}
+
+    def test_a_styles_color_reaches_every_line(self):
+        extents = self.extents(styles={'color': 'red'})
+        assert {text.get_color() for _, text in extents.values()} == {'red'}
+
+    def test_two_sizes(self):
+        extents = self.extents(fontsize=24, styles={'fontsize': 12})
+        sizes = {name: text.get_fontsize() for name, (_, text) in extents.items()}
+        assert sizes == {'ATLAS': 24, 'Internal': 24, r'$\sqrt{s} = $13 TeV': 12,
+                         'Signal region': 12}
+
+    @pytest.mark.parametrize('options', [
+        pytest.param({'horizontal_align': 'right'}, id='field'),
+        pytest.param({'styles': {'horizontalalignment': 'right'}}, id='styles'),
+    ])
+    def test_right_alignment_puts_every_line_end_at_loc(self, options):
+        extents = self.extents(loc=(0.9, 0.95), **options)
+        wordmark, status = extents['ATLAS'][0], extents['Internal'][0]
+        assert status.x1 == pytest.approx(0.9, abs=1e-3)
+        assert wordmark.x1 == pytest.approx(status.x0, abs=1e-3)
+        for name in (r'$\sqrt{s} = $13 TeV', 'Signal region'):
+            assert extents[name][0].x1 == pytest.approx(0.9, abs=1e-3)
+
+    def test_the_alignment_field_wins_over_the_styles(self):
+        extents = self.extents(horizontal_align='left',
+                               styles={'horizontalalignment': 'right'})
+        assert extents['Signal region'][0].x0 == pytest.approx(0.05, abs=1e-3)
+
+    def test_a_data_transform_places_every_line_at_the_data_position(self):
+        extents = self.extents(loc=(6, 0.95), transform_x='data')
+        wordmark, status = extents['ATLAS'][0], extents['Internal'][0]
+        assert wordmark.x0 == pytest.approx(0.6, abs=1e-3)
+        assert status.x0 == pytest.approx(wordmark.x1, abs=1e-3)
+        for name in (r'$\sqrt{s} = $13 TeV', 'Signal region'):
+            assert extents[name][0].x0 == pytest.approx(0.6, abs=1e-3)
+
+
 class TestFitAxisLabels:
     """fit_axis_labels grows the margins until an axes' tick labels, axis
     labels and title sit inside the figure, behind the shared

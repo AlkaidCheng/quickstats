@@ -17,6 +17,7 @@ from contextlib import contextmanager
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.transforms as transforms
+from matplotlib.cbook import normalize_kwargs
 from matplotlib.figure import Figure
 from matplotlib.axes import Axes
 from matplotlib.axis import Axis
@@ -1197,7 +1198,7 @@ def draw_analysis_label(
         `fontsize`, `status`, `energy`, `lumi`, `collab`, `main_text`,
         `extra_text`, `dy`, `dy_main`, `transform_x`, `transform_y`,
         `vertical_align`, `horizontal_align` and `styles`, the matplotlib
-        text properties of the energy / luminosity and extra text lines
+        text properties of every line of the label
     """
     from .artists import AnalysisLabel
     AnalysisLabel(**kwargs).draw(axis)
@@ -1212,8 +1213,13 @@ def draw_text(
     transform_y: TransformType = "axis",
     **styles: Any
 ) -> tuple[float, float, float, float]:
-    """
-    Draw formatted text with special styles.
+    r"""
+    Draw one line of text, whose ``\bold{...}``, ``\italic{...}`` and
+    ``\bolditalic{...}`` parts take that font.
+
+    The parts are placed left to right, each after the measured right
+    edge of the one before, and the ``horizontalalignment`` style aligns
+    the line as a whole: its left edge, center or right edge sits at `x`.
 
     Parameters
     ----------
@@ -1230,52 +1236,66 @@ def draw_text(
     transform_y : TransformType
         Y-coordinate transform
     **styles : Any
-        Additional text styles
+        Text properties of every part; a part's markup font overrides
+        its weight or style.
 
     Returns
     -------
     Tuple[float, float, float, float]
-        Text dimensions (xmin, xmax, ymin, ymax)
+        The extent of the line (xmin, xmax, ymin, ymax) in axes
+        coordinates, the y extent being that of its last part.
     """
     with change_axis(axis):
-        transform = create_transform(transform_x, transform_y)
-        components = SPECIAL_TEXT_REGEX.split(text_str)
-        current_x = x
-        xmin = None
-        ymin = y
-        ymax = y
-
-        for component in components:
+        # canonical property names (ha -> horizontalalignment, weight ->
+        # fontweight), so the alignment and the markup font set below replace
+        # the styles' value instead of reaching matplotlib alongside it
+        styles = normalize_kwargs(styles, Text)
+        # split the line into plain runs and whole markup tokens such as
+        # \bold{ATLAS}; the split also yields None and '' entries, skipped
+        parts = []
+        for component in SPECIAL_TEXT_REGEX.split(text_str):
             if not component:
                 continue
-
-            text = None
+            font_styles = {}
             if SPECIAL_TEXT_REGEX.match(component):
-                for pattern, font_styles in SPECIAL_TEXT_PATTERNS.items():
+                # a markup token: keep the text inside the braces and take the
+                # font its markup names
+                for pattern, pattern_styles in SPECIAL_TEXT_PATTERNS.items():
                     match = re.match(pattern, component)
                     if match:
-                        call_styles = {**styles, 'transform': transform,
-                                       **font_styles}
-                        text = axis.text(
-                            current_x,
-                            y,
-                            match.group(1),
-                            **call_styles
-                        )
+                        component = match.group(1)
+                        font_styles = normalize_kwargs(pattern_styles, Text)
                         break
-            else:
-                call_styles = {**styles, 'transform': transform}
-                text = axis.text(
-                    current_x,
-                    y,
-                    component,
-                    **call_styles
-                )
+            parts.append((component, font_styles))
 
-            if text is not None:
-                xmin_, current_x, ymin, ymax = get_artist_dimension(text)
+        transform = create_transform(transform_x, transform_y)
+        alignment = styles.get('horizontalalignment', 'left')
+        if len(parts) > 1:
+            # each later part starts at the measured right edge of the one
+            # before, an axes fraction, so the whole line is placed in axes
+            # x coordinates and aligned once its width is known
+            if transform_x != TransformType.AXIS:
+                x = axis.transAxes.inverted().transform(transform.transform((x, y)))[0]
+            transform = create_transform(TransformType.AXIS, transform_y)
+            styles['horizontalalignment'] = 'left'
+
+        texts = []
+        current_x = x
+        xmin = None
+        ymin = ymax = y
+        for component, font_styles in parts:
+            text = axis.text(current_x, y, component,
+                             **{**styles, 'transform': transform, **font_styles})
+            texts.append(text)
+            part_xmin, current_x, ymin, ymax = get_artist_dimension(text)
             if xmin is None:
-                xmin = xmin_
+                xmin = part_xmin
+
+        if (len(texts) > 1) and (alignment in ('center', 'right')):
+            shift = (current_x - xmin) / (2 if alignment == 'center' else 1)
+            for text in texts:
+                text.set_x(text.get_position()[0] - shift)
+            xmin, current_x = xmin - shift, current_x - shift
 
         return xmin, current_x, ymin, ymax
 

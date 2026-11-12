@@ -113,6 +113,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- set_analysis_label applies its styles, horizontal_align, transform_x and transform_y to every line of the label, where the styles reached only the energy, luminosity and extra lines and the other three only the main lines. (!733)
 - HistogramPlot.get_histogram_data, get_comparison_data and draw_comparison_data raise TypeError for a keyword argument they do not take, which they ignored. (!732)
 - Likelihood1DPlot's level lines take their zorder from the level_line styles entry, so a zorder in the base line entry no longer reaches them. (!731)
 - UpperLimit3DPlot styles all the fills of one dataset through '<dataset>.*.fill', and a '<dataset>.fill' entry no longer applies. (!727)
@@ -369,6 +370,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Text from add_text and the analysis label keeps the bold, italic and plain parts of a line in order when right- or center-aligned or placed in data coordinates, where the parts overlapped. (!733)
 - A per-dataset isolate_error_legend in the config_map of HistogramPlot and its subclasses gives that dataset's error its own legend entry or keeps it in the dataset's, where the legend dropped the error entry or repeated the dataset label. (!728)
 - HistogramPlot and its subclasses apply a per-dataset error_on_top or combine_stacked_error from config_map, which they ignored. (!728)
 - UpperLimit3DPlot.draw raises ValueError before opening a figure for a theory_grid of the wrong shape or data holding NaN values, checks that python -O skipped. (!727)

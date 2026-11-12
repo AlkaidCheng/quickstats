@@ -287,7 +287,8 @@ class HypoTestInverterPlot(AbstractPlot):
         title : str, optional
             Title of the plot, drawn with the ``title`` styles entry.
         xmin, xmax : float, optional
-            X-axis limits; when None, the scanned mu range is used.
+            X-axis limits, kept as given; by default the scanned mu range,
+            widened to show an added artist outside it.
         ymin : float, default -0.01
             Lower y-axis limit.
         """
@@ -300,18 +301,17 @@ class HypoTestInverterPlot(AbstractPlot):
         if draw_observed:
             self.draw_observed(ax, draw_CLs=draw_CLs, draw_CLb=draw_CLb,
                                draw_CLsplusb=draw_CLsplusb)
-        if xmin is None:
-            xmin = float(self.data.poi_values.min())
-        if xmax is None:
-            xmax = float(self.data.poi_values.max())
-        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel, title=title,
-                                  xlim=(xmin, xmax), ylim=(ymin, ymax))
-
         if draw_CL:
             line_styles = self.get_target_styles('cl_line')
             ax.axhline(self.get_target_config('cl_threshold'), **line_styles)
 
         self.finalize()
+        poi_values = self.data.poi_values
+        xlim, ylim = self.resolve_axis_range(
+            ax, xlim=(xmin, xmax), ylim=(ymin, ymax),
+            default_xlim=(float(poi_values.min()), float(poi_values.max())))
+        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel, title=title,
+                                  xlim=xlim, ylim=ylim)
         # the default order is the class LEGEND_ORDER (further artists trail);
         # a caller's legend_order overrides it
         if legend_order is not None:

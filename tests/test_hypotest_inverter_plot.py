@@ -214,3 +214,25 @@ class TestCLLine:
         assert line.get_linewidth() == linewidth
         # unset keys keep the class defaults
         assert line.get_linestyle() == '-'
+
+
+class TestAxisRange:
+    """The scanned mu range widens to show an added artist; the y range and
+    limits the caller passes are kept."""
+
+    def test_an_added_artist_widens_the_scanned_range_only(self):
+        plot = _make_plot()
+        plot.add_vline(4)
+        plot.add_hline(5)
+        ax = plot.draw()
+        assert ax.get_xlim()[0] == 0.5
+        assert ax.get_xlim()[1] > 4
+        assert ax.get_ylim() == (-0.01, 0.55)
+
+    def test_the_caller_limits_are_kept(self):
+        plot = _make_plot()
+        plot.add_hline(5)
+        plot.add_point(4, 0.3)
+        ax = plot.draw(xmax=3, ymax=0.3)
+        assert ax.get_xlim() == (0.5, 3)
+        assert ax.get_ylim() == (-0.01, 0.3)

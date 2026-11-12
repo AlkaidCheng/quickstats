@@ -534,7 +534,8 @@ class UpperLimit3DPlot(AbstractPlot):
             ``(num_grid_points, num_grid_points)``; the limits are
             compared against it to form the exclusion contours.
         ylim, xlim : tuple of float, optional
-            Axis ranges.
+            Axis limits, kept as given; a range or a bound left as None
+            fits the contours and any added artist.
         datasets : list of str, optional
             The datasets to draw, in order. The first drawn dataset is
             the one whose sigma bands and excluded region are filled;
@@ -610,9 +611,6 @@ class UpperLimit3DPlot(AbstractPlot):
                                   position=positions[name],
                                   cycle_color=cycle_color)
 
-        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel, title=title,
-                                  xlim=xlim, ylim=ylim)
-
         if draw_sm_line:
             # each line spans the axes, so its extent is in axes coordinates
             sm_line_styles = self.get_target_styles('sm_line')
@@ -629,6 +627,8 @@ class UpperLimit3DPlot(AbstractPlot):
             ax.hlines(sm_y, **hline_styles)
 
         self.finalize()
+        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel, title=title,
+                                  xlim=xlim, ylim=ylim)
         # the default legend shows each standard entry once, through the
         # global handles the first drawn dataset provides, with registered
         # artists trailing; a caller overrides it verbatim through

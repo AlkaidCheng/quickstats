@@ -23,6 +23,7 @@ import matplotlib.pyplot as plt
 from matplotlib.artist import Artist
 from matplotlib.axes import Axes
 from matplotlib.legend import Legend
+from matplotlib.transforms import Bbox
 
 from quickstats import AbstractObject, NamedTreeNode, ScopeMap, ScopeMapView
 from quickstats.concepts import Graph1D
@@ -53,6 +54,7 @@ from .template import (
     remake_handles,
     resolve_handle_label,
     get_axis_limits,
+    get_data_limits,
     CUSTOM_HANDLER_MAP,
     PlottingError,
     ResultStatus,
@@ -3610,6 +3612,71 @@ class AbstractPlot(AbstractObject):
         except Exception as e:
             raise PlottingError(f"Failed to set axis range: {str(e)}") from e
 
+    def resolve_axis_range(
+        self,
+        ax: Axes,
+        xlim: Optional[Sequence[Optional[float]]] = None,
+        ylim: Optional[Sequence[Optional[float]]] = None,
+        default_xlim: Optional[Sequence[float]] = None,
+        default_ylim: Optional[Sequence[float]] = None,
+    ) -> tuple[tuple[float, float], tuple[float, float]]:
+        """
+        Resolve the axis range of `ax` from the caller's limits and the
+        range the class computes.
+
+        A bound given in `xlim` or `ylim` is kept as given. A bound left as
+        None takes `default_xlim` or `default_ylim`, or the current range of
+        `ax` without a default, moved out to show a registered
+        artist that lies beyond it, plus the axes margin. Call it after
+        :meth:`finalize`, which draws the registered artists.
+
+        Parameters
+        ----------
+        ax : Axes
+            The axes whose range is resolved
+        xlim, ylim : sequence of two floats or None, optional
+            The caller's limits; either bound may be None
+        default_xlim, default_ylim : sequence of two floats, optional
+            The range the class computes for the bounds the caller leaves
+            unset
+
+        Returns
+        -------
+        tuple
+            The (xmin, xmax) and (ymin, ymax) limits
+        """
+        artist_limits = self._artist_data_limits.get(
+            self.get_axis_index(ax, raise_error=True), Bbox.null())
+        xmargin, ymargin = ax.margins()
+        resolved = []
+        for axis, limits, default, (artist_low, artist_high), margin in (
+            (ax.xaxis, xlim, default_xlim, artist_limits.intervalx, xmargin),
+            (ax.yaxis, ylim, default_ylim, artist_limits.intervaly, ymargin),
+        ):
+            given_low, given_high = limits or (None, None)
+            low, high = default or axis.get_view_interval()
+            widen_low = given_low is None and artist_low < low
+            widen_high = given_high is None and artist_high > high
+            if given_low is not None:
+                low = given_low
+            if given_high is not None:
+                high = given_high
+            if widen_low or widen_high:
+                scale = axis.get_transform()
+                scaled_low, scaled_high = scale.transform([
+                    artist_low if widen_low else low,
+                    artist_high if widen_high else high,
+                ])
+                pad = margin * (scaled_high - scaled_low)
+                padded_low, padded_high = scale.inverted().transform(
+                    [scaled_low - pad, scaled_high + pad])
+                if widen_low:
+                    low = padded_low
+                if widen_high:
+                    high = padded_high
+            resolved.append((low, high))
+        return tuple(resolved)
+
     def decorate_comparison_axis(
         self,
         ax: Axes,
@@ -3698,6 +3765,7 @@ class AbstractPlot(AbstractObject):
         """
         self._color_index = 0
         self.reset_legend_data()
+        self._artist_data_limits: dict[int, Bbox] = {}
         self._name_roles = {
             atom: entry for atom, entry in self._name_roles.items()
             if not entry.transient
@@ -3714,10 +3782,11 @@ class AbstractPlot(AbstractObject):
         self.reset_artists()
 
     def draw_artists(self, ax: Axes) -> None:
-        """Draw the registered artists assigned to `ax` and register their
-        legend handles."""
+        """Draw the registered artists assigned to `ax`, register their
+        legend handles and record their data limits."""
         axis_index = self.get_axis_index(ax, raise_error=True)
         handles = {}
+        existing = set(ax.get_children())
         for name, artist in self._artists.items():
             if self.artist_axis_indices.get(name, 0) != axis_index:
                 continue
@@ -3743,6 +3812,8 @@ class AbstractPlot(AbstractObject):
             # legend can render
             if (not name.startswith('_')) and (handle is not None):
                 handles[name] = handle
+        drawn = [child for child in ax.get_children() if child not in existing]
+        self._artist_data_limits[axis_index] = get_data_limits(ax, drawn)
         self.update_legend_handles(handles, ax=ax)
 
     def finalize(self) -> None:

@@ -1405,6 +1405,51 @@ def get_artist_dimension(
     return bbox.xmin, bbox.xmax, bbox.ymin, bbox.ymax
 
 
+def get_data_limits(ax: Axes, artists: Iterable[Artist]) -> transforms.Bbox:
+    """
+    Get the data limits of artists drawn on an axes.
+
+    The limits span the data coordinates of every line, collection and
+    patch among `artists`. As in matplotlib's automatic range, a
+    coordinate given in axes or figure units and any text add nothing.
+
+    Parameters
+    ----------
+    ax : matplotlib.axes.Axes
+        The axes the artists are drawn on
+    artists : Iterable[matplotlib.artist.Artist]
+        The artists to measure
+
+    Returns
+    -------
+    matplotlib.transforms.Bbox
+        The data limits; an axis no artist reaches keeps the null
+        interval (inf, -inf)
+    """
+    xs, ys = [], []
+    for artist in artists:
+        if isinstance(artist, Collection):
+            points = artist.get_datalim(ax.transData).get_points()
+            in_data = (True, True)
+        elif isinstance(artist, (Line2D, Patch)):
+            transform = artist.get_transform()
+            points = (transform - ax.transData).transform(artist.get_path().vertices)
+            in_data = transform.contains_branch_seperately(ax.transData)
+        else:
+            continue
+        finite = np.isfinite(points)
+        if in_data[0]:
+            xs.extend(points[finite[:, 0], 0])
+        if in_data[1]:
+            ys.extend(points[finite[:, 1], 1])
+    limits = transforms.Bbox.null()
+    if xs:
+        limits.intervalx = (min(xs), max(xs))
+    if ys:
+        limits.intervaly = (min(ys), max(ys))
+    return limits
+
+
 def draw_hatches(
     axis: Axes,
     ymax: float,

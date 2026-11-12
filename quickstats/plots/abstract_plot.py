@@ -2598,19 +2598,22 @@ class AbstractPlot(AbstractObject):
             selection label (``'ggF category//2 b-tags'``); ``//`` starts
             a new line.
         styles : Optional[dict[str, Any]], default None
-            Matplotlib text properties of the energy / luminosity line and
-            the `extra_text` lines, e.g.
+            Matplotlib text properties of every line of the label, e.g.
             ``{'color': 'gray', 'fontsize': 16}``, merged over the
-            ``'text'`` and ``'analysis_label.text'`` styles entries. A later
-            call replaces the dict of an earlier one.
+            ``'text'`` and ``'analysis_label.text'`` styles entries. A
+            ``fontsize`` or vertical alignment here sizes and places the
+            energy / luminosity and `extra_text` lines; the main lines take
+            the `fontsize` and `vertical_align` parameters. A later call
+            replaces the dict of an earlier one.
         axis_index : Optional[int], default None
             Index of the axis to draw on. None keeps the label's current
             axis, or the first axis when the label is created.
         **kwargs : Any
             The remaining label parameters (see
             :class:`~quickstats.plots.artists.AnalysisLabel`): `loc`,
-            `fontsize`, `dy`, `dy_main`, `transform_x`, `transform_y`,
-            `vertical_align` and `horizontal_align`.
+            `fontsize` and `vertical_align` (the main lines), `dy`,
+            `dy_main`, and `horizontal_align`, `transform_x` and
+            `transform_y`, which apply to every line.
 
         Raises
         ------

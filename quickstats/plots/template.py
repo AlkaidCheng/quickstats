@@ -1198,7 +1198,7 @@ def draw_analysis_label(
         `fontsize`, `status`, `energy`, `lumi`, `collab`, `main_text`,
         `extra_text`, `dy`, `dy_main`, `transform_x`, `transform_y`,
         `vertical_align`, `horizontal_align` and `styles`, the matplotlib
-        text properties of the energy / luminosity and extra text lines
+        text properties of every line of the label
     """
     from .artists import AnalysisLabel
     AnalysisLabel(**kwargs).draw(axis)

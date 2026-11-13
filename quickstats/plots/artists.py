@@ -653,7 +653,9 @@ class AnalysisLabel(SingleArtist):
     __registry_key__ = 'analysis_label'
 
     loc: tuple[Real, Real] = (0.05, 0.95)
-    fontsize: Real = 25
+    # the size of the default analysis label preset
+    # (template_analysis_label_options)
+    fontsize: Real = 28
     status: Optional[Union[str, ResultStatus]] = None
     energy: Optional[str] = None
     lumi: Optional[str] = None

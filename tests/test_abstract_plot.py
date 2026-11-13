@@ -334,6 +334,55 @@ class TestAbstractPlot:
         assert plot.labels == {'band': 'band', 'ell': 'ell'}
 
 
+class TestResolveAxisRange:
+    """A range the class computes widens to show a registered artist beyond
+    it, plus the axes margin; a bound the caller passes is kept."""
+
+    @staticmethod
+    def draw(*adds, logy=False):
+        plot = TestPlot()
+        for add in adds:
+            add(plot)
+        ax = plot.draw_frame(logy=logy)
+        ax.plot([0, 1], [1, 2])
+        plot.finalize()
+        return plot, ax
+
+    def test_an_artist_beyond_the_range_widens_that_side(self):
+        plot, ax = self.draw(lambda p: p.add_point(3, 1.5))
+        margin = ax.margins()[0]
+        xlim, ylim = plot.resolve_axis_range(
+            ax, default_xlim=(0, 1), default_ylim=(1, 2))
+        assert xlim == pytest.approx((0, 3 + margin * 3))
+        assert ylim == (1, 2)
+
+    def test_a_caller_bound_is_kept(self):
+        """The free side's margin is a share of the range up to the caller's
+        bound, not up to an artist beyond it."""
+        plot, ax = self.draw(lambda p: p.add_hline(5), lambda p: p.add_hline(-1))
+        margin = ax.margins()[1]
+        _, ylim = plot.resolve_axis_range(
+            ax, ylim=(None, 4), default_ylim=(1, 2))
+        assert ylim == pytest.approx((-1 - margin * 5, 4))
+
+    def test_without_a_default_the_current_range_is_used(self):
+        plot, ax = self.draw()
+        _, ylim = plot.resolve_axis_range(ax, ylim=(None, 3))
+        assert ylim == (ax.get_ylim()[0], 3)
+
+    def test_text_and_axes_coordinates_add_nothing(self):
+        plot, ax = self.draw(lambda p: p.add_text('far', 10, 10),
+                             lambda p: p.add_hline(1.5))
+        assert plot.resolve_axis_range(
+            ax, default_xlim=(0, 1), default_ylim=(1, 2)) == ((0, 1), (1, 2))
+
+    def test_a_log_axis_widens_in_decades(self):
+        plot, ax = self.draw(lambda p: p.add_hline(1000), logy=True)
+        margin = ax.margins()[1]
+        _, ylim = plot.resolve_axis_range(ax, default_ylim=(1, 10))
+        assert ylim == pytest.approx((1, 10 ** (3 + margin * 3)))
+
+
 class TestAxisLabelLineBreak:
     """The axis-label line-break config wraps at word boundaries, keeping
     authored line breaks, LaTeX math labels and short labels unchanged."""

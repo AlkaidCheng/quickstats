@@ -366,7 +366,8 @@ class BidirectionalBarChart(AbstractPlot):
         title : str, optional
             Title of the plot, drawn with the ``title`` styles entry.
         ymin, ymax : float, optional
-            Y-axis range.
+            Y-axis limits, kept as given; a bound left as None fits the
+            bars and any added artist.
         xticklabel_rotation : float, optional
             Rotation of the x tick labels; overrides the
             ``xticklabel`` styles entry.
@@ -416,6 +417,7 @@ class BidirectionalBarChart(AbstractPlot):
                 domain=name, ax=ax)
             dataset_names.append(name)
 
+        self.finalize()
         self.draw_axis_components(
             ax, xlabel=xlabel, ylabel=ylabel, title=title,
             xlim=(0, width * (n_label + 1)),
@@ -425,8 +427,6 @@ class BidirectionalBarChart(AbstractPlot):
             styles_overrides={
                 'xticklabel': {'rotation': xticklabel_rotation}},
         )
-
-        self.finalize()
 
         # the canonical legend entries: the variation proxies and, for a
         # two-dataset draw, the dataset proxies; for an unnamed frame the

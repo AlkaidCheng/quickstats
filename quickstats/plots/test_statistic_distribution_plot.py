@@ -744,7 +744,9 @@ class TestStatisticDistributionPlot(AbstractPlot):
         nbins : int, optional
             Number of histogram bins.
         xmax : float, optional
-            Upper edge of the x-axis; inferred from the data when None.
+            Upper edge of the histogram range and of the x-axis, kept as
+            given. When None, it is inferred from the data, and the x-axis
+            extends past it to show an added artist beyond it.
         ymax : float, optional
             Upper limit of the y-axis.
         draw_annotation : bool, default True
@@ -775,9 +777,8 @@ class TestStatisticDistributionPlot(AbstractPlot):
         drawn = self.resolve_datasets(datasets)
         records = [(name, self.get_dataset(name, copy=False)) for name in drawn]
         data_max = max(record.max_teststat for _, record in records)
-        if xmax is None:
-            xmax = math.ceil(data_max * 1.1)
-        binwidth = xmax / nbins
+        hist_xmax = xmax if xmax is not None else math.ceil(data_max * 1.1)
+        binwidth = hist_xmax / nbins
         # the label defaults carry placeholders; a label without one (or a
         # user label with stray % characters) passes through unchanged
         def fill(template, values):
@@ -812,7 +813,7 @@ class TestStatisticDistributionPlot(AbstractPlot):
                     weights,
                     target=self.color_map.join(name, key),
                     nbins=nbins,
-                    xmax=xmax,
+                    xmax=hist_xmax,
                     color=color,
                 )
             self.draw_quantiles(ax, record, target=name, index=index)
@@ -834,15 +835,17 @@ class TestStatisticDistributionPlot(AbstractPlot):
 
         # draw test statistic distribution from asymptotic approximation
         if (self.asymptotic_mu is not None) and (self.asymptotic_sigma is not None):
-            self.draw_asymptotic(ax, xmax, nbins)
+            self.draw_asymptotic(ax, hist_xmax, nbins)
             domain, targets = blocks[0]
             blocks[0] = (domain, targets + [self.legend_data.format('asymptotic', key)
                                             for key in ('null', 'alt')])
 
-        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel,
-                                  xlim=(0, xmax), ylim=(ymin, ymax), title=title)
-
         self.finalize()
+        xlim, ylim = self.resolve_axis_range(
+            ax, xlim=(None, xmax), ylim=(ymin, ymax),
+            default_xlim=(0, hist_xmax))
+        self.draw_axis_components(ax, xlabel=xlabel, ylabel=ylabel,
+                                  xlim=xlim, ylim=ylim, title=title)
         self._draw_record_legends(ax, blocks)
 
         return ax

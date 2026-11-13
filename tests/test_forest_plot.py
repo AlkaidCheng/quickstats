@@ -1202,7 +1202,7 @@ class TestHonestDefaults:
         assert big.figure.get_size_inches()[1] > 11
         assert self._label_collisions(big) == 0
 
-    @pytest.mark.parametrize('n', [5, 16, 23])
+    @pytest.mark.parametrize('n', [5, 16, 21])
     def test_legible_row_counts_keep_the_default_height(self, n):
         # the floor is derived from the label height, so it fires only
         # when the labels would collide
@@ -1211,12 +1211,12 @@ class TestHonestDefaults:
         assert self._label_collisions(ax) == 0
 
     def test_floor_fires_exactly_when_labels_collide(self):
-        # 24 rows is where the fixed-height figure first collides
-        ax = ForestPlot(self._rows(24)).draw('mu', errors='err')
+        # 22 rows is where the fixed-height figure first collides
+        ax = ForestPlot(self._rows(22)).draw('mu', errors='err')
         assert ax.figure.get_size_inches()[1] > 7.5
         assert self._label_collisions(ax) == 0
 
-    @pytest.mark.parametrize('labelsize, expected', [(10, 35), (16, 24),
+    @pytest.mark.parametrize('labelsize, expected', [(10, 35), (16, 22),
                                                      (24, 16)])
     def test_floor_tracks_the_row_label_fontsize(self, labelsize, expected):
         # a bigger label needs more room, so the crossover moves with

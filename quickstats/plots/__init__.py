@@ -38,6 +38,7 @@ from .embedding_2d_plot import Embedding2DPlot
 from .forest_plot import ForestPlot
 
 # Reference from https://github.com/beojan/atlas-mpl
+register_root_fonts()
 reload_styles()
 use_style('hep')
 

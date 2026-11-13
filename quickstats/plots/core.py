@@ -2,6 +2,8 @@
 
 
 import os
+import sys
+from pathlib import Path
 from typing import Any, Union
 from collections.abc import Callable
 
@@ -11,6 +13,7 @@ from matplotlib.artist import Artist
 
 import quickstats
 from quickstats import DescriptiveEnum
+from quickstats.core.root_specs import get_rootsys
 
 from .colors import (
     register_colors, register_cmaps,
@@ -25,10 +28,17 @@ StylesType = dict[str, Any]
 #: together form one composite handle.
 ArtistHandle = Union[Artist, tuple[Artist, ...]]
 
+#: The Helvetica clones ROOT installs in its font directory, by file pattern:
+#: TeX Gyre Heros, which ROOT draws its fonts 42 and 72 with since 6.32, and
+#: GNU FreeSans, which it drew them with before (Root.TTFont.4 and
+#: Root.TTFont.7 in graf2d/graf/src/TTF.cxx at the v6-30-00 and v6-32-00 tags,
+#: https://github.com/root-project/root/blob/v6-32-00/graf2d/graf/src/TTF.cxx).
+ROOT_FONT_PATTERNS = ('texgyreheros-*.otf', 'FreeSans*.otf')
+
 __all__ = ["StylesType", "ArtistHandle",
            "ErrorDisplayFormat", "PlotFormat", "DataFormat",
            "as_dataframe", "as_array", "as_instance_of",
-           "reload_styles", "use_style",
+           "reload_styles", "use_style", "register_root_fonts",
            "register_colors", "register_cmaps",
            "plot_color_gradients", "get_cmap",
            "get_rgba", "get_cmap_rgba", "get_color_cycle"]
@@ -158,3 +168,32 @@ def reload_styles():
 def use_style(name:str='quick_default'):
     from matplotlib import style
     style.use(name)
+
+def register_root_fonts() -> list[str]:
+    """
+    Make the Helvetica clones that ROOT installs available to matplotlib.
+
+    The font files are taken from ``$ROOTSYS/fonts`` or, when that holds
+    none, from the ``fonts`` directory of the Python prefix, where a conda
+    environment installs ROOT. With them, the sans-serif families of the
+    quickstats styles resolve to TeX Gyre Heros, the font of ROOT's own
+    plots, in its regular, bold, italic and bold italic faces.
+
+    Returns
+    -------
+    list of str
+        The registered font files; empty when no ROOT font directory
+        holds them.
+    """
+    from matplotlib import font_manager
+    rootsys = get_rootsys()
+    directories = [rootsys / 'fonts'] if rootsys is not None else []
+    directories.append(Path(sys.prefix) / 'fonts')
+    for directory in directories:
+        paths = sorted(str(path) for pattern in ROOT_FONT_PATTERNS
+                       for path in directory.glob(pattern))
+        if paths:
+            for path in paths:
+                font_manager.fontManager.addfont(path)
+            return paths
+    return []

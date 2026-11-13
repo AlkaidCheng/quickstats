@@ -114,6 +114,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- HistogramPlot.draw and VariableDistributionPlot.draw draw no error decoration, and no error bars on points, unless show_error=True is passed. (!741)
+- HistogramPlot and DataModelingPlot draw the legend handle of an outline-only histogram as a line, with its error band behind it, instead of a box that the band filled. (!741)
 - The analysis label draws the collaboration name and status at 28 pt, their size in published ATLAS figures of the default figure's shape, instead of 25 pt. (!740)
 - The text markup constants of quickstats.plots.template, SPECIAL_TEXT_PATTERNS and SPECIAL_TEXT_REGEX, are replaced by TEXT_MARKUP_FONTS, which maps a markup name to its font, and TEXT_MARKUP_REGEX. (!737)
 - HistogramPlot.resolve_plot_options, the method DataModelingPlot overrides, is renamed resolve_draw_options, and VariableDistributionPlot.resolve_plot_options is renamed resolve_group_options. (!736)
@@ -374,6 +376,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- StackedHistogram.remove_errors removes the errors of the stack and its members, where it raised AttributeError, so HistogramPlot.draw(show_error=False) draws a stacked histogram. (!741)
 - add_text and set_analysis_label accept an alias such as ha, va or size for a text property, which raised TypeError. (!739)
 - Plot text draws in TeX Gyre Heros, the Helvetica clone that ROOT installs, so bold and italic text such as the ATLAS wordmark of the analysis label no longer draws in a regular face where Helvetica has only one, as on macOS. (!738)
 - HypoTestInverterPlot, TestStatisticDistributionPlot, UpperLimit3DPlot and BidirectionalBarChart show an artist added with add_hline, add_point and the like in an x range taken from the data or a range left automatic by a None limit, where it fell outside the axes. (!734)

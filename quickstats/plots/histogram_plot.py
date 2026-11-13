@@ -88,7 +88,7 @@ class HistogramPlot(MultiDataPlot):
             config_map={'data': {'plot_format': 'errorbar',
                                  'error_format': 'errorbar'}})
         plot.draw(
-            xlabel='$m_{jj}$', unit='GeV',
+            xlabel='$m_{jj}$', unit='GeV', show_error=True,
             comparison_options={
                 'components': [{'reference': 'mc', 'target': 'data',
                                 'mode': 'ratio'}],
@@ -1249,7 +1249,7 @@ class HistogramPlot(MultiDataPlot):
         unit: Optional[str] = None,
         divide_bin_width: bool = False,
         normalize: bool = False,
-        show_error: bool = True,
+        show_error: bool = False,
         xmin: Optional[float] = None,
         xmax: Optional[float] = None,
         ymin: Optional[float] = None,
@@ -1282,8 +1282,9 @@ class HistogramPlot(MultiDataPlot):
             Divide the bin contents by the bin width.
         normalize : bool, default False
             Normalize each histogram to unit area.
-        show_error : bool, default True
-            Draw the error decoration of each dataset.
+        show_error : bool, default False
+            Draw the error decoration of each dataset, and the error bars
+            of a dataset drawn as points.
         xmin, xmax, ymin, ymax : Optional[float], default None
             Axis range of the main panel.
         ypad : float, default 0.3

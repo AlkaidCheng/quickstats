@@ -35,7 +35,7 @@ def poisson_hist():
 def _comparison_axes(component, **plot_kwargs):
     """Draw two identical histograms with one comparison component and return both axes."""
     plot = HistogramPlot({'A': poisson_hist(), 'B': poisson_hist()}, **plot_kwargs)
-    return plot.draw(comparison_options={'components': [component]})
+    return plot.draw(show_error=True, comparison_options={'components': [component]})
 
 
 def _error_colours(ax):
@@ -255,7 +255,7 @@ class TestHistogramDraw:
         plot = HistogramPlot({'a': _hist(np.arange(1.0, 11.0))},
                              config={'plot_format': 'errorbar', 'error_format': 'fill'},
                              styles={'errorbar': {'marker': 'none'}})
-        ax = plot.draw(mask_condition=(3.0, 6.0))
+        ax = plot.draw(show_error=True, mask_condition=(3.0, 6.0))
         bands = [c for c in ax.collections if isinstance(c, PolyCollection)]
         assert len(bands) == 2
         xs = [b.get_paths()[0].vertices[:, 0] for b in bands]
@@ -281,11 +281,11 @@ class TestHistogramDraw:
     def test_show_xerr_adds_the_horizontal_error(self):
         """show_xerr adds the horizontal error to an errorbar plot."""
         config = {'plot_format': 'errorbar', 'error_format': 'errorbar'}
-        container, = HistogramPlot({'a': poisson_hist()}, config=config).draw().containers
+        container, = HistogramPlot({'a': poisson_hist()}, config=config).draw(show_error=True).containers
         assert (container.has_xerr, container.has_yerr) == (False, True)
 
         container, = HistogramPlot({'a': poisson_hist()},
-                                   config={**config, 'show_xerr': True}).draw().containers
+                                   config={**config, 'show_xerr': True}).draw(show_error=True).containers
         assert (container.has_xerr, container.has_yerr) == (True, True)
 
     def test_error_on_top_orders_the_error_over_the_plot(self):
@@ -361,7 +361,7 @@ class TestDatasetErrorOptions:
     def test_a_stack_combines_its_errors(self):
         stack = StackedHistogram({'s1': poisson_hist(), 's2': poisson_hist()})
         ax = HistogramPlot({'stk': stack, 'B': poisson_hist()},
-                           config={'stk.combine_stacked_error': True}).draw()
+                           config={'stk.combine_stacked_error': True}).draw(show_error=True)
         assert legend_texts(ax) == ['s2', 's1', 'stk', 'B']
 
     def test_a_comparison_takes_the_plot_color_of_a_target_drawn_over_its_error(self):
@@ -416,11 +416,11 @@ class TestStackMemberLabels:
         plot = self._plot(label_map={'stk': 'Stack'},
                           config={'plot_format': 'errorbar'},
                           styles={'masked.errorbar': {'alpha': 0.5}})
-        assert legend_texts(plot.draw(mask_condition=(3.0, 6.0))) == \
+        assert legend_texts(plot.draw(show_error=True, mask_condition=(3.0, 6.0))) == \
                ['s2', 's1', 'Stack (masked)']
         plot = self._plot(label_map={'stk': 'Stack'},
                           config={'combine_stacked_error': True})
-        assert legend_texts(plot.draw()) == ['s2', 's1', 'Stack']
+        assert legend_texts(plot.draw(show_error=True)) == ['s2', 's1', 'Stack']
         assert self._entries(plot)['stk.error'] == 'Stack'
 
     def test_the_member_error_entries_are_labeled_by_their_keys(self):
@@ -451,10 +451,10 @@ class TestStackMemberLabels:
         error entry does not reach it."""
         config = {'isolate_error_legend': True, 'combine_stacked_error': True}
         plot = self._plot(config=config, label_map={'stk.s1.error': 'Signal stat.'})
-        assert legend_texts(plot.draw()) == ['s2', 's1', 'stk.error']
+        assert legend_texts(plot.draw(show_error=True)) == ['s2', 's1', 'stk.error']
         assert self._entries(plot) == {'stk.s2': 's2', 'stk.s1': 's1', 'stk.error': 'stk.error'}
         plot = self._plot(config=config, label_map={'stk.error': 'Stack stat.'})
-        assert legend_texts(plot.draw()) == ['s2', 's1', 'Stack stat.']
+        assert legend_texts(plot.draw(show_error=True)) == ['s2', 's1', 'Stack stat.']
 
 
 class TestStackMemberColors:
@@ -509,7 +509,7 @@ class TestStackMemberErrorColors:
                                   's2': _hist(np.full(10, 2.0))})
         config = {'isolate_error_legend': True, **options.pop('config', {})}
         plot = HistogramPlot({'stk': stack}, config=config, **options)
-        plot.draw()
+        plot.draw(show_error=True)
         entries = plot.legend_data.to_flat_dict()
         members = {}
         for name in ('s1', 's2'):
@@ -636,13 +636,13 @@ class TestInheritColor:
             {'A': self._hist()},
             config={'plot_format': 'errorbar', 'error_format': 'shade'},
             styles={'A.errorbar': {'markeredgecolor': 'red', 'color': 'blue'}})
-        ax = plot.draw()
+        ax = plot.draw(show_error=True)
         assert to_hex('red') in self._visible_patch_colors(ax)
 
     def test_inherit_color_scopes_per_target(self):
         plot = HistogramPlot({'A': self._hist(), 'B': self._hist()},
                              config_map={'B': {'inherit_color': False}})
-        ax = plot.draw()
+        ax = plot.draw(show_error=True)
         colors = self._visible_patch_colors(ax)
         # B's shade stays gray while A's inherits its plot color
         assert to_hex('gray') in colors and len(colors) == 2
@@ -656,7 +656,7 @@ class TestErrorColour:
     @pytest.mark.parametrize('axes', [
         lambda: HistogramPlot({'A': poisson_hist()},
                               styles={'A.fill_between': {'facecolor': 'purple'}},
-                              config={'error_format': 'fill'}).draw(),
+                              config={'error_format': 'fill'}).draw(show_error=True),
         lambda: _comparison_axes({'reference': 'A', 'target': 'B',
                                   'error_format': 'shade',
                                   'error_styles': {'color': 'purple'}})[1],
@@ -667,7 +667,7 @@ class TestErrorColour:
 
     @pytest.mark.parametrize('axes', [
         lambda: HistogramPlot({'A': poisson_hist()},
-                              config={'inherit_color': False}).draw(),
+                              config={'inherit_color': False}).draw(show_error=True),
         lambda: _comparison_axes({'reference': 'A', 'target': 'B',
                                   'error_format': 'shade'},
                                  config={'inherit_color': False})[1],
@@ -867,8 +867,8 @@ class TestComparisonOptionsObject:
 
     def test_a_component_without_errors(self):
         component = {'reference': 'A', 'target': 'B', 'plot_format': 'errorbar', 'error_format': 'errorbar'}
-        _, with_errors = self._plot().draw(comparison_options=[component])
-        _, without = self._plot().draw(comparison_options=[dict(component, show_error=False)])
+        _, with_errors = self._plot().draw(show_error=True, comparison_options=[component])
+        _, without = self._plot().draw(show_error=True, comparison_options=[dict(component, show_error=False)])
         assert len(with_errors.collections) > len(without.collections)
 
     def test_an_unknown_key_is_refused_before_drawing(self):

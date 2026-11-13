@@ -18,6 +18,7 @@ from matplotlib.patches import Rectangle
 from quickstats import ScopeMap, ScopeMapView
 from quickstats.plots import (
     AbstractPlot,
+    General1DPlot,
     LegendEntry,
     PlotConfigMap,
     PlottingError,
@@ -26,7 +27,7 @@ from quickstats.plots.artists import AnalysisLabel, Ellipse, HLine, Point, Text,
 from quickstats.plots.core import (
     DataFormat, as_array, as_dataframe, as_instance_of,
 )
-from quickstats.plots.template import get_axis_limits, normalize_text_styles
+from quickstats.plots.template import draw_text, get_axis_limits, normalize_text_styles
 
 class TestPlot(AbstractPlot):
     """Test implementation of AbstractPlot."""
@@ -3317,6 +3318,44 @@ class TestTextMarkup:
             ('d', 'bold', 'italic'), ('e', 'normal', 'normal')]
         positions = [text.get_position()[0] for text in ax.texts]
         assert positions == sorted(positions)
+
+
+class TestTextAtADataPosition:
+    """Text placed at a data position stays there when the class sets its
+    range after drawing it, its later parts and lines included."""
+
+    FRAME = pd.DataFrame({'x': np.linspace(0, 10, 11), 'y': np.linspace(0, 10, 11)})
+
+    @staticmethod
+    def _left_in_data(ax, text):
+        ax.figure.canvas.draw()
+        return ax.transData.inverted().transform((text.get_window_extent().x0, 0))[0]
+
+    def test_added_text_keeps_its_data_position(self):
+        plot = General1DPlot(self.FRAME)
+        plot.add_text(r'\bold{bold} plain//second line', 2, 0.5, transform_x='data')
+        ax = plot.draw('x', 'y', xmax=20)
+        first, second, line = ax.texts
+        assert self._left_in_data(ax, first) == pytest.approx(2, abs=1e-3)
+        assert self._left_in_data(ax, line) == pytest.approx(2, abs=1e-3)
+        assert second.get_window_extent().x0 == pytest.approx(
+            first.get_window_extent().x1, abs=0.5)
+
+    def test_the_analysis_label_keeps_its_data_position(self):
+        plot = General1DPlot(self.FRAME)
+        plot.set_analysis_label(collab='ATLAS', status='int', energy='13 TeV',
+                                loc=(2, 0.9), transform_x='data')
+        ax = plot.draw('x', 'y', xmax=20)
+        assert [self._left_in_data(ax, text) for text in (ax.texts[0], ax.texts[2])] == \
+            pytest.approx([2, 2], abs=1e-3)
+
+    def test_draw_text_returns_its_extent_from_the_anchor(self):
+        _, ax = plt.subplots()
+        left, right, bottom, top = draw_text(
+            ax, 0.5, 0.5, r'\bold{a}b', offset=(10, -20),
+            horizontalalignment='right', verticalalignment='top')
+        assert (right, top) == pytest.approx((10, -20), abs=0.5)
+        assert left < right and bottom < top
 
 
 class TestTextAliases:

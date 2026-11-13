@@ -1234,30 +1234,37 @@ def draw_text(
     text_str: str,
     transform_x: TransformType = "axis",
     transform_y: TransformType = "axis",
+    offset: tuple[float, float] = (0.0, 0.0),
     **styles: Any
 ) -> tuple[float, float, float, float]:
     r"""
     Draw one line of text, whose ``\bold{...}``, ``\italic{...}`` and
     ``\bolditalic{...}`` parts take that font.
 
-    The parts are placed left to right, each after the measured right
-    edge of the one before, and the ``horizontalalignment`` style aligns
-    the line as a whole: its left edge, center or right edge sits at `x`.
+    The line is anchored at (`x`, `y`) in the `transform_x` /
+    `transform_y` coordinates and shifted from there by `offset`, in
+    points. The parts are placed left to right, each after the measured
+    width of the one before, and the ``horizontalalignment`` style aligns
+    the line as a whole: its left edge, center or right edge sits at the
+    anchor. The offsets are physical, so the line keeps its place at a
+    data position when the axis range or the axes size changes later.
 
     Parameters
     ----------
     axis : matplotlib.axes.Axes
         The axes to draw on
     x : float
-        X-coordinate
+        X-coordinate of the anchor
     y : float
-        Y-coordinate
+        Y-coordinate of the anchor
     text_str : str
         Text to draw
     transform_x : TransformType
         X-coordinate transform
     transform_y : TransformType
         Y-coordinate transform
+    offset : tuple of float, default (0.0, 0.0)
+        Shift of the line from the anchor, in points
     **styles : Any
         Text properties of every part; a part's markup font overrides
         its weight or style.
@@ -1265,8 +1272,8 @@ def draw_text(
     Returns
     -------
     Tuple[float, float, float, float]
-        The extent of the line (xmin, xmax, ymin, ymax) in axes
-        coordinates, the y extent being that of its last part.
+        The extent of the line (left, right, bottom, top) in points from
+        the anchor.
     """
     with change_axis(axis):
         # canonical property names (ha -> horizontalalignment, weight ->
@@ -1283,36 +1290,32 @@ def draw_text(
         # an empty plain run draws nothing; a marked part draws even when empty
         parts = [(text, font) for text, font in parts if text or font]
 
-        transform = create_transform(transform_x, transform_y)
+        figure = axis.figure
+        anchor = create_transform(transform_x, transform_y, ax=axis)
         alignment = styles.get('horizontalalignment', 'left')
         if len(parts) > 1:
-            # each later part starts at the measured right edge of the one
-            # before, an axes fraction, so the whole line is placed in axes
-            # x coordinates and aligned once its width is known
-            if transform_x != TransformType.AXIS:
-                x = axis.transAxes.inverted().transform(transform.transform((x, y)))[0]
-            transform = create_transform(TransformType.AXIS, transform_y)
             styles['horizontalalignment'] = 'left'
+        texts = [axis.text(x, y, component, **{**styles, 'transform': anchor, **font_styles})
+                 for component, font_styles in parts]
 
-        texts = []
-        current_x = x
-        xmin = None
-        ymin = ymax = y
-        for component, font_styles in parts:
-            text = axis.text(current_x, y, component,
-                             **{**styles, 'transform': transform, **font_styles})
-            texts.append(text)
-            part_xmin, current_x, ymin, ymax = get_artist_dimension(text)
-            if xmin is None:
-                xmin = part_xmin
+        offset_x, offset_y = offset
+        if len(texts) > 1:
+            widths = [text.get_window_extent().width * 72 / figure.dpi for text in texts]
+            start = {'center': -sum(widths) / 2, 'right': -sum(widths)}.get(alignment, 0.0)
+            shifts = np.cumsum([offset_x + start] + widths[:-1])
+        else:
+            shifts = [offset_x] * len(texts)
+        for text, shift in zip(texts, shifts):
+            text.set_transform(transforms.offset_copy(
+                anchor, figure, shift, offset_y, units='points'))
 
-        if (len(texts) > 1) and (alignment in ('center', 'right')):
-            shift = (current_x - xmin) / (2 if alignment == 'center' else 1)
-            for text in texts:
-                text.set_x(text.get_position()[0] - shift)
-            xmin, current_x = xmin - shift, current_x - shift
-
-        return xmin, current_x, ymin, ymax
+        if not texts:
+            return offset_x, offset_x, offset_y, offset_y
+        origin = anchor.transform((x, y))
+        extent = transforms.Bbox.union([text.get_window_extent() for text in texts])
+        left, bottom = (extent.p0 - origin) * 72 / figure.dpi
+        right, top = (extent.p1 - origin) * 72 / figure.dpi
+        return left, right, bottom, top
 
 
 def draw_multiline_text(
@@ -1327,25 +1330,25 @@ def draw_multiline_text(
 ) -> None:
     """Draw multi-line text with special formatting.
 
-    `text` splits into lines on ``//`` or newline. Continuation lines are
-    positioned in axis coordinates regardless of `transform_x` /
-    `transform_y`.
+    `text` splits into lines on ``//`` or newline. Every line is anchored
+    at (`x`, `y`) in the `transform_x` / `transform_y` coordinates, the
+    first at the anchor and each later one below the line before, by its
+    measured height and a gap of `dy`, a fraction of the axes height.
     """
-
-    current_y = y
-    lines = re.split("//|\n", text)
-    for line in lines:
-        _, _, current_y, _ = draw_text(
+    gap = dy * axis.bbox.height * 72 / axis.figure.dpi
+    offset_y = 0.0
+    for line in re.split("//|\n", text):
+        _, _, bottom, _ = draw_text(
             axis,
             x,
-            current_y,
+            y,
             line.strip(),
             transform_x=transform_x,
             transform_y=transform_y,
+            offset=(0.0, offset_y),
             **styles
         )
-        current_y -= dy
-        transform_x = transform_y = "axis"
+        offset_y = bottom - gap
 
 
 def centralize_axis(

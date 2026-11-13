@@ -13,8 +13,6 @@ from .template import (
     PlottingError,
     ResultStatus,
     TransformType,
-    change_axis,
-    create_transform,
     draw_multiline_text,
     draw_text,
     normalize_text_styles,
@@ -641,9 +639,10 @@ class AnalysisLabel(SingleArtist):
     each takes the styles' ``horizontalalignment``, ``transform_x`` or
     ``transform_y``, else left alignment in axes coordinates.
 
-    `loc` is read in the `transform_x` / `transform_y` coordinates when
-    the label is drawn, and the lines below it are placed in axes
-    coordinates from the measured extent of the line above.
+    `loc` stays in the `transform_x` / `transform_y` coordinates, and each
+    line is placed below the one before it by measured distances in
+    points, so the label keeps its place at a data position when the
+    axis range or the axes size changes after it is drawn.
 
     At least one of `collab`, `energy` or `lumi` must be given: the label
     refuses to draw as pure free text (`status` renders only alongside
@@ -677,8 +676,9 @@ class AnalysisLabel(SingleArtist):
                 'standalone text belongs to a text artist'
             )
 
-    def _draw_main_texts(self, ax, x: float, y: float, styles: StylesType) -> float:
-        """Draw the main lines and return the y position below them."""
+    def _draw_main_texts(self, ax, anchor: dict[str, Any], styles: StylesType) -> float:
+        """Draw the main lines and return the offset, in points from the
+        anchor, of the position below them."""
         texts = []
         if self.main_text:
             texts.extend(self.main_text.split("//"))
@@ -694,16 +694,22 @@ class AnalysisLabel(SingleArtist):
             texts.append(collab_text)
         main_styles = dict(styles, fontsize=self.fontsize,
                            verticalalignment=self.vertical_align)
+        # the space between one main line and the next, `dy_main` of the
+        # axes height: the height is in pixels and the line offsets are in
+        # points, hence * 72 / dpi
+        gap = self.dy_main * ax.bbox.height * 72 / ax.figure.dpi
+        offset = 0.0
         for text in texts:
-            _, _, y, _ = draw_text(ax, x, y, text, **main_styles)
-            y -= self.dy_main
-        return y
+            _, _, bottom, _ = draw_text(ax, text_str=text, offset=(0.0, offset),
+                                        **anchor, **main_styles)
+            offset = bottom - gap
+        return offset
 
     def _draw_additional_texts(
         self,
         ax,
-        x: float,
-        y: float,
+        anchor: dict[str, Any],
+        offset: float,
         styles: StylesType
     ) -> None:
         """Draw the energy / luminosity line and the extra text lines."""
@@ -717,15 +723,11 @@ class AnalysisLabel(SingleArtist):
             texts.append(", ".join(elumi_parts))
         if self.extra_text:
             texts.extend(self.extra_text.split("//"))
+        gap = self.dy * ax.bbox.height * 72 / ax.figure.dpi
         for text in texts:
-            _, _, y, _ = draw_text(
-                ax,
-                x,
-                y - self.dy,
-                text,
-                **styles
-            )
-            y -= self.dy
+            _, _, bottom, _ = draw_text(ax, text_str=text, offset=(0.0, offset - gap),
+                                        **anchor, **styles)
+            offset = bottom - gap
 
     def draw(
         self,
@@ -743,15 +745,10 @@ class AnalysisLabel(SingleArtist):
         transform_y = self.transform_y or styles_transform_y or TransformType.AXIS
         if self.horizontal_align is not None:
             styles['horizontalalignment'] = self.horizontal_align
-        with change_axis(ax):
-            x, y = self.loc
-            # the lines are placed in axes coordinates, so loc, given in the
-            # label's transforms, is converted to an axes position
-            if (transform_x, transform_y) != (TransformType.AXIS, TransformType.AXIS):
-                anchor = create_transform(transform_x, transform_y).transform((x, y))
-                x, y = ax.transAxes.inverted().transform(anchor)
-            y = self._draw_main_texts(ax, x, y, styles)
-            self._draw_additional_texts(ax, x, y, styles)
+        x, y = self.loc
+        anchor = {'x': x, 'y': y, 'transform_x': transform_x, 'transform_y': transform_y}
+        offset = self._draw_main_texts(ax, anchor, styles)
+        self._draw_additional_texts(ax, anchor, offset, styles)
         # a text artist has no matplotlib legend representation: no handle is
         # returned and the artist registers no legend entry
         return None

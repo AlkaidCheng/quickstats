@@ -788,54 +788,59 @@ class TestMappingProtocol(unittest.TestCase):
                 for domain, value in entries.items():
                     self.assertEqual(tree.get(domain), value)
 
-    def test_or_operators_combine_a_node_with_a_dict_or_node(self):
-        """``node | other`` builds a new node and ``node |= other`` updates
-        the node itself: the right operand, another node or a dict in the
-        to_dict form, supplies the name and data and merges its entries
-        into the node's, while ``dict | node`` lets the node win; any
-        other operand is a TypeError."""
-        plain = {'name': 'new', 'data': 'new_data'}
-        structured = {'name': 'x', 'data': 'new',
-                      'children': {'c': {'name': 'c', 'data': 'cd'}}}
-        renaming = {'name': 'child1', 'data': 'child1_data',
-                    'children': {'grandchild1': {'name': 'grandchild1',
-                                                 'data': 'gc1_data'}}}
+    def test_update_from_a_tree_keeps_the_name_and_set_data(self):
+        """A node updated from another tree keeps its name, so its parent
+        still finds it under that name, and keeps its data where the other
+        tree's data is unset."""
+        root = sample_tree()
+        child = root.get_child('a')
+        child.update(NamedTreeNode[str]('renamed', 'new_a_data'))
+        root.update(with_entries(NamedTreeNode[str]('other'), {'x': 'x_data'}))
+        self.assertEqual((child.name, root.get('a'), root.get('renamed')),
+                         ('a', 'new_a_data', None))
+        self.assertEqual((root.name, root.data, root.get('x')),
+                         ('root', 'root_data', 'x_data'))
+
+    def test_or_operators_combine_a_tree_with_a_mapping_or_tree(self):
+        """``tree | other`` builds a new tree and ``tree |= other`` updates
+        the tree itself, both as update does, and ``mapping | tree`` lets
+        the tree's entries win; the result keeps the tree's name. Any other
+        operand is a TypeError."""
+        mapping = {None: 'new_data', 'a': 'new_a_data', 'x': 'x_data'}
         other = with_entries(NamedTreeNode[str]('other', 'other_data'),
                              {'x': 'x_data'})
         sample = {None: 'root_data', 'a': 'a_data', 'b.c': 'bc_data'}
-        renamed = {None: 'new_data', 'a': 'a_data', 'b.c': 'bc_data'}
-        merged = {None: 'other_data', 'a': 'a_data', 'b.c': 'bc_data', 'x': 'x_data'}
+        from_mapping = {None: 'new_data', 'a': 'new_a_data', 'b.c': 'bc_data',
+                        'x': 'x_data'}
+        from_tree = {None: 'other_data', 'a': 'a_data', 'b.c': 'bc_data',
+                     'x': 'x_data'}
+        over_mapping = {None: 'root_data', 'a': 'a_data', 'b.c': 'bc_data',
+                        'x': 'x_data'}
 
         def updated(node, operand):
             node |= operand
             return node
 
         cases = [
-            # (label, starting node, combination, name and entries or error)
-            ('or-dict', sample_tree, lambda node: node | plain, ('new', renamed)),
-            ('or-node', sample_tree, lambda node: node | other, ('other', merged)),
-            ('or-invalid', sample_tree, lambda node: node | 'invalid', TypeError),
-            ('ior-dict', sample_tree, lambda node: updated(node, plain), ('new', renamed)),
-            ('ior-node', sample_tree, lambda node: updated(node, other), ('other', merged)),
-            ('ior-structured-dict', lambda: NamedTreeNode('x'),
-             lambda node: updated(node, structured), ('x', {None: 'new', 'c': 'cd'})),
-            ('ior-dict-renames-in-place', lambda: NamedTreeNode[str]('root', 'root_data'),
-             lambda node: updated(node, renaming),
-             ('child1', {None: 'child1_data', 'grandchild1': 'gc1_data'})),
-            ('ror-dict', sample_tree,
-             lambda node: {'name': 'dict', 'data': 'dict_data'} | node, ('root', sample)),
-            ('ior-invalid', sample_tree, lambda node: updated(node, 'invalid'), TypeError),
+            # (label, combination, entries or error)
+            ('or-mapping', lambda node: node | mapping, from_mapping),
+            ('or-tree', lambda node: node | other, from_tree),
+            ('or-invalid', lambda node: node | 'invalid', TypeError),
+            ('ior-mapping', lambda node: updated(node, mapping), from_mapping),
+            ('ior-tree', lambda node: updated(node, other), from_tree),
+            ('ior-invalid', lambda node: updated(node, 'invalid'), TypeError),
+            ('ror-mapping', lambda node: mapping | node, over_mapping),
         ]
-        for label, start, combine, outcome in cases:
+        for label, combine, outcome in cases:
             with self.subTest(label):
-                node = start()
+                node = sample_tree()
                 if isinstance(outcome, type):
                     with self.assertRaises(outcome):
                         combine(node)
                     continue
                 result = combine(node)
                 self.assertIsInstance(result, NamedTreeNode)
-                self.assertEqual((result.name, result.to_flat_dict()), outcome)
+                self.assertEqual((result.name, result.to_flat_dict()), ('root', outcome))
                 if result is not node:
                     self.assertEqual((node.name, node.to_flat_dict()), ('root', sample))
 

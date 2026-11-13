@@ -12,19 +12,19 @@ Examples
 >>> root.add_child(NamedTreeNode("child1", "child1_data"))
 >>> print(root)
 root: 'root_data'
-    child1: 'child1_data'
+  child1: 'child1_data'
 
 >>> # Use domain notation
 >>> root.set("new_data", domain="child1")
->>> print(root.get(domain="child1"))
+>>> root.get(domain="child1")
 'new_data'
 
->>> # Use dictionary updates
->>> root |= {"name": "child2", "data": "child2_data", "children": {}}
+>>> # Update in place with a mapping of domain paths, as for a dict
+>>> root |= {"child2": "child2_data"}
 >>> print(root)
 root: 'root_data'
-    child1: 'new_data'
-    child2: 'child2_data'
+  child1: 'new_data'
+  child2: 'child2_data'
 """
 from __future__ import annotations
 
@@ -184,21 +184,22 @@ class NamedTreeNode(Generic[NodeData]):
     >>> root["child2"] = "child2_data"
 
     >>> # Access data
-    >>> print(root.get("child1"))
+    >>> root.get("child1")
     'child1_data'
-    >>> print(root["child2"])
+    >>> root["child2"]
     'child2_data'
 
-    >>> # Update with dictionary
-    >>> root |= {
-    ...     "name": "child3",
-    ...     "data": "child3_data",
-    ...     "children": {}
-    ... }
+    >>> # Update with a mapping of domain paths
+    >>> root |= {"child3": "child3_data", "child1.grandchild": "gc_data"}
 
     >>> # Traverse the tree
     >>> for node in root.iter_subtree(mode=TraversalMode.PRE_ORDER):
     ...     print(node.name)
+    root
+    child1
+    grandchild
+    child2
+    child3
     """
 
     # Shared default. Frozen, so every node can point at this one instance
@@ -395,80 +396,104 @@ class NamedTreeNode(Generic[NodeData]):
         """
         return self.get(domain=domain, default=None, strict=True)
 
-    def __or__(self, other: Union[NamedTreeNode[NodeData], dict[str, Any]]) -> NamedTreeNode[NodeData]:
+    def __or__(
+        self,
+        other: Union[NamedTreeNode[NodeData], Mapping[str, Any]]
+    ) -> NamedTreeNode[NodeData]:
         """
-        Combine this node with another node or dictionary.
+        Combine this tree with another tree or a mapping into a new tree.
+
+        The new tree is a copy of this one, named like it, updated from
+        `other` as :meth:`update` does; this tree is unchanged.
 
         Parameters
         ----------
-        other : Union[NamedTreeNode[NodeData], Dict[str, Any]]
-            The other node or dictionary to combine with
+        other : Union[NamedTreeNode[NodeData], Mapping[str, Any]]
+            The tree, or the mapping of domain paths to data, to combine with
 
         Returns
         -------
         NamedTreeNode[NodeData]
-            A new node combining both trees
+            The new tree
 
         Examples
         --------
-        >>> node1 = NamedTreeNode[str]("node1", "data1")
-        >>> node2 = NamedTreeNode[str]("node2", "data2")
-        >>> combined = node1 | node2
-        >>> print(combined.name)
-        'node2'
+        >>> tree = NamedTreeNode[str]("root", "root_data")
+        >>> combined = tree | {"a": "a_data", None: "new_data"}
+        >>> combined.name, combined.data, combined.get("a")
+        ('root', 'new_data', 'a_data')
+        >>> tree.data
+        'root_data'
         """
-        if isinstance(other, dict):
-            other = self.from_dict(other)
-        elif not isinstance(other, NamedTreeNode):
-            raise TypeError("Can only combine with another NamedTreeNode or dict")
-
-        new_node = self.create(self._name, self._data)
+        if not isinstance(other, (NamedTreeNode, Mapping)):
+            return NotImplemented
+        new_node = self.create(self._name)
         new_node.update(self)
         new_node.update(other)
         return new_node
 
-    def __ior__(self, other: Union[NamedTreeNode[NodeData], dict[str, Any]]) -> NamedTreeNode[NodeData]:
+    def __ior__(
+        self,
+        other: Union[NamedTreeNode[NodeData], Mapping[str, Any]]
+    ) -> NamedTreeNode[NodeData]:
         """
-        Update this node with another node or dictionary in-place.
+        Update this tree in place from another tree or a mapping.
+
+        As for a dict, ``tree |= other`` is ``tree.update(other)``.
 
         Parameters
         ----------
-        other : Union[NamedTreeNode[NodeData], Dict[str, Any]]
-            The other node or dictionary to update with
+        other : Union[NamedTreeNode[NodeData], Mapping[str, Any]]
+            The tree, or the mapping of domain paths to data, to update from
 
         Returns
         -------
         NamedTreeNode[NodeData]
-            This node, updated
+            This tree, updated
 
         Examples
         --------
-        >>> node = NamedTreeNode[str]("node", "old_data")
-        >>> node |= {"name": "node", "data": "new_data"}
-        >>> print(node.data)
-        'new_data'
+        >>> tree = NamedTreeNode[str]("root", "root_data")
+        >>> tree |= {"a": "a_data"}
+        >>> tree.data, tree.get("a")
+        ('root_data', 'a_data')
         """
-        if isinstance(other, dict):
-            other = self.from_dict(other)
+        if not isinstance(other, (NamedTreeNode, Mapping)):
+            return NotImplemented
         self.update(other)
         return self
 
-    def __ror__(self, other: dict[str, Any]) -> NamedTreeNode[NodeData]:
+    def __ror__(self, other: Mapping[str, Any]) -> NamedTreeNode[NodeData]:
         """
-        Combine a dictionary with this node.
+        Combine a mapping with this tree into a new tree.
+
+        The new tree, named like this one, holds the mapping's entries,
+        read as :meth:`update` reads them, updated from this tree, so an
+        entry of this tree wins over the mapping's.
 
         Parameters
         ----------
-        other : Dict[str, Any]
-            The dictionary to combine with
+        other : Mapping[str, Any]
+            The mapping of domain paths to data to combine with
 
         Returns
         -------
         NamedTreeNode[NodeData]
-            A new node combining both
+            The new tree
+
+        Examples
+        --------
+        >>> tree = NamedTreeNode[str]("root", "root_data")
+        >>> combined = {"a": "a_data", None: "other_data"} | tree
+        >>> combined.data, combined.get("a")
+        ('root_data', 'a_data')
         """
-        new_node = self.from_dict(other)
-        return new_node | self
+        if not isinstance(other, Mapping):
+            return NotImplemented
+        new_node = self.create(self._name)
+        new_node.update(other)
+        new_node.update(self)
+        return new_node
 
     def __contains__(self, domain: str) -> bool:
         """
@@ -1576,7 +1601,9 @@ class NamedTreeNode(Generic[NodeData]):
         A mapping updates entry by entry, like ``dict.update``: each key
         is a domain path whose entry is set to the value, and a ``None``
         key sets this node's own data (the :meth:`from_mapping`
-        convention). Another tree merges structurally, children included.
+        convention). Another tree merges structurally, children included:
+        each node keeps its name and takes the other tree's data at the
+        same domain where that data is set.
 
         Parameters
         ----------
@@ -1589,6 +1616,15 @@ class NamedTreeNode(Generic[NodeData]):
         >>> root.update({"child": "child_data", "a.b": "nested"})
         >>> root.get("a.b")
         'nested'
+
+        A tree's unset data leaves the data it would replace:
+
+        >>> other = NamedTreeNode[str]("other")
+        >>> other["child"] = "new_data"
+        >>> root.set("root_data")
+        >>> root.update(other)
+        >>> root.name, root.data, root.get("child")
+        ('root', 'root_data', 'new_data')
         """
         if isinstance(other, Mapping):
             for key, value in other.items():
@@ -1603,9 +1639,9 @@ class NamedTreeNode(Generic[NodeData]):
                 f"got {type(other).__name__}"
             )
 
-        # Update name and data
-        self._name = other.name
-        self._data = self._validate_data(other.data)
+        # the name stays: it is the key the parent stores this node under
+        if other._data is not NOTSET:
+            self._data = self._validate_data(other._data)
 
         # Update children
         for name, child in other._children.items():

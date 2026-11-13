@@ -3301,6 +3301,24 @@ class TestAnalysisLabelLines:
             assert extents[name][0].x0 == pytest.approx(0.6, abs=1e-3)
 
 
+class TestTextMarkup:
+    """A line of text draws its plain and marked-up parts in order, each
+    marked part in the font its markup names."""
+
+    def test_each_part_takes_its_markup_font(self):
+        plot = TestPlot()
+        plot.add_text(r'a \bold{b}\italic{c} \bolditalic{d}e', 0.1, 0.5)
+        ax = plot.draw_frame()
+        plot.finalize()
+        assert [(text.get_text(), text.get_fontweight(), text.get_fontstyle())
+                for text in ax.texts] == [
+            ('a ', 'normal', 'normal'), ('b', 'bold', 'normal'),
+            ('c', 'normal', 'italic'), (' ', 'normal', 'normal'),
+            ('d', 'bold', 'italic'), ('e', 'normal', 'normal')]
+        positions = [text.get_position()[0] for text in ax.texts]
+        assert positions == sorted(positions)
+
+
 class TestFitAxisLabels:
     """fit_axis_labels grows the margins until an axes' tick labels, axis
     labels and title sit inside the figure, behind the shared

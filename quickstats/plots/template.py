@@ -327,16 +327,15 @@ AXIS_LOCATOR_MAP = {
     "maxn": MaxNLocator
 }
 
-# Special text formatting patterns
-SPECIAL_TEXT_PATTERNS = {
-    r"\\bolditalic\{(.*?)\}": {"weight": "bold", "style": "italic"},
-    r"\\italic\{(.*?)\}": {"style": "italic"},
-    r"\\bold\{(.*?)\}": {"weight": "bold"},
+# Text markup: in a line of text, '\<name>{...}' draws the braced text in the
+# font of <name>
+TEXT_MARKUP_FONTS = {
+    "bold": {"fontweight": "bold"},
+    "italic": {"fontstyle": "italic"},
+    "bolditalic": {"fontweight": "bold", "fontstyle": "italic"},
 }
 
-SPECIAL_TEXT_REGEX = re.compile(
-    "|".join(f"({pattern.replace('(', '').replace(')', '')})" for pattern in SPECIAL_TEXT_PATTERNS.keys())
-)
+TEXT_MARKUP_REGEX = re.compile(r"\\(" + "|".join(TEXT_MARKUP_FONTS) + r")\{(.*?)\}")
 
 def parse_transform(
     target: Optional[TransformType] = None,
@@ -1250,23 +1249,15 @@ def draw_text(
         # fontweight), so the alignment and the markup font set below replace
         # the styles' value instead of reaching matplotlib alongside it
         styles = normalize_kwargs(styles, Text)
-        # split the line into plain runs and whole markup tokens such as
-        # \bold{ATLAS}; the split also yields None and '' entries, skipped
-        parts = []
-        for component in SPECIAL_TEXT_REGEX.split(text_str):
-            if not component:
-                continue
-            font_styles = {}
-            if SPECIAL_TEXT_REGEX.match(component):
-                # a markup token: keep the text inside the braces and take the
-                # font its markup names
-                for pattern, pattern_styles in SPECIAL_TEXT_PATTERNS.items():
-                    match = re.match(pattern, component)
-                    if match:
-                        component = match.group(1)
-                        font_styles = normalize_kwargs(pattern_styles, Text)
-                        break
-            parts.append((component, font_styles))
+        # the split gives the plain text around each markup token, with the
+        # token's font name and text in between:
+        # 'a \bold{b} c' -> ['a ', 'bold', 'b', ' c']
+        pieces = TEXT_MARKUP_REGEX.split(text_str)
+        parts = [(pieces[0], {})]
+        for name, marked, plain in zip(pieces[1::3], pieces[2::3], pieces[3::3]):
+            parts += [(marked, TEXT_MARKUP_FONTS[name]), (plain, {})]
+        # an empty plain run draws nothing; a marked part draws even when empty
+        parts = [(text, font) for text, font in parts if text or font]
 
         transform = create_transform(transform_x, transform_y)
         alignment = styles.get('horizontalalignment', 'left')

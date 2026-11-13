@@ -423,6 +423,15 @@ class StackedHistogram(Histogram1D):
             histogram.unmask()
         self._stacked_histogram.unmask()
 
+    def remove_errors(self) -> None:
+        """
+        Remove the error information from the stacked content and from
+        every component histogram.
+        """
+        for histogram in self._histograms.values():
+            histogram.remove_errors()
+        self._stacked_histogram.remove_errors()
+
     def copy(self) -> StackedHistogram:
         """
         Create deep copy of stack.

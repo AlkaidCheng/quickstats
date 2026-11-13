@@ -95,9 +95,9 @@ class TestDrawOptions:
         """divide_bin_width divides the contents and the errors by the bin
         width, under a default label carrying the unit alone."""
         plain = VariableDistributionPlot(counts)
-        plain.draw('x', bins=2, bin_range=(0, 4))
+        plain.draw('x', show_error=True, bins=2, bin_range=(0, 4))
         density = VariableDistributionPlot(counts)
-        ax = density.draw('x', bins=2, bin_range=(0, 4), divide_bin_width=True)
+        ax = density.draw('x', show_error=True, bins=2, bin_range=(0, 4), divide_bin_width=True)
         assert ax.get_ylabel() == 'Fraction of Events / 1'
         assert density.histograms['A'].bin_content == pytest.approx(
             plain.histograms['A'].bin_content / 2.0)
@@ -105,7 +105,7 @@ class TestDrawOptions:
             np.asarray(plain.histograms['A'].bin_errors[1]) / 2.0)
 
         labelled = VariableDistributionPlot(counts)
-        ax = labelled.draw('x', bins=2, bin_range=(0, 4), divide_bin_width=True,
+        ax = labelled.draw('x', show_error=True, bins=2, bin_range=(0, 4), divide_bin_width=True,
                            unit='GeV')
         assert ax.get_ylabel() == 'Fraction of Events / GeV'
 
@@ -219,7 +219,7 @@ class TestComparisonOptionsObject:
 
     def test_the_panel_error_format_is_the_component_default(self, data):
         _, ax_ratio = VariableDistributionPlot(data).draw(
-            'x', comparison_options={'components': [{'reference': 'A', 'target': 'B'}],
+            'x', show_error=True, comparison_options={'components': [{'reference': 'A', 'target': 'B'}],
                                      'error_format': 'fill'})
         assert any(isinstance(c, PolyCollection) for c in ax_ratio.collections)
 
@@ -471,7 +471,7 @@ class TestStackInheritColor:
         """Per member: the drawn color of its histogram and the facecolor
         of its error decoration, with the color of the error styles entry."""
         plot = VariableDistributionPlot(data, **options)
-        plot.draw('x', stacked=True)
+        plot.draw('x', show_error=True, stacked=True)
         entries = plot.legend_data.to_flat_dict()
         colors = {}
         for name in ('A', 'B'):
@@ -513,7 +513,7 @@ class TestStackInheritColor:
         plot = VariableDistributionPlot(
             data, config={'inherit_color': False},
             plot_options={'A': {'error_styles': {'color': 'purple'}}})
-        plot.draw('x', stacked=True)
+        plot.draw('x', show_error=True, stacked=True)
         _, error = plot.legend_data.to_flat_dict()['stacked_1.A'].handle
         assert to_hex(error.patches[0].get_facecolor()) == to_hex('purple')
 
@@ -606,7 +606,7 @@ class TestStackColorEntry:
         plot = VariableDistributionPlot(
             data, color_map={'stacked_1': 'red'},
             config={'combine_stacked_error': True})
-        plot.draw('x', stacked=True)
+        plot.draw('x', show_error=True, stacked=True)
         band = plot.get_handle('stacked_1.error')
         assert to_hex(band.patches[0].get_facecolor()) == to_hex('red')
         assert to_hex('red') not in self._member_colors(plot).values()
@@ -615,7 +615,7 @@ class TestStackColorEntry:
         """Without a combined band, each member's error decoration takes its
         member's colour, not the stack's."""
         plot = VariableDistributionPlot(data, color_map={'stacked_1': 'red', 'A': 'green'})
-        plot.draw('x', stacked=True)
+        plot.draw('x', show_error=True, stacked=True)
         for name in ('A', 'B'):
             plot_handle, error_handle = plot.get_handle(plot.legend_data.format('stacked_1', name))
             assert (to_hex(error_handle.patches[0].get_facecolor())

@@ -270,6 +270,17 @@ class TestStackedMask:
         assert offsets['b'].bin_content == pytest.approx([6, 9, 0, 9, 6])
 
 
+class TestStackedRemoveErrors:
+
+    def test_the_stack_and_its_members_lose_their_errors(self):
+        stack = StackedHistogram({'a': _hist([4, 6], errors=[1, 1]),
+                                  'b': _hist([2, 3], errors=[1, 1])})
+        stack.remove_errors()
+        assert stack.bin_errors is None
+        assert all(histogram.bin_errors is None for histogram in stack.histograms.values())
+        assert stack.bin_content == pytest.approx([6, 9])
+
+
 class TestErrorInput:
 
     def test_negative_errors_are_refused_and_nan_content_is_kept(self):

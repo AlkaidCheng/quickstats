@@ -88,7 +88,7 @@ class HistogramPlot(MultiDataPlot):
             config_map={'data': {'plot_format': 'errorbar',
                                  'error_format': 'errorbar'}})
         plot.draw(
-            xlabel='$m_{jj}$', unit='GeV',
+            xlabel='$m_{jj}$', unit='GeV', show_error=True,
             comparison_options={
                 'components': [{'reference': 'mc', 'target': 'data',
                                 'mode': 'ratio'}],
@@ -180,10 +180,10 @@ class HistogramPlot(MultiDataPlot):
           or of its member for a stacked histogram. A member reads
           the option from its own entry (``'<dataset>.<member>'`` or
           its bare name), else from the dataset's.
-        - ``polygon_legend_handle`` (default ``'box'``): the sample
-          drawn next to a step histogram's legend label — ``'box'``
-          keeps the filled box, ``'line'`` draws a line matching the
-          outline.
+        - ``polygon_legend_handle`` (default ``'line'``): the sample
+          drawn next to a step histogram's legend label — ``'line'``
+          draws a line matching the outline, ``'box'`` a box; a
+          filled histogram keeps its box either way.
         - ``combine_stacked_error`` (default False): draw one error
           decoration covering a whole stacked histogram instead of
           one per component.
@@ -256,7 +256,7 @@ class HistogramPlot(MultiDataPlot):
         'show_xerr': False,
         "error_on_top": True,
         "inherit_color": True,
-        "polygon_legend_handle": "box",
+        "polygon_legend_handle": "line",
         "combine_stacked_error": False,
         "isolate_error_legend": False,
         'comparison_object_id': 'comparison_{reference}_{target}',
@@ -1249,7 +1249,7 @@ class HistogramPlot(MultiDataPlot):
         unit: Optional[str] = None,
         divide_bin_width: bool = False,
         normalize: bool = False,
-        show_error: bool = True,
+        show_error: bool = False,
         xmin: Optional[float] = None,
         xmax: Optional[float] = None,
         ymin: Optional[float] = None,
@@ -1282,8 +1282,9 @@ class HistogramPlot(MultiDataPlot):
             Divide the bin contents by the bin width.
         normalize : bool, default False
             Normalize each histogram to unit area.
-        show_error : bool, default True
-            Draw the error decoration of each dataset.
+        show_error : bool, default False
+            Draw the error decoration of each dataset, and the error bars
+            of a dataset drawn as points.
         xmin, xmax, ymin, ymax : Optional[float], default None
             Axis range of the main panel.
         ypad : float, default 0.3

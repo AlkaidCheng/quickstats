@@ -137,7 +137,8 @@ class VariableDistributionPlot(HistogramPlot):
             data,
             config={'combine_stacked_error': True},
             label_map={'stacked_1.error': 'Stat. uncertainty'})
-        plot.draw('jet_pt', weight_name='weight', stacked=True)
+        plot.draw('jet_pt', weight_name='weight', stacked=True,
+                  show_error=True)
 
     Parameters
     ----------
@@ -467,7 +468,7 @@ class VariableDistributionPlot(HistogramPlot):
         plot_options: Optional[dict[str, dict[str, Any]]] = None,
         targets: Optional[list[str]] = None,
         stacked: bool = False,
-        show_error: bool = True,
+        show_error: bool = False,
     ) -> dict[str, dict[str, Any]]:
         """
         Resolve the drawing options of each sample or group to draw.
@@ -483,7 +484,7 @@ class VariableDistributionPlot(HistogramPlot):
             Whether to stack the plots
         show_error : bool, optional
             Fallback for each target's ``'show_error'`` option (whether to
-            display errors), by default True
+            display errors), by default False
 
         Returns
         -------
@@ -970,7 +971,7 @@ class VariableDistributionPlot(HistogramPlot):
         overflow: bool = False,
         divide_bin_width: bool = False,
         normalize: bool = True,
-        show_error: bool = True,
+        show_error: bool = False,
         stacked: bool = False,
         xmin: Optional[float] = None,
         xmax: Optional[float] = None,
@@ -1026,7 +1027,7 @@ class VariableDistributionPlot(HistogramPlot):
         normalize : bool
             Normalize the sum of weights to one, by default True.
         show_error : bool
-            Whether to display data error, by default True.
+            Whether to display data error, by default False.
         stacked : bool
             Do a stacked plot, by default False.
         xmin : float, optional

@@ -64,6 +64,5 @@ class TestLegendBorderKeyIsUnified:
         # the classes that want a line swatch say so through the one key
         from quickstats.plots import BumpHunt1DPlot, HistogramPlot
         from quickstats.plots.variable_distribution_plot import VariableDistributionPlot
-        assert HistogramPlot.CONFIG['polygon_legend_handle'] == 'box'
-        for cls in (VariableDistributionPlot, BumpHunt1DPlot):
+        for cls in (HistogramPlot, VariableDistributionPlot, BumpHunt1DPlot):
             assert cls.CONFIG['polygon_legend_handle'] == 'line'

@@ -856,9 +856,4 @@ class TestPageGeometry:
         saved = sorted(tmp_path.glob('*.png'))
         assert len(saved) == len(pages) == 2
         for path, (ax_pull, _) in zip(saved, pages):
-            figure = ax_pull.figure
-            expected = tuple(
-                round(side * figure.dpi)
-                for side in figure.get_size_inches()
-            )
-            assert Image.open(path).size == expected
+            assert Image.open(path).size == ax_pull.figure.canvas.get_width_height()

@@ -759,15 +759,15 @@ class TestMaskedStyles:
 
     @pytest.mark.parametrize('entry', ['masked.hist', 'A.masked.hist', 'masked.errorbar'])
     def test_a_hist_draw_resolves_no_masked_styles(self, entry):
-        """A histogram draw leaves its masked bins out, so its plot options
+        """A histogram draw leaves its masked bins out, so its draw options
         carry no masked styles whatever entry names the masked domain; the
         same entry resolves for an errorbar draw."""
         styles = {entry: {'alpha': 0.5}}
         plot = HistogramPlot({'A': _hist(np.arange(1.0, 11.0))}, styles=styles)
-        assert plot.resolve_plot_options()['A']['masked_styles'] is None
+        assert plot.resolve_draw_options()['A']['masked_styles'] is None
         plot = HistogramPlot({'A': _hist(np.arange(1.0, 11.0))}, styles=styles,
                              config={'plot_format': 'errorbar'})
-        resolved = plot.resolve_plot_options()['A']['masked_styles']
+        resolved = plot.resolve_draw_options()['A']['masked_styles']
         if entry == 'masked.errorbar':
             assert resolved == {'alpha': 0.5, 'label': 'A (masked)'}
         else:

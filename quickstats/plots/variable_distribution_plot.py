@@ -462,7 +462,7 @@ class VariableDistributionPlot(HistogramPlot):
 
         return datasets
 
-    def resolve_plot_options(
+    def resolve_group_options(
         self,
         plot_options: Optional[dict[str, dict[str, Any]]] = None,
         targets: Optional[list[str]] = None,
@@ -470,12 +470,13 @@ class VariableDistributionPlot(HistogramPlot):
         show_error: bool = True,
     ) -> dict[str, dict[str, Any]]:
         """
-        Resolve plot options for the given targets.
+        Resolve the drawing options of each sample or group to draw.
 
         Parameters
         ----------
         plot_options : Optional[Dict[str, Dict[str, Any]]], optional
-            Plot options dictionary
+            The sample groups and their options, in the form of the
+            `plot_options` constructor argument
         targets : Optional[List[str]], optional
             List of target names
         stacked : bool, optional
@@ -487,7 +488,8 @@ class VariableDistributionPlot(HistogramPlot):
         Returns
         -------
         Dict[str, Dict[str, Any]]
-            Resolved plot options
+            A map from target name to its drawing options, with a stack
+            in place of the targets it combines
 
         Raises
         ------
@@ -1070,7 +1072,7 @@ class VariableDistributionPlot(HistogramPlot):
         RuntimeError
             If no targets to draw.
         """
-        plot_options = self.resolve_plot_options(
+        group_options = self.resolve_group_options(
             self.plot_options,
             targets=datasets,
             stacked=stacked,
@@ -1080,7 +1082,7 @@ class VariableDistributionPlot(HistogramPlot):
             comparison_options = DistributionComparisonOptions.parse(
                 comparison_options, defaults=self.get_comparison_defaults())
 
-        relevant_samples = self.get_relevant_samples(plot_options)
+        relevant_samples = self.get_relevant_samples(group_options)
         if not relevant_samples:
             raise RuntimeError('No targets to draw')
 
@@ -1116,7 +1118,7 @@ class VariableDistributionPlot(HistogramPlot):
             'selection': selection
         }
 
-        for target, options in plot_options.items():
+        for target, options in group_options.items():
             self.draw_single_target(
                 ax,
                 target=target,
@@ -1153,7 +1155,7 @@ class VariableDistributionPlot(HistogramPlot):
                     raise ValueError(
                         f"a comparison component of {type(self).__name__} is drawn as "
                         f"error bars: plot_format must be 'errorbar', got {plot_format.name.lower()!r}")
-                styles, error_styles = self._comparison_styles(component, plot_options)
+                styles, error_styles = self._comparison_styles(component, group_options)
                 self.draw_comparison_data(
                     ax_ratio,
                     reference=component.reference,

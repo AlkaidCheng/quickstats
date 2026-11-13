@@ -360,7 +360,7 @@ class TestStacked:
         members register as 'stacked_1.<sample>' and no 'stacked_0' exists."""
         plot = VariableDistributionPlot(data)
         plot.draw('x', stacked=True)
-        assert list(plot.resolve_plot_options(stacked=True)) == ['stacked_1']
+        assert list(plot.resolve_group_options(stacked=True)) == ['stacked_1']
         assert set(plot.legend_data.to_flat_dict()) == {'stacked_1.A', 'stacked_1.B'}
 
     @pytest.mark.parametrize('index', [0, 3])
@@ -737,6 +737,6 @@ class TestMaskedStyles:
         nor a stack carries masked styles from a masked.hist entry."""
         plot = VariableDistributionPlot(counts, styles={'masked.hist': {'alpha': 0.5},
                                                         'stacked_1.masked.hist': {'alpha': 0.5}})
-        options = plot.resolve_plot_options(stacked=stacked)
+        options = plot.resolve_group_options(stacked=stacked)
         assert list(options) == (['stacked_1'] if stacked else ['A', 'B'])
         assert all(target['masked_styles'] is None for target in options.values())

@@ -2534,9 +2534,10 @@ class AbstractPlot(AbstractObject):
         * Each line is stripped of surrounding whitespace, so the text
           can be laid out readably at the call site
           (``'ATLAS // internal'``).
-        * The first line is placed in the requested coordinate system;
-          the following lines stack in axis coordinates, keeping the
-          block together on screen even when `y` is a data coordinate.
+        * Every line is anchored at (`x`, `y`) in the requested
+          coordinate system and placed below the line before by a
+          distance in points, so the block stays together at its data
+          position when the axis range or the axes size changes later.
         """
         artist = Text(text=text, x=x, y=y, dy=dy,
                       transform_x=transform_x,

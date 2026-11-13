@@ -114,6 +114,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- quickstats.plots.template.draw_text takes an offset in points and returns the line's extent in points from its anchor, instead of in axes coordinates. (!742)
 - HistogramPlot.draw and VariableDistributionPlot.draw draw no error decoration, and no error bars on points, unless show_error=True is passed. (!741)
 - HistogramPlot and DataModelingPlot draw the legend handle of an outline-only histogram as a line, with its error band behind it, instead of a box that the band filled. (!741)
 - The analysis label draws the collaboration name and status at 28 pt, their size in published ATLAS figures of the default figure's shape, instead of 25 pt. (!740)
@@ -376,6 +377,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Text that add_text or the analysis label places at a data position stays there, its later parts and lines included, where it landed far off when the plot class set its axis range after drawing it. (!742)
 - StackedHistogram.remove_errors removes the errors of the stack and its members, where it raised AttributeError, so HistogramPlot.draw(show_error=False) draws a stacked histogram. (!741)
 - add_text and set_analysis_label accept an alias such as ha, va or size for a text property, which raised TypeError. (!739)
 - Plot text draws in TeX Gyre Heros, the Helvetica clone that ROOT installs, so bold and italic text such as the ATLAS wordmark of the analysis label no longer draws in a regular face where Helvetica has only one, as on macOS. (!738)

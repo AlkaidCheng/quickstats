@@ -1,8 +1,6 @@
 from typing import Optional, Union, Any, ClassVar
 
-from matplotlib.cbook import normalize_kwargs
 from matplotlib.patches import Ellipse as Ellipse_mpl
-from matplotlib.text import Text as Text_mpl
 
 from quickstats import ScopeMap
 from quickstats.core import mappings as mp
@@ -18,7 +16,8 @@ from .template import (
     change_axis,
     create_transform,
     draw_multiline_text,
-    draw_text
+    draw_text,
+    normalize_text_styles,
 )
 
 StylesMapType = dict[str, StylesType]
@@ -607,7 +606,8 @@ class Text(SingleArtist):
         label: Optional[str] = None,
         color: Optional[str] = None
     ):
-        styles = self.resolve_styles(style_map, keys='text', domain=domain, label=label, color=color)
+        styles = normalize_text_styles(self.resolve_styles(
+            style_map, keys='text', domain=domain, label=label, color=color))
         draw_multiline_text(
             axis=ax,
             x=self.x,
@@ -733,8 +733,8 @@ class AnalysisLabel(SingleArtist):
         label: Optional[str] = None,
         color: Optional[str] = None
     ):
-        styles = normalize_kwargs(
-            self.resolve_styles(style_map, keys='text', domain=domain), Text_mpl)
+        styles = normalize_text_styles(
+            self.resolve_styles(style_map, keys='text', domain=domain))
         styles_transform_x = styles.pop('transform_x', None)
         styles_transform_y = styles.pop('transform_y', None)
         transform_x = self.transform_x or styles_transform_x or TransformType.AXIS

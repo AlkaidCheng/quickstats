@@ -1203,6 +1203,30 @@ def draw_analysis_label(
     AnalysisLabel(**kwargs).draw(axis)
 
 
+def normalize_text_styles(styles: dict[str, Any]) -> dict[str, Any]:
+    """
+    Give text styles matplotlib's canonical property names.
+
+    Of two spellings of one property, the later one wins, so ``ha``
+    passed by the caller replaces the ``horizontalalignment`` of the
+    styles it is merged over.
+
+    Parameters
+    ----------
+    styles : dict
+        Text properties, in the order their sources were merged.
+
+    Returns
+    -------
+    dict
+        The properties under their canonical names.
+    """
+    normalized = {}
+    for key, value in styles.items():
+        normalized.update(normalize_kwargs({key: value}, Text))
+    return normalized
+
+
 def draw_text(
     axis: Axes,
     x: float,

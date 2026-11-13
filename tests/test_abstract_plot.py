@@ -26,7 +26,7 @@ from quickstats.plots.artists import AnalysisLabel, Ellipse, HLine, Point, Text,
 from quickstats.plots.core import (
     DataFormat, as_array, as_dataframe, as_instance_of,
 )
-from quickstats.plots.template import get_axis_limits
+from quickstats.plots.template import get_axis_limits, normalize_text_styles
 
 class TestPlot(AbstractPlot):
     """Test implementation of AbstractPlot."""
@@ -3317,6 +3317,25 @@ class TestTextMarkup:
             ('d', 'bold', 'italic'), ('e', 'normal', 'normal')]
         positions = [text.get_position()[0] for text in ax.texts]
         assert positions == sorted(positions)
+
+
+class TestTextAliases:
+    """A text property may be given by its alias: the later spelling wins
+    over the canonical name of the styles it is merged over."""
+
+    def test_the_later_spelling_wins(self):
+        styles = {'horizontalalignment': 'left', 'fontsize': 20, 'ha': 'right', 'size': 12}
+        assert normalize_text_styles(styles) == {'horizontalalignment': 'right', 'fontsize': 12}
+
+    def test_an_alias_keyword_aligns_added_text(self):
+        plot = TestPlot()
+        plot.add_text(r'plain \bold{b}', 0.9, 0.5, ha='right')
+        ax = plot.draw_frame()
+        plot.finalize()
+        ax.figure.canvas.draw()
+        right = ax.transAxes.inverted().transform(
+            (ax.texts[-1].get_window_extent().x1, 0))[0]
+        assert right == pytest.approx(0.9, abs=1e-3)
 
 
 class TestFitAxisLabels:

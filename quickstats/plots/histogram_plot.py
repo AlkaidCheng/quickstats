@@ -180,10 +180,10 @@ class HistogramPlot(MultiDataPlot):
           or of its member for a stacked histogram. A member reads
           the option from its own entry (``'<dataset>.<member>'`` or
           its bare name), else from the dataset's.
-        - ``polygon_legend_handle`` (default ``'box'``): the sample
-          drawn next to a step histogram's legend label — ``'box'``
-          keeps the filled box, ``'line'`` draws a line matching the
-          outline.
+        - ``polygon_legend_handle`` (default ``'line'``): the sample
+          drawn next to a step histogram's legend label — ``'line'``
+          draws a line matching the outline, ``'box'`` a box; a
+          filled histogram keeps its box either way.
         - ``combine_stacked_error`` (default False): draw one error
           decoration covering a whole stacked histogram instead of
           one per component.
@@ -256,7 +256,7 @@ class HistogramPlot(MultiDataPlot):
         'show_xerr': False,
         "error_on_top": True,
         "inherit_color": True,
-        "polygon_legend_handle": "box",
+        "polygon_legend_handle": "line",
         "combine_stacked_error": False,
         "isolate_error_legend": False,
         'comparison_object_id': 'comparison_{reference}_{target}',

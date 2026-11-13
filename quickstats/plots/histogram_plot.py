@@ -191,7 +191,8 @@ class HistogramPlot(MultiDataPlot):
           decoration its own legend entry, labeled by the
           ``'<name>.error'`` entry of `label_map`, or
           ``'<name>.<member>.error'`` for a member of a stacked
-          histogram.
+          histogram; a ``label`` in its styles entry (``'<name>.bar'``
+          and the like) does not apply.
         - ``comparison_object_id`` (default
           ``'comparison_{reference}_{target}'``): the name given to
           each comparison component; its styles, colors and labels

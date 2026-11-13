@@ -128,6 +128,8 @@ class DataModelingPlot(HistogramPlot):
         Configuration overrides, e.g. ``plot_format`` /
         ``error_format`` (the fallback formats),
         ``isolate_error_legend`` (each error band gets its own legend
+        entry, labeled by the ``'<name>.error'`` entry of `label_map`
+        as described there, not by a ``label`` in the band's styles
         entry) or ``inherit_color`` (the error decoration takes its
         dataset's color).
     config_map : dict, optional

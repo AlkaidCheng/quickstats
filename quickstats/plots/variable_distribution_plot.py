@@ -250,7 +250,8 @@ class VariableDistributionPlot(HistogramPlot):
           member.
         - ``isolate_error_legend`` (default False): give each error
           decoration its own legend entry, labeled by the
-          ``'<name>.error'`` entry of `label_map`.
+          ``'<name>.error'`` entry of `label_map`; a ``label`` in its
+          styles entry (``'<name>.bar'`` and the like) does not apply.
         - ``polygon_legend_handle`` (default ``'line'``): the legend
           handle drawn for a histogram — ``'line'`` draws the handle
           of an outline-only (step) histogram as a line matching its

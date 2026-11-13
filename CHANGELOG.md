@@ -114,6 +114,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The text markup constants of quickstats.plots.template, SPECIAL_TEXT_PATTERNS and SPECIAL_TEXT_REGEX, are replaced by TEXT_MARKUP_FONTS, which maps a markup name to its font, and TEXT_MARKUP_REGEX. (!737)
 - HistogramPlot.resolve_plot_options, the method DataModelingPlot overrides, is renamed resolve_draw_options, and VariableDistributionPlot.resolve_plot_options is renamed resolve_group_options. (!736)
 - set_analysis_label applies its styles, horizontal_align, transform_x and transform_y to every line of the label, where the styles reached only the energy, luminosity and extra lines and the other three only the main lines. (!733)
 - HistogramPlot.get_histogram_data, get_comparison_data and draw_comparison_data raise TypeError for a keyword argument they do not take, which they ignored. (!732)

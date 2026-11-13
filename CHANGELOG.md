@@ -372,6 +372,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Plot text draws in TeX Gyre Heros, the Helvetica clone that ROOT installs, so bold and italic text such as the ATLAS wordmark of the analysis label no longer draws in a regular face where Helvetica has only one, as on macOS. (!738)
 - HypoTestInverterPlot, TestStatisticDistributionPlot, UpperLimit3DPlot and BidirectionalBarChart show an artist added with add_hline, add_point and the like in an x range taken from the data or a range left automatic by a None limit, where it fell outside the axes. (!734)
 - Text from add_text and the analysis label keeps the bold, italic and plain parts of a line in order when right- or center-aligned or placed in data coordinates, where the parts overlapped. (!733)
 - A per-dataset isolate_error_legend in the config_map of HistogramPlot and its subclasses gives that dataset's error its own legend entry or keeps it in the dataset's, where the legend dropped the error entry or repeated the dataset label. (!728)

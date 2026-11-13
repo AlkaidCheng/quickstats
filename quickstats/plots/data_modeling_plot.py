@@ -287,7 +287,7 @@ class DataModelingPlot(HistogramPlot):
             )
         return super().parse_data(data)
 
-    def resolve_plot_options(
+    def resolve_draw_options(
         self,
         targets: dict[str, Union[str, list[str]]]
     ) -> dict[str, Any]:

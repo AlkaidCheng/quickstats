@@ -367,7 +367,7 @@ class HistogramPlot(MultiDataPlot):
             raise ValueError('Reference and target histograms have different binnings')
         return target_hist.compare(reference_hist, mode=mode)
 
-    def resolve_plot_options(
+    def resolve_draw_options(
         self,
         datasets: Optional[list[str]] = None
     ) -> dict[str, Any]:
@@ -1331,7 +1331,7 @@ class HistogramPlot(MultiDataPlot):
             The main axes, or the (main, comparison) axes when a
             comparison panel is drawn.
         """
-        plot_options = self.resolve_plot_options(datasets)
+        draw_options = self.resolve_draw_options(datasets)
         if comparison_options is not None:
             comparison_options = DistributionComparisonOptions.parse(
                 comparison_options, defaults=self.get_comparison_defaults())
@@ -1348,7 +1348,7 @@ class HistogramPlot(MultiDataPlot):
             'remove_errors': not show_error,
             'mask_condition': mask_condition
         }
-        for name, options in plot_options.items():
+        for name, options in draw_options.items():
             histogram = self.get_histogram_data(
                 name=name,
                 **hist_options

@@ -83,7 +83,7 @@ class TestMappingOnlyIntake:
 
     def test_an_unknown_target_is_rejected_up_front(self, plot):
         with pytest.raises(ValueError, match='unknown dataset'):
-            plot.resolve_plot_options({'DATA': ['obs'], 'MODEL': ['nope']})
+            plot.resolve_draw_options({'DATA': ['obs'], 'MODEL': ['nope']})
 
 
 class TestReservedKindNames:
@@ -136,7 +136,7 @@ class TestKindAliasStyling:
         plot = DataModelingPlot(
             {'obs': hist, 'fit': hist},
             styles_map={'MODEL': {'hist': {'linewidth': 4}}})
-        options = plot.resolve_plot_options({'DATA': ['obs'], 'MODEL': ['fit']})
+        options = plot.resolve_draw_options({'DATA': ['obs'], 'MODEL': ['fit']})
         assert options['fit']['styles']['linewidth'] == 4
         assert 'linewidth' not in options['obs']['styles']
 
@@ -152,7 +152,7 @@ class TestKindAliasStyling:
                 'fit': {'errorbar': {'linestyle': ':'}},
             },
         )
-        options = plot.resolve_plot_options({'DATA': ['obs'], 'MODEL': ['fit']})
+        options = plot.resolve_draw_options({'DATA': ['obs'], 'MODEL': ['fit']})
         assert options['fit']['styles']['linewidth'] == 4
         assert options['fit']['styles']['linestyle'] == ':'
         assert options['obs']['styles']['linestyle'] == 'none'
@@ -164,7 +164,7 @@ class TestKindAliasStyling:
             {'obs': hist, 'fit': hist},
             analytic_model=True,
             styles={'masked.errorbar': {'color': 'red', 'linestyle': ':'}})
-        options = plot.resolve_plot_options({'DATA': ['obs'], 'MODEL': ['fit']})
+        options = plot.resolve_draw_options({'DATA': ['obs'], 'MODEL': ['fit']})
         assert options['fit']['masked_styles']['color'] == 'red'
         assert options['fit']['masked_styles']['linestyle'] == '--'
         assert options['obs']['masked_styles']['color'] == 'red'
@@ -173,7 +173,7 @@ class TestKindAliasStyling:
     def test_a_mapped_color_reaches_the_target(self, hist):
         plot = DataModelingPlot({'obs': hist, 'fit': hist},
                                 color_map={'fit': 'red'})
-        options = plot.resolve_plot_options({'DATA': ['obs'], 'MODEL': ['fit']})
+        options = plot.resolve_draw_options({'DATA': ['obs'], 'MODEL': ['fit']})
         assert options['fit']['styles']['color'] == 'red'
 
     def test_a_kind_color_applies_below_a_target_color(self, hist):
@@ -181,7 +181,7 @@ class TestKindAliasStyling:
             {'obs': hist, 'fit': hist, 'alt': hist},
             color_map={'MODEL': 'red', 'fit': 'blue'},
         )
-        options = plot.resolve_plot_options({
+        options = plot.resolve_draw_options({
             'DATA': ['obs'],
             'MODEL': ['fit', 'alt'],
         })
@@ -255,8 +255,8 @@ class TestCtorSurface:
                                     color_map={'obs': 'red'})
         without_map = DataModelingPlot({'obs': hist, 'fit': hist2})
         targets = {'DATA': ['obs'], 'MODEL': ['fit']}
-        with_map_options = with_map.resolve_plot_options(targets)
-        without_map_options = without_map.resolve_plot_options(targets)
+        with_map_options = with_map.resolve_draw_options(targets)
+        without_map_options = without_map.resolve_draw_options(targets)
         assert with_map_options['obs']['styles']['color'] == 'red'
         assert (with_map_options['fit']['styles']['color']
                 == without_map_options['obs']['styles']['color'])
@@ -273,12 +273,12 @@ class TestFormatResolution:
     def test_mode_defaults_resolve_by_kind(self, hist, hist2):
         targets = {'DATA': ['obs'], 'MODEL': ['fit']}
         binned = DataModelingPlot({'obs': hist, 'fit': hist2})
-        options = binned.resolve_plot_options(targets)
+        options = binned.resolve_draw_options(targets)
         assert options['obs']['plot_format'] == PlotFormat.HIST
         assert options['obs']['error_format'] == ErrorDisplayFormat.SHADE
         analytic = DataModelingPlot({'obs': hist, 'fit': hist2},
                                     analytic_model=True)
-        options = analytic.resolve_plot_options(targets)
+        options = analytic.resolve_draw_options(targets)
         assert options['obs']['plot_format'] == PlotFormat.ERRORBAR
         assert options['obs']['error_format'] == ErrorDisplayFormat.ERRORBAR
         assert options['fit']['error_format'] == ErrorDisplayFormat.FILL
@@ -305,7 +305,7 @@ class TestFormatResolution:
                 'error_format': 'errorbar',
             }},
         )
-        options = plot.resolve_plot_options({'DATA': ['obs'], 'MODEL': ['fit']})
+        options = plot.resolve_draw_options({'DATA': ['obs'], 'MODEL': ['fit']})
         assert options['obs']['plot_format'] == PlotFormat.ERRORBAR
         assert options['obs']['error_format'] == ErrorDisplayFormat.ERRORBAR
 
@@ -314,7 +314,7 @@ class TestFormatResolution:
             {'obs': hist, 'fit': hist2},
             config_map={'obs': {'plot_format': 'errorbar',
                                 'error_format': 'errorbar'}})
-        options = plot.resolve_plot_options({'DATA': ['obs'], 'MODEL': ['fit']})
+        options = plot.resolve_draw_options({'DATA': ['obs'], 'MODEL': ['fit']})
         assert options['obs']['plot_format'] == PlotFormat.ERRORBAR
         assert options['obs']['error_format'] == ErrorDisplayFormat.ERRORBAR
         # the untouched target keeps the kind default
@@ -324,13 +324,13 @@ class TestFormatResolution:
         plot = DataModelingPlot(
             {'obs': hist, 'fit': hist2},
             config_map={'ob*': {'isolate_error_legend': True}})
-        options = plot.resolve_plot_options({'DATA': ['obs'],
+        options = plot.resolve_draw_options({'DATA': ['obs'],
                                              'MODEL': ['fit']})
         assert options['obs']['error_styles']['label'] == 'obs.error'
 
     def test_a_target_cannot_be_both_data_and_a_model(self, plot):
         with pytest.raises(RuntimeError, match='overlap'):
-            plot.resolve_plot_options({'DATA': ['obs'], 'MODEL': ['obs']})
+            plot.resolve_draw_options({'DATA': ['obs'], 'MODEL': ['obs']})
 
 
 class TestStylesAndStability:
@@ -385,9 +385,9 @@ class TestStylesAndStability:
         user_config_map = {'obs': {'plot_format': 'errorbar'}}
         plot = DataModelingPlot({'obs': hist, 'fit': hist2},
                                 config_map=user_config_map)
-        first = plot.resolve_plot_options({'DATA': ['obs'], 'MODEL': ['fit']})
+        first = plot.resolve_draw_options({'DATA': ['obs'], 'MODEL': ['fit']})
         plot.draw('obs', 'fit')
-        second = plot.resolve_plot_options({'DATA': ['obs'], 'MODEL': ['fit']})
+        second = plot.resolve_draw_options({'DATA': ['obs'], 'MODEL': ['fit']})
         plot.draw('obs', 'fit')
         assert first['obs']['plot_format'] == second['obs']['plot_format']
         assert DataModelingPlot.STYLES_MAP == class_styles

@@ -4,7 +4,7 @@ mathtext.fontset: cm
 
 font.family: serif
 font.serif: cmr10, Tex Gyre Termes, Times, Times Roman, Times New Roman, Nimbus Roman, FreeSerif
-font.sans-serif: Tex Gyre Heros, Helvetica, Nimbus Sans, FreeSans, Arial, DejaVu Sans, Liberation Sans
+font.sans-serif: Tex Gyre Heros, Nimbus Sans, FreeSans, Arial, Helvetica, DejaVu Sans, Liberation Sans
 font.monospace: Tex Gyre Cursor, Courier, Courier New, Nimbus Mono, FreeMono
 
 axes.formatter.use_mathtext: True

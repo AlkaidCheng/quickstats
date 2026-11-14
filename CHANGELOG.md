@@ -114,6 +114,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- NamedTreeNode's | and |= operators read a mapping entry by entry, as NamedTreeNode.update does, so a dictionary in the to_dict form now goes through NamedTreeNode.from_dict. (!743)
 - quickstats.plots.template.draw_text takes an offset in points and returns the line's extent in points from its anchor, instead of in axes coordinates. (!742)
 - HistogramPlot.draw and VariableDistributionPlot.draw draw no error decoration, and no error bars on points, unless show_error=True is passed. (!741)
 - HistogramPlot and DataModelingPlot draw the legend handle of an outline-only histogram as a line, with its error band behind it, instead of a box that the band filled. (!741)
@@ -377,6 +378,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- NamedTreeNode.update and the | operators with another tree keep the node's name, where they renamed it away from its key in the parent, and keep data that the other tree leaves unset. (!743)
 - Text that add_text or the analysis label places at a data position stays there, its later parts and lines included, where it landed far off when the plot class set its axis range after drawing it. (!742)
 - StackedHistogram.remove_errors removes the errors of the stack and its members, where it raised AttributeError, so HistogramPlot.draw(show_error=False) draws a stacked histogram. (!741)
 - add_text and set_analysis_label accept an alias such as ha, va or size for a text property, which raised TypeError. (!739)

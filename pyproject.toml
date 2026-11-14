@@ -184,6 +184,5 @@ module = [
     "quickstats.concurrent.*",  #   47
     "quickstats.algorithms.*",  #   41
     "quickstats.parsers.*",     #   17
-    "quickstats.extensions.*",  #    2
 ]
 ignore_errors = true

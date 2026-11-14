@@ -28,7 +28,7 @@ class ExtensionDataFrame(AbstractObject):
             if argval is not None:
                 raise TypeError(f"cannot specify both '{argname}' and any or 'index' or 'columns'")
         else:
-            if axis and self.df._get_axis_number(axis) == 1:
+            if axis and self._df._get_axis_number(axis) == 1:
                 columns = argval
             else:
                 index = argval
@@ -69,6 +69,8 @@ class ExtensionDataFrame(AbstractObject):
                         masks = mask
                     else:
                         masks &= mask
+                if masks is None:
+                    raise ValueError(f"the selection key {attribs!r} names no attribute")
                 if invert:
                     masks = ~masks
                 result = result[masks]

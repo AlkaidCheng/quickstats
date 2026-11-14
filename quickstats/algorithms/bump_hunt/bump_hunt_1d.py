@@ -14,7 +14,6 @@ from scipy.special import gammainc as Gamma
 from scipy.stats import norm
 from pydantic import Field
 
-from quickstats.core.typing import ArrayLike
 from quickstats.concepts import Binning, Histogram1D
 from quickstats.interface.pydantic import DefaultModel
 from quickstats.maths.numerics import sliced_sum
@@ -166,7 +165,7 @@ class BumpHuntOutput1D:
         return norm.ppf(1 - global_pval)
 
     @cached_property
-    def bump_edge(self) -> ArrayLike:
+    def bump_edge(self) -> np.ndarray:
         """
         Returns the edges of the bump (signal window) for the data.
 
@@ -218,7 +217,7 @@ class BumpHuntOutput1D:
         Dict[str, Any]
             A dictionary containing key bump statistics and channel-specific outputs.
         """
-        channel_attribs = {
+        channel_attribs: dict[str, Any] = {
             'bump_edge': self.bump_edge
         }
 
@@ -231,7 +230,7 @@ class BumpHuntOutput1D:
                 channel_attribs[key] = [value]
 
         # Summarize outputs
-        result = {}
+        result: dict[str, Any] = {}
         channel_output = {}
 
         for i in range(self.nchannel):
@@ -364,7 +363,7 @@ class BumpHuntOutput1D:
             pval_arr = self.data_pval_arr[channel]
             window_arr = self.data_window_arr[channel]
 
-        data = {
+        data: dict[str, Any] = {
             'lower_bin': [],
             'upper_bin': [],
             'pval': []
@@ -565,22 +564,22 @@ class BumpHunt1D(DefaultModel):
     @staticmethod
     def _get_pval_algo(mode: Union[str, BumpHuntMode] = 'excess') -> Callable:
         """Get algorithm for evaluating local pvalues from slices of data and reference counts."""
-        mode = BumpHuntMode.parse(mode)
-        if mode == BumpHuntMode.Excess:
+        mode_member = BumpHuntMode.parse(mode)
+        if mode_member == BumpHuntMode.Excess:
             def pval_algo(N_data: np.ndarray, N_ref: np.ndarray) -> np.ndarray:
                 result = np.ones(N_data.size)
                 mask = (N_data > N_ref) & (N_ref > 0)
                 result[mask] = Gamma(N_data[mask], N_ref[mask])
                 return result
             return pval_algo
-        elif mode == BumpHuntMode.Deficit:
+        elif mode_member == BumpHuntMode.Deficit:
             def pval_algo(N_data: np.ndarray, N_ref: np.ndarray) -> np.ndarray:
                 result = np.ones(N_data.size)
                 mask = N_data < N_ref
                 result[mask] = 1.0 - Gamma(N_data[mask] + 1, N_ref[mask])
                 return result
             return pval_algo
-        raise BumpHuntMode.on_parse_exception(mode)
+        raise BumpHuntMode.on_parse_exception(str(mode))
 
     @staticmethod
     def _resolve_scan_steps(scan_step: Union[str, int], widths: np.ndarray) -> np.ndarray:
@@ -590,20 +589,20 @@ class BumpHunt1D(DefaultModel):
         if isinstance(scan_step, int):
             steps = np.full(widths.shape, scan_step)
         else:
-            scan_step = AutoScanStep.parse(scan_step)
-            if scan_step == AutoScanStep.Full:
+            step_member = AutoScanStep.parse(scan_step)
+            if step_member == AutoScanStep.Full:
                 steps = np.array(widths)
-            elif scan_step == AutoScanStep.Half:
+            elif step_member == AutoScanStep.Half:
                 steps = np.maximum(np.ones(widths.shape, dtype=int), widths // 2)
             else:
-                raise AutoScanStep.on_parse_exception(scan_step)
+                raise AutoScanStep.on_parse_exception(str(scan_step))
         return steps
 
     @staticmethod
     def _get_index_bounds(ref: np.ndarray, sideband_width: Optional[int] = None) -> tuple[int, int]:
         nonzero_indices = np.where(ref > 0)[0]
-        idx_inf = np.min(nonzero_indices)
-        idx_sup = np.max(nonzero_indices) + 1
+        idx_inf = int(np.min(nonzero_indices))
+        idx_sup = int(np.max(nonzero_indices)) + 1
         if sideband_width is not None:
             idx_inf += sideband_width
             idx_sup -= sideband_width
@@ -741,7 +740,7 @@ class BumpHunt1D(DefaultModel):
     def _combine_result(
         results: list[dict[str, Any]]
     ) -> dict[str, Any]:
-        combined_result = defaultdict(list)
+        combined_result: defaultdict[str, Any] = defaultdict(list)
         for result in results:
             for key, value in result.items():
                 combined_result[key].append(value)
@@ -822,7 +821,7 @@ class BumpHunt1D(DefaultModel):
         if not use_sideband:
             sideband_width = None
 
-        def get_loc_right(res: dict[str, Any]) -> float:
+        def get_loc_right(res: dict[str, Any]) -> int:
             return res['min_loc'] + res['min_width']
 
         results = []
@@ -880,7 +879,7 @@ class BumpHunt1D(DefaultModel):
 
     @staticmethod
     def _make_binned(data: np.ndarray, ref: np.ndarray, bins: Union[int, np.ndarray],
-                     bin_range: Optional[ArrayLike] = None,
+                     bin_range: Optional[tuple[float, float]] = None,
                      weights: Optional[np.ndarray] = None) -> tuple[np.ndarray, np.ndarray, Binning]:
         ref_hist, edges = np.histogram(ref,
                                        bins=bins,
@@ -1010,11 +1009,10 @@ class BumpHunt1D(DefaultModel):
                 pseudo_list.append(pseudo_hist)
 
         if pseudo_list:
-            pseudo_list = np.array(pseudo_list)
             # shape = (npseudo, nchannel, nbins)
-            pseudo_list = np.transpose(pseudo_list, (2, 0, 1))
+            pseudo_arr = np.transpose(np.array(pseudo_list), (2, 0, 1))
             # shape = (npseudo + 1, nchannel, nbins)
-            all_data_list = np.concatenate([np.array([data_list]), pseudo_list])
+            all_data_list = np.concatenate([np.array([data_list]), pseudo_arr])
             detailed = [True] + [False] * self.npseudo
         else:
             # shape = (1, nchannel, nbins)

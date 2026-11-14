@@ -255,6 +255,19 @@ class TestNamedTreeNode(unittest.TestCase):
                 for domain, value in entries.items():
                     self.assertEqual(tree[domain], value)
 
+    def test_merge_keeps_data_the_other_tree_leaves_unset(self):
+        """Under either strategy, data the other tree leaves unset replaces
+        nothing, and data unset in both trees stays unset."""
+        source = with_entries(NamedTreeNode[str]("other"), {"a": "new_a_data"})
+        for strategy in ("replace", "keep"):
+            with self.subTest(strategy):
+                tree = sample_tree()
+                tree.merge(source, strategy=strategy)
+                empty = NamedTreeNode[str]("root")
+                empty.merge(NamedTreeNode[str]("root"), strategy=strategy)
+                self.assertEqual((tree.name, tree.data, empty.to_flat_dict()),
+                                 ("root", "root_data", {}))
+
     def test_error_handling(self):
         """Test error handling."""
         # Invalid node type

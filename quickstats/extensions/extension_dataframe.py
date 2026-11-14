@@ -69,6 +69,8 @@ class ExtensionDataFrame(AbstractObject):
                         masks = mask
                     else:
                         masks &= mask
+                if masks is None:
+                    raise ValueError(f"the selection key {attribs!r} names no attribute")
                 if invert:
                     masks = ~masks
                 result = result[masks]

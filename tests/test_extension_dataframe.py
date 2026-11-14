@@ -29,6 +29,13 @@ class TestSelectValues(unittest.TestCase):
                 rejected = frame.reject_values({"mass": 125}, axis=axis)
                 self.assertEqual(rejected.index.tolist(), [("VBF", 2)])
 
+    def test_an_empty_selection_key_is_refused(self):
+        frame = ExtensionDataFrame(sample_frame())
+        for invert in (False, True):
+            with self.subTest(invert=invert):
+                with self.assertRaisesRegex(ValueError, "names no attribute"):
+                    frame.select_values({(): ()}, invert=invert)
+
 
 if __name__ == "__main__":
     unittest.main()

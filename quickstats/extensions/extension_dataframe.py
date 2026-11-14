@@ -28,7 +28,7 @@ class ExtensionDataFrame(AbstractObject):
             if argval is not None:
                 raise TypeError(f"cannot specify both '{argname}' and any or 'index' or 'columns'")
         else:
-            if axis and self.df._get_axis_number(axis) == 1:
+            if axis and self._df._get_axis_number(axis) == 1:
                 columns = argval
             else:
                 index = argval

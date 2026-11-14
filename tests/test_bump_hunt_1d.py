@@ -15,9 +15,9 @@ def sample_events():
     return data, ref
 
 
-def make_hunter():
-    return BumpHunt1D(bins=20, scan_range=(0, 40), npseudo=20, seed=1,
-                      parallel=0, verbosity='WARNING')
+def make_hunter(**options):
+    options = {'bins': 20, 'scan_range': (0, 40), **options}
+    return BumpHunt1D(npseudo=20, seed=1, parallel=0, verbosity='WARNING', **options)
 
 
 class TestBumpScan(unittest.TestCase):
@@ -29,6 +29,29 @@ class TestBumpScan(unittest.TestCase):
         doubled = make_hunter().bump_scan(data, np.concatenate([ref, ref]))
         np.testing.assert_allclose(weighted.results['nll'], doubled.results['nll'])
         np.testing.assert_array_equal(weighted.bump_edge, doubled.bump_edge)
+
+    def test_histogram_input_scans_as_the_events(self):
+        """With binned=True the counts scan as the events they histogram, with
+        the edges from bins alone or from bins and scan_range."""
+        data, ref = sample_events()
+        edges = np.linspace(0, 40, 21)
+        data_hist = np.histogram(data, edges)[0]
+        ref_hist = np.histogram(ref, edges)[0]
+        unbinned = make_hunter().bump_scan(data, ref)
+        for options in ({}, {'bins': edges, 'scan_range': None}):
+            with self.subTest(options=options):
+                binned = make_hunter(**options).bump_scan(data_hist, ref_hist, binned=True)
+                np.testing.assert_allclose(binned.results['nll'], unbinned.results['nll'])
+                np.testing.assert_array_equal(binned.bump_edge, unbinned.bump_edge)
+                np.testing.assert_array_equal(binned.binnings[0].bin_edges, edges)
+
+    def test_histogram_input_must_match_the_binning(self):
+        data, ref = sample_events()
+        edges = np.linspace(0, 40, 11)
+        data_hist = np.histogram(data, edges)[0]
+        ref_hist = np.histogram(ref, edges)[0]
+        with self.assertRaisesRegex(ValueError, "binning has 20 bins"):
+            make_hunter().bump_scan(data_hist, ref_hist, binned=True)
 
 
 if __name__ == "__main__":

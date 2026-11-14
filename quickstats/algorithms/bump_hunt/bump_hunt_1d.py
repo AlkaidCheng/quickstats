@@ -954,7 +954,9 @@ class BumpHunt1D(DefaultModel):
 
             binned :
                 Boolean that specifies if the given data and background are already in histogram form.
-                If true, the data and background are considered as already 'histogramed'.
+                If true, the data and background are considered as already 'histogramed',
+                with the bin edges given by `bins`, or by `bins` and `scan_range` when `bins`
+                is a number of bins.
                 Default to False.
 
             do_pseudo :
@@ -993,7 +995,10 @@ class BumpHunt1D(DefaultModel):
                     ref_hist = ref[i] * weights_list[i]
                 else:
                     ref_hist = ref[i]
-                binning = default_bins[i]
+                binning = Binning(bins=default_bins[i], bin_range=self.scan_range)
+                if binning.nbins != data_hist.size:
+                    raise ValueError(f'(Channel {i + 1}) The binning has {binning.nbins} bins, '
+                                     f'the histograms have {data_hist.size}.')
             data_list.append(data_hist)
             ref_list.append(ref_hist)
             binning_list.append(binning)

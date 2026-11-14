@@ -1832,20 +1832,32 @@ class NamedTreeNode(Generic[NodeData]):
         """
         Merge another tree into this one.
 
+        The other tree's entries are added at the same domains, children
+        included, and each node keeps its name. Where both trees hold data,
+        `strategy` decides which stays; data the other tree leaves unset
+        replaces nothing.
+
         Parameters
         ----------
         other : NamedTreeNode[NodeData]
             The tree to merge from
         strategy : str, default 'replace'
-            Merge strategy ('replace' or 'keep')
+            'replace' takes the other tree's data where both hold data;
+            'keep' keeps this tree's data and fills only what is unset
 
         Examples
         --------
-        >>> tree1 = NamedTreeNode[str]("root")
+        >>> tree1 = NamedTreeNode[str]("root", "root_data")
         >>> tree1["a"] = "data1"
-        >>> tree2 = NamedTreeNode[str]("root")
+        >>> tree2 = NamedTreeNode[str]("other")
+        >>> tree2["a"] = "new_data1"
         >>> tree2["b"] = "data2"
+        >>> tree1.merge(tree2, strategy="keep")
+        >>> tree1.get("a"), tree1.get("b")
+        ('data1', 'data2')
         >>> tree1.merge(tree2)
+        >>> tree1.name, tree1.data, tree1.get("a")
+        ('root', 'root_data', 'new_data1')
         """
         if not isinstance(other, NamedTreeNode):
             raise TypeError("Can only merge with another NamedTreeNode")
@@ -1855,9 +1867,10 @@ class NamedTreeNode(Generic[NodeData]):
                 "Invalid merge strategy. Must be 'replace' or 'keep'"
             )
 
-        # Merge data if needed
-        if strategy == 'replace' or self._data is NOTSET:
-            self._data = self._validate_data(other.data)
+        # the data property reads None for unset data, so _data tells unset
+        # apart from an explicit None
+        if other._data is not NOTSET and (strategy == 'replace' or self._data is NOTSET):
+            self._data = self._validate_data(other._data)
 
         # Merge children
         for name, other_child in other._children.items():

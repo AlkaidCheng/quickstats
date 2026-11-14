@@ -1,4 +1,4 @@
-from typing import Union, Optional
+from typing import Any, Union, Optional
 import os
 import re
 import glob
@@ -25,7 +25,7 @@ def is_valid_root_filename(filename:str):
 
 class RemoteDataSource(AbstractObject):
 
-    DEFAULT_RESOLVE_OPTIONS = {}
+    DEFAULT_RESOLVE_OPTIONS: dict[str, Any] = {}
 
     def __init__(self, cachedir: Optional[str] = None,
                  local_cache: bool = False,
@@ -36,7 +36,7 @@ class RemoteDataSource(AbstractObject):
         self.local_cache = local_cache
         self.file_resolve_options = combine_dict(self.DEFAULT_RESOLVE_OPTIONS,
                                                  file_resolve_options)
-        self.data_source = []
+        self.data_source: list[str] = []
 
     @property
     def cachedir(self) -> str:

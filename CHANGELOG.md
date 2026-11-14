@@ -378,6 +378,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- NamedTreeNode.merge keeps a node's data where the other tree's data is unset, which it replaced with None under the default strategy. (!744)
 - NamedTreeNode.update and the | operators with another tree keep the node's name, where they renamed it away from its key in the parent, and keep data that the other tree leaves unset. (!743)
 - Text that add_text or the analysis label places at a data position stays there, its later parts and lines included, where it landed far off when the plot class set its axis range after drawing it. (!742)
 - StackedHistogram.remove_errors removes the errors of the stack and its members, where it raised AttributeError, so HistogramPlot.draw(show_error=False) draws a stacked histogram. (!741)

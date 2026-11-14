@@ -379,6 +379,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- BumpHunt1D.bump_scan applies the reference weights of a single-channel scan, where it raised ValueError. (!754)
+- BumpHunt1D.bump_scan with binned=True takes the bin edges from bins and scan_range, where it raised AttributeError. (!754)
 - ExtendedModel attaches a model config that has no workspace to the loaded workspace and raises when the model config belongs to another workspace. (!753)
 - XMLWSModifier and XMLWSCombiner run on ROOT 6.34 and later, where a formula reading a RooAddition or a channel with SimplifiedImport raised AttributeError. (!752)
 - ExtensionDataFrame.select_values and reject_values select on the columns with axis='columns' or axis=1, where they raised AttributeError. (!746)

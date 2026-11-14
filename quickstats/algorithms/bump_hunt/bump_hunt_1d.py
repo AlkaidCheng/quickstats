@@ -894,7 +894,8 @@ class BumpHunt1D(DefaultModel):
     @staticmethod
     def _validate_input(data: Union[np.ndarray, list[np.ndarray]],
                         ref: Union[np.ndarray, list[np.ndarray]],
-                        weights: Optional[Union[np.ndarray, list[np.ndarray]]] = None) -> tuple[list[np.ndarray], list[np.ndarray]]:
+                        weights: Optional[Union[np.ndarray, list[np.ndarray]]] = None
+                        ) -> tuple[list[np.ndarray], list[np.ndarray], list[Optional[np.ndarray]]]:
 
         if not len(data):
             raise ValueError('Data array is empty.')
@@ -902,22 +903,25 @@ class BumpHunt1D(DefaultModel):
             raise ValueError('Reference array is empty.')
 
         if np.ndim(data[0]) == 0:
-            nchannel = 1
-            data = [np.asarray(data)]
-            ref = [np.asarray(ref)]
+            data_list = [np.asarray(data)]
+            ref_list = [np.asarray(ref)]
+            weights_list = [None if weights is None else np.asarray(weights)]
         elif np.ndim(data[0]) == 1:
-            nchannel = len(data)
-            data = [np.asarray(data_i) for data_i in data]
-            ref = [np.asarray(ref_i) for ref_i in ref]
-            if len(data) != len(ref):
-                raise ValueError(f'Inconsistent number of channels between data (= {len(data)}) '
-                                 f'and reference (= {len(ref)}).')
-            if (weights is not None) and (len(weights) != nchannel):
+            data_list = [np.asarray(data_i) for data_i in data]
+            ref_list = [np.asarray(ref_i) for ref_i in ref]
+            if len(data_list) != len(ref_list):
+                raise ValueError(f'Inconsistent number of channels between data (= {len(data_list)}) '
+                                 f'and reference (= {len(ref_list)}).')
+            if weights is None:
+                weights_list = [None] * len(data_list)
+            elif len(weights) != len(data_list):
                 raise ValueError(f'Size of weights (= {len(weights)}) does not match the number of channels.')
+            else:
+                weights_list = [np.asarray(weights_i) for weights_i in weights]
         else:
             raise ValueError(f'Data distribution must be one-dimensional, got ndim = {np.ndim(data[0])} instead.')
 
-        return data, ref, weights
+        return data_list, ref_list, weights_list
 
     def bump_scan(
         self,
@@ -963,7 +967,7 @@ class BumpHunt1D(DefaultModel):
         # Set the seed if required (or reset it if None)
         np.random.seed(self.seed)
 
-        data, ref, weights = BumpHunt1D._validate_input(data, ref, weights)
+        data, ref, weights_list = BumpHunt1D._validate_input(data, ref, weights)
         nchannel = len(data)
 
         if binned:
@@ -973,8 +977,6 @@ class BumpHunt1D(DefaultModel):
                                      f'(= {ref[i].shape}) histograms in channel {i + 1}.')
 
         default_bins = [self.bins] * nchannel
-        if weights is None:
-            weights = [None] * nchannel
 
         self.stdout.info('Generating histograms.')
         data_list, ref_list, binning_list, pseudo_list = [], [], [], []
@@ -983,12 +985,12 @@ class BumpHunt1D(DefaultModel):
                 data_hist, ref_hist, binning = self._make_binned(data[i], ref[i],
                                                                  bins=default_bins[i],
                                                                  bin_range=self.scan_range,
-                                                                 weights=weights[i])
+                                                                 weights=weights_list[i])
 
             else:
                 data_hist = data[i]
-                if weights[i] is not None:
-                    ref_hist = ref[i] * weights[i]
+                if weights_list[i] is not None:
+                    ref_hist = ref[i] * weights_list[i]
                 else:
                     ref_hist = ref[i]
                 binning = default_bins[i]

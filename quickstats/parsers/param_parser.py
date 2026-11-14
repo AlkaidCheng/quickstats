@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Any, Optional
 from collections.abc import Callable
 import os
 import re
@@ -38,6 +38,8 @@ def _match_by_value(x, y) -> bool:
         return to_string(x) == to_string(y)
 
 class MatchMode(DescriptiveEnum):
+
+    match_func: Callable[..., bool]
 
     Numerical = (0, "Match by value", _match_by_value)
     Wildcard  = (1, "Match by wildcard", lambda x, y: fnmatch.fnmatch(to_string(x), to_string(y)))
@@ -180,13 +182,13 @@ class ParamParser:
                         unique: bool = False) -> Generator[dict, None, None]:
         if param_str is None:
             return
-        seen = set() if unique else None  # Only use 'seen' set if uniqueness check is enabled
+        seen: set[tuple] = set()
 
         # components separated by ; are subject to independent conditions
         ind_components = split_str(param_str, sep=';', remove_empty=True)
 
         for component in ind_components:
-            param_values = {}
+            param_values: dict[str, list[None] | np.ndarray] = {}
             param_expr_list = split_str(component, sep=',', remove_empty=True, use_paranthesis=True)
             for expr in param_expr_list:
                 tokens = split_str(expr, sep='=')
@@ -229,7 +231,7 @@ class ParamParser:
                     tokens = split_str(expr, sep='_')
                     if len(tokens) == 1:
                         if log_base is not None:
-                            values = [log_base ** float(tokens[0])]
+                            values: list[float] | np.ndarray = [log_base ** float(tokens[0])]
                         else:
                             values = [float(tokens[0])]
                     elif len(tokens) == 3:
@@ -295,7 +297,7 @@ class ParamParser:
             match = self.filename_regex.match(basename)
             if not match:
                 continue
-            point = {
+            point: dict[str, Any] = {
                 'filename'   : filename,
                 'basename'   : os.path.splitext(basename)[0],
                 'parameters' : {}
@@ -314,15 +316,14 @@ class ParamParser:
                                   filter_expr:Optional[str]=None,
                                   exclude_expr:Optional[str]=None,
                                   unique: bool = True):
-        param_points = self.parse_param_str(self.param_str, unique=unique)
-        param_points = list(param_points)
+        param_points = list(self.parse_param_str(self.param_str, unique=unique))
         selected_param_points = self.get_selected_points(param_points,
                                                          filter_expr,
                                                          exclude_expr)
         return selected_param_points
 
     @staticmethod
-    def parse_filter_expr(expr:str):
+    def parse_filter_expr(expr: str | None):
         if expr is None:
             return []
         expr = remove_whitespace(expr)
@@ -331,7 +332,7 @@ class ParamParser:
         ind_components = split_str(expr, sep=';', remove_empty=True)
         for component in ind_components:
             conditions = split_str(component, sep=',', remove_empty=True, use_paranthesis=True)
-            match_condition = {}
+            match_condition: dict[str, list[Callable[..., bool]]] = {}
             for condition in conditions:
                 tokens = split_str(condition, sep='=')
                 if len(tokens) != 2:
@@ -356,7 +357,7 @@ class ParamParser:
     def get_selected_points(self, param_points: list,
                             filter_expr:Optional[str]=None,
                             exclude_expr:Optional[str]=None,
-                            dict_keys:Optional=None):
+                            dict_keys: str | list[str] | None = None):
         filter_conditions = self.parse_filter_expr(filter_expr)
         exclude_conditions = self.parse_filter_expr(exclude_expr)
         def get_attrib(x):

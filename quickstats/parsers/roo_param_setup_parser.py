@@ -45,7 +45,7 @@ class RooParamSetupParser:
         """
         param_setup_expr = remove_whitespace(param_setup_expr)
         param_expr_list  = split_str(param_setup_expr, sep=',', remove_empty=True)
-        param_setup = {}
+        param_setup: dict[str, float | list[float | None] | None] = {}
         for param_expr in param_expr_list:
             name, *values = param_expr.split('=')
             # case only parameter name is given

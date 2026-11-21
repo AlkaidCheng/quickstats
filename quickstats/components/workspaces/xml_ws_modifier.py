@@ -361,15 +361,20 @@ class XMLWSModifier(XMLWSBase):
                         tested_vars.append(actual_var)
                         if isinstance(actual_var, ROOT.RooAddition):
                             component_list = actual_var.getComponents()
-                            add_iter = component_list.createIterator()
-                            add_component = add_iter.Next()
-                            while add_component:
+                            try:
+                                add_components = list(component_list)
+                            except TypeError:
+                                add_iter = component_list.createIterator()
+                                add_component = add_iter.Next()
+                                while add_component:
+                                    add_components.append(add_component)
+                                    add_component = add_iter.Next()
+                            for add_component in add_components:
                                 if isinstance(add_component, ROOT.RooFormulaVar):
                                     add_formula, add_update_formula, add_actual_vars = self.correct_formula_once(add_component)
                                     if add_update_formula:
                                         add_new_formula_var = ROOT.RooFormulaVar(add_component.GetName(), add_component.GetTitle(), add_formula, add_actual_vars)
                                         getattr(ws_tmp, "import")(add_new_formula_var, ROOT.RooFit.RenameVariable(old_var_expr, new_var_expr), ROOT.RooFit.RecycleConflictNodes())
-                                add_component = add_iter.Next()
 
                     # Update the formula only if there is any change
                     if update_formula:

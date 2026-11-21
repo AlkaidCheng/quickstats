@@ -440,6 +440,9 @@ class ExtendedModel(AbstractObject):
         # load pdf
         pdf = model_config.GetPdf()
         if not pdf:
+            model_config.SetWS(ws)
+            pdf = model_config.GetPdf()
+        if not pdf:
             raise RuntimeError('Failed to load pdf')
         self.stdout.info(f'Loaded model pdf "{pdf.GetName()}" from model config')
 

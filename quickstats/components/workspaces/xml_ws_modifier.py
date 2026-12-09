@@ -67,6 +67,7 @@ class XMLWSModifier(XMLWSBase):
         else:
             raise ValueError(f"invalid input format: {source}")
         if len(self.actions['add_product_terms']) > 0:
+            # Raises only for ROOT older than 6.26, below ROOT_MIN_VERSION.
             if (quickstats.root_version < (6, 26, 0)):
                 raise RuntimeError("\"add product terms\" is only supported after ROOT 6.26")
 

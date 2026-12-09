@@ -796,6 +796,8 @@ class WSComparer(AbstractObject):
     def _get_snapshot_data(self):
         item = WSItem.SNAPSHOT
         data = ComparisonData.from_WSItem(item)
+        # getSnapshots needs ROOT 6.26; the warning branch serves older ROOT,
+        # below ROOT_MIN_VERSION.
         if (quickstats.root_version >= (6, 26, 0)):
             snapshots_1 = self.model_1.workspace.getSnapshots()
             snapshots_2 = self.model_2.workspace.getSnapshots()

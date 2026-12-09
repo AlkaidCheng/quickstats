@@ -32,6 +32,8 @@ def compile_macros(macros:Optional[Union[str, list[str]]]=None) -> None:
         macros = split_str(macros, sep=',', remove_empty=True)
     from quickstats.utils.root_utils import compile_macro
     for macro in macros:
+        # From ROOT 6.26, so on every version from ROOT_MIN_VERSION, the default
+        # build skips FlexibleInterpVarMkII.
         if (macro == "FlexibleInterpVarMkII") and (quickstats.root_version >= (6, 26, 0)) and from_defaults:
             quickstats.stdout.info(
                 'Skip compiling macro "FlexibleInterpVarMkII" which is '
@@ -70,7 +72,8 @@ def get_workspace_extensions():
     extension_config = get_workspace_extension_config()
     extensions = extension_config['required']
     if not extension_config.get('strict', True):
-        # deprecated extension
+        # Deprecated extension: dropped from ROOT 6.26, so on every version from
+        # ROOT_MIN_VERSION.
         if (quickstats.root_version >= (6, 26, 0)) and 'FlexibleInterpVarMkII' in extensions:
             extensions.remove('FlexibleInterpVarMkII')
     return extensions

@@ -14,7 +14,7 @@ source setup.sh
 
 ### 2. Genearl User
 
-To set up locally, make sure you have pyROOT 6.24+ installed (using conda is recommended), and do
+To set up locally, make sure you have pyROOT 6.34+ installed (using conda is recommended), and do
 ```
 pip install quickstats
 ```

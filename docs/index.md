@@ -6,7 +6,7 @@ manipulation — built on pyROOT, with a styles-first plotting module.
 
 ## Installation
 
-Requires pyROOT 6.24+ (simplest via conda: `conda install -c conda-forge root`),
+Requires pyROOT 6.34+ (simplest via conda: `conda install -c conda-forge root`),
 then:
 
 ```

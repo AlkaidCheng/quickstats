@@ -1723,6 +1723,8 @@ class ExtendedModel(AbstractObject):
             if keep_snapshots is not None:
                 config["snapshot_list"] = keep_snapshots
             else:
+                # getSnapshots needs ROOT 6.26; the warning branch serves older ROOT,
+                # below ROOT_MIN_VERSION.
                 if (quickstats.root_version >= (6, 26, 0)):
                     config["snapshot_list"] = [i.GetName() for i in self.workspace.getSnapshots()]
                 else:
@@ -2700,6 +2702,8 @@ class ExtendedModel(AbstractObject):
             summary_str += f"Datasets ({len(datasets)}):\n"
             summary_str += "".join([f"\t{ds.GetName()}\n" for ds in datasets])
         if 'snapshot' in items:
+            # getSnapshots needs ROOT 6.26; the warning branch serves older ROOT,
+            # below ROOT_MIN_VERSION.
             if quickstats.root_version >= (6, 26, 0):
                 snapshots = self.workspace.getSnapshots()
                 summary_str += f"Snapshots ({len(snapshots)}):\n"

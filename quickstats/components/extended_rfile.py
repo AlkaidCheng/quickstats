@@ -56,6 +56,8 @@ class ExtendedRFile(AbstractObject):
             if tree_name is not None:
                 self.set_tree(tree_name)
         elif isinstance(source, dict):
+            # RDF.FromNumpy came with ROOT 6.28; MakeNumpyDataFrame serves older
+            # ROOT, below ROOT_MIN_VERSION.
             if quickstats.root_version >= (6, 28, 0):
                 self._rdf = ROOT.RDF.FromNumpy(source)
             else:

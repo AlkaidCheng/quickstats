@@ -1058,6 +1058,7 @@ namespace RooFitUtils{
         return errorBand;
     }
     
+    // Empty block: no code here depends on the ROOT version.
     #if ROOT_VERSION_CODE >= ROOT_VERSION(6,26,0)
     #endif
 

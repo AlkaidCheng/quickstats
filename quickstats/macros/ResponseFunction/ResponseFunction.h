@@ -63,6 +63,7 @@ public:
   double interpolationBoundary() const { return _interpBoundary; }  
   const std::vector<int>& interpolationCodes() const { return _interpCode; }
   const std::vector<double>& nominal() const { return _nominal; }
+// Always compiled from quickstats.ROOT_MIN_VERSION.
 #if ROOT_VERSION_CODE >= ROOT_VERSION(6,26,0)  
   const RooAbsCollection::Storage_t& parameters() const { return _paramList.get(); }
   const RooAbsCollection::Storage_t& low() const { return _lowList.get(); }

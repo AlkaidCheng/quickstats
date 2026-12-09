@@ -530,11 +530,21 @@ def get_gaus_response_variations(nuis:"ROOT.RooRealVar", client:"ROOT.RooAdditio
     return {"nominal": nominal, "low": value, "high": value, "type": "gaus"}
 
 def _get_formula_str(formula_var: "ROOT.RooFormulaVar"):
+    """Return the expression of a RooFormulaVar.
+
+    The ``formula()`` fallback serves ROOT 6.26.00 and older, below
+    ``ROOT_MIN_VERSION``.
+    """
     if root_version > (6, 26, 0):
         return formula_var.expression()
     return formula_var.formula().formulaString()
 
 def _get_formula_dependents(formula_var: "ROOT.RooFormulaVar"):
+    """Return the variables a RooFormulaVar depends on.
+
+    The ``formula()`` fallback serves ROOT 6.26.00 and older, below
+    ``ROOT_MIN_VERSION``.
+    """
     if root_version > (6, 26, 0):
         return formula_var.dependents()
     return formula_var.formula().actualDependents()
@@ -714,6 +724,7 @@ def decompose_nll(nll: "ROOT.RooRealSum", global_observables: "ROOT.RooArgSet", 
     raise ValueError(f'invalid output format "{fmt}" (choose between "dict" or "pandas")')
 
 def get_pdf_attributes(pdfs: "ROOT.RooArgSet", attributes, pdf_class=None, fmt:str="pandas"):
+    # Raises only for ROOT older than 6.26, below ROOT_MIN_VERSION.
     if not (quickstats.root_version >= (6, 26, 0)):
         raise RuntimeError("this method requires ROOT version > 6.26.0")
     results = []

@@ -202,7 +202,8 @@ class RooDataSet(AbstractObject):
                    blind_condition: Optional[DataBlindConditionType] = None) -> "ROOT.RooDataSet":
         ROOT = cached_import("ROOT")
 
-        # make arrays c-contiguous
+        # Arrays become C-contiguous copies for ROOT 6.28.00 and older, below
+        # ROOT_MIN_VERSION.
         if not root_version > (6, 28, 0):
             tmp = {}
             for key, arr in data.items():

@@ -57,6 +57,8 @@ ResponseFunction::ResponseFunction(const char *name, const char *title,
 {
   _logInit = kFALSE;
 
+// Type checks for ROOT older than 6.30, below quickstats.ROOT_MIN_VERSION;
+// they use createIterator, which ROOT 6.34 removed.
 #if ROOT_VERSION_CODE < ROOT_VERSION(6,30,00)
   std::unique_ptr<TIterator> paramIter(paramList.createIterator());
   RooAbsArg *param;
@@ -80,6 +82,7 @@ ResponseFunction::ResponseFunction(const char *name, const char *title,
   }
 #endif
 
+// Type checks for ROOT older than 6.30, below quickstats.ROOT_MIN_VERSION.
 #if ROOT_VERSION_CODE < ROOT_VERSION(6,30,00)
   std::unique_ptr<TIterator> lowIter(lowList.createIterator());
   RooAbsArg *low;
@@ -103,6 +106,7 @@ ResponseFunction::ResponseFunction(const char *name, const char *title,
   }
 #endif
 
+// Type checks for ROOT older than 6.30, below quickstats.ROOT_MIN_VERSION.
 #if ROOT_VERSION_CODE < ROOT_VERSION(6,30,00)
   std::unique_ptr<TIterator> highIter(highList.createIterator());
   RooAbsArg *high;
@@ -358,6 +362,7 @@ void ResponseFunction::cacheCoef(unsigned j) const
   coeff[5] = 1. / (8 * pow(x0, 6)) * (-8 + 8 * S0 - 5 * x0 * A1 + x0 * x0 * S2);
 }
 
+// HS3 JSON I/O; always compiled from quickstats.ROOT_MIN_VERSION.
 #if ROOT_VERSION_CODE >= ROOT_VERSION(6,29,0)
 
 #include <RooFitHS3/RooJSONFactoryWSTool.h>

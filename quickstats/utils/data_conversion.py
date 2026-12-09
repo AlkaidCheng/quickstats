@@ -73,6 +73,8 @@ def array2root(array_data:dict[str, np.ndarray], filename:str, treename:str,
                 snapshot_templates.append(template_type)
             snapshot_templates = tuple(snapshot_templates)
             ROOT = cached_import("ROOT")
+            # RDF.FromNumpy came with ROOT 6.28; MakeNumpyDataFrame serves older
+            # ROOT, below ROOT_MIN_VERSION.
             if quickstats.root_version >= (6, 28, 0):
                 df = ROOT.RDF.FromNumpy(array_data)
             else:

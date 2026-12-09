@@ -769,6 +769,8 @@ class ExtendedMinimizer(AbstractObject):
             commands.append(ROOT.RooFit.SplitRange())
         if 'batch_mode' in kwargs and hasattr(ROOT.RooFit, "BatchMode"):
             commands.append(ROOT.RooFit.BatchMode(kwargs['batch_mode']))
+        # EvalBackend needs ROOT 6.30; the version condition always holds from
+        # ROOT_MIN_VERSION.
         if ('eval_backend' in kwargs and hasattr(ROOT.RooFit, "EvalBackend")
                 and root_version >= (6, 30, 0)):
             commands.append(ROOT.RooFit.EvalBackend(kwargs['eval_backend']))
@@ -828,6 +830,8 @@ class ExtendedMinimizer(AbstractObject):
 
         processed_commands = self._process_nll_commands(dataset, nll_commands)
 
+        # Both version conditions hold from ROOT_MIN_VERSION; the positional
+        # createNLL call in the else branch serves ROOT older than 6.26.
         if root_version >= (6, 26, 0):
             nll_command_list = ROOT.RooLinkedList()
             for command in processed_commands:
@@ -855,6 +859,11 @@ class ExtendedMinimizer(AbstractObject):
         nll_commands: list["ROOT.RooCmdArg"]
     ) -> list["ROOT.RooCmdArg"]:
         """Internal helper to process NLL commands for backward compatibility.
+
+        From ROOT 6.28, so on every version from ``ROOT_MIN_VERSION``, the
+        commands are returned one per command name and otherwise unchanged.
+        The named-range fix applies to ROOT 6.26 and 6.27, and the
+        six-argument limit to ROOT older than 6.26.
 
         Parameters
         ----------

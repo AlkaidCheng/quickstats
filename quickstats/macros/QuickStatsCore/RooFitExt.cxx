@@ -189,7 +189,8 @@ namespace RooFitExt{
             std::string binningStr = "{" + join(edgeList, ",") + "}";
             binningList.push_back(binningStr);
         }
-        // nominal histogram
+        // nominal histogram; ROOT older than 6.26 (below
+        // quickstats.ROOT_MIN_VERSION) leaves it out
         #if ROOT_VERSION_CODE < ROOT_VERSION(6,26,00)
             std::string args_str = "[ binningList=(" + join(binningList, ",") + ") depList=(" + join(depList, ",")  + ") ]";
         #else

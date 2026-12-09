@@ -1,5 +1,6 @@
 from quickstats.core.modules import require_module_version
-require_module_version("ROOT", (6, 24, 0))
+from quickstats.core.setup import ROOT_MIN_VERSION
+require_module_version("ROOT", ROOT_MIN_VERSION)
 
 from .basics import *
 from .root_object import ROOTObject

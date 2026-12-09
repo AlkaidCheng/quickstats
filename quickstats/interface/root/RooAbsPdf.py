@@ -179,7 +179,7 @@ class RooAbsPdf(AbstractObject):
     def get_bin_values(
         pdf: "ROOT.RooAbsPdf",
         obs: Union["ROOT.RooRealVar", "ROOT.RooArgSet"],
-        bin_edges: Optional[Union[ArrayLike[float], Sequence[ArrayLike[float]]]] = None,
+        bin_edges: Optional[Union[ArrayLike, Sequence[ArrayLike]]] = None,
         scale_by_expected: bool = False,
         scale_factor: float = 1.0,
         mode: Union[int, str, BinEvalMode] = BinEvalMode.SIMPSON

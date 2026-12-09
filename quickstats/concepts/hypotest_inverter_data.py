@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from quickstats import cached_import
-from quickstats.core.typing import Array1D
+from quickstats.core.typing import ArrayLike
 
 __all__ = ['HypoTestInverterData']
 
@@ -50,16 +50,16 @@ class HypoTestInverterData:
         with `expected_poi_values`.
     """
 
-    poi_values: Array1D
-    CLs: Array1D
-    CLb: Array1D
-    CLsplusb: Array1D
-    CLs_errors: Array1D
-    CLb_errors: Array1D
-    CLsplusb_errors: Array1D
+    poi_values: ArrayLike
+    CLs: ArrayLike
+    CLb: ArrayLike
+    CLsplusb: ArrayLike
+    CLs_errors: ArrayLike
+    CLb_errors: ArrayLike
+    CLsplusb_errors: ArrayLike
     two_sided: bool = False
-    expected_poi_values: Array1D = field(default_factory=lambda: np.array([]))
-    expected_CLs_quantiles: dict[int, Array1D] = field(default_factory=dict)
+    expected_poi_values: ArrayLike = field(default_factory=lambda: np.array([]))
+    expected_CLs_quantiles: dict[int, ArrayLike] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         self.poi_values = np.asarray(self.poi_values, dtype=float)

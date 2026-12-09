@@ -7,7 +7,7 @@ from urllib.parse import urlparse
 
 from .string_utils import split_str
 
-FILESYSTEM_TO = {}
+FILESYSTEM_TO: dict[str, str] = {}
 
 def get_scheme(uri: str) -> Optional[str]:
     """

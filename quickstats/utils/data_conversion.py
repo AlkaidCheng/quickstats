@@ -1,5 +1,5 @@
-from typing import TYPE_CHECKING, Union, Optional
-from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any, Union, Optional
+from collections.abc import Iterable, Sequence
 import os
 import re
 import glob
@@ -74,7 +74,6 @@ def array2root(array_data:dict[str, np.ndarray], filename:str, treename:str,
                     template_type = "int"
                     array_data[column] = array_data[column].astype("int32")
                 snapshot_templates.append(template_type)
-            snapshot_templates = tuple(snapshot_templates)
             ROOT = cached_import("ROOT")
             # RDF.FromNumpy came with ROOT 6.28; MakeNumpyDataFrame serves older
             # ROOT, below ROOT_MIN_VERSION.
@@ -82,7 +81,7 @@ def array2root(array_data:dict[str, np.ndarray], filename:str, treename:str,
                 df = ROOT.RDF.FromNumpy(array_data)
             else:
                 df = ROOT.RDF.MakeNumpyDataFrame(array_data)
-            df.Snapshot.__getitem__(snapshot_templates)(treename, filename, columns)
+            df.Snapshot.__getitem__(tuple(snapshot_templates))(treename, filename, columns)
     elif library == "uproot":
         import uproot
         from packaging import version
@@ -107,7 +106,7 @@ def dataframe2numpy(df:"pandas.DataFrame", columns:Optional[list[str]]=None):
     return arrays
 
 def numpy2dataframe(array_data:dict[str, np.ndarray]):
-    array_shallow_copy = {**array_data}
+    array_shallow_copy: dict[str, Any] = {**array_data}
     for key, array in array_data.items():
         if (array.ndim > 1) and (array.dtype != object):
             array_shallow_copy[key] = list(array)
@@ -142,7 +141,7 @@ def get_rdf_column_type(rdf, column_name:str):
         column_type = ""
     return column_type
 
-def reduce_vector_types(column_types:list[str]):
+def reduce_vector_types(column_types:Iterable[str]):
     reduced_column_types = []
     vec_expr1 = re.compile(r"ROOT::VecOps::RVec<([ \w]+)>")
     vec_expr2 = re.compile(r"vector<([ \w]+)>")
@@ -158,8 +157,7 @@ def reduce_vector_types(column_types:list[str]):
             reduced_column_types.append(match(vec_expr2, column_type))
         else:
             reduced_column_types.append(column_type)
-    reduced_column_types = np.array(reduced_column_types)
-    return reduced_column_types
+    return np.array(reduced_column_types)
 
 
 def make_iter_result(results, downcast:bool=False):
@@ -170,13 +168,15 @@ def make_iter_result(results, downcast:bool=False):
     for result in results:
         yield result
 
-def iterate_uproot(files:list[str], columns:Optional[Union[str, list[str], dict]]=None,
+def iterate_uproot(files:Union[list[str], dict[str, str]], columns:Optional[Union[str, list[str], dict]]=None,
                    filter_typename=None, step_size:Union[str, int]='100 MB',
                    cut:Optional[str]=None, iterate:bool=False, library:str='numpy',
                    downcast:bool=True):
     import uproot
     library = library.lower()
     assert library in ['numpy', 'pandas', 'awkward']
+    expressions: Union[str, list[str], None]
+    aliases: Optional[dict[str, str]]
     if columns is None:
         expressions = None
         aliases = None
@@ -230,7 +230,7 @@ def iterate_uproot(files:list[str], columns:Optional[Union[str, list[str], dict]
             return make_iter_result(results, downcast=True)
         return make_iter_result(results, downcast=False)
 
-def get_columns(filename:str, treename:str):
+def get_columns(filename:Union[str, list[str]], treename:str):
     if module_exists('uproot'):
         try:
             import uproot
@@ -239,7 +239,7 @@ def get_columns(filename:str, treename:str):
             pass
     return None
 
-def rdf2numpy(rdf, columns:Union[dict[str, str], list[str]]=None,
+def rdf2numpy(rdf, columns:Optional[Union[dict[str, str], list[str]]]=None,
               cut:Optional[str]=None, convert_vectors:bool=True,
               mode:Union[str, int, ConversionMode]=1,
               all_columns:Optional[list[str]]=None):
@@ -341,7 +341,7 @@ def rdf2numpy(rdf, columns:Union[dict[str, str], list[str]]=None,
     return result
 
 def root2numpy(filename:Union[str, list[str]], treename:str,
-               columns:Union[dict[str, str], list[str]]=None,
+               columns:Optional[Union[dict[str, str], list[str]]]=None,
                cut:Optional[str]=None, convert_vectors:bool=True,
                mode:Union[str, int, ConversionMode]=1,
                step_size:Union[str, int]='100 MB', iterate:bool=False,
@@ -387,7 +387,7 @@ def root2numpy(filename:Union[str, list[str]], treename:str,
 root2array = root2numpy
 
 def root2dataframe(filename:Union[str, list[str]], treename:str,
-                   columns:Union[dict[str, str], list[str]]=None,
+                   columns:Optional[Union[dict[str, str], list[str]]]=None,
                    cut:Optional[str]=None,
                    mode:Union[str, int, ConversionMode]=1,
                    downcast:bool=True, iterate:bool=False,
@@ -445,5 +445,5 @@ def rdataset2hist(dataset:"ROOT.RooDataSet"):
     pass
 
 def root2hist(filename:Union[str, list[str]], treename:str,
-              column:str, bins:int=10, range:list[float]=None, weight_column:Optional[str]=None):
+              column:str, bins:int=10, range:Optional[list[float]]=None, weight_column:Optional[str]=None):
     pass

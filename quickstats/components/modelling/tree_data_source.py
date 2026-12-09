@@ -49,7 +49,7 @@ class TreeDataSource(DataSource):
         cls,
         filenames: Union[str, list[str], dict[str, str]],
         observable: Union[str, RealVariable],
-        weight_name: str = 'weight',
+        weight_name: Optional[str] = 'weight',
         default_treename: Optional[str] = None,
         **kwargs
     ):

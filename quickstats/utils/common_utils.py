@@ -10,7 +10,7 @@ import functools
 import collections.abc
 from collections import Counter
 from typing import Optional, Union, Any
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 
 import numpy as np
 
@@ -80,15 +80,17 @@ def execute_multi_tasks(
             parallel = get_cpu_count()
 
         # Select the appropriate executor (process or thread)
+        from concurrent.futures import Executor, ProcessPoolExecutor, ThreadPoolExecutor
+        executor_class: type[Executor]
         if executor == 'process':
-            from concurrent.futures import ProcessPoolExecutor as Executor
+            executor_class = ProcessPoolExecutor
         elif executor == 'thread':
-            from concurrent.futures import ThreadPoolExecutor as Executor
+            executor_class = ThreadPoolExecutor
         else:
             raise ValueError(f'Invalid executor: {executor} (choose between "process" and "thread")')
 
         # Run tasks in parallel using the chosen executor
-        with Executor(max_workers=parallel) as exec:
+        with executor_class(max_workers=parallel) as exec:
             results = list(exec.map(func, *iterables))
 
         return results
@@ -183,7 +185,7 @@ class NpEncoder(json.JSONEncoder):
         return super().default(obj)
 
 
-def update_nested_dict(d: dict, u: dict) -> dict:
+def update_nested_dict(d: dict, u: Mapping) -> dict:
     """
     Recursively updates nested dictionaries.
 
@@ -239,10 +241,10 @@ def str_list_filter(source:list[str], patterns:list[str], inclusive:bool=True):
         result = [s for p in patterns for s in source if fnmatch.fnmatch(s, p)]
         return sorted(list(set(result)))
     else:
-        result = set(source)
+        kept = set(source)
         for p in patterns:
-            result &= set([s for s in source if not fnmatch.fnmatch(s, p)])
-        return sorted(list(result))
+            kept &= set([s for s in source if not fnmatch.fnmatch(s, p)])
+        return sorted(list(kept))
 
 def get_class_that_defined_method(meth):
     if isinstance(meth, functools.partial):
@@ -367,7 +369,7 @@ def remove_list_duplicates(seq: list[Any], keep_order: bool = True) -> list[Any]
     """
     # taken from https://stackoverflow.com/questions/480214/how-do-i-remove-duplicates-from-a-list-while-preserving-order
     if keep_order:
-        seen = set()
+        seen: set[Any] = set()
         seen_add = seen.add
         # List comprehension to filter out duplicates while preserving order
         return [x for x in seq if not (x in seen or seen_add(x))]
@@ -481,8 +483,8 @@ def in_notebook() -> bool:
         return False      # Probably standard Python interpreter
     return True
 
-def reindex_dataframe(df, index_values:Union[tuple[list], list],
-                      index_levels:Optional[Union[tuple[str], tuple[int], str, int]]=None):
+def reindex_dataframe(df, index_values:Union[tuple[list, ...], list],
+                      index_levels:Optional[Union[tuple[Union[str, int], ...], str, int]]=None):
     if not isinstance(index_values, tuple):
         index_values = tuple([index_values])
     if index_levels is None:
@@ -494,8 +496,8 @@ def reindex_dataframe(df, index_values:Union[tuple[list], list],
         df = df.reindex(np.array(values)[mask], level=level)
     return df
 
-def filter_dataframe_by_index_values(df, index_values:Union[tuple[list], list],
-                                     index_levels:Optional[Union[tuple[str], tuple[int], str, int]]=None):
+def filter_dataframe_by_index_values(df, index_values:Union[tuple[list, ...], list],
+                                     index_levels:Optional[Union[tuple[Union[str, int], ...], str, int]]=None):
     if not isinstance(index_values, tuple):
         index_values = tuple([index_values])
     if index_levels is None:
@@ -566,7 +568,7 @@ def filter_dataframe_by_column_values(df:"pd.DataFrame", attributes:dict):
             df = df[df[attribute].isin(value)]
         elif isinstance(value, str):
             df = df[df[attribute].str.fullmatch(value)]
-        elif isinstance(value, Callable):
+        elif callable(value):
             df = df[df[attribute].apply(value)]
         else:
             df = df[df[attribute] == value]
@@ -679,8 +681,7 @@ def load_dict_from_h5(h5file: Union["h5py.File", str], path: str = '') -> dict[s
 
     if isinstance(h5file, str):
         with h5py.File(h5file, 'r') as file:
-            result = load_dict_from_h5(file, path)
-        return result
+            return load_dict_from_h5(file, path)
 
     node = h5file[path] if path else h5file
 

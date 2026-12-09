@@ -176,7 +176,7 @@ def array_issubset(a:np.ndarray, b:np.ndarray):
     c = np.intersect1d(a, b)
     return c.size == b.size
 
-def get_proper_ranges(ranges:Union[list[float], list[list[float]]],
+def get_proper_ranges(ranges:Union[list[float], list[list[float]], np.ndarray],
                       reference_value:Optional[float]=None,
                       no_overlap:bool=True):
     try:

@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Any, Optional
 from collections.abc import Callable
 import re
 import ast
@@ -31,7 +31,7 @@ def split_lines(s: str, comment_string: Optional[str] = "#", remove_blank: bool 
         list or list of tuples: A list of lines from the input string. If 'with_line_number' is True,
                                 it returns a list of tuples with line numbers and lines.
     """
-    lines = s.splitlines(keepends=keepends)
+    lines: list[Any] = s.splitlines(keepends=keepends)
 
     if comment_string:
         lines = [line.split(comment_string, 1)[0] for line in lines]
@@ -45,7 +45,7 @@ def split_lines(s: str, comment_string: Optional[str] = "#", remove_blank: bool 
 
     return lines
 
-def split_str(s: str, sep: str = None, maxsplit: int = -1, strip: bool = True, remove_empty: bool = False, cast: Optional[Callable] = None,
+def split_str(s: str, sep: Optional[str] = None, maxsplit: int = -1, strip: bool = True, remove_empty: bool = False, cast: Optional[Callable] = None,
               use_paranthesis:bool = False, empty_value:Optional[str]='') -> list:
     """
     Splits a string and applies optional transformations.
@@ -345,7 +345,7 @@ def parse_format_str_with_regex(str_list, format_str, regex_map, mode: str = "se
     field_names = get_field_names(format_str)
     unique_fields, counts = np.unique(field_names, return_counts=True)
     field_groupkeys = {}
-    duplicate_groupkey_maps = {}
+    duplicate_groupkey_maps: dict[str, list[str]] = {}
     format_pattern = str(format_str)
 
     for i, field in enumerate(unique_fields):

@@ -39,7 +39,7 @@ def rtype2ctype(rtypes:list[str]):
         ctypes.append(ctype)
     return ctypes
 
-def templated_rdf_snapshot(rdf:"ROOT.RDataFrame", columns:list[str]=None):
+def templated_rdf_snapshot(rdf:"ROOT.RDataFrame", columns:Optional[list[str]]=None):
     if columns is None:
         columns = [str(i) for i in rdf.GetColumnNames()]
     rtypes = [rdf.GetColumnType(c) for c in columns]
@@ -320,7 +320,7 @@ def get_tree_names(f:"ROOT.TFile"):
             tree_names.append(obj.GetName())
     return tree_names
 
-def merge_root_files(source_files:Union[str, list[str]], target_file:str, treename:str=None,
+def merge_root_files(source_files:Union[str, list[str]], target_file:str, treename:Optional[str]=None,
                      multithread:bool=True, keep_order:bool=False, use_template:bool=True,
                      ignore_missing_columns:bool=True, verbosity:str="INFO"):
     ROOT = cached_import("ROOT")
@@ -420,7 +420,7 @@ def get_cachedir():
         return None
     return cachedir
 
-def set_multithread(num_threads:Union[int, bool]=None):
+def set_multithread(num_threads:Optional[Union[int, bool]]=None):
     ROOT = cached_import("ROOT")
     if num_threads:
         if num_threads > 1:

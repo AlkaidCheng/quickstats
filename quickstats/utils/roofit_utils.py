@@ -649,8 +649,11 @@ def get_systematic_variations_from_client(nuis: "ROOT.RooRealVar", client):
         result["client"] = parent_client.GetName()
         if isinstance(parent_client, ROOT.RooFormulaVar):
             result.update(get_logn_response_variations(nuis, parent_client))
-        elif isinstance(parent_client, ROOT.RooAddition):
-            result.update(get_gaus_response_variations(nuis, parent_client))
+        elif isinstance(parent_client, ROOT.RooProduct):
+            # A Gaussian response adds the nominal value to this product.
+            response_clients = parent_client.clients()
+            if (response_clients.size() == 1) and isinstance(response_clients[0], ROOT.RooAddition):
+                result.update(get_gaus_response_variations(nuis, response_clients[0]))
         elif isinstance(parent_client, ROOT.RooStats.HistFactory.FlexibleInterpVar):
             result.update(get_asym_response_variations(nuis, parent_client))
     elif class_name == "ResponseFunction":

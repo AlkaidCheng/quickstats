@@ -35,7 +35,7 @@ class RootFindingAlgorithm(AbstractObject):
 
     def exit_criteria(self, kwargs:dict):
         mu_guess, mu_err = kwargs['mu_guess'], kwargs['mu_err']
-        criteria =  mu_err <= np.max(self.rel_accuracy * mu_guess, self.abs_accuracy)
+        criteria =  mu_err <= max(self.rel_accuracy * mu_guess, self.abs_accuracy)
         return criteria
 
     def convergence_criteria(self, kwargs:dict):

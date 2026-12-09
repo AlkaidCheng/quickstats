@@ -55,7 +55,7 @@ class ParameterisedSignificance(ParameterisedRunner):
         super()._prerun_batch()
 
     @semistaticmethod
-    def _prerun_instance(self, filename:str, parameters:Optional[Union[float, dict[str, float]]]=None, **kwargs):
+    def _prerun_instance(self, filename:str, parameters:dict[str, float], **kwargs):
         param_str = "("+ParamParser.val_encode_parameters(parameters)+")"
         self.stdout.info(f"Evaluating significance {param_str} for the workspace {filename}")
 
@@ -65,7 +65,7 @@ class ParameterisedSignificance(ParameterisedRunner):
                       data_name:str="combData",
                       config:Optional[dict]=None,
                       mu_exp:float=0.,
-                      asimov_type:Optional[int]=None,
+                      asimov_type:Optional[Union[int, AsimovType]]=None,
                       snapshot_name:Optional[str]=None,
                       outname:Optional[str]=None,
                       asimov_method:Optional[str]="baseline",
@@ -81,15 +81,18 @@ class ParameterisedSignificance(ParameterisedRunner):
             analysis = AnalysisBase(**config)
             if asimov_type is not None:
                 asimov_type = AsimovType.parse(asimov_type)
+                asimov_settings = AsimovGenerator.ASIMOV_SETTINGS[asimov_type]
+                if asimov_settings is None:
+                    raise ValueError(f'Asimov type "{asimov_type.name}" generates no dataset.')
                 asimov_data = analysis.generate_standard_asimov(asimov_type, do_import=False, method=asimov_method)
-                asimov_snapshot = AsimovGenerator.ASIMOV_SETTINGS[asimov_type]['asimov_snapshot']
+                asimov_snapshot = asimov_settings['asimov_snapshot']
                 analysis.set_data(asimov_data)
                 result = analysis.nll_fit(poi_val=mu_exp, mode='hybrid',
                                           snapshot_name=asimov_snapshot,
-                                          do_minos=config.get('minos', None))
+                                          do_minos=config.get('minos', False))
             else:
                 result = analysis.nll_fit(poi_val=mu_exp, mode='hybrid',
-                                          do_minos=config.get('minos', None))
+                                          do_minos=config.get('minos', False))
             if outname:
                 with open(outname, 'w') as outfile:
                     json.dump(result, outfile, indent=2)

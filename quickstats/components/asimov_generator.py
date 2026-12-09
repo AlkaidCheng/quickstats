@@ -1,4 +1,4 @@
-from typing import Optional, Union
+from typing import Any, ClassVar, Optional, Union
 import copy
 
 from quickstats import DescriptiveEnum, cached_import
@@ -22,7 +22,7 @@ class AsimovType(DescriptiveEnum):
 
 class AsimovGenerator(AnalysisObject):
 
-    ASIMOV_SETTINGS = {
+    ASIMOV_SETTINGS: ClassVar[dict[AsimovType, Optional[dict[str, Any]]]] = {
         AsimovType.Temp: None,
         AsimovType.S_NP_Nom: {
             "asimov_name": "asimovData_1_NP_Nominal",
@@ -110,7 +110,7 @@ class AsimovGenerator(AnalysisObject):
 
     def generate_standard_asimov(
         self,
-        asimov_types:Optional[Union[list[AsimovType], list[int], list[str]]]=None,
+        asimov_types:Optional[Union[AsimovType, int, str, list[AsimovType], list[int], list[str]]]=None,
         asimov_names:Optional[Union[list[str], str]]=None,
         asimov_snapshots:Optional[Union[list[str], str]]=None,
         poi_scale:Optional[float]=None,

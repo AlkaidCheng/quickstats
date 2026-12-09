@@ -26,7 +26,7 @@ class ParameterisedAsymptoticCLs(ParameterisedRunner):
 
         self.attributes.update({
             'input_path': input_path,
-            'config': config,
+            'config': config or {},
             'outname': outname,
             'save_summary': save_summary
         })
@@ -93,7 +93,7 @@ class ParameterisedAsymptoticCLs(ParameterisedRunner):
             raise RuntimeError("no parameter point to scan for")
         return kwarg_set, auxiliary_args
 
-    def postprocess(self, raw_result, auxiliary_args:Optional[dict]=None):
+    def postprocess(self, raw_result, auxiliary_args:dict):
         filenames = auxiliary_args["filenames"]
         parameters = auxiliary_args["parameters"]
 

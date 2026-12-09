@@ -181,6 +181,5 @@ module = [
     "quickstats.workspace.*",   #  178
     "quickstats.core.*",        #  113
     "quickstats.utils.*",       #   66
-    "quickstats.concurrent.*",  #   47
 ]
 ignore_errors = true

@@ -270,6 +270,9 @@ def fill_branch(tree, values_dict):
 def close_all_root_files():
     ROOT = cached_import("ROOT")
     ROOT.gROOT.CloseFiles()
+    # Closing the current file this way leaves no current directory.
+    if not ROOT.gDirectory:
+        ROOT.gROOT.cd()
 
 def close_all_root_files2():
     ROOT = cached_import("ROOT")

@@ -1,9 +1,10 @@
 import inspect
 import numbers
 from functools import cache
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping, MutableSequence
 from typing import (
-    Union, final, Any, TypeVar, Optional
+    Union, final, Any, TypeVar, Optional, Protocol, TypeAlias,
+    runtime_checkable
 )
 
 import numpy as np
@@ -51,6 +52,23 @@ ArrayType = Union[np.ndarray, list[float], tuple[float, ...]]
 #: the runtime companion of the ``ArrayType`` alias. Deliberately excludes ``str`` /
 #: ``bytes`` (which are sequences) and scalars.
 ARRAY_TYPES: tuple[type, ...] = (list, tuple, np.ndarray)
+
+@runtime_checkable
+class SupportsArray(Protocol):
+    """An object that converts itself to a NumPy array through ``__array__``."""
+
+    def __array__(self) -> np.ndarray[Any, np.dtype[Any]]: ...
+
+#: Values NumPy converts to an array: lists and other mutable sequences, tuples,
+#: ranges, memoryviews, Python numbers, and objects that define ``__array__``
+#: such as NumPy arrays, NumPy scalars and pandas objects. Strings and bytes do
+#: not qualify. Valid both as an annotation and as the second argument of
+#: ``isinstance``.
+ArrayLike: TypeAlias = (
+    MutableSequence | tuple | range | memoryview
+    | int | float | complex
+    | SupportsArray
+)
 
 @final
 class NOTSETTYPE:
@@ -193,68 +211,6 @@ def generic_args(
             return list(args) if args else None
 
     return None
-
-class _GenericProtocol:
-    """A private helper class to represent a generic protocol."""
-    def __init__(self, origin, args):
-        self.__origin__ = origin
-        self.__args__ = args
-
-    def __mro_entries__(self, bases):
-        return (self.__origin__,)
-
-    def __repr__(self):
-        type_names = ', '.join(getattr(t, '__name__', str(t)) for t in self.__args__)
-        return f"{self.__origin__.__name__}[{type_names}]"
-
-    def __call__(self, *args, **kwargs):
-        return self.__origin__(*args, **kwargs)
-
-    def __hash__(self):
-        return hash((self.__origin__, self.__args__))
-
-    def __eq__(self, other):
-        if isinstance(other, _GenericProtocol):
-            return self.__origin__ == other.__origin__ and self.__args__ == other.__args__
-        return NotImplemented
-
-class GenericProtocolMixin:
-    """A mixin to make a class a generic protocol."""
-    @classmethod
-    def __class_getitem__(cls, item: Any):
-        """Makes the class generic, returning an object that `get_origin` and `get_args` understand."""
-        args = (item,) if not isinstance(item, tuple) else item
-        return _GenericProtocol(cls, args)
-
-class ArrayLikeMeta(type):
-    """Metaclass for the ArrayLike protocol to enable runtime isinstance()."""
-    def __instancecheck__(cls, obj: Any) -> bool:
-        """
-        Implement the `isinstance(obj, ArrayLike)` check for the base type.
-        This handles the non-generic case, checking only the structure.
-        """
-        if isinstance(obj, (str, bytes)):
-            return False
-        return hasattr(obj, '__array__') or isinstance(obj, Sequence) or np.isscalar(obj)
-
-class ArrayLike(GenericProtocolMixin, metaclass=ArrayLikeMeta):
-    """A protocol for objects that conform to the array-like interface.
-
-    This type can be used for runtime structural checks and as a generic
-    type hint.
-
-    An object is considered array-like if it is a standard sequence
-    (excluding strings and bytes), a NumPy array, or a scalar value.
-
-    Examples
-    --------
-    >>> from typing import get_origin, get_args
-    >>> get_origin(ArrayLike[float])
-    <class 'ArrayLike'>
-    >>> get_args(ArrayLike[float])
-    (<class 'float'>,)
-    """
-    pass
 
 class LazyTypeMeta(type):
     """Metaclass that overrides isinstance() for our dynamic types."""

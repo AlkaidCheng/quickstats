@@ -101,7 +101,7 @@ class AbstractRunner(AbstractObject):
                 raw_result = [result for result in raw_result if result is not None]
             else:
                 raw_result = execute_multi_tasks(self.run_instance, argument_list, parallel=parallel)
-            results = self.postprocess(raw_result, auxiliary_args)
+            results = self.postprocess(raw_result, auxiliary_args or {})
         self.stdout.info(f'All jobs have finished. Total time taken: {t.interval:.3f} s.')
         return results
 
@@ -112,5 +112,5 @@ class AbstractRunner(AbstractObject):
     def prepare_task_inputs(self):
         raise NotImplementedError
 
-    def postprocess(self, raw_result, auxiliary_args:Optional[dict]=None):
+    def postprocess(self, raw_result, auxiliary_args:dict):
         return raw_result

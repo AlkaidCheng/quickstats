@@ -2,7 +2,7 @@ import os
 import sys
 import json
 import traceback
-from typing import Optional, Union
+from typing import Any, Optional, Union
 
 
 from quickstats import semistaticmethod, cached_import
@@ -23,7 +23,7 @@ class NuisanceParameterRankingRunner(AbstractRunner):
                          cache=cache, verbosity=verbosity)
         cached_import("ROOT")
 
-        self.attributes = {
+        self.attributes: dict[str, Any] = {
             'filename': filename,
             'poi_name': poi_name,
             'data_name': data_name,

@@ -2,7 +2,7 @@ import os
 import sys
 import json
 import math
-from typing import Optional, Union
+from typing import Any, Optional, Union
 
 from quickstats import semistaticmethod, cached_import
 from quickstats.parsers import ParamParser
@@ -46,8 +46,8 @@ class ParameterisedLikelihood(ParameterisedRunner):
         super()._prerun_batch()
 
     @semistaticmethod
-    def _prerun_instance(self, filename:str, mode:int, poi_val:Optional[Union[float, dict[str, float]]]=None, **kwargs):
-        if mode == 2:
+    def _prerun_instance(self, filename:str, mode:int, poi_val:Optional[dict[str, float]]=None, **kwargs):
+        if poi_val is not None:
             param_str = "("+ParamParser.val_encode_parameters(poi_val)+")"
             self.stdout.info(f"Evaluating conditional NLL {param_str} for the workspace {filename}")
         elif mode == 1:
@@ -193,7 +193,7 @@ class ParameterisedLikelihood(ParameterisedRunner):
             raise RuntimeError("no parameter point to scan for")
         return kwarg_set, auxiliary_args
 
-    def postprocess(self, raw_result, auxiliary_args:Optional[dict]=None):
+    def postprocess(self, raw_result, auxiliary_args:dict):
         points = auxiliary_args['points']
         for result, poi_values in zip(raw_result, points):
             if result is None:
@@ -209,7 +209,7 @@ class ParameterisedLikelihood(ParameterisedRunner):
                                    "is needed")
         uncond_result = raw_result[0]
         uncond_nll = uncond_result['nll']
-        data = {'nll':[], 'qmu':[], 'status': []}
+        data: dict[str, list[Any]] = {'nll':[], 'qmu':[], 'status': []}
         poi_names = self.attributes['poi_names']
         for poi_name in poi_names:
             data[poi_name] = []

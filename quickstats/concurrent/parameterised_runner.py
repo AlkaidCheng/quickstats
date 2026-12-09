@@ -1,4 +1,4 @@
-from typing import Optional, Union
+from typing import Any, Optional, Union
 import os
 import json
 
@@ -30,7 +30,7 @@ class ParameterisedRunner(AbstractRunner):
         super().__init__(parallel=parallel, save_log=save_log,
                          cache=cache, verbosity=verbosity)
         cached_import("ROOT")
-        self.attributes = {
+        self.attributes: dict[str, Any] = {
             'outdir'   : outdir,
             'cachedir' : cachedir,
             'verbosity': verbosity
@@ -40,8 +40,8 @@ class ParameterisedRunner(AbstractRunner):
         self.exclude_expr = exclude_expr
         self._parser = ParamParser(file_expr, param_expr, allow_none=allow_none)
         self._param_points = None
-        self.param_ind_kwargs = {}
-        self.param_dpd_kwargs = {}
+        self.param_ind_kwargs: dict[str, Any] = {}
+        self.param_dpd_kwargs: dict[str, Any] = {}
 
     def _prerun_batch(self):
         outdir = self.attributes['outdir']
@@ -81,7 +81,7 @@ class ParameterisedRunner(AbstractRunner):
                                                              exclude_expr=self.exclude_expr)
         return param_points
 
-    def get_serialised_param_data(self, param_points:str, outdir:str="./", outname:str="{param_str}.json"):
+    def get_serialised_param_data(self, param_points:list[dict[str, Any]], outdir:str="./", outname:str="{param_str}.json"):
         filenames = []
         outnames = []
         parameter_list = []

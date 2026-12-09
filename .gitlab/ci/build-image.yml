@@ -15,7 +15,13 @@ build_image:
   # the fit-regression chain (build_image -> fit_bbyy -> compare) are independent
   # branches and run in parallel.
   needs: []
-  image: registry.cern.ch/quay.io/buildah/stable
+  # Pinned to the buildah 1.43 patch series. From v1.44.0, `buildah build`
+  # mounts an overlay over the build context, and on the CERN Kubernetes
+  # runners that mount fails ("exec /usr/bin/fuse-overlayfs: exit status 1");
+  # upstream issue: https://github.com/podman-container-tools/buildah/issues/6890.
+  # A newer series can be used once that overlay falls back when it cannot be
+  # mounted (proposed in podman-container-tools/buildah#7180).
+  image: registry.cern.ch/quay.io/buildah/stable:v1.43
   variables:
     GIT_SUBMODULE_STRATEGY: none
     STORAGE_DRIVER: overlay

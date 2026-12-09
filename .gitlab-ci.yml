@@ -1,6 +1,7 @@
 # Prebuilt quickstats CI image from the project registry (see Dockerfile and
-# .gitlab/ci/build-image.yml): ROOT 6.32.04 / Python 3.12 plus the full quickstats
-# dependency stack, so fit jobs reinstall only the package, not its dependencies.
+# .gitlab/ci/build-image.yml): conda-forge ROOT and Python 3.12 plus the full
+# quickstats dependency stack (environment.yml), so fit jobs reinstall only the
+# package, not its dependencies.
 image: ${CI_REGISTRY_IMAGE}:latest
 
 include:
@@ -61,11 +62,7 @@ before_script:
   - pip install . --no-deps
   - python -c 'import quickstats as q; print(q.__version__)'
 
-# The bbyy jobs are temporarily disabled (hidden with the leading dot), alongside
-# bbtautau, to keep pipelines fast during the plotting-module work — plotting
-# changes do not affect fit outputs. Re-enable by removing the dot from both
-# bbyy job names before merging fit-output-affecting changes or a release cut.
-.fit_bbyy:
+fit_bbyy:
   extends: .skip_on_tags
   stage: run
   # Wait for a fresh image when build_image runs (env changed); optional so on
@@ -107,7 +104,7 @@ before_script:
     paths:
       - $output
 
-.compare_bbyy:
+compare_bbyy:
  extends: .skip_on_tags
  before_script: []
  needs:

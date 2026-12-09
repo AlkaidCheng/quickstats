@@ -328,7 +328,8 @@ class NamedTreeNode(Generic[NodeData]):
         if self.config.validate_data_type and self.data_type is not None:
             if not check_type(data, self.data_type):
                 raise ValidationError(
-                    f"Data type mismatch: expected {self._data_type.__name__}, "
+                    "Data type mismatch: expected "
+                    f"{getattr(self.data_type, '__name__', self.data_type)}, "
                     f"got {type(data).__name__}"
                 )
 

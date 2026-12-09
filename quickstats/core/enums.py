@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from enum import Enum
 from typing import (
-    Any, Optional, Union, TypeVar, ClassVar,
-    NoReturn
+    Any, Literal, Optional, Union, TypeVar, ClassVar,
+    NoReturn, overload
 )
 
 # Handle Python version differences for TypeAlias
@@ -138,6 +138,20 @@ class GeneralEnum(Enum):
             f'Invalid option "{expr}" for enum class "{cls.__name__}". '
             f'Allowed options: {valid_options}'
         )
+
+    @overload
+    @classmethod
+    def parse(cls: type[T], value: None = None, silent: bool = False) -> None: ...
+
+    @overload
+    @classmethod
+    def parse(cls: type[T], value: EnumValue, silent: Literal[False] = False) -> T: ...
+
+    @overload
+    @classmethod
+    def parse(
+        cls: type[T], value: Optional[EnumValue] = None, silent: bool = False
+    ) -> Optional[T]: ...
 
     @classmethod
     def parse(

@@ -382,12 +382,13 @@ def merge_root_files(source_files:Union[str, list[str]], target_file:str, treena
         snapshot(treename, target_file, columns_to_keep)
     else:
         rdf = ROOT.RDataFrame(treename, rfiles)
+        columns_to_keep = [str(column) for column in rdf.GetColumnNames()]
         stdout.info(f"Target path: {target_file}", bare=True)
         if use_template:
             snapshot = templated_rdf_snapshot(rdf, columns_to_keep)
         else:
             snapshot = rdf.Snapshot
-        snapshot(treename, target_file)
+        snapshot(treename, target_file, columns_to_keep)
 
     # restore multi-threading setting
     if multithread_orig_state != ROOT.IsImplicitMTEnabled():

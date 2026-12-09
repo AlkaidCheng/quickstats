@@ -114,6 +114,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- quickstats requires ROOT 6.34 or later, recorded as `quickstats.ROOT_MIN_VERSION`, and importing `quickstats.components` raises `ModuleVersionError` on older versions. (!751)
 - NamedTreeNode's | and |= operators read a mapping entry by entry, as NamedTreeNode.update does, so a dictionary in the to_dict form now goes through NamedTreeNode.from_dict. (!743)
 - quickstats.plots.template.draw_text takes an offset in points and returns the line's extent in points from its anchor, instead of in axes coordinates. (!742)
 - HistogramPlot.draw and VariableDistributionPlot.draw draw no error decoration, and no error bars on points, unless show_error=True is passed. (!741)

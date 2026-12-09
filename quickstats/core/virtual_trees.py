@@ -109,7 +109,7 @@ class TVirtualTree:
             child.parent = self.current_node
             self._add_level_offset(child, self.current_node.level)
         if not self.current_node.has_child:
-            self.current_node.child = other_children
+            self.current_node.children.extend(other_children)
             return None
         self_children = self.current_node.children
         # connect the childrens

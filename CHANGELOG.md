@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- is_array_1d in quickstats.core.typing tells whether a value is a one-dimensional array-like. (!756)
 - AbstractPlot.resolve_axis_range resolves an axis range from the caller's limits and the range the class computes, widened to show the registered artists. (!734)
 - ScopeMap.is_domain_specific tells whether the value of a key under a domain comes from an entry specific to that domain rather than one that applies to the key alone. (!726)
 - Every plot's draw takes a title option, drawn on the main axes with the title styles entry. (!717)
@@ -114,6 +115,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- ArrayLike in quickstats.core.typing is a union of array-like types that type checkers accept, and isinstance no longer counts Fraction, Decimal, UserString or a user-defined immutable sequence as array-like. (!756)
 - quickstats requires ROOT 6.34 or later, recorded as `quickstats.ROOT_MIN_VERSION`, and importing `quickstats.components` raises `ModuleVersionError` on older versions. (!751)
 - NamedTreeNode's | and |= operators read a mapping entry by entry, as NamedTreeNode.update does, so a dictionary in the to_dict form now goes through NamedTreeNode.from_dict. (!743)
 - quickstats.plots.template.draw_text takes an offset in points and returns the line's extent in points from its anchor, instead of in axes coordinates. (!742)
@@ -320,6 +322,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- Array1D from quickstats.core.typing, replaced by is_array_1d. (!756)
+- The subscripted form ArrayLike[...], which type checkers did not read. (!756)
 - UpperLimit3DPlot.resolve_fill_styles, replaced by get_target_styles('fill', '<dataset>.<band>'). (!727)
 - VariableDistributionPlot.resolve_legend_order, which had no caller. (!725)
 - HistogramPlot.resolve_comparison_options and VariableDistributionPlot.resolve_comparison_options; draw reads the panel through ComparisonOptions.parse with the class's get_comparison_defaults. (!684, !685)

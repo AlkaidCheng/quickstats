@@ -379,6 +379,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- XMLWSModifier and XMLWSCombiner run on ROOT 6.34 and later, where a formula reading a RooAddition or a channel with SimplifiedImport raised AttributeError. (!752)
 - ExtensionDataFrame.select_values and reject_values select on the columns with axis='columns' or axis=1, where they raised AttributeError. (!746)
 - NamedTreeNode.merge keeps a node's data where the other tree's data is unset, which it replaced with None under the default strategy. (!744)
 - NamedTreeNode.update and the | operators with another tree keep the node's name, where they renamed it away from its key in the parent, and keep data that the other tree leaves unset. (!743)

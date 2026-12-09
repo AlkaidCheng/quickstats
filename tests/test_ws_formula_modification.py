@@ -96,6 +96,22 @@ class TestXMLWSModifierRenameVariables(unittest.TestCase):
                 ws_final = self._modify(f"expr_{label}", correct_formula)
                 self.assertEqual(ws_final.function("formula_var").expression(), expected)
 
+    def test_formula_inside_a_sum_is_corrected(self):
+        """A formula summed by a RooAddition that another formula reads is
+        rewritten to index notation as well."""
+        ws = ROOT.RooWorkspace("with_sum")
+        x = ROOT.RooRealVar("x", "x", 1, -10, 10)
+        y = ROOT.RooRealVar("y", "y", 2, -10, 10)
+        product = ROOT.RooFormulaVar("product", "x*y", ROOT.RooArgList(x, y))
+        total = ROOT.RooAddition("total", "total", ROOT.RooArgList(product, x))
+        ws.Import(ROOT.RooFormulaVar("shifted", "total+1", ROOT.RooArgList(total)))
+
+        ws_final = ROOT.RooWorkspace("final_with_sum")
+        self.modifier.correct_formula(ws, ws_final, self.rename_map)
+        product_final = ws_final.function("product")
+        self.assertEqual(product_final.expression(), "@0*@1")
+        self.assertEqual({v.GetName() for v in product_final.getVariables()}, {"x", "y_new"})
+
 
 if __name__ == "__main__":
     unittest.main()

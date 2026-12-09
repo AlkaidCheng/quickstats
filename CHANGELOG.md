@@ -379,6 +379,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- ParameterisedSignificance, run by quickstats significance_scan, completes its fits, where every point failed and the scan raised TypeError. (!755)
+- ParameterisedAsymptoticCLs runs without a config, where it raised AttributeError. (!755)
+- The parameterised scan runners leave gROOT as ROOT's current directory after a sequential run, where gDirectory was a null pointer. (!755)
 - BumpHunt1D.bump_scan applies the reference weights of a single-channel scan, where it raised ValueError. (!754)
 - BumpHunt1D.bump_scan with binned=True takes the bin edges from bins and scan_range, where it raised AttributeError. (!754)
 - ExtendedModel attaches a model config that has no workspace to the loaded workspace and raises when the model config belongs to another workspace. (!753)

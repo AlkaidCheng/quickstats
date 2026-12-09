@@ -115,6 +115,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- NOTSET in quickstats.core.typing is a one-member enum, so type checkers narrow a comparison with it, and its repr reads NOTSET. (!758)
 - ArrayLike in quickstats.core.typing is a union of array-like types that type checkers accept, and isinstance no longer counts Fraction, Decimal, UserString or a user-defined immutable sequence as array-like. (!756)
 - quickstats requires ROOT 6.34 or later, recorded as `quickstats.ROOT_MIN_VERSION`, and importing `quickstats.components` raises `ModuleVersionError` on older versions. (!751)
 - NamedTreeNode's | and |= operators read a mapping entry by entry, as NamedTreeNode.update does, so a dictionary in the to_dict form now goes through NamedTreeNode.from_dict. (!743)
@@ -383,6 +384,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A RooProcessor config that opens with an include line keeps the actions of the included file, which TVirtualTree.merge dropped. (!758)
+- NamedTreeNode with a union data type raises ValidationError for data of another type, where it raised AttributeError. (!758)
 - TFile.list_files and resolve_paths expand a local wildcard, where they raised UnboundLocalError. (!757)
 - merge_root_files with ignore_missing_columns=False merges every column, where it raised UnboundLocalError. (!757)
 - get_gaus_response_variations reads a Gaussian response, where it raised ValueError. (!757)

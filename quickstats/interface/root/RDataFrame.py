@@ -203,6 +203,8 @@ class RDataFrame(TObject):
 
         files, trees = self._get_spec_files_and_trees(spec)
 
+        # RDatasetSpec needs ROOT 6.28; the version condition always holds from
+        # ROOT_MIN_VERSION.
         if (not has_friends) and (backend == RDataFrameBackend.DEFAULT) and \
             (quickstats.root_version >= (6, 28, 0)):
             spec = specs[0]

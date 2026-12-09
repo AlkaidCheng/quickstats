@@ -86,6 +86,8 @@ namespace RooFitExt{
 };
 
 namespace RooFormulaVarExt{
+  // The formula() accessors serve ROOT older than 6.26, below
+  // quickstats.ROOT_MIN_VERSION.
   #if ROOT_VERSION_CODE < ROOT_VERSION(6,26,00)
     inline std::string getFormulaStr(RooFormulaVar& arg){
       return arg.formula().formulaString();

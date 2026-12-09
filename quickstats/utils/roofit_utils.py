@@ -510,7 +510,7 @@ def get_gaus_response_variations(nuis:"ROOT.RooRealVar", client:"ROOT.RooAdditio
     if not isinstance(client, ROOT.RooAddition):
         raise ValueError("gaussian response function must be an instance of RooAddition")
     nuis_name = nuis.GetName()
-    nominal_term, beta_term, nuis_term, resp_term = None, None, None
+    nominal_term, beta_term, nuis_term, resp_term = None, None, None, None
     terms = client.list()
     for term in terms:
         if isinstance(term, ROOT.RooProduct):

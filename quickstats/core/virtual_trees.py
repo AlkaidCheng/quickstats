@@ -12,7 +12,7 @@ class TVirtualNode:
         self.parent   = parent
         self.prev_sibling = None
         self.next_sibling = None
-        self.children = []
+        self.children: list[TVirtualNode] = []
         self.data     = {**data}
 
     def get_number_of_children(self):

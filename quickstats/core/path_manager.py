@@ -118,8 +118,8 @@ class PathManager:
         Managed files, mapping a key to a path definition.
     """
 
-    DEFAULT_DIRECTORIES: dict[str, DynamicFilePath] = {}
-    DEFAULT_FILES: dict[str, DynamicFilePath] = {}
+    DEFAULT_DIRECTORIES: dict[str, PathType] = {}
+    DEFAULT_FILES: dict[str, PathType] = {}
 
     def __init__(
         self,

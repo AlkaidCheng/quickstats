@@ -391,7 +391,7 @@ def dataset_to_histogram(
     histogram = Histogram1D.create(x, weights=weights,
                                    bins=nbins,
                                    bin_range=bin_range,
-                                   evaluate_error=True)
+                                   evaluate_error=evaluate_error)
     return histogram
 
 def export_histograms(data:"ROOT.RooDataSet",

@@ -86,10 +86,10 @@ class ParameterisedSignificance(ParameterisedRunner):
                 analysis.set_data(asimov_data)
                 result = analysis.nll_fit(poi_val=mu_exp, mode='hybrid',
                                           snapshot_name=asimov_snapshot,
-                                          do_minos=config.get('minos', None))
+                                          do_minos=config.get('minos', False))
             else:
                 result = analysis.nll_fit(poi_val=mu_exp, mode='hybrid',
-                                          do_minos=config.get('minos', None))
+                                          do_minos=config.get('minos', False))
             if outname:
                 with open(outname, 'w') as outfile:
                     json.dump(result, outfile, indent=2)

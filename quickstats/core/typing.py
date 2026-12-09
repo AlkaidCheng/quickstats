@@ -31,10 +31,11 @@ except ImportError:                      # 3.7
         def get_args(tp):
             return getattr(tp, "__args__", ())
 
-__all__ = ["Numeric", "Scalar", "Real", "ArrayLike", "Array1D", "ARRAY_TYPES",
+__all__ = ["Numeric", "Scalar", "Real", "ArrayLike", "ARRAY_TYPES",
            "NOTSET", "NOTSETTYPE", "T", "LazyType", "Iterable", "Mapping",
            "MutableMapping", "Generator", "is_container", "is_hashable",
            "is_iterable", "is_class", "is_function", "is_indexable_sequence",
+           "is_array_1d",
            "get_origin", "get_args"]
 
 Numeric = Union[int, float]
@@ -118,6 +119,28 @@ def is_indexable_sequence(obj: Any) -> bool:
         and hasattr(obj, '__len__')
         and not isinstance(obj, (str, bytes, Mapping))
     )
+
+def is_array_1d(obj: Any) -> bool:
+    """
+    Return True if `obj` is a one-dimensional array-like.
+
+    Parameters
+    ----------
+    obj : Any
+        The object to test.
+
+    Returns
+    -------
+    bool
+        True if `obj` is an ArrayLike with ``np.ndim(obj) == 1``; False for
+        scalars, nested or ragged sequences and anything not array-like.
+    """
+    if not isinstance(obj, ArrayLike):
+        return False
+    try:
+        return np.ndim(obj) == 1
+    except (TypeError, ValueError):
+        return False
 
 def generic_args(
     instance: object,
@@ -230,35 +253,6 @@ class ArrayLike(GenericProtocolMixin, metaclass=ArrayLikeMeta):
     <class 'ArrayLike'>
     >>> get_args(ArrayLike[float])
     (<class 'float'>,)
-    """
-    pass
-
-class Array1DMeta(type):
-    """Metaclass for the Array1D protocol."""
-    def __instancecheck__(cls, obj: Any) -> bool:
-        """Implement the `isinstance(obj, Array1D)` check for 1D structure."""
-        # A valid 1D array must first be structurally array-like.
-        if not isinstance(obj, ArrayLike):
-            return False
-        # Scalars are 0-dimensional, so they are not 1D arrays.
-        if np.isscalar(obj):
-            return False
-        # Check the dimension.
-        try:
-            return np.ndim(obj) == 1
-        except (TypeError, ValueError):
-            # np.ndim can fail on some non-numerical sequences.
-            return False
-
-class Array1D(GenericProtocolMixin, metaclass=Array1DMeta):
-    """A protocol for objects that conform to the 1D array-like interface.
-
-    This type can be used for runtime structural checks for one-dimensional
-    arrays and as a generic type hint.
-
-    An object is considered a 1D array if it is array-like and has a
-    single dimension (`np.ndim(obj) == 1`). Scalars are not considered
-    1D arrays.
     """
     pass
 

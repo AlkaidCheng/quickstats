@@ -1,4 +1,4 @@
-from typing import Union, Optional
+from typing import TYPE_CHECKING, Union, Optional
 from collections.abc import Sequence
 import os
 import re
@@ -10,6 +10,9 @@ import numpy as np
 import quickstats
 from quickstats import DescriptiveEnum, module_exists, cached_import
 from quickstats.core.type_map import DTYPE_TO_CPP
+
+if TYPE_CHECKING:
+    from quickstats.concepts import RealVariable
 
 root_datatypes = ["bool", "Bool_t", "Byte_t", "char", "char*", "Char_t",
                   "double", "Double32_t", "Double_t", "float",
@@ -421,15 +424,14 @@ def root2dataframe(filename:Union[str, list[str]], treename:str,
                                 downcast=False)
     return result
 
-def root2rdataset(filename:Union[str, list[str], "quickstats.PathManager"], treename:str,
-                  observable:Union[str, dict, "ROOT.RooRealVar",
-                                   "quickstats.interface.root.RooRealVar"],
+def root2rdataset(filename:Union[str, list[str]], treename:str,
+                  observable:Union[str, "RealVariable"],
                   weight_name:Optional[str]=None,
                   dataset_name:str="obsData"):
     from quickstats.components.modelling import TreeDataSource
-    source = TreeDataSource(treename, filename, observable, weight_name)
-    dataset = source.construct_dataset(dataset_name)
-    return dataset
+    source = TreeDataSource.from_files(filename, observable, weight_name=weight_name,
+                                       default_treename=treename)
+    return source.as_dataset(dataset_name)
 
 def rdataset2numpy(dataset:"ROOT.RooDataSet"):
     from quickstats.interface.root import RooDataSet

@@ -26,7 +26,7 @@ class ParameterisedAsymptoticCLs(ParameterisedRunner):
 
         self.attributes.update({
             'input_path': input_path,
-            'config': config,
+            'config': config or {},
             'outname': outname,
             'save_summary': save_summary
         })

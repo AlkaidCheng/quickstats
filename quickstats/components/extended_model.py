@@ -41,7 +41,7 @@ from quickstats.utils.string_utils import (
     unique_string,
     partial_format
 )
-from quickstats.interface.cppyy import is_null_ptr
+from quickstats.interface.cppyy import addressof, is_null_ptr
 from quickstats.interface.root import (
     RooDataSet,
     RooArgSet,
@@ -365,6 +365,7 @@ class ExtendedModel(AbstractObject):
         source = self.config.source
         ws_name = self.config.ws_name
         mc_name = self.config.mc_name
+        chosen_by_default = False
         if isinstance(source, str):
             if not os.path.exists(source):
                 raise FileNotFoundError(f'workspace file "{source}" does not exist')
@@ -389,6 +390,7 @@ class ExtendedModel(AbstractObject):
                         f"{source}. Available workspaces are \"{','.join(ws_names)}\". "
                         "Will choose the first one by default"
                     )
+                    chosen_by_default = True
                 ws_name = ws_names[0]
             ws = file.Get(ws_name)
         elif isinstance(source, ROOT.RooWorkspace):
@@ -414,12 +416,28 @@ class ExtendedModel(AbstractObject):
                     f"Found multiple ModelConfig instances in the workspace \"{ws_name}\" "
                     f"Available ModelConfigs are {mc_names_str}. Will choose the first one by default."
                 )
+                chosen_by_default = True
             mc_name = list(model_configs.keys())[0]
 
         model_config = ws.obj(mc_name)
         self.mc_name = mc_name
         if not model_config:
             raise RuntimeError(f'failed to load model config "{mc_name}"')
+        model_config_ws = model_config.GetWS()
+        if not model_config_ws:
+            model_config.SetWS(ws)
+            self.stdout.info(f'Attached model config "{mc_name}" to the workspace "{ws_name}"')
+        elif addressof(model_config_ws) != addressof(ws):
+            message = (
+                f'model config "{mc_name}" is attached to the workspace '
+                f'"{model_config_ws.GetName()}", but the model uses the workspace "{ws_name}"'
+            )
+            if chosen_by_default:
+                message += (
+                    "; the workspace or model config was chosen by default among several, "
+                    "so specify both explicitly"
+                )
+            raise RuntimeError(message)
         self.stdout.info(f'Loaded model config "{mc_name}"')
 
         if self.config.binned_likelihood:

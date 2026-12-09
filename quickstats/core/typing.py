@@ -1,9 +1,10 @@
+import enum
 import inspect
 import numbers
 from functools import cache
 from collections.abc import Mapping, MutableSequence
 from typing import (
-    Union, final, Any, TypeVar, Optional, Protocol, TypeAlias,
+    Union, Any, Final, TypeVar, Optional, Protocol, TypeAlias,
     runtime_checkable
 )
 
@@ -70,20 +71,17 @@ ArrayLike: TypeAlias = (
     | SupportsArray
 )
 
-@final
-class NOTSETTYPE:
+class NOTSETTYPE(enum.Enum):
     """A type used as a sentinel for unspecified values."""
 
-    def __copy__(self):
-        return self
+    NOTSET = enum.auto()
 
-    def __deepcopy__(self, memo: Any):
-        return self
+    def __repr__(self) -> str:
+        return 'NOTSET'
 
-    def __reduce__(self):
-        return "NOTSET"
+    __str__ = __repr__
 
-NOTSET = NOTSETTYPE()
+NOTSET: Final = NOTSETTYPE.NOTSET
 
 T = TypeVar('T')
 

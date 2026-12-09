@@ -293,6 +293,7 @@ class TXMLTree(ET.ElementTree):
         instance._root = TXMLElement.from_dict(dict_element)
         return instance
 
+    @staticmethod
     def load_as_dict(filename:str):
         try:
             xml_dict = TXMLTree(file=filename).to_dict()

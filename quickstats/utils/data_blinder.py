@@ -22,7 +22,7 @@ class ArrayBlinder:
     def parse_condition(condition: ArrayBlindConditionType):
         if not callable(condition):
             try:
-                range_min, range_max = condition
+                range_min, range_max = np.asarray(condition)
             except Exception:
                 raise ValueError(f'Invalid blind condition: {condition}. When condition is not '
                                  f'a callable, it must be an array of the form (range_min, range_max).')

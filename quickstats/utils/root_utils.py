@@ -39,7 +39,7 @@ def rtype2ctype(rtypes:list[str]):
         ctypes.append(ctype)
     return ctypes
 
-def templated_rdf_snapshot(rdf:"ROOT.RDataFrame", columns:list[str]=None):
+def templated_rdf_snapshot(rdf:"ROOT.RDataFrame", columns:Optional[list[str]]=None):
     if columns is None:
         columns = [str(i) for i in rdf.GetColumnNames()]
     rtypes = [rdf.GetColumnType(c) for c in columns]
@@ -320,7 +320,7 @@ def get_tree_names(f:"ROOT.TFile"):
             tree_names.append(obj.GetName())
     return tree_names
 
-def merge_root_files(source_files:Union[str, list[str]], target_file:str, treename:str=None,
+def merge_root_files(source_files:Union[str, list[str]], target_file:str, treename:Optional[str]=None,
                      multithread:bool=True, keep_order:bool=False, use_template:bool=True,
                      ignore_missing_columns:bool=True, verbosity:str="INFO"):
     ROOT = cached_import("ROOT")
@@ -382,12 +382,13 @@ def merge_root_files(source_files:Union[str, list[str]], target_file:str, treena
         snapshot(treename, target_file, columns_to_keep)
     else:
         rdf = ROOT.RDataFrame(treename, rfiles)
+        columns_to_keep = [str(column) for column in rdf.GetColumnNames()]
         stdout.info(f"Target path: {target_file}", bare=True)
         if use_template:
             snapshot = templated_rdf_snapshot(rdf, columns_to_keep)
         else:
             snapshot = rdf.Snapshot
-        snapshot(treename, target_file)
+        snapshot(treename, target_file, columns_to_keep)
 
     # restore multi-threading setting
     if multithread_orig_state != ROOT.IsImplicitMTEnabled():
@@ -419,7 +420,7 @@ def get_cachedir():
         return None
     return cachedir
 
-def set_multithread(num_threads:Union[int, bool]=None):
+def set_multithread(num_threads:Optional[Union[int, bool]]=None):
     ROOT = cached_import("ROOT")
     if num_threads:
         if num_threads > 1:

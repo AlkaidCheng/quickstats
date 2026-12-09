@@ -1,4 +1,4 @@
-from typing import Union, Optional
+from typing import Any, Union, Optional
 import re
 import uuid
 import fnmatch
@@ -180,7 +180,7 @@ def rebuild_simultaneous_pdf(observables:"ROOT.RooArgSet", sim_pdf:"ROOT.RooSimu
     constraints = ROOT.RooArgList()
     cat = sim_pdf.indexCat().Clone()
     nbins = cat.numBins("")
-    factorized_pdfs = []
+    factorized_pdfs: list[Any] = []
     new_owned = ROOT.RooArgSet()
     for i in range(nbins):
         cat.setBin(i)
@@ -289,8 +289,8 @@ def export_hist_data(data:"ROOT.RooDataSet",
         observable = data.get().first()
 
     if bin_range is None:
-        bin_range = observable.getRange()
-        bin_range = [bin_range.first, bin_range.second]
+        observable_range = observable.getRange()
+        bin_range = [observable_range.first, observable_range.second]
 
     if nbins_data is None:
         nbins_data = observable.getBins()
@@ -385,13 +385,13 @@ def dataset_to_histogram(
     if nbins is None:
         nbins = observable.getBins()
     if bin_range is None:
-        bin_range = observable.getRange()
-        bin_range = [bin_range.first, bin_range.second]
+        observable_range = observable.getRange()
+        bin_range = (observable_range.first, observable_range.second)
 
     histogram = Histogram1D.create(x, weights=weights,
                                    bins=nbins,
                                    bin_range=bin_range,
-                                   evaluate_error=True)
+                                   evaluate_error=evaluate_error)
     return histogram
 
 def export_histograms(data:"ROOT.RooDataSet",
@@ -408,8 +408,8 @@ def export_histograms(data:"ROOT.RooDataSet",
         observable = data.get().first()
 
     if bin_range is None:
-        bin_range = observable.getRange()
-        bin_range = [bin_range.first, bin_range.second]
+        observable_range = observable.getRange()
+        bin_range = [observable_range.first, observable_range.second]
 
     if nbins_data is None:
         nbins_data = observable.getBins()
@@ -510,7 +510,7 @@ def get_gaus_response_variations(nuis:"ROOT.RooRealVar", client:"ROOT.RooAdditio
     if not isinstance(client, ROOT.RooAddition):
         raise ValueError("gaussian response function must be an instance of RooAddition")
     nuis_name = nuis.GetName()
-    nominal_term, beta_term, nuis_term, resp_term = None, None, None
+    nominal_term, beta_term, nuis_term, resp_term = None, None, None, None
     terms = client.list()
     for term in terms:
         if isinstance(term, ROOT.RooProduct):
@@ -521,7 +521,7 @@ def get_gaus_response_variations(nuis:"ROOT.RooRealVar", client:"ROOT.RooAdditio
                     resp_term = subterm
         elif isinstance(term, ROOT.RooRealVar):
             nominal_term = term
-    if any(term is None for term in [beta_term, nuis_term, nominal_term, resp_term]):
+    if beta_term is None or nuis_term is None or nominal_term is None or resp_term is None:
         return result
     nominal = nominal_term.getVal()
     magnitude = resp_term.getVal()
@@ -568,7 +568,7 @@ def get_logn_response_variations(nuis: "ROOT.RooRealVar", client: "ROOT.RooFormu
             nuis_term, beta_term = get_nuis_beta_terms(nuis_name, dependent.components())
         elif isinstance(dependent, ROOT.RooFormulaVar):
             resp_term = dependent
-    if any(term is None for term in [beta_term, nuis_term, resp_term]):
+    if beta_term is None or nuis_term is None or resp_term is None:
         return result
     beta = beta_term.getVal()
     resp_formula_str = _get_formula_str(resp_term)
@@ -649,8 +649,11 @@ def get_systematic_variations_from_client(nuis: "ROOT.RooRealVar", client):
         result["client"] = parent_client.GetName()
         if isinstance(parent_client, ROOT.RooFormulaVar):
             result.update(get_logn_response_variations(nuis, parent_client))
-        elif isinstance(parent_client, ROOT.RooAddition):
-            result.update(get_gaus_response_variations(nuis, parent_client))
+        elif isinstance(parent_client, ROOT.RooProduct):
+            # A Gaussian response adds the nominal value to this product.
+            response_clients = parent_client.clients()
+            if (response_clients.size() == 1) and isinstance(response_clients[0], ROOT.RooAddition):
+                result.update(get_gaus_response_variations(nuis, response_clients[0]))
         elif isinstance(parent_client, ROOT.RooStats.HistFactory.FlexibleInterpVar):
             result.update(get_asym_response_variations(nuis, parent_client))
     elif class_name == "ResponseFunction":
@@ -699,7 +702,7 @@ def decompose_nll(nll: "ROOT.RooRealSum", global_observables: "ROOT.RooArgSet", 
     data_terms = [component for component in nll_main_components if component.ClassName() == "RooNLLVar"]
     assert len(data_terms) > 0
     constr_terms = [component for component in nll_main_components if component.ClassName() == "RooConstraintSum"]
-    result = {
+    result: dict[str, list[Any]] = {
         "name": [],
         "class": [],
         "type": [],

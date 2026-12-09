@@ -383,6 +383,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- TFile.list_files and resolve_paths expand a local wildcard, where they raised UnboundLocalError. (!757)
+- merge_root_files with ignore_missing_columns=False merges every column, where it raised UnboundLocalError. (!757)
+- get_gaus_response_variations reads a Gaussian response, where it raised ValueError. (!757)
+- ExtendedModel.get_systematics_variations reports the variations of a Gaussian response, which came back empty. (!757)
+- root2rdataset builds the dataset from the tree, where it raised TypeError. (!757)
+- dataset_to_histogram with evaluate_error=False returns a histogram without errors, which it computed anyway. (!757)
 - ParameterisedSignificance, run by quickstats significance_scan, completes its fits, where every point failed and the scan raised TypeError. (!755)
 - ParameterisedAsymptoticCLs runs without a config, where it raised AttributeError. (!755)
 - The parameterised scan runners leave gROOT as ROOT's current directory after a sequential run, where gDirectory was a null pointer. (!755)

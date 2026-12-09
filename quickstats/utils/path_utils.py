@@ -7,7 +7,7 @@ from urllib.parse import urlparse
 
 from .string_utils import split_str
 
-FILESYSTEM_TO = {}
+FILESYSTEM_TO: dict[str, str] = {}
 
 def get_scheme(uri: str) -> Optional[str]:
     """
@@ -86,8 +86,8 @@ def resolve_paths(paths:Union[str, list[str]],
     for path in paths:
         if "*" in path:
             if is_remote_path(path):
-                from quickstats.interface.xrootd.path import glob
-                glob_paths = glob(path)
+                from quickstats.interface.xrootd.path import glob as remote_glob
+                glob_paths = remote_glob(path)
             else:
                 glob_paths = glob.glob(path)
             resolved_paths.extend(glob_paths)

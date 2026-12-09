@@ -270,7 +270,7 @@ class RooAbsPdf(AbstractObject):
         pdf: "ROOT.RooAbsPdf",
         observables: Union["ROOT.RooRealVar", "ROOT.RooArgSet"],
         nbins: Optional[int] = None,
-        bin_range: Optional[tuple[float]] = None,
+        bin_range: Optional[tuple[float, float]] = None,
         scale_by_expected: bool = True,
         scale_factor: Optional[float] = None,
         mode: Union[int, str, BinEvalMode] = BinEvalMode.CENTER
@@ -308,7 +308,7 @@ class RooAbsPdf(AbstractObject):
         histname: str = 'hist',
         histtitle: Optional[str] = None,
         nbins: Optional[int] = None,
-        bin_range: Optional[tuple[float]] = None,
+        bin_range: Optional[tuple[float, float]] = None,
         scale_by_expected: bool = True,
         scale_factor: Optional[float] = None,
         mode: Union[int, str, BinEvalMode] = BinEvalMode.CENTER

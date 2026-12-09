@@ -1,4 +1,4 @@
-from typing import Optional, Union
+from typing import Any, Optional, Union
 
 import numpy as np
 from cppyy.gbl.std import vector
@@ -100,7 +100,7 @@ def merge_toy_results(results:list[Union["ROOT.RooStats.HypoTestInverterResult",
         print("                  CL: 0.95")
         print("             Use CLs: True")
         print(f"Interpolation Method: {interpolation_str}")
-    temp_results = {}
+    temp_results: dict[float, list[Any]] = {}
     for result in hypotest_inverter_results:
         r_poi = result.GetParameters().first()
         if r_poi.GetName() != poi.GetName():

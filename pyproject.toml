@@ -174,12 +174,11 @@ disable_error_code = ["name-defined"]
 module = [
     "quickstats.plots.*",       #  829
     "quickstats.components.*",  #  591
-    "quickstats.analysis.*",    #  339
+    "quickstats.analysis.*",    #  332
     "quickstats.concepts.*",    #  207
     "quickstats.workspace.*",   #  175
-    "quickstats.interface.*",   #  167
-    "quickstats.maths.*",       #  126
+    "quickstats.interface.*",   #  166
+    "quickstats.maths.*",       #  125
     "quickstats.core.*",        #  109
-    "quickstats.utils.*",       #   68
 ]
 ignore_errors = true

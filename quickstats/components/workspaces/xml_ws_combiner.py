@@ -678,12 +678,11 @@ class XMLWSCombiner(XMLWSBase):
                 glob_name = glob.GetName()
                 if glob_name in ignore_list:
                     continue
-                client_iter = glob.clientIterator()
-                constr_pdf = client_iter.Next()
-                if (not constr_pdf) or (not isinstance(constr_pdf, ROOT.RooAbsPdf)):
+                clients = list(glob.clients())
+                if (not clients) or (not isinstance(clients[0], ROOT.RooAbsPdf)):
                     raise RuntimeError(f'failed to find the constraint pdf for the global observable "{glob_name}"')
-                constr_pdfs.add(constr_pdf)
-                if client_iter.Next():
+                constr_pdfs.add(clients[0])
+                if len(clients) > 1:
                     raise RuntimeError(f'global observable "{glob_name}" in channel "{channel}" '
                                        'has more than one constraint PDF')
             # add channel suffix to global observables

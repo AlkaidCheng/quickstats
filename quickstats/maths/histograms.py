@@ -307,8 +307,7 @@ def normalize_range(
 def get_histogram_bin_edges(
     sample: ArrayLike,
     bins: BinType = 10,
-    bin_range: RangeType = None,
-    dimensions: int = 1
+    bin_range: RangeType = None
 ) -> tuple[np.ndarray, ...]:
     """
     Return the bin edges of each dimension of a sample.
@@ -334,8 +333,6 @@ def get_histogram_bin_edges(
         entry per dimension. A None entry, or None for the whole argument,
         takes the smallest and largest sample value. A dimension given bin
         edges ignores its entry.
-    dimensions : int, default 1
-        The number of dimensions D of the sample.
 
     Returns
     -------
@@ -346,9 +343,10 @@ def get_histogram_bin_edges(
     Raises
     ------
     BinError
-        If the sample does not have `dimensions` dimensions, if `bins` or
-        `bin_range` does not have one entry per dimension, if a bin count
-        is below 1, or if bin edges do not increase.
+        If the sample is neither an (N, D) array nor a sequence of
+        coordinate arrays of one length, if `bins` or `bin_range` does not
+        have one entry per dimension, if a bin count is below 1, or if bin
+        edges do not increase.
 
     Examples
     --------
@@ -365,7 +363,7 @@ def get_histogram_bin_edges(
     Points in two dimensions, with two bins in x and given edges in y:
 
     >>> points = np.array([[1, 2], [3, 4], [5, 6]])
-    >>> x_edges, y_edges = get_histogram_bin_edges(points, bins=[2, [0, 3, 6]], dimensions=2)
+    >>> x_edges, y_edges = get_histogram_bin_edges(points, bins=[2, [0, 3, 6]])
     >>> x_edges
     array([1., 3., 5.])
     >>> y_edges
@@ -379,11 +377,6 @@ def get_histogram_bin_edges(
             num_samples, sample_dimensions = sample.shape
         except ValueError as e:
             raise BinError("Invalid sample shape") from e
-
-        if sample_dimensions != dimensions:
-            raise BinError(
-                f"Sample has {sample_dimensions} dimensions, expected {dimensions}"
-            )
 
         # Initialize arrays
         num_bins = np.empty(sample_dimensions, dtype=np.intp)

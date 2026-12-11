@@ -47,3 +47,10 @@ class TestMatrixDataFrames:
         dataframe = getattr(fit_result, method)()
         assert list(dataframe.index) == list(dataframe.columns) == ["mean", "sigma"]
         assert (dataframe.to_numpy() == getattr(fit_result, matrix)).all()
+
+
+class TestSummaryText:
+
+    def test_a_result_without_statistics_lists_none(self, fit_result):
+        parameters_text = fit_result.get_summary_text(show_stats=False)
+        assert fit_result.get_summary_text() == parameters_text + "Statistics:\n\n"

@@ -285,12 +285,13 @@ class RooFitResult(AbstractObject):
         if show_stats:
             if show_header:
                 summary_text += 'Statistics:\n'
+            stats = self.stats or {}
             if stats_list is None:
-                stats_list = list(self.stats)
+                stats_list = list(stats)
             for key in stats_list:
-                if key not in self.stats:
+                if key not in stats:
                     raise RuntimeError(f"Invalid stats item: {key}")
-                value = value_fmt.format(self.stats[key])
+                value = value_fmt.format(stats[key])
                 summary_text += indent + f"{key} = ${value}$\n"
             summary_text += "\n"
         return summary_text

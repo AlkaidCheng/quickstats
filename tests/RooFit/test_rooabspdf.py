@@ -7,6 +7,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from quickstats.concepts import Binning
 from quickstats.interface.root.RooAbsPdf import RooAbsPdf
 
 ROOT = pytest.importorskip("ROOT", reason="ROOT is not available in this environment")
@@ -55,8 +56,46 @@ class TestGetDistribution1D:
 
 class TestGetBinValues:
 
-    def test_integer_bin_edges_match_float_edges(self, gaussian):
+    @pytest.mark.parametrize(
+        "bin_edges",
+        [[0, 4, 6, 10], (0.0, 4.0, 6.0, 10.0), Binning([0.0, 4.0, 6.0, 10.0])],
+        ids=["integer-list", "tuple", "binning"],
+    )
+    def test_every_spelling_of_the_edges_gives_the_same_values(self, gaussian, bin_edges):
         pdf, observables, _ = gaussian
-        values = RooAbsPdf.get_bin_values(pdf, observables, bin_edges=[0, 4, 6, 10])
+        values = RooAbsPdf.get_bin_values(pdf, observables, bin_edges=bin_edges)
         expected = RooAbsPdf.get_bin_values(pdf, observables, bin_edges=[0.0, 4.0, 6.0, 10.0])
         np.testing.assert_allclose(values, expected)
+
+    def test_a_number_of_bins_divides_the_observable_range(self, gaussian):
+        pdf, observables, _ = gaussian
+        values = RooAbsPdf.get_bin_values(pdf, observables, bin_edges=5)
+        expected = RooAbsPdf.get_bin_values(pdf, observables, bin_edges=np.linspace(0.0, 10.0, 6))
+        np.testing.assert_allclose(values, expected)
+
+    def test_one_set_of_edges_bins_every_observable(self):
+        x = ROOT.RooRealVar("x2", "x", 0.0, 10.0)
+        y = ROOT.RooRealVar("y2", "y", 0.0, 10.0)
+        mean = ROOT.RooRealVar("mean2", "mean", 5.0)
+        sigma = ROOT.RooRealVar("sigma2", "sigma", 2.0)
+        gauss_x = ROOT.RooGaussian("gauss_x", "gauss_x", x, mean, sigma)
+        gauss_y = ROOT.RooGaussian("gauss_y", "gauss_y", y, mean, sigma)
+        pdf = ROOT.RooProdPdf("gauss_xy", "gauss_xy", gauss_x, gauss_y)
+        observables = ROOT.RooArgSet(x, y)
+        values = RooAbsPdf.get_bin_values(pdf, observables, bin_edges=[0.0, 5.0, 10.0])
+        expected = RooAbsPdf.get_bin_values(
+            pdf, observables, bin_edges=[[0.0, 5.0, 10.0], [0.0, 5.0, 10.0]]
+        )
+        np.testing.assert_allclose(values, expected)
+
+
+class TestGetGofStats:
+
+    def test_a_binning_name_selects_the_registered_binning(self, gaussian):
+        pdf, observables, (x, _, _) = gaussian
+        x.setBinning(ROOT.RooBinning(3, np.array([0.0, 4.0, 6.0, 10.0])), "coarse")
+        data = pdf.generate(observables, 200)
+        by_name = RooAbsPdf.get_gof_stats(pdf, data, binning="coarse")
+        by_edges = RooAbsPdf.get_gof_stats(pdf, data, binning=[0.0, 4.0, 6.0, 10.0])
+        assert by_name["nbins"] == 3
+        assert by_name["chi2"] == pytest.approx(by_edges["chi2"])

@@ -58,8 +58,7 @@ class RooAbsBinning:
         name = name or ''
 
         if binning is not None:
-            if not isinstance(binning, Binning):
-                binning = Binning(binning)
+            binning = Binning.create(binning)
             if binning.is_uniform():
                 return ROOT.RooUniformBinning(
                     float(binning.bin_edges[0]),

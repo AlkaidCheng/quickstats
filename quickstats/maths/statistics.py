@@ -1431,7 +1431,10 @@ def get_stacked_hist_data(x:list[np.ndarray],
         bin_range = (np.min(merged_x), np.max(merged_x))
     if merge:
         if weights is not None:
-            merged_weights = np.concatenate(weights)
+            merged_weights = np.concatenate([
+                np.ones_like(x_i, dtype=float) if weights_i is None else weights_i
+                for x_i, weights_i in zip(x, weights, strict=True)
+            ])
             assert merged_x.shape == merged_weights.shape
         else:
             merged_weights = None
@@ -1448,8 +1451,8 @@ def get_stacked_hist_data(x:list[np.ndarray],
     else:
         hist_data_list = []
         if weights is None:
-            weights = len(x) * None
-        for x_i, weights_i in zip(x, weights):
+            weights = [None] * len(x)
+        for x_i, weights_i in zip(x, weights, strict=True):
             hist_data = get_hist_data(x=x_i, weights=weights_i,
                                       bins=bins, bin_range=bin_range,
                                       underflow=underflow,

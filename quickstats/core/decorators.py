@@ -252,13 +252,13 @@ def _point_class_cell_at(cls: type, new_cls: type) -> None:
     for member in new_cls.__dict__.values():
         member = inspect.unwrap(member)
         if isinstance(member, property):
-            functions = (member.fget, member.fset, member.fdel)
+            functions: tuple[object, ...] = (member.fget, member.fset, member.fdel)
         elif isinstance(member, (classmethod, staticmethod)):
             functions = (member.__func__,)
         else:
             functions = (member,)
         for function in functions:
-            if not isinstance(function, types.FunctionType):
+            if not isinstance(function, types.FunctionType) or function.__closure__ is None:
                 continue
             try:
                 index = function.__code__.co_freevars.index('__class__')
@@ -501,7 +501,7 @@ def enhanced_dataclass(
 
             if validate_on_init:
                 user_post_init = final_post_init
-                def validate_wrapper(self):
+                def validate_post_init(self):
                     user_post_init(self)
                     # a subclass's own hook checks the finished instance once;
                     # a base hook it runs, by super() or by inheritance, does
@@ -519,17 +519,17 @@ def enhanced_dataclass(
                                 received_type=type(value),
                                 value=value
                             )
-                final_post_init = validate_wrapper
+                final_post_init = validate_post_init
 
             if field_decoders:
                 post_init_to_decode = final_post_init
-                def decode_wrapper(self) -> None:
+                def decode_post_init(self) -> None:
                     decoders = self.__class__._FIELD_DECODERS_CACHE
                     for name, decoder_func in decoders.items():
                         raw_value = getattr(self, name)
                         object.__setattr__(self, name, decoder_func(raw_value))
                     post_init_to_decode(self)
-                final_post_init = decode_wrapper
+                final_post_init = decode_post_init
 
             setattr(dataclass_cls, '__post_init__', final_post_init)
 

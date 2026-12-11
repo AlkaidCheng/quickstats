@@ -54,7 +54,7 @@ class ModuleVersionError(ModuleError):
 class ModuleRegistry:
     """Registry for managing imported modules."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._modules: dict[ModuleName, Any] = {}
 
     def get(self, name: ModuleName) -> Optional[Any]:
@@ -93,7 +93,7 @@ def cached_import(module_name: ModuleName) -> Any:
     """
     if module_name not in REGISTRY:
         try:
-            module = importlib.import_module(module_name)
+            module: Any = importlib.import_module(module_name)
             REGISTRY.set(module_name, module)
         except ImportError as e:
             raise ModuleNotFoundError(

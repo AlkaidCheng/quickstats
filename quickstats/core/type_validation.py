@@ -18,6 +18,7 @@ __all__ = [
 
 from collections import abc
 from functools import lru_cache
+from types import UnionType
 from typing import (
     Any, Union, Optional,
     TypeVar, get_args, get_origin, final
@@ -36,15 +37,9 @@ T = TypeVar('T')
 # PEP 604 (`X | Y`) unions have origin `types.UnionType`, distinct from
 # `typing.Union`. Recognize both so `Optional[T]` / `Union[...]` and `T | None` /
 # `X | Y` behave identically in validation and rendering.
-try:
-    from types import UnionType  # Python 3.10+
-except ImportError:  # pragma: no cover - Python < 3.10
-    UnionType = None
-
-
 def _is_union_origin(origin: TypeHint) -> bool:
     """True for both a `typing.Union` origin and a PEP 604 (`X | Y`) union origin."""
-    return origin is Union or (UnionType is not None and origin is UnionType)
+    return origin is Union or origin is UnionType
 
 class ValidationError(TypeError):
     """
@@ -162,7 +157,7 @@ class ValidatorFactory:
     @lru_cache(maxsize=CACHE_SIZE)
     def create_sequence_validator(
         item_type: TypeHint,
-        accepted_types: tuple[type, ...] = (list, tuple)
+        accepted_types: tuple[type[abc.Iterable], ...] = (list, tuple)
     ) -> ValidatorFunc:
         """Create an optimized validator for sequence types."""
         item_validator = (
@@ -255,7 +250,7 @@ class ValidatorFactory:
         if type_hint is Any:
             return lambda _: True
 
-        origin = get_origin(type_hint)
+        origin: Any = get_origin(type_hint)
         if origin is None:
             if isinstance(type_hint, TypeVar):
                 if type_hint.__constraints__:
@@ -265,7 +260,7 @@ class ValidatorFactory:
                 if type_hint.__bound__:
                     return ValidatorFactory.get_validator(type_hint.__bound__)
                 return lambda _: True
-            accepted = _NUMERIC_TOWER.get(type_hint, type_hint)
+            accepted: Any = _NUMERIC_TOWER.get(type_hint, type_hint)
             return lambda obj: isinstance(obj, accepted)
 
         args = get_args(type_hint)

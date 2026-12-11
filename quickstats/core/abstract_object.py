@@ -75,7 +75,7 @@ class AbstractObject:
         ValueError
             If both verbosity and logger are provided.
         """
-        self._stdout: Optional[Logger] = None
+        self._stdout: Logger
 
         if logger is not None:
             if verbosity is not None:
@@ -98,7 +98,7 @@ class AbstractObject:
         """
         return cls._class_stdout
 
-    @stdout.instance
+    @stdout.instance  # type: ignore[no-redef]
     def stdout(self) -> Logger:
         """
         Instance-level logging handler.

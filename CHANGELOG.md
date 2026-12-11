@@ -387,6 +387,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- enhanced_dataclass builds a class that has a decoder field and its own __post_init__, where construction raised RecursionError. (!763)
 - Logger.context can be assigned, and calling the logger of a LoggingMixin logs under its context, where both raised AttributeError. (!762)
 - ROOTVersion accepts a NumPy integer, where it raised ValueError. (!761)
 - A rejected ManagedList.insert leaves the list unchanged at any index, where a negative or out-of-range index removed a neighbor or kept the rejected item. (!760)

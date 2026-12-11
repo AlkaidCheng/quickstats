@@ -201,6 +201,12 @@ class TestNamedTreeNode(unittest.TestCase):
         with self.assertRaises(ValidationError):
             typed_node.set("not a number", "invalid")
 
+        # A union type has no __name__; the mismatch still names it
+        union_node = NamedTreeNode[int | str]("values")
+        union_node.configure(validate_data_type=True)
+        with self.assertRaisesRegex(ValidationError, r"expected int \| str, got float"):
+            union_node.set(1.5, "invalid")
+
     def test_copy_operations(self):
         """A deep copy is independent of the original; a shallow copy is a
         new root sharing the child nodes, so a nested write reaches the

@@ -29,7 +29,7 @@ root: 'root_data'
 from __future__ import annotations
 
 from typing import (
-    Any, Optional, Union, TypeVar, Generic, ClassVar
+    Any, Optional, Union, TypeVar, Generic, ClassVar, overload
 )
 from collections.abc import (
     Iterable, Iterator, Mapping, Sequence
@@ -45,7 +45,7 @@ from .scopes import (
     normalize_domains,
     scope_applies_to,
 )
-from .typing import NOTSET, generic_args
+from .typing import NOTSET, NOTSETTYPE, generic_args
 from .type_validation import check_type
 
 # Type variables and aliases
@@ -89,7 +89,7 @@ def as_domains(domain: Optional[ScopeTarget]) -> tuple[str, ...]:
         return ()
     try:
         if isinstance(domain, str):
-            lookup_domains = (domain,)
+            lookup_domains: tuple[str, ...] = (domain,)
         elif isinstance(domain, Sequence):
             lookup_domains = tuple(domain)
         else:
@@ -215,7 +215,7 @@ class NamedTreeNode(Generic[NodeData]):
     def __init__(
         self,
         name: str = 'root',
-        data: NodeData = NOTSET,
+        data: Union[NodeData, NOTSETTYPE] = NOTSET,
         separator: Optional[str] = None,
         parent: Optional[NamedTreeNode] = None,
         config: Optional[NodeConfig] = None
@@ -248,9 +248,9 @@ class NamedTreeNode(Generic[NodeData]):
         self._validate_name(name)
         self._name = name
         self._data = data
-        self._children = {}
+        self._children: dict[str, NamedTreeNode[NodeData]] = {}
         self._parent = parent
-        self._data_type = None
+        self._data_type: Optional[type] = None
         self._separator = separator or self.config.separator
         if self.WILDCARD in self._separator:
             # the two would be indistinguishable in a scope: a stored domain
@@ -299,18 +299,20 @@ class NamedTreeNode(Generic[NodeData]):
                     f"Invalid name '{name}'. Must match pattern: {self.config.name_pattern}"
                 )
 
-    def _validate_data(self, data: Optional[NodeData]) -> Optional[NodeData]:
+    def _validate_data(
+        self, data: Union[NodeData, NOTSETTYPE]
+    ) -> Union[NodeData, NOTSETTYPE]:
         """
         Validate node data.
 
         Parameters
         ----------
-        data : Optional[NodeData]
+        data : NodeData or NOTSET
             Data to validate
 
         Returns
         -------
-        Optional[NodeData]
+        NodeData or NOTSET
             Validated data
 
         Raises
@@ -328,7 +330,8 @@ class NamedTreeNode(Generic[NodeData]):
         if self.config.validate_data_type and self.data_type is not None:
             if not check_type(data, self.data_type):
                 raise ValidationError(
-                    f"Data type mismatch: expected {self._data_type.__name__}, "
+                    "Data type mismatch: expected "
+                    f"{getattr(self.data_type, '__name__', self.data_type)}, "
                     f"got {type(data).__name__}"
                 )
 
@@ -661,7 +664,7 @@ class NamedTreeNode(Generic[NodeData]):
             Each data-bearing child's data
         """
         for name in self.keys():
-            yield self._children[name].data
+            yield self._children[name].data  # type: ignore[misc]
 
     def items(self) -> Iterator[tuple[str, NodeData]]:
         """
@@ -673,7 +676,7 @@ class NamedTreeNode(Generic[NodeData]):
             Each data-bearing child's name and data
         """
         for name in self.keys():
-            yield name, self._children[name].data
+            yield name, self._children[name].data  # type: ignore[misc]
 
     @classmethod
     def from_dict(
@@ -728,14 +731,14 @@ class NamedTreeNode(Generic[NodeData]):
     @classmethod
     def from_mapping(
         cls,
-        data: Mapping[str, NodeData]
+        data: Mapping[Optional[str], NodeData]
     ) -> NamedTreeNode[NodeData]:
         """
         Create a new tree from a mapping.
 
         Parameters
         ----------
-        data : Mapping[str, NodeData]
+        data : Mapping[Optional[str], NodeData]
             Mapping containing node data
 
         Returns
@@ -764,7 +767,7 @@ class NamedTreeNode(Generic[NodeData]):
     def create(
         self,
         name: str,
-        data: NodeData = NOTSET
+        data: Union[NodeData, NOTSETTYPE] = NOTSET
     ) -> NamedTreeNode[NodeData]:
         """
         Create a new tree node sharing this node's settings.
@@ -888,9 +891,9 @@ class NamedTreeNode(Generic[NodeData]):
         int
             Depth of the node (0 for root)
         """
-        if self.is_root:
+        if self._parent is None:
             return 0
-        return 1 + self.parent.depth
+        return 1 + self._parent.depth
 
     @property
     def height(self) -> int:
@@ -1106,7 +1109,7 @@ class NamedTreeNode(Generic[NodeData]):
             a stored value and is yielded.
         """
         if target is None:
-            scopes = (name,)
+            scopes: Sequence[str] = (name,)
         else:
             lookup_domains = tuple(
                 self.format(domain, name) for domain in as_domains(target)
@@ -1142,7 +1145,7 @@ class NamedTreeNode(Generic[NodeData]):
             return self.name
 
         path_components = []
-        current = self
+        current: Optional[NamedTreeNode[NodeData]] = self
         while current is not None:
             path_components.append(current.name)
             current = current.parent
@@ -1443,14 +1446,14 @@ class NamedTreeNode(Generic[NodeData]):
 
     def iter_subtree(
         self,
-        mode: str = TraversalMode.PRE_ORDER
+        mode: Union[str, TraversalMode] = TraversalMode.PRE_ORDER
     ) -> Iterator[NamedTreeNode[NodeData]]:
         """
         Iterate through all nodes in the subtree.
 
         Parameters
         ----------
-        mode : str
+        mode : str or TraversalMode
             Traversal mode (pre_order, post_order, breadth_first)
 
         Yields
@@ -1521,12 +1524,28 @@ class NamedTreeNode(Generic[NodeData]):
             current = current.parent
         return current
 
+    @overload
+    def get(
+        self,
+        domain: Optional[str] = None,
+        default: None = None,
+        strict: bool = False
+    ) -> Optional[NodeData]: ...
+
+    @overload
+    def get(
+        self,
+        domain: Optional[str] = None,
+        default: T = ...,
+        strict: bool = False
+    ) -> Union[NodeData, T]: ...
+
     def get(
         self,
         domain: Optional[str] = None,
         default: Any = None,
         strict: bool = False
-    ) -> Optional[NodeData]:
+    ) -> Any:
         """
         Get data from a node at the specified domain.
 
@@ -1567,7 +1586,7 @@ class NamedTreeNode(Generic[NodeData]):
 
     def set(
         self,
-        data: NodeData,
+        data: Union[NodeData, NOTSETTYPE],
         domain: Optional[str] = None
     ) -> None:
         """
@@ -1796,7 +1815,7 @@ class NamedTreeNode(Generic[NodeData]):
         >>> print(dict_repr['children']['child']['data'])
         'child_data'
         """
-        result = {
+        result: dict[str, Any] = {
             'name': self._name
         }
         if (self._data is not NOTSET):
@@ -1934,8 +1953,7 @@ class NodeView(Generic[NodeData]):
             )
         except KeyError:
             return {}
-        entries.pop(None, None)
-        return entries
+        return {key: value for key, value in entries.items() if key is not None}
 
     def __getitem__(self, key: str) -> NodeData:
         self._check_key(key)
@@ -1956,8 +1974,10 @@ class NodeView(Generic[NodeData]):
             raise KeyError(key) from None
 
     def __contains__(self, key: object) -> bool:
+        if not isinstance(key, str):
+            return False
         try:
-            self._check_key(key)  # type: ignore[arg-type]
+            self._check_key(key)
         except KeyError:
             return False
         return self._node.get(self._path(key), NOTSET) is not NOTSET

@@ -12,7 +12,7 @@ class TVirtualNode:
         self.parent   = parent
         self.prev_sibling = None
         self.next_sibling = None
-        self.children = []
+        self.children: list[TVirtualNode] = []
         self.data     = {**data}
 
     def get_number_of_children(self):
@@ -109,7 +109,7 @@ class TVirtualTree:
             child.parent = self.current_node
             self._add_level_offset(child, self.current_node.level)
         if not self.current_node.has_child:
-            self.current_node.child = other_children
+            self.current_node.children.extend(other_children)
             return None
         self_children = self.current_node.children
         # connect the childrens

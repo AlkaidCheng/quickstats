@@ -1,9 +1,12 @@
+import copy
+import pickle
+
 import numpy as np
 import pandas as pd
 import pytest
 
 from quickstats.core.type_validation import check_type
-from quickstats.core.typing import ArrayLike, is_array_1d
+from quickstats.core.typing import NOTSET, NOTSETTYPE, ArrayLike, is_array_1d
 
 
 @pytest.mark.parametrize(
@@ -46,3 +49,11 @@ def test_array_like_instances(value, expected):
 )
 def test_is_array_1d(value, expected):
     assert is_array_1d(value) is expected
+
+
+def test_notset_is_a_single_instance():
+    assert copy.copy(NOTSET) is NOTSET
+    assert copy.deepcopy(NOTSET) is NOTSET
+    assert pickle.loads(pickle.dumps(NOTSET)) is NOTSET
+    assert isinstance(NOTSET, NOTSETTYPE)
+    assert repr(NOTSET) == str(NOTSET) == 'NOTSET'

@@ -391,6 +391,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- RooFitResult.get_correlation_matrix_dataframe and get_covariance_matrix_dataframe return the matrix labeled with the floating parameter names, where they raised TypeError. (!778)
 - RooFitResult in quickstats.interface.root accepts the dictionary its to_dict returns, and AnalyticModel in quickstats.concepts and its subclasses accept parameters as a dictionary, where both raised AttributeError. (!777)
 - histogram and histogram2d in quickstats.maths.histograms and quickstats.maths.statistics raise an error for a bin_range that is not a (min, max) pair with the minimum at most the maximum, where with explicit bin edges they clipped the data to it. (!776)
 - Histogram1D subtraction, and with it compare(mode='difference') and the difference panels of HistogramPlot and PdfDistributionPlot, adds the variances of the two histograms as ROOT's TH1::Add does, instead of taking Poisson errors of the difference. (!774)

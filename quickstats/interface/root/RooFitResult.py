@@ -183,10 +183,10 @@ class RooFitResult(AbstractObject):
         return self.status == 0 and self.cov_qual in (-1, 3)
 
     def get_correlation_matrix_dataframe(self) -> "pandas.DataFrame":
-        return square_matrix_to_dataframe(self._correlation_matrix)
+        return square_matrix_to_dataframe(self._correlation_matrix, self.parameters.names)
 
     def get_covariance_matrix_dataframe(self) -> "pandas.DataFrame":
-        return square_matrix_to_dataframe(self._covariance_matrix)
+        return square_matrix_to_dataframe(self._covariance_matrix, self.parameters.names)
 
     def get_parameter_index(self, name: str, strict: bool = False) -> Optional[int]:
         names = self.parameters.names

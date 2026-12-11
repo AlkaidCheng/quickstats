@@ -387,6 +387,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- ROOTVersion accepts a NumPy integer, where it raised ValueError. (!761)
 - A rejected ManagedList.insert leaves the list unchanged at any index, where a negative or out-of-range index removed a neighbor or kept the rejected item. (!760)
 - ManagedList releases the items of a deleted slice, where it raised AttributeError and kept them owned, and slice assignment raises a TypeError that names it as unsupported. (!760)
 - ChoiceConstraint raises ValueError for a rejected value when its choices cannot be sorted together, where it raised TypeError. (!759)

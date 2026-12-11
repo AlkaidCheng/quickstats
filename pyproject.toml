@@ -178,6 +178,5 @@ module = [
     "quickstats.concepts.*",    #  207
     "quickstats.workspace.*",   #  175
     "quickstats.interface.*",   #  166
-    "quickstats.maths.*",       #  125
 ]
 ignore_errors = true

@@ -1448,7 +1448,7 @@ def get_stacked_hist_data(x:list[np.ndarray],
     else:
         hist_data_list = []
         if weights is None:
-            weights = len(x) * None
+            weights = [None] * len(x)
         for x_i, weights_i in zip(x, weights):
             hist_data = get_hist_data(x=x_i, weights=weights_i,
                                       bins=bins, bin_range=bin_range,

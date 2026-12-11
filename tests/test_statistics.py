@@ -2,7 +2,9 @@
 import numpy as np
 import pytest
 
-from quickstats.maths.statistics import get_hist_comparison_data, get_stacked_hist_data
+from quickstats.maths.statistics import (
+    get_hist_comparison_data, get_stacked_hist_data, histogram, histogram2d,
+)
 
 SAMPLE_A = np.array([0.1, 0.4, 0.6, 0.9])
 SAMPLE_B = np.array([0.2, 0.3, 0.7])
@@ -13,6 +15,21 @@ def test_hist_comparison_difference():
     target = {'x': np.array([0.25, 0.75]), 'y': np.array([2.0, 5.0])}
     comparison = get_hist_comparison_data(reference, target, mode='difference')
     assert comparison['y'] == pytest.approx([1.0, 3.0])
+
+
+class TestBinRange:
+
+    x = np.array([0.5, 1.5, 2.5])
+    edges = np.array([0.0, 1.0, 2.0, 3.0])
+
+    @pytest.mark.parametrize("bin_range", [(3, 0), (0, 1, 3)])
+    def test_a_range_that_is_not_an_ordered_pair_raises_with_bin_edges(self, bin_range):
+        with pytest.raises(ValueError, match="range"):
+            histogram(self.x, bins=self.edges, bin_range=bin_range,
+                      underflow=True, overflow=True)
+        with pytest.raises(ValueError, match="range"):
+            histogram2d(self.x, self.x, bins=[self.edges, self.edges],
+                        bin_range=[bin_range, None], underflow=True, overflow=True)
 
 
 class TestStackedHistData:

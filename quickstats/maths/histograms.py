@@ -15,7 +15,7 @@ import numpy as np
 from quickstats import DescriptiveEnum
 from quickstats.core.typing import ArrayLike
 from quickstats.maths.numerics import all_integers
-from .numerics import array_issubset
+from .numerics import array_issubset, get_rmin_rmax
 from .statistics import poisson_interval, BinErrorMode
 
 BinType = Union[int, ArrayLike]
@@ -263,7 +263,7 @@ def get_clipped_data(
 def normalize_range(
     bin_range: Optional[Sequence[RangeType]] = None,
     dimension: int = 1
-) -> tuple[RangeType, ...]:
+) -> tuple[Optional[tuple[float, float]], ...]:
     """
     Normalize range for each dimension.
 
@@ -276,13 +276,14 @@ def normalize_range(
 
     Returns
     -------
-    Tuple[RangeType, ...]
-        Normalized range
+    tuple[Optional[tuple[float, float]], ...]
+        The (min, max) tuple or None for each dimension
 
     Raises
     ------
     BinError
-        If range doesn't match dimensions
+        If range doesn't match dimensions, or if an entry is not a
+        (min, max) pair with the minimum at most the maximum
 
     Examples
     --------
@@ -298,7 +299,10 @@ def normalize_range(
                 f"Range must have {dimension} entries, got {len(bin_range)}"
             )
 
-        return tuple(bin_range)
+        return tuple(
+            None if entry is None else get_rmin_rmax(entry, require_finite=False)
+            for entry in bin_range
+        )
 
     except Exception as e:
         raise BinError(f"Failed to normalize range: {str(e)}") from e
@@ -419,7 +423,7 @@ def _normalize_bins(
 def _get_dimension_edges(
     data: np.ndarray,
     bins: BinType,
-    bin_range: RangeType,
+    bin_range: Optional[tuple[float, float]],
     dimension_idx: int
 ) -> np.ndarray:
     """Calculate bin edges for one dimension."""
@@ -430,9 +434,7 @@ def _get_dimension_edges(
                 f"Number of bins must be positive, got {bins} for dimension {dimension_idx}"
             )
 
-        # NumPy's type stubs take the range as a (min, max) tuple, while
-        # NumPy accepts any two-element sequence
-        return np.histogram_bin_edges(data, bins=bins, range=bin_range)  # type: ignore[arg-type]
+        return np.histogram_bin_edges(data, bins=bins, range=bin_range)
 
     if edges.ndim == 1:
         if not np.all(np.diff(edges) > 0):
@@ -544,7 +546,8 @@ def histogram(
         If sequence, defines a monotonically increasing array of bin edges,
         including the rightmost edge. Default is 10.
     bin_range : RangeType, default None
-        Data range for binning
+        Data range (min, max) for binning; the minimum must not exceed
+        the maximum
     underflow : bool, default False
         Include underflow in first bin
     overflow : bool, default False
@@ -571,6 +574,8 @@ def histogram(
         Tuple of (bin_content, bin_edges, bin_errors)
     """
     try:
+        if bin_range is not None:
+            bin_range = get_rmin_rmax(bin_range, require_finite=False)
         x = get_clipped_data(
             x,
             bin_range=bin_range,
@@ -595,14 +600,12 @@ def histogram(
         else:
             norm_factor = 1
 
-        # make sure bin_content has int type when no weights are given;
-        # NumPy's type stubs take the range as a (min, max) tuple, while
-        # NumPy accepts any two-element sequence
+        # make sure bin_content has int type when no weights are given
         if unweighted:
-            bin_content, bin_edges = np.histogram(x, bins=bins, range=bin_range)  # type: ignore[arg-type]
+            bin_content, bin_edges = np.histogram(x, bins=bins, range=bin_range)
         else:
             bin_content, bin_edges = np.histogram(
-                x, bins=bins, range=bin_range, weights=weights  # type: ignore[arg-type]
+                x, bins=bins, range=bin_range, weights=weights
             )
 
         if divide_bin_width:

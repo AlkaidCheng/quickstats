@@ -533,7 +533,8 @@ class Histogram1D(ROOTObjectMixin):
                 errhi = np.hypot(self._bin_errors[1], other._bin_errors[1])
                 yerr = (errlo, errhi)
         else:
-            yerr = self._bin_errors if self._bin_errors is not None else other._bin_errors
+            errlo, errhi = self._bin_errors if self._bin_errors is not None else other._bin_errors
+            yerr = (errlo.copy(), errhi.copy())
 
         return y_final, yerr
 

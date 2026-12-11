@@ -52,6 +52,17 @@ class TestDivisionErrors:
 
 
 
+
+class TestAdditionErrors:
+    def test_the_operands_keep_their_errors(self):
+        a = _hist([2.5, 5.5], [0.4, 0.3])
+        b = _hist([1.5, 2.5])
+        b.mask([False, True])
+        a + b
+        b + a
+        assert a.bin_errors[0] == pytest.approx([0.4, 0.3])
+
+
 class TestSubtractionErrors:
     """a - b adds the variances of a and b: the bin content of a Poisson
     count histogram, the squared errors of any other."""

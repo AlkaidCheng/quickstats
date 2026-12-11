@@ -202,17 +202,20 @@ class TestBoundConstraintSemantics(unittest.TestCase):
 class TestChoiceConstraintErrorMessage(unittest.TestCase):
     """Test suite for the exception raised when a choice is rejected."""
 
-    @unittest.expectedFailure
     def test_heterogeneous_choices_still_raise_value_error(self) -> None:
         """Rejection raises ValueError whatever types the choice set holds."""
         with self.assertRaises(ValueError):
             ChoiceConstraint(1, 'test', 3.14)(0)
 
-    @unittest.expectedFailure
     def test_an_unorderable_choice_set_still_raises_value_error(self) -> None:
         """A choice set that cannot be ordered still rejects with ValueError."""
         with self.assertRaises(ValueError):
             ChoiceConstraint(None, True, 42)(False)
+
+    def test_orderable_choices_are_listed_in_order(self) -> None:
+        """Choices that can be sorted are listed in their natural order."""
+        with self.assertRaisesRegex(ValueError, r"\[2, 10, 30\]"):
+            ChoiceConstraint(30, 2, 10)(0)
 
 
 if __name__ == '__main__':

@@ -116,6 +116,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- RooRealVar.range and RooRealVar.named_ranges in quickstats.interface.root hold (min, max) tuples instead of NumPy arrays. (!782)
 - get_rmin_rmax in quickstats.maths.numerics raises ValueError, instead of RuntimeError, for a range that does not hold two values. (!776)
 - NOTSET in quickstats.core.typing is a one-member enum, so type checkers narrow a comparison with it, and its repr reads NOTSET. (!758)
 - ArrayLike in quickstats.core.typing is a union of array-like types that type checkers accept, and isinstance no longer counts Fraction, Decimal, UserString or a user-defined immutable sequence as array-like. (!756)

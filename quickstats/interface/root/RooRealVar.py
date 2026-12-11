@@ -8,7 +8,7 @@ import cppyy
 from quickstats import semistaticmethod, cached_import
 from quickstats.core.typing import ArrayLike
 from quickstats.concepts import Range, Binning, RealVariable
-from quickstats.maths.numerics import get_proper_ranges
+from quickstats.maths.numerics import get_rmin_rmax
 from quickstats.maths.statistics import bin_edge_to_bin_center
 from quickstats.interface.cppyy.vectorize import view_to_array, array_to_vec
 
@@ -87,19 +87,19 @@ class RooRealVar:
     @staticmethod
     def _parse_named_ranges(named_ranges:Optional[dict[str, list[float]]]=None):
         if named_ranges:
-            return {name: get_proper_ranges([value_range])[0]
+            return {name: get_rmin_rmax(value_range, require_finite=False)
                     for name, value_range in named_ranges.items()}
         return None
 
     @staticmethod
     def _parse_value_range(value_range:Optional[list[float]]=None,
                            nominal_value:Optional[float]=None):
-        if value_range is not None:
-            result = get_proper_ranges(value_range, nominal_value)
-            if result.shape != (1, 2):
-                raise ValueError("value range must be list of size 2")
-            return result[0]
-        return None
+        if value_range is None:
+            return None
+        rmin, rmax = get_rmin_rmax(value_range, require_finite=False)
+        if (nominal_value is not None) and not (rmin <= nominal_value <= rmax):
+            raise ValueError(f"value {nominal_value} is outside the range [{rmin}, {rmax}]")
+        return rmin, rmax
 
     @staticmethod
     def parse_binning(

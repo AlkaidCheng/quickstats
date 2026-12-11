@@ -1,7 +1,7 @@
 """Unit tests for quickstats.maths.numerics."""
 import numpy as np
 
-from quickstats.maths.numerics import reorder_arrays
+from quickstats.maths.numerics import is_integer, reorder_arrays
 
 
 class TestReorderArrays:
@@ -32,3 +32,15 @@ class TestReorderArrays:
         dates = np.array(['2026-01-01', '2026-03-01', '2026-02-01'], dtype='datetime64[D]')
         reorder_arrays(dates)
         np.testing.assert_array_equal(dates, np.array(['2026-03-01', '2026-02-01', '2026-01-01'], dtype='datetime64[D]'))
+
+
+class TestIsInteger:
+
+    def test_nan_and_the_infinities_are_not_integers(self):
+        for value in (np.nan, np.inf, -np.inf, np.float32('nan')):
+            assert not is_integer(value)
+        assert is_integer(np.float32(7.0)) and not is_integer(7.5)
+
+    def test_numpy_scalars_give_a_python_bool(self):
+        assert is_integer(np.float32(7.0)) is True
+        assert is_integer(np.int64(5)) is True

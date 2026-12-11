@@ -286,7 +286,7 @@ class Logger:
 
     def _format_message(self, text: str, level: Verbosity) -> str:
         """Format message with current configuration."""
-        args = {
+        args: dict[str, Union[str, int, None]] = {
             'name': self._name,
             'message': text,
             'levelname': level.description,
@@ -306,7 +306,7 @@ class Logger:
             args['thread'] = threading.get_ident()
             args['threadName'] = threading.current_thread().name
 
-        return self._formatter._fmt % args
+        return self._fmt % args
 
     def format_time(self) -> str:
         """Format current time according to configuration."""
@@ -344,6 +344,7 @@ class Logger:
         fmt = fmt or self.DEFAULT_FORMAT
         if fmt in self.FORMATS:
             fmt = self.FORMATS[fmt]
+        self._fmt = fmt
         self._formatter = logging.Formatter(fmt)
 
         self._needs_time = '%(asctime)' in fmt
@@ -430,7 +431,7 @@ class Logger:
         """
         return self.__class__(
             verbosity=self.verbosity,
-            fmt=self._formatter._fmt,
+            fmt=self._fmt,
             name=self._name,
             context=context if context is not None else self._default_context,
             msecfmt=self._msecfmt,

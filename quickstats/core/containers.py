@@ -49,8 +49,8 @@ class ManagedCollection(Generic[T_Item, T_Owner], metaclass=abc.ABCMeta):
         self,
         owner: Optional[T_Owner] = None,
         item_type: Optional[type] = None,
-        on_add: Optional[Callable[[Any], None]] = None,
-        on_remove: Optional[Callable[[Any], None]] = None,
+        on_add: Optional[Callable[..., None]] = None,
+        on_remove: Optional[Callable[..., None]] = None,
         on_change: Optional[Callable[[], None]] = None,
     ):
         self._owner_ref = weakref.ref(owner) if owner else None
@@ -216,7 +216,7 @@ class ManagedList(ManagedCollection[T_Item, T_Owner], MutableSequence[T_Item]):
         self,
         item: T_Item,
         action: Callable[[], None],
-        rollback: Callable[[], None]
+        rollback: Callable[[], object]
     ) -> None:
         """
         Execute an add operation with automatic rollback on callback failure.

@@ -121,9 +121,9 @@ class BaseVersion:
         if isinstance(other, cls):
             return other
         if isinstance(other, BaseVersion):
-            return cls(other.to_tuple())
+            return cls(other.to_tuple())  # type: ignore[call-arg]
         try:
-            return cls(other)
+            return cls(other)  # type: ignore[call-arg]
         except (ValueError, TypeError) as e:
             raise TypeError(f"Cannot cast {type(other).__name__} to {cls.__name__}") from e
 
@@ -216,7 +216,7 @@ class Version(BaseVersion):
         return major, minor, micro, prerelease, build
 
     def __repr__(self) -> str:
-        components = [self.major, self.minor]
+        components: list[Union[int, str]] = [self.major, self.minor]
         if self.micro or self.prerelease or self.build:
             components.append(self.micro)
         if self.prerelease:
@@ -245,10 +245,10 @@ class ROOTVersion(Version):
 
     def __init__(
         self,
-        version: Union[int, str, tuple[int, ...], Version, VersionInfo]
+        version: Union[int, str, tuple[Union[int, str], ...], Version, VersionInfo]
     ) -> None:
         """Initialize a ROOTVersion instance."""
-        if isinstance(version, numbers.Integral):
+        if isinstance(version, (int, numbers.Integral)):
             version = self._parse_version_int(int(version))
         super().__init__(version)
 
@@ -275,8 +275,8 @@ class ROOTVersion(Version):
             raise ValueError(f"'{version}' is not a valid ROOT version string")
 
         try:
-            parts = [int(match.group(name)) for name in ('major', 'minor', 'micro')]
-            return *parts, "", ""
+            major, minor, micro = (int(match.group(name)) for name in ('major', 'minor', 'micro'))
+            return major, minor, micro, "", ""
         except ValueError as e:
             raise ValueError("Version components must be valid integers") from e
 

@@ -2,36 +2,15 @@ import enum
 import inspect
 import numbers
 from functools import cache
-from collections.abc import Mapping, MutableSequence
+from collections.abc import Generator, Iterable, Mapping, MutableMapping, MutableSequence
 from typing import (
     Union, Any, Final, TypeVar, Optional, Protocol, TypeAlias,
-    runtime_checkable
+    get_args, get_origin, runtime_checkable
 )
 
 import numpy as np
 
-from .modules import get_module_version, resolve_fully_qualified_name
-if get_module_version('python') >= (3, 9, 0):
-    from collections.abc import (
-        Iterable,
-        Mapping,
-        MutableMapping,
-        Generator,
-    )
-else:
-    from collections.abc import Iterable, Mapping, MutableMapping, Generator
-
-try:                                     # 3.8+
-    from typing import get_origin, get_args
-except ImportError:                      # 3.7
-    try:
-        from typing import get_origin, get_args
-    except ModuleNotFoundError:          # no typing-extensions
-        def get_origin(tp):
-            return getattr(tp, "__origin__", None)
-
-        def get_args(tp):
-            return getattr(tp, "__args__", ())
+from .modules import resolve_fully_qualified_name
 
 __all__ = ["Numeric", "Scalar", "Real", "ArrayLike", "ARRAY_TYPES",
            "NOTSET", "NOTSETTYPE", "T", "LazyType", "Iterable", "Mapping",
@@ -212,6 +191,7 @@ def generic_args(
 
 class LazyTypeMeta(type):
     """Metaclass that overrides isinstance() for our dynamic types."""
+    _fully_qualified_name: str
     _resolved_cache: dict[str, type] = {}
 
     def __instancecheck__(cls, instance: Any) -> bool:

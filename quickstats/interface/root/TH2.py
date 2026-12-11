@@ -106,8 +106,7 @@ class TH2(TObject):
 
     @semistaticmethod
     def correlationHist_to_dataframe(self, h:"ROOT.TH2"):
-        dtype = self.DTYPE_MAP.get(h.ClassName(), "double")
-        data = self.GetBinContentArray(h, dtype)
+        data = self.GetBinContentArray(h)
         xlabels = self.GetXLabelArray(h)
         ylabels = self.GetYLabelArray(h)
         if not np.array_equal(xlabels, ylabels):

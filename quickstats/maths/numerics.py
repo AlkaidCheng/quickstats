@@ -212,13 +212,42 @@ def get_proper_ranges(ranges:Union[list[float], list[list[float]], np.ndarray],
             raise ValueError("found overlap ranges")
     return ranges
 
-def get_rmin_rmax(range:Sequence[float], require_finite:bool=True):
+def get_rmin_rmax(range:Sequence[float], require_finite:bool=True) -> tuple[float, float]:
+    """
+    Convert a range to a validated (min, max) tuple.
+
+    Parameters
+    ----------
+    range : Sequence[float]
+        The range as a sequence of two values, (min, max).
+    require_finite : bool, default True
+        Whether both ends of the range must be finite.
+
+    Returns
+    -------
+    tuple[float, float]
+        The range as a (min, max) tuple.
+
+    Raises
+    ------
+    ValueError
+        If the range does not hold exactly two values, if its minimum is
+        larger than its maximum, or if require_finite is True and an end
+        is not finite.
+
+    Examples
+    --------
+    >>> get_rmin_rmax([0, 1])
+    (0, 1)
+    >>> get_rmin_rmax((-np.inf, 1), require_finite=False)
+    (-inf, 1)
+    """
     try:
         rmin, rmax = range
-    except Exception:
-        raise RuntimeError('range must be convertible to a 2-tuple of the form (rmin, rmax)')
+    except (TypeError, ValueError):
+        raise ValueError(f'range must be a pair (min, max), got {range!r}') from None
     if rmin > rmax:
-        raise ValueError('max range must be larger than min range')
+        raise ValueError(f'range minimum {rmin} is larger than its maximum {rmax}')
     if require_finite and (not (np.isfinite(rmin) and np.isfinite(rmax))):
         raise ValueError(f'supplied range of [{rmin}, {rmax}] is not finite')
     return rmin, rmax

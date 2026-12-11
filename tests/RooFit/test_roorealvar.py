@@ -61,3 +61,24 @@ class TestNamedRanges:
         variable = RooRealVar.create("x", range=[0.0, 10.0], named_ranges=named_ranges).new()
         assert (variable.getMin("SR"), variable.getMax("SR")) == (5.0, 8.0)
         assert (variable.getMin("SB"), variable.getMax("SB")) == (1.0, 4.0)
+
+
+class TestRangeValidation:
+
+    @pytest.mark.parametrize(
+        "kwargs",
+        [
+            {"range": [10.0, 0.0]},
+            {"range": [0.0, 10.0], "value": 11.0},
+            {"range": [0.0, 10.0], "named_ranges": {"SR": [8.0, 5.0]}},
+            {"range": [0.0, 10.0], "named_ranges": {"SR": [1.0, 2.0, 3.0]}},
+        ],
+        ids=["reversed-range", "value-outside-range", "reversed-named-range", "three-bounds"],
+    )
+    def test_an_invalid_range_is_refused(self, kwargs):
+        with pytest.raises(ValueError):
+            RooRealVar.create("x", **kwargs)
+
+    def test_a_named_range_may_be_unbounded(self):
+        variable = RooRealVar.create("x", range=[0.0, 10.0], named_ranges={"all": [-np.inf, np.inf]})
+        assert variable.named_ranges == {"all": (-np.inf, np.inf)}

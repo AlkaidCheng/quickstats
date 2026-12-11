@@ -388,6 +388,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Graph1D.take and Graph1D.band read a tuple selection as point indices, where they raised IndexError. (!769)
 - is_integer in quickstats.maths.numerics returns False for NaN and infinities, where it raised ValueError or OverflowError. (!768)
 - reorder_arrays in quickstats.maths.numerics sorts in descending order on NumPy 2, where it raised AttributeError, and orders integer, boolean and date keys correctly. (!767)
 - enhanced_dataclass builds a class that has a decoder field and its own __post_init__, where construction raised RecursionError. (!763)

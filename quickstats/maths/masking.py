@@ -122,5 +122,10 @@ def get_runs(mask: ArrayLike) -> list[slice]:
 def select_entries(values: np.ndarray, selection: Selection) -> np.ndarray:
     """Return the entries of an array picked by an index or boolean selection
     as an array that shares no memory with it."""
-    picked = values[selection]
-    return picked.copy() if isinstance(selection, slice) else picked
+    if isinstance(selection, slice):
+        return values[selection].copy()
+    index = np.asarray(selection)
+    if index.size == 0:
+        # an empty list converts to floats, which NumPy refuses as an index
+        index = index.astype(np.intp)
+    return values[index]

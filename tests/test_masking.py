@@ -67,3 +67,8 @@ class TestSelectEntries:
         assert values[1] == 1.0 and sliced.tolist() == [100.0, 2.0]
         assert select_entries(values, [0, 3]).tolist() == [0.0, 3.0]
         assert select_entries(values, values > 2).tolist() == [3.0]
+
+    def test_a_tuple_or_an_empty_list_picks_by_index(self):
+        values = np.arange(4.0)
+        assert select_entries(values, (0, 3)).tolist() == [0.0, 3.0]
+        assert select_entries(values, []).tolist() == []

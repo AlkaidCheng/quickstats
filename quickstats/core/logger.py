@@ -222,31 +222,15 @@ class Logger:
 
     @property
     def context(self) -> Optional[Union[str, Callable[[], str]]]:
+        """Get current thread's context."""
         context_local = self._ensure_context_local()
         return getattr(context_local, 'value', self._default_context)
 
     @context.setter
     def context(self, value: Optional[Union[str, Callable[[], str]]]) -> None:
+        """Set current thread's context."""
         context_local = self._ensure_context_local()
         context_local.value = value
-
-    def _get_context(self) -> Optional[str]:
-        context = self.context
-        if context is None:
-            return None
-        if callable(context):
-            return context()
-        return context
-
-    @property
-    def context(self) -> Optional[Union[str, Callable[[], str]]]:
-        """Get current thread's context."""
-        return getattr(self._context_local, 'value', self._default_context)
-
-    @context.setter
-    def context(self, value: Optional[Union[str, Callable[[], str]]]) -> None:
-        """Set current thread's context."""
-        self._context_local.value = value
 
     def _get_context(self) -> Optional[str]:
         context = self.context

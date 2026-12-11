@@ -298,7 +298,6 @@ class TestContextLoggerWrapper(unittest.TestCase):
         self.assertIsInstance(source.logger, ContextLoggerWrapper)
         self.assertIs(source.logger._source, source)
 
-    @unittest.expectedFailure
     def test_calling_the_wrapper_injects_the_source_context(self):
         """A call through the wrapper logs under the context of its source."""
         logger = Logger(verbosity=Verbosity.INFO, fmt="context", context="Shared")
@@ -307,7 +306,6 @@ class TestContextLoggerWrapper(unittest.TestCase):
             wrapper("from the wrapper", Verbosity.INFO)
         self.assertEqual(out.getvalue(), "[INFO] (Source[A]) from the wrapper\n")
 
-    @unittest.expectedFailure
     def test_the_wrapped_logger_context_is_restored_after_the_call(self):
         """The logger keeps its own context once the call returns."""
         logger = Logger(verbosity=Verbosity.INFO, fmt="context", context="Shared")
@@ -316,7 +314,6 @@ class TestContextLoggerWrapper(unittest.TestCase):
             wrapper("from the wrapper", Verbosity.INFO)
         self.assertEqual(logger.context, "Shared")
 
-    @unittest.expectedFailure
     def test_two_sources_share_one_logger_with_their_own_context(self):
         """Two wrappers over one logger each log under their own context."""
         logger = Logger(verbosity=Verbosity.INFO, fmt="context")
@@ -333,7 +330,6 @@ class TestContextLoggerWrapper(unittest.TestCase):
 class TestLoggerContextAssignment(unittest.TestCase):
     """Test assignment to the context of a logger."""
 
-    @unittest.expectedFailure
     def test_context_can_be_assigned_on_a_fresh_logger(self):
         """A context can be assigned to a logger that has not logged yet."""
         logger = Logger(verbosity=Verbosity.INFO, fmt="context")

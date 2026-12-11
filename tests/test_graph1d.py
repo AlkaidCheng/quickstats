@@ -193,6 +193,13 @@ class TestSelection:
         assert low == pytest.approx([-1, 1]) and high == pytest.approx([2, 5])
         assert Graph1D([0, 1], [3, 4]).band() == (pytest.approx([3, 4]), pytest.approx([3, 4]))
 
+    def test_a_tuple_selects_points_of_a_masked_graph(self):
+        graph = Graph1D(np.arange(4.0), [0, 1, 4, 9], yerr=1.0)
+        graph.mask([0.5, 1.5])
+        assert graph.take((1, 3))[1] == pytest.approx([np.nan, 9], nan_ok=True)
+        low, high = graph.band((1, 3))
+        assert np.isnan(low[0]) and high[1] == pytest.approx(10)
+
     def test_select_keeps_errors_and_mask(self):
         graph = Graph1D(np.arange(4.0), [0, 1, 4, 9], xerr=0.5, yerr=([1, 2, 3, 4], [1, 1, 1, 1]))
         graph.mask([0.5, 2.5])

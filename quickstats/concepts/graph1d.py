@@ -256,7 +256,7 @@ class Graph1D:
         xerr = select_errors(self._xerr, selection)
         yerr = select_errors(self._yerr, selection)
         if not raw and self._masked is not None:
-            masked = self._masked[selection]
+            masked = select_entries(self._masked, selection)
             y[masked] = self.masked_fill
             if yerr is not None:
                 yerr[0][masked] = self.masked_fill
@@ -271,7 +271,7 @@ class Graph1D:
         _, y, _, yerr = self.take(selection, raw=True)
         low, high = self._bounds(y, yerr)
         if not raw and self._masked is not None:
-            masked = self._masked[selection]
+            masked = select_entries(self._masked, selection)
             low[masked] = self.masked_fill
             high[masked] = self.masked_fill
         return low, high

@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- RealVariableSet.from_dict in quickstats.concepts builds a set from the dictionary its data property returns. (!777)
 - is_array_1d in quickstats.core.typing tells whether a value is a one-dimensional array-like. (!756)
 - AbstractPlot.resolve_axis_range resolves an axis range from the caller's limits and the range the class computes, widened to show the registered artists. (!734)
 - ScopeMap.is_domain_specific tells whether the value of a key under a domain comes from an entry specific to that domain rather than one that applies to the key alone. (!726)
@@ -390,6 +391,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- RooFitResult in quickstats.interface.root accepts the dictionary its to_dict returns, and AnalyticModel in quickstats.concepts and its subclasses accept parameters as a dictionary, where both raised AttributeError. (!777)
 - histogram and histogram2d in quickstats.maths.histograms and quickstats.maths.statistics raise an error for a bin_range that is not a (min, max) pair with the minimum at most the maximum, where with explicit bin edges they clipped the data to it. (!776)
 - Histogram1D subtraction, and with it compare(mode='difference') and the difference panels of HistogramPlot and PdfDistributionPlot, adds the variances of the two histograms as ROOT's TH1::Add does, instead of taking Poisson errors of the difference. (!774)
 - Adding two Histogram1D objects of which one has no errors no longer zeroes the other's errors in the masked bins. (!774)

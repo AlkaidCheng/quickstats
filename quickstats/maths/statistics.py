@@ -6,7 +6,7 @@ import numpy as np
 from quickstats import module_exists, cached_import
 from quickstats import DescriptiveEnum
 from quickstats.core.typing import Real, ArrayLike
-from .numerics import array_issubset
+from .numerics import array_issubset, get_rmin_rmax
 
 
 class BinErrorMode(DescriptiveEnum):
@@ -1000,10 +1000,11 @@ def get_histogram_range(range=None,
                         D:int=1):
     # normalize the range argument
     if range is None:
-        range = (None,) * D
-    elif len(range) != D:
+        return (None,) * D
+    if len(range) != D:
         raise ValueError('range argument must have one entry per dimension')
-    return range
+    return tuple(None if entry is None else get_rmin_rmax(entry, require_finite=False)
+                 for entry in range)
 
 def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
               bins:Union[int, Sequence]=10,
@@ -1064,6 +1065,8 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
        bin_errors: np.ndarray
            The bin errors of the histogram.
     """
+    if bin_range is not None:
+        bin_range = get_rmin_rmax(bin_range, require_finite=False)
     x = get_clipped_data(x, bin_range=bin_range, clip_lower=underflow,
                          clip_upper=overflow)
 
@@ -1083,13 +1086,11 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
     else:
         norm_factor = 1
 
-    # make sure bin_content has int type when no weights are given;
-    # NumPy's type stubs take the range as a (min, max) tuple, while NumPy
-    # accepts any two-element sequence
+    # make sure bin_content has int type when no weights are given
     if unweighted:
-        bin_content, bin_edges = np.histogram(x, bins=bins, range=bin_range)  # type: ignore[arg-type]
+        bin_content, bin_edges = np.histogram(x, bins=bins, range=bin_range)
     else:
-        bin_content, bin_edges = np.histogram(x, bins=bins, range=bin_range, weights=weights)  # type: ignore[arg-type]
+        bin_content, bin_edges = np.histogram(x, bins=bins, range=bin_range, weights=weights)
 
     if divide_bin_width:
         bin_width = bin_edge_to_bin_width(bin_edges)
@@ -1103,7 +1104,7 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
         if error_mode == BinErrorMode.POISSON:
             bin_errors =  poisson_interval(bin_content)
         elif error_mode == BinErrorMode.SUMW2:
-            bin_content_weight2, _ = np.histogram(x, bins=bins, range=bin_range, weights=weights**2)  # type: ignore[arg-type]
+            bin_content_weight2, _ = np.histogram(x, bins=bins, range=bin_range, weights=weights**2)
             bin_errors = np.sqrt(bin_content_weight2)
         if norm_factor != 1:
             if isinstance(bin_errors, tuple):

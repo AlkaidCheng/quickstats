@@ -2,7 +2,9 @@
 import numpy as np
 import pytest
 
-from quickstats.maths.histograms import get_histogram_bin_edges, histogram
+from quickstats.maths.histograms import (
+    HistogramError, get_histogram_bin_edges, histogram, histogram2d,
+)
 
 SAMPLE = np.array([[1, 2], [3, 4], [5, 6]])
 
@@ -31,6 +33,25 @@ class TestHistogramBinEdges:
         x_edges, y_edges = get_histogram_bin_edges([SAMPLE[:, 0], SAMPLE[:, 1]], bins=[2, 2])
         assert x_edges == pytest.approx([1, 3, 5])
         assert y_edges == pytest.approx([2, 4, 6])
+
+
+class TestBinRange:
+
+    x = np.array([0.5, 1.5, 2.5])
+    edges = np.array([0.0, 1.0, 2.0, 3.0])
+
+    def test_a_range_clips_the_data_into_the_edge_bins(self):
+        bin_content, _, _ = histogram(self.x, bins=self.edges, bin_range=(1, 3), underflow=True)
+        assert bin_content.tolist() == [0, 2, 1]
+
+    @pytest.mark.parametrize("bin_range", [(3, 0), (0, 1, 3)])
+    def test_a_range_that_is_not_an_ordered_pair_raises_with_bin_edges(self, bin_range):
+        with pytest.raises(HistogramError, match="range"):
+            histogram(self.x, bins=self.edges, bin_range=bin_range,
+                      underflow=True, overflow=True)
+        with pytest.raises(HistogramError, match="range"):
+            histogram2d(self.x, self.x, bins=[self.edges, self.edges],
+                        bin_range=[bin_range, None], underflow=True, overflow=True)
 
 
 class TestBinnedDatasetErrors:

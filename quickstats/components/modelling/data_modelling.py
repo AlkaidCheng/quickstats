@@ -277,9 +277,10 @@ class DataModelling(ROOTObject):
 
         Parameters
         ----------
-        binning : array-like, Binning, or None
-            Bin edges, a ``Binning`` instance, or ``None``.  When ``None``,
-            the observable's own nbins and range are used.
+        binning : array-like, Binning, int, or None
+            Bin edges, a ``Binning``, a number of bins dividing the
+            observable's range, or ``None`` for the observable's own nbins
+            and range.
         observable : RealVariable
             The observable, used as a fallback when ``binning`` is ``None``.
 
@@ -299,9 +300,7 @@ class DataModelling(ROOTObject):
                     "`nbins` must be set on the observable when no binning is provided."
                 )
             return Binning(bins=observable.nbins, bin_range=observable.range)
-        if isinstance(binning, Binning):
-            return binning
-        return Binning(bins=np.asarray(binning))
+        return Binning.create(binning, bin_range=observable.range)
 
     # ------------------------------------------------------------------
     # Configuration
@@ -495,9 +494,10 @@ class DataModelling(ROOTObject):
 
         Parameters
         ----------
-        binning : array-like, Binning, or None, optional
-            Bin edges or a ``Binning`` instance.  When ``None``, the
-            observable's own nbins and range are used.
+        binning : array-like, Binning, int, or None, optional
+            Bin edges, a ``Binning``, or a number of bins dividing the
+            observable's range.  When ``None``, the observable's own nbins
+            and range are used.
 
         Returns
         -------

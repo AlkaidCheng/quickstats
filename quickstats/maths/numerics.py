@@ -113,7 +113,7 @@ def df_array_swap(df, col1:str, col2:str, indices=None):
 
 def reorder_arrays(*arrays, descending:bool=True):
     if descending:
-        if (arrays[0].dtype.type not in [np.string_, np.str_]):
+        if (arrays[0].dtype.type not in [np.bytes_, np.str_]):
             indices = np.argsort(-arrays[0])
         else:
             indices = np.argsort(arrays[0])[::-1]

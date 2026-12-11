@@ -410,6 +410,7 @@ def is_integer(x: Real) -> bool:
     -------
     bool
         True if the value represents an integer (i.e., has no fractional part), otherwise False.
+        NaN and the infinities give False.
 
     Examples
     --------
@@ -429,7 +430,11 @@ def is_integer(x: Real) -> bool:
     >>> is_integer(np.uint32(10))
     True
     """
-    return x == int(x)
+    try:
+        return bool(x == round(x))
+    except (ValueError, OverflowError):
+        # NaN and the infinities have no integral value
+        return False
 
 def min_max_to_range(min_val:Optional[float]=None, max_val:Optional[float]=None):
     if (min_val is None) and (max_val is None):

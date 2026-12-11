@@ -323,6 +323,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- set_verbosity from quickstats.core.methods, a duplicate of quickstats.set_verbosity. (!764)
 - Parameter from quickstats.core, which raised AttributeError on construction. (!759)
 - The quickstats.core.objects module, which nothing in the package imported. (!759)
 - create_registry_metaclass from quickstats.core.registries, replaced by subclassing RegistryMeta. (!759)

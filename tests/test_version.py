@@ -2,6 +2,8 @@
 
 import unittest
 
+import numpy as np
+
 from quickstats.core.versions import ROOTVersion, Version, VersionInfo
 
 class TestVersion(unittest.TestCase):
@@ -134,6 +136,7 @@ class TestROOTVersion(unittest.TestCase):
 
     PARSE_CASES = [
         ('integer', 63002, (6, 30, 2, "", "")),
+        ('numpy_integer', np.int64(63002), (6, 30, 2, "", "")),
         ('slash_string', "6.30/02", (6, 30, 2, "", "")),
         ('dotted_string', "6.30.02", (6, 30, 2, "", "")),
         ('tuple', (6, 30, 2), (6, 30, 2, "", "")),

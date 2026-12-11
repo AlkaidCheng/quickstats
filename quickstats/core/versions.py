@@ -249,7 +249,7 @@ class ROOTVersion(Version):
     ) -> None:
         """Initialize a ROOTVersion instance."""
         if isinstance(version, numbers.Integral):
-            version = self._parse_version_int(version)
+            version = self._parse_version_int(int(version))
         super().__init__(version)
 
     @classmethod

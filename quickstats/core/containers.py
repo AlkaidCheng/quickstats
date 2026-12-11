@@ -277,10 +277,12 @@ class ManagedList(ManagedCollection[T_Item, T_Owner], MutableSequence[T_Item]):
         self._trigger_change()
 
     def insert(self, index: int, item: T_Item) -> None:
+        # list.insert clamps the index; the rollback must pop where the item went
+        position = slice(index, None).indices(len(self._items))[0]
         self._attempt_add(
             item,
-            action=lambda: self._items.insert(index, item),
-            rollback=lambda: self._items.pop(index)
+            action=lambda: self._items.insert(position, item),
+            rollback=lambda: self._items.pop(position)
         )
 
     def append(self, item: T_Item) -> None:

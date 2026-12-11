@@ -304,54 +304,79 @@ def normalize_range(
     except Exception as e:
         raise BinError(f"Failed to normalize range: {str(e)}") from e
 
-def get_histogram_bins(
+def get_histogram_bin_edges(
     sample: ArrayLike,
     bins: BinType = 10,
-    bin_range: RangeType = None,
-    dimensions: int = 1
+    bin_range: RangeType = None
 ) -> tuple[np.ndarray, ...]:
     """
-    Calculate histogram bins for given sample.
+    Return the bin edges of each dimension of a sample.
+
+    A dimension given a bin count is divided into that many bins of equal
+    width, between the limits in `bin_range` or else between its smallest
+    and largest sample value. A dimension given an array of bin edges
+    keeps those edges.
 
     Parameters
     ----------
     sample : ArrayLike
-        Input sample data (array or sequence of arrays)
+        An (N, D) array of N points in D dimensions, or a sequence of D
+        coordinate arrays, as in ``np.histogramdd``; a 1-D array holds the
+        points of one dimension.
     bins : BinType, default 10
-        Number of bins or bin edges for each dimension
+        One bin count for every dimension, or a sequence with one entry
+        per dimension, each a bin count or an increasing array of bin
+        edges. The edges of a 1-D sample are therefore given as
+        ``[[0, 0.5, 1]]``.
     bin_range : RangeType, default None
-        Range for each dimension
-    dimensions : int, default 1
-        Number of dimensions
+        The ``(min, max)`` limits of each dimension, as a sequence with one
+        entry per dimension. A None entry, or None for the whole argument,
+        takes the smallest and largest sample value. A dimension given bin
+        edges ignores its entry.
 
     Returns
     -------
-    Tuple[np.ndarray, ...]
-        Bin edges for each dimension
+    tuple[np.ndarray, ...]
+        One array of bin edges per dimension, with one more edge than
+        bins.
 
     Raises
     ------
     BinError
-        For invalid bin specifications or dimensions
+        If the sample is neither an (N, D) array nor a sequence of
+        coordinate arrays of one length, if `bins` or `bin_range` does not
+        have one entry per dimension, if a bin count is below 1, or if bin
+        edges do not increase.
 
     Examples
     --------
-    >>> sample = np.array([[1, 2], [3, 4], [5, 6]])
-    >>> edges = get_histogram_bins(sample, bins=[3, 2], dimensions=2)
-    >>> [e.shape for e in edges]
-    [(4,), (3,)]
+    Two bins of equal width between the smallest and largest value:
+
+    >>> get_histogram_bin_edges(np.array([0.1, 0.4, 0.9]), bins=2)
+    (array([0.1, 0.5, 0.9]),)
+
+    The same bins between fixed limits:
+
+    >>> get_histogram_bin_edges(np.array([0.1, 0.4, 0.9]), bins=2, bin_range=[(0, 1)])
+    (array([0. , 0.5, 1. ]),)
+
+    Points in two dimensions, with two bins in x and given edges in y:
+
+    >>> points = np.array([[1, 2], [3, 4], [5, 6]])
+    >>> x_edges, y_edges = get_histogram_bin_edges(points, bins=[2, [0, 3, 6]])
+    >>> x_edges
+    array([1., 3., 5.])
+    >>> y_edges
+    array([0, 3, 6])
     """
     try:
-        # Convert sample to ND array
         try:
-            num_samples, sample_dimensions = np.atleast_2d(sample).shape
+            if not (isinstance(sample, np.ndarray) and sample.ndim == 2):
+                # a sequence of coordinate arrays, as np.histogramdd reads it
+                sample = np.atleast_2d(sample).T
+            num_samples, sample_dimensions = sample.shape
         except ValueError as e:
             raise BinError("Invalid sample shape") from e
-
-        if sample_dimensions != dimensions:
-            raise BinError(
-                f"Sample has {sample_dimensions} dimensions, expected {dimensions}"
-            )
 
         # Initialize arrays
         num_bins = np.empty(sample_dimensions, dtype=np.intp)
@@ -373,7 +398,7 @@ def get_histogram_bins(
 
     except Exception as e:
         if not isinstance(e, BinError):
-            e = BinError(f"Failed to calculate histogram bins: {str(e)}")
+            e = BinError(f"Failed to calculate histogram bin edges: {str(e)}")
         raise e
 
 def _normalize_bins(
@@ -384,7 +409,7 @@ def _normalize_bins(
     try:
         if isinstance(bins, (Sequence, np.ndarray)) and len(bins) == dimensions:
             return list(bins)
-        if isinstance(bins, int):
+        if isinstance(bins, (int, np.integer)):
             return [bins] * dimensions
         raise BinError(
             f"Bins must be integer or sequence of length {dimensions}"
@@ -399,16 +424,13 @@ def _get_dimension_edges(
     dimension_idx: int
 ) -> np.ndarray:
     """Calculate bin edges for one dimension."""
-    from numpy.lib.histograms import _get_outer_edges
-
     if np.ndim(bins) == 0:
         if bins < 1:
             raise BinError(
                 f"Number of bins must be positive, got {bins} for dimension {dimension_idx}"
             )
 
-        min_val, max_val = _get_outer_edges(data, bin_range)
-        return np.linspace(min_val, max_val, bins + 1)
+        return np.histogram_bin_edges(data, bins=bins, range=bin_range)
 
     if np.ndim(bins) == 1:
         edges = np.asarray(bins)

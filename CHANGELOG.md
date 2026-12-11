@@ -323,6 +323,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- get_histogram_bins from quickstats.maths.histograms and quickstats.maths.statistics, replaced by get_histogram_bin_edges in quickstats.maths.histograms. (!772)
 - set_verbosity from quickstats.core.methods, a duplicate of quickstats.set_verbosity. (!764)
 - Parameter from quickstats.core, which raised AttributeError on construction. (!759)
 - The quickstats.core.objects module, which nothing in the package imported. (!759)
@@ -388,6 +389,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- get_histogram_bin_edges in quickstats.maths.histograms works on NumPy 2, where get_histogram_bins raised BinError, and reads one-dimensional samples and sequences of coordinate arrays as np.histogramdd does. (!772)
 - get_hist_comparison_data in quickstats.maths.statistics returns the difference for mode='difference', where it raised NameError. (!771)
 - get_stacked_hist_data in quickstats.maths.statistics accepts unweighted samples with merge=False and None entries in weights, where it raised, and raises ValueError for a weights list whose length differs from x. (!770)
 - Graph1D.take and Graph1D.band read a tuple selection as point indices, where they raised IndexError. (!769)

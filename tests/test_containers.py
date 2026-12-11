@@ -36,3 +36,28 @@ def test_rejected_insert_leaves_the_list_unchanged(index):
     assert list(nodes) == [a, b]
     assert a.owner is owner and b.owner is owner
     assert x.owner is None
+
+
+def test_slice_deletion_unlinks_the_removed_items():
+    owner = Graph()
+    a, b, c = Node("a"), Node("b"), Node("c")
+    removed = []
+    nodes = ManagedList([a, b, c], owner=owner, on_remove=removed.append)
+    del nodes[0:2]
+    assert list(nodes) == [c]
+    assert removed == [a, b]
+    assert a.owner is None and b.owner is None
+    assert c.owner is owner
+
+
+@pytest.mark.parametrize("value", [[Node("d")], Node("d")])
+def test_slice_assignment_is_rejected_before_any_change(value):
+    owner = Graph()
+    a, b = Node("a"), Node("b")
+    removed = []
+    nodes = ManagedList([a, b], owner=owner, on_remove=removed.append)
+    with pytest.raises(TypeError, match="slice assignment"):
+        nodes[0:1] = value
+    assert list(nodes) == [a, b]
+    assert removed == []
+    assert a.owner is owner

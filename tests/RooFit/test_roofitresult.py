@@ -1,0 +1,33 @@
+"""
+Tests for quickstats/interface/root/RooFitResult.py
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from quickstats.interface.root.RooFitResult import RooFitResult
+
+ROOT = pytest.importorskip("ROOT", reason="ROOT is not available in this environment")
+
+
+@pytest.fixture
+def fit_result() -> RooFitResult:
+    """The fit of a Gaussian with a floating mean and width to seven entries."""
+    x = ROOT.RooRealVar("x", "x", -5.0, 5.0)
+    mean = ROOT.RooRealVar("mean", "mean", 0.2, -2.0, 2.0)
+    sigma = ROOT.RooRealVar("sigma", "sigma", 1.1, 0.1, 5.0)
+    pdf = ROOT.RooGaussian("gauss", "gauss", x, mean, sigma)
+    dataset = ROOT.RooDataSet("data", "data", ROOT.RooArgSet(x))
+    for value in (-1.5, -0.5, 0.0, 0.3, 0.8, 1.6, 2.1):
+        x.setVal(value)
+        dataset.add(ROOT.RooArgSet(x))
+    result = pdf.fitTo(dataset, ROOT.RooFit.Save(), ROOT.RooFit.PrintLevel(-1))
+    return RooFitResult(result)
+
+
+class TestDictionarySource:
+
+    def test_a_dictionary_from_to_dict_rebuilds_the_result(self, fit_result):
+        source = fit_result.to_dict()
+        assert RooFitResult(source).to_dict() == source

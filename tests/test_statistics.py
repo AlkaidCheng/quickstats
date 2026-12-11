@@ -15,3 +15,9 @@ class TestStackedHistData:
                                           bin_range=(0, 1), merge=False)
         assert hist_data['y'][0] == pytest.approx([2 / 7, 2 / 7])
         assert hist_data['y'][1] == pytest.approx([2 / 7, 1 / 7])
+
+    def test_merged_samples_with_unit_weights_for_none(self):
+        weights = [np.array([1.0, 2.0, 1.0, 1.0]), None]
+        hist_data = get_stacked_hist_data([SAMPLE_A, SAMPLE_B], weights=weights,
+                                          bins=2, bin_range=(0, 1))
+        assert hist_data['y'] == pytest.approx([5 / 8, 3 / 8])

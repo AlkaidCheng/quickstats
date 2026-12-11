@@ -74,7 +74,7 @@ def get_intervals(
 
     return intersections.reshape(len(intersections) // 2, 2)
 
-def get_regular_meshgrid(*xi: np.ndarray, n: int) -> list[np.ndarray]:
+def get_regular_meshgrid(*xi: np.ndarray, n: int) -> tuple[np.ndarray, ...]:
     """
     Generate a regular meshgrid over the given 1D arrays.
 
@@ -87,8 +87,8 @@ def get_regular_meshgrid(*xi: np.ndarray, n: int) -> list[np.ndarray]:
 
     Returns
     -------
-    List[np.ndarray]
-        A list of mesh arrays for each dimension (as returned by np.meshgrid).
+    tuple of np.ndarray
+        The mesh arrays, one per dimension (as returned by np.meshgrid).
     """
     reg_xi = [np.linspace(np.min(arr), np.max(arr), n) for arr in xi]
     return np.meshgrid(*reg_xi)
@@ -99,7 +99,7 @@ def get_x_intersections(
     y1: np.ndarray,
     x2: np.ndarray,
     y2: np.ndarray
-) -> list[float]:
+) -> np.ndarray:
     """
     Return the x-values where the curves (x1, y1) and (x2, y2) intersect.
 
@@ -112,8 +112,8 @@ def get_x_intersections(
 
     Returns
     -------
-    List[float]
-        A list of x-values where the curves intersect.
+    np.ndarray
+        The sorted x-values where the curves intersect.
     """
     interp_y1 = np.interp(x2, x1, y1)
     diff = interp_y1 - y2

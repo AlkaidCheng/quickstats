@@ -115,6 +115,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- get_rmin_rmax in quickstats.maths.numerics raises ValueError, instead of RuntimeError, for a range that does not hold two values. (!776)
 - NOTSET in quickstats.core.typing is a one-member enum, so type checkers narrow a comparison with it, and its repr reads NOTSET. (!758)
 - ArrayLike in quickstats.core.typing is a union of array-like types that type checkers accept, and isinstance no longer counts Fraction, Decimal, UserString or a user-defined immutable sequence as array-like. (!756)
 - quickstats requires ROOT 6.34 or later, recorded as `quickstats.ROOT_MIN_VERSION`, and importing `quickstats.components` raises `ModuleVersionError` on older versions. (!751)
@@ -389,6 +390,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- histogram and histogram2d in quickstats.maths.histograms and quickstats.maths.statistics raise an error for a bin_range that is not a (min, max) pair with the minimum at most the maximum, where with explicit bin edges they clipped the data to it. (!776)
 - Histogram1D subtraction, and with it compare(mode='difference') and the difference panels of HistogramPlot and PdfDistributionPlot, adds the variances of the two histograms as ROOT's TH1::Add does, instead of taking Poisson errors of the difference. (!774)
 - Adding two Histogram1D objects of which one has no errors no longer zeroes the other's errors in the masked bins. (!774)
 - histogram in quickstats.maths.histograms, and Histogram1D.create, give each bin of a binned dataset its own sumw2 error when the bin centers are unsorted or some bins are missing. (!773)

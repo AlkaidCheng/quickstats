@@ -129,14 +129,35 @@ class RooAbsData:
 
     @staticmethod
     def create_histogram(data:"ROOT.RooAbsData", *args):
+        """
+        Fill a ROOT histogram from a dataset and wrap it.
+
+        Parameters
+        ----------
+        data : ROOT.RooAbsData
+            The dataset to histogram.
+        *args
+            Arguments passed to ``data.createHistogram``, such as a name,
+            the x observable and ``RooFit.Binning``, ``RooFit.YVar`` or
+            ``RooFit.ZVar`` commands.
+
+        Returns
+        -------
+        TH1, TH2 or TH3
+            The wrapper matching the dimension of the histogram.
+        """
         ROOT = cached_import("ROOT")
         h = data.createHistogram(*args)
-        if isinstance(h, ROOT.TH1):
-            from quickstats.interface.root import TH1
-            py_h = TH1(h)
+        # TH2 and TH3 derive from TH1, so the higher dimensions are tested first
+        if isinstance(h, ROOT.TH3):
+            from quickstats.interface.root.TH3 import TH3
+            py_h = TH3(h)
         elif isinstance(h, ROOT.TH2):
             from quickstats.interface.root import TH2
             py_h = TH2(h)
+        elif isinstance(h, ROOT.TH1):
+            from quickstats.interface.root import TH1
+            py_h = TH1(h)
         else:
             raise RuntimeError(f"unsupported histogram type: {type(h)}")
         # the wrapper copies the bin arrays out; the histogram is owned by

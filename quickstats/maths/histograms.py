@@ -399,16 +399,13 @@ def _get_dimension_edges(
     dimension_idx: int
 ) -> np.ndarray:
     """Calculate bin edges for one dimension."""
-    from numpy.lib.histograms import _get_outer_edges
-
     if np.ndim(bins) == 0:
         if bins < 1:
             raise BinError(
                 f"Number of bins must be positive, got {bins} for dimension {dimension_idx}"
             )
 
-        min_val, max_val = _get_outer_edges(data, bin_range)
-        return np.linspace(min_val, max_val, bins + 1)
+        return np.histogram_bin_edges(data, bins=bins, range=bin_range)
 
     if np.ndim(bins) == 1:
         edges = np.asarray(bins)

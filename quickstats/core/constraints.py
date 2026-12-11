@@ -7,16 +7,17 @@ and valid choices on objects that support comparison operations.
 
 from __future__ import annotations
 
-from typing import Any, TypeVar, Union
-from collections.abc import Hashable, Set
+from typing import Any, Optional, Union
+from collections.abc import Hashable
 
-from .registries import get_registry, create_registry_metaclass
+from .registries import RegistryMeta, get_registry
 
-T = TypeVar('T', bound=Hashable)
 Number = Union[int, float]
 
 ConstraintRegistry = get_registry('constraint')
-ConstraintRegistryMeta = create_registry_metaclass(ConstraintRegistry)
+
+class ConstraintRegistryMeta(RegistryMeta):
+    _registry = ConstraintRegistry
 
 class BaseConstraint(metaclass=ConstraintRegistryMeta):
     """
@@ -307,7 +308,7 @@ class ChoiceConstraint(BaseConstraint):
 
     Parameters
     ----------
-    *choices : T
+    *choices : Hashable
         Allowable choices
 
     Examples
@@ -319,16 +320,16 @@ class ChoiceConstraint(BaseConstraint):
     False
     """
 
-    def __init__(self, *choices: T) -> None:
-        self.choices: Set[T] = frozenset(choices)
+    def __init__(self, *choices: Hashable) -> None:
+        self.choices: frozenset[Any] = frozenset(choices)
 
-    def __call__(self, obj: T) -> bool:
+    def __call__(self, obj: Any) -> bool:
         """
         Check if object is an allowed choice.
 
         Parameters
         ----------
-        obj : T
+        obj : Any
             Object to validate
 
         Returns
@@ -342,8 +343,12 @@ class ChoiceConstraint(BaseConstraint):
             If object is not among allowed choices
         """
         if obj not in self.choices:
+            try:
+                allowed = sorted(self.choices)
+            except TypeError:
+                allowed = sorted(self.choices, key=repr)
             raise ValueError(
-                f"Invalid value: {obj} (Allowed values are: {sorted(self.choices)})"
+                f"Invalid value: {obj} (Allowed values are: {allowed})"
             )
         return True
 
@@ -357,5 +362,5 @@ class ChoiceConstraint(BaseConstraint):
         """Generate hash based on choices."""
         return hash(self.choices)
 
-def get(identifier: str) -> BaseConstraint:
+def get(identifier: str) -> Optional[type[BaseConstraint]]:
     return ConstraintRegistry.get(identifier)

@@ -38,7 +38,6 @@ from .named_object import NamedObject
 from .methods import *
 from .setup import *
 from .configuration import *
-from .parameters import *
 from .registries import (
     get_registry,
 )

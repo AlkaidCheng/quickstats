@@ -316,7 +316,9 @@ def get_histogram_bins(
     Parameters
     ----------
     sample : ArrayLike
-        Input sample data (array or sequence of arrays)
+        An (N, D) array of N points in D dimensions, or a sequence of D
+        coordinate arrays, as in ``np.histogramdd``; a 1-D array holds the
+        points of one dimension.
     bins : BinType, default 10
         Number of bins or bin edges for each dimension
     bin_range : RangeType, default None
@@ -340,11 +342,15 @@ def get_histogram_bins(
     >>> edges = get_histogram_bins(sample, bins=[3, 2], dimensions=2)
     >>> [e.shape for e in edges]
     [(4,), (3,)]
+    >>> get_histogram_bins(np.array([0.1, 0.4, 0.9]), bins=2)
+    (array([0.1, 0.5, 0.9]),)
     """
     try:
-        # Convert sample to ND array
         try:
-            num_samples, sample_dimensions = np.atleast_2d(sample).shape
+            if not (isinstance(sample, np.ndarray) and sample.ndim == 2):
+                # a sequence of coordinate arrays, as np.histogramdd reads it
+                sample = np.atleast_2d(sample).T
+            num_samples, sample_dimensions = sample.shape
         except ValueError as e:
             raise BinError("Invalid sample shape") from e
 
@@ -384,7 +390,7 @@ def _normalize_bins(
     try:
         if isinstance(bins, (Sequence, np.ndarray)) and len(bins) == dimensions:
             return list(bins)
-        if isinstance(bins, int):
+        if isinstance(bins, (int, np.integer)):
             return [bins] * dimensions
         raise BinError(
             f"Bins must be integer or sequence of length {dimensions}"

@@ -21,3 +21,15 @@ class TestHistogramBins:
             SAMPLE, bins=[2, 2], bin_range=[(0, 8), None], dimensions=2)
         assert x_edges == pytest.approx([0, 4, 8])
         assert y_edges == pytest.approx([2, 4, 6])
+
+    def test_a_one_dimensional_sample(self):
+        sample = np.array([0.1, 0.4, 0.9])
+        (edges,) = get_histogram_bins(sample, bins=np.int64(2))
+        assert edges == pytest.approx([0.1, 0.5, 0.9])
+        (edges,) = get_histogram_bins(sample, bins=2, bin_range=[(0, 1)])
+        assert edges == pytest.approx([0, 0.5, 1])
+
+    def test_a_sequence_of_coordinate_arrays(self):
+        x_edges, y_edges = get_histogram_bins([SAMPLE[:, 0], SAMPLE[:, 1]], bins=[2, 2], dimensions=2)
+        assert x_edges == pytest.approx([1, 3, 5])
+        assert y_edges == pytest.approx([2, 4, 6])

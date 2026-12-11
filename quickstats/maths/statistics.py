@@ -1595,7 +1595,7 @@ def get_hist_comparison_data(reference_data, target_data,
     if mode == HistComparisonMode.RATIO:
         h_com = h_tar / h_ref
     elif mode == HistComparisonMode.DIFFERENCE:
-        h_com = t_tar - h_ref
+        h_com = h_tar - h_ref
     else:
         raise ValueError(f'Unknown comparison mode: {mode}')
 

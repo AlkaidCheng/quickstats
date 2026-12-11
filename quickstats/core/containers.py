@@ -246,7 +246,9 @@ class ManagedList(ManagedCollection[T_Item, T_Owner], MutableSequence[T_Item]):
 
         self._trigger_change()
 
-    def __setitem__(self, index: int, item: T_Item) -> None:
+    def __setitem__(self, index: Union[int, slice], item: Any) -> None:
+        if isinstance(index, slice):
+            raise TypeError("ManagedList does not support slice assignment")
         self._validate(item)
         old_item = self._items[index]
 
@@ -268,19 +270,23 @@ class ManagedList(ManagedCollection[T_Item, T_Owner], MutableSequence[T_Item]):
                 raise
         self._trigger_change()
 
-    def __delitem__(self, index: int) -> None:
-        item = self._items[index]
+    def __delitem__(self, index: Union[int, slice]) -> None:
+        items = self._items[index] if isinstance(index, slice) else [self._items[index]]
         if self._on_remove:
-            self._on_remove(item)
+            for item in items:
+                self._on_remove(item)
         del self._items[index]
-        self._unlink(item)
+        for item in items:
+            self._unlink(item)
         self._trigger_change()
 
     def insert(self, index: int, item: T_Item) -> None:
+        # list.insert clamps the index; the rollback must pop where the item went
+        position = slice(index, None).indices(len(self._items))[0]
         self._attempt_add(
             item,
-            action=lambda: self._items.insert(index, item),
-            rollback=lambda: self._items.pop(index)
+            action=lambda: self._items.insert(position, item),
+            rollback=lambda: self._items.pop(position)
         )
 
     def append(self, item: T_Item) -> None:

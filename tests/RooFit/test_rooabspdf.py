@@ -51,3 +51,12 @@ class TestGetDistribution1D:
         pdf = ROOT.RooGaussian("gauss", "gauss", y, mean, sigma)
         distribution = RooAbsPdf.get_distribution_1d(pdf, ROOT.RooArgSet(y))
         np.testing.assert_allclose(distribution["x"], [0.5, 1.5, 3.0, 5.5, 8.5])
+
+
+class TestGetBinValues:
+
+    def test_integer_bin_edges_match_float_edges(self, gaussian):
+        pdf, observables, _ = gaussian
+        values = RooAbsPdf.get_bin_values(pdf, observables, bin_edges=[0, 4, 6, 10])
+        expected = RooAbsPdf.get_bin_values(pdf, observables, bin_edges=[0.0, 4.0, 6.0, 10.0])
+        np.testing.assert_allclose(values, expected)

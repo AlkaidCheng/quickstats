@@ -251,7 +251,7 @@ class RooAbsPdf(AbstractObject):
                     f"number of observables ({len(obs)})."
                 )
             for edges, obs_i in zip(bin_edges, obs):
-                edges = np.asarray(edges)
+                edges = np.asarray(edges, dtype=float)
                 if edges.ndim != 1:
                     raise ValueError(
                         f"Bin edges must be a 1D array. Found ndim={edges.ndim} "

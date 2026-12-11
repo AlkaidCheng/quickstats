@@ -1452,7 +1452,7 @@ def get_stacked_hist_data(x:list[np.ndarray],
         hist_data_list = []
         if weights is None:
             weights = [None] * len(x)
-        for x_i, weights_i in zip(x, weights):
+        for x_i, weights_i in zip(x, weights, strict=True):
             hist_data = get_hist_data(x=x_i, weights=weights_i,
                                       bins=bins, bin_range=bin_range,
                                       underflow=underflow,

@@ -21,3 +21,9 @@ class TestStackedHistData:
         hist_data = get_stacked_hist_data([SAMPLE_A, SAMPLE_B], weights=weights,
                                           bins=2, bin_range=(0, 1))
         assert hist_data['y'] == pytest.approx([5 / 8, 3 / 8])
+
+    @pytest.mark.parametrize('merge', [True, False])
+    def test_one_weights_entry_per_sample(self, merge):
+        with pytest.raises(ValueError):
+            get_stacked_hist_data([SAMPLE_A, SAMPLE_B], weights=[np.ones(4)],
+                                  bins=2, bin_range=(0, 1), merge=merge)

@@ -391,6 +391,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- RooFitResult.get_summary_text lists no statistics for a result whose statistics were never set, where it raised TypeError. (!779)
 - RooFitResult.get_correlation_matrix_dataframe and get_covariance_matrix_dataframe return the matrix labeled with the floating parameter names, where they raised TypeError. (!778)
 - RooFitResult in quickstats.interface.root accepts the dictionary its to_dict returns, and AnalyticModel in quickstats.concepts and its subclasses accept parameters as a dictionary, where both raised AttributeError. (!777)
 - histogram and histogram2d in quickstats.maths.histograms and quickstats.maths.statistics raise an error for a bin_range that is not a (min, max) pair with the minimum at most the maximum, where with explicit bin edges they clipped the data to it. (!776)

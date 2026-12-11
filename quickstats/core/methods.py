@@ -7,7 +7,6 @@ import shutil
 import quickstats
 
 __all__ = ["compile_macros", "get_all_macros",
-           "set_verbosity",
            "get_workspace_extensions",
            "get_workspace_extension_config",
            "add_macro", "remove_macro",
@@ -61,9 +60,6 @@ def get_all_macros(required_only:bool=False) -> list[str]:
         if os.path.exists(macro_path):
             macro_names.append(macro_name)
     return macro_names
-
-def set_verbosity(verbosity:Union[str, int]="INFO"):
-    quickstats.stdout.verbosity = verbosity
 
 def get_core_macros() -> list[str]:
     return ['AsymptoticCLsTool', 'QuickStatsCore']

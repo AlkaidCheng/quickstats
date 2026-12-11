@@ -398,6 +398,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- RooAbsData.create_histogram returns a TH2 or TH3 wrapper with the filled bin contents for two or three observables, instead of a TH1 wrapper of zeros. (!786)
 - RooDataSet.to_RooDataHist and to_histogram1d in quickstats.interface.root accept bin edges as a tuple or a range, where they raised ValueError. (!784)
 - The np_correlation command writes its correlation plot and JSON output again, where it raised AttributeError after the fit. (!783)
 - RooAbsPdf.get_bin_values and to_histogram1d in quickstats.interface.root accept integer bin edges, where they raised TypeError. (!781)

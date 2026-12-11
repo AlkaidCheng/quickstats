@@ -392,6 +392,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The np_correlation command writes its correlation plot and JSON output again, where it raised AttributeError after the fit. (!783)
 - RooAbsPdf.get_bin_values and to_histogram1d in quickstats.interface.root accept integer bin edges, where they raised TypeError. (!781)
 - RooRealVar in quickstats.interface.root keeps each named range with its own name, where ranges not given in ascending order were swapped between names. (!780)
 - RooFitResult.get_summary_text lists no statistics for a result whose statistics were never set, where it raised TypeError. (!779)

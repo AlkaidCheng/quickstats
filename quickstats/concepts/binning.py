@@ -7,8 +7,10 @@ supporting both uniform and non-uniform bins with comprehensive validation and e
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from numbers import Integral
 from typing import (
-    Optional, Union, ClassVar,
+    Any, Optional, Union, ClassVar,
     cast
 )
 from dataclasses import dataclass
@@ -17,10 +19,11 @@ from copy import deepcopy
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from quickstats.core.typing import is_array_1d
 from quickstats.maths.statistics import bin_edge_to_bin_center
 from .ranges import Range
 
-class BinningError(Exception):
+class BinningError(ValueError):
     """Base exception for binning-related errors."""
     pass
 
@@ -80,6 +83,116 @@ class Binning:
             self._bin_edges = self._init_bin_edges(bins, bin_range)
         except Exception as e:
             raise BinningError(f"Failed to initialize binning: {str(e)}") from e
+
+    @classmethod
+    def create(
+        cls,
+        spec: Binning | ArrayLike | int,
+        bin_range: Range | ArrayLike | None = None,
+    ) -> Binning:
+        """
+        Create a binning from a binning specification.
+
+        Parameters
+        ----------
+        spec : Binning, array-like or int
+            A binning, returned unchanged; the bin edges; or the number of
+            bins.
+        bin_range : Range or array-like, optional
+            The (min, max) range divided into equal bins when `spec` is a
+            number of bins.
+
+        Returns
+        -------
+        Binning
+            The binning that `spec` specifies.
+
+        Raises
+        ------
+        BinningError
+            If `spec` is not a valid binning, or is a number of bins without
+            `bin_range`.
+
+        Examples
+        --------
+        >>> Binning.create([0, 1, 3]).bin_edges
+        array([0, 1, 3])
+        >>> Binning.create(4, bin_range=(0, 2)).bin_edges
+        array([0. , 0.5, 1. , 1.5, 2. ])
+        """
+        if isinstance(spec, Binning):
+            return spec
+        if isinstance(spec, Integral):
+            spec = int(spec)
+        return cls(spec, bin_range=bin_range)
+
+    @classmethod
+    def create_many(
+        cls,
+        spec: Binning | ArrayLike | int | Sequence[Binning | ArrayLike | int],
+        ndim: int,
+        bin_ranges: Sequence[Range | ArrayLike | None] | None = None,
+    ) -> list[Binning]:
+        """
+        Create one binning per axis from a binning specification.
+
+        Parameters
+        ----------
+        spec : Binning, array-like, int, or a sequence of these
+            Either one specification, as accepted by `create`, used for
+            every axis, or a sequence of specifications, one per axis. A
+            one-dimensional sequence of numbers is one set of bin edges. A
+            sequence of a single specification is used for every axis.
+        ndim : int
+            The number of axes.
+        bin_ranges : sequence of Range or array-like, optional
+            The range of each axis, divided into equal bins where the
+            specification is a number of bins.
+
+        Returns
+        -------
+        list of Binning
+            One binning per axis.
+
+        Raises
+        ------
+        ValueError
+            If `spec` is a sequence of specifications whose length is
+            neither one nor `ndim`, or if `bin_ranges` does not have `ndim`
+            entries.
+        BinningError
+            If a specification is not a valid binning.
+
+        Examples
+        --------
+        >>> [binning.nbins for binning in Binning.create_many((0, 1, 3), ndim=2)]
+        [2, 2]
+        >>> binnings = Binning.create_many([[0, 1, 3], 4], ndim=2,
+        ...                                bin_ranges=[None, (0, 2)])
+        >>> [binning.nbins for binning in binnings]
+        [2, 4]
+        """
+        if bin_ranges is None:
+            bin_ranges = [None] * ndim
+        elif len(bin_ranges) != ndim:
+            raise ValueError(
+                f"Expected {ndim} bin ranges, one per axis, got {len(bin_ranges)}."
+            )
+        specs: list[Any]
+        if _is_axis_spec(spec):
+            specs = [spec] * ndim
+        else:
+            specs = list(cast(Sequence[Any], spec))
+            if len(specs) == 1:
+                specs = specs * ndim
+            elif len(specs) != ndim:
+                raise ValueError(
+                    f"Expected one binning per axis for {ndim} axes, got {len(specs)}."
+                )
+        return [
+            cls.create(axis_spec, bin_range=bin_range)
+            for axis_spec, bin_range in zip(specs, bin_ranges)
+        ]
 
     def _init_bin_edges(
         self,
@@ -420,3 +533,10 @@ class Binning:
 
         overlapped = self.overlapped_edges(other)
         return len(overlapped) == len(self.bin_edges)
+
+
+def _is_axis_spec(spec: Any) -> bool:
+    """Return True if `spec` specifies the binning of a single axis."""
+    if isinstance(spec, (Binning, Integral)):
+        return True
+    return is_array_1d(spec) and not any(isinstance(item, Binning) for item in spec)

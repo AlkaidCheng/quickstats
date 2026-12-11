@@ -105,3 +105,34 @@ class TestBinning(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TestBinningCreate(unittest.TestCase):
+
+    def test_create_returns_a_binning_unchanged(self):
+        binning = Binning([0, 1, 3])
+        self.assertIs(Binning.create(binning), binning)
+
+    def test_create_reads_edges_or_a_number_of_bins(self):
+        np.testing.assert_array_equal(Binning.create((0, 1, 3)).bin_edges, [0, 1, 3])
+        np.testing.assert_array_equal(
+            Binning.create(np.int64(2), bin_range=(0, 4)).bin_edges, [0, 2, 4]
+        )
+
+    def test_one_specification_is_used_for_every_axis(self):
+        specs = ([0, 1, 3], (0, 1, 3), np.array([0, 1, 3]), Binning([0, 1, 3]),
+                 [Binning([0, 1, 3])])
+        for spec in specs:
+            with self.subTest(spec=spec):
+                binnings = Binning.create_many(spec, ndim=2)
+                self.assertEqual([binning.nbins for binning in binnings], [2, 2])
+
+    def test_a_sequence_gives_one_binning_per_axis(self):
+        binnings = Binning.create_many(
+            [[0, 1, 3], (0, 5, 10, 20), 4], ndim=3, bin_ranges=[None, None, (0, 2)]
+        )
+        self.assertEqual([binning.nbins for binning in binnings], [2, 3, 4])
+
+    def test_a_sequence_of_the_wrong_length_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "one binning per axis"):
+            Binning.create_many([[0, 1], [0, 1], [0, 1]], ndim=2)

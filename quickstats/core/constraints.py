@@ -7,7 +7,7 @@ and valid choices on objects that support comparison operations.
 
 from __future__ import annotations
 
-from typing import Any, Union
+from typing import Any, Optional, Union
 from collections.abc import Hashable
 
 from .registries import RegistryMeta, get_registry
@@ -362,5 +362,5 @@ class ChoiceConstraint(BaseConstraint):
         """Generate hash based on choices."""
         return hash(self.choices)
 
-def get(identifier: str) -> BaseConstraint:
+def get(identifier: str) -> Optional[type[BaseConstraint]]:
     return ConstraintRegistry.get(identifier)

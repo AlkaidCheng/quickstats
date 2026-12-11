@@ -6,14 +6,14 @@ import functools
 import inspect
 from keyword import iskeyword
 import os
-from typing import Optional, Any, TypeVar, Union
+from typing import Optional, Any, TypeGuard, Union
 from collections.abc import Callable
 
 from .abstract_object import AbstractObject
 from .decorators import semistaticmethod
 from .metaclasses import MergeAnnotationsMeta
 from .type_validation import get_type_validator, get_type_hint_str
-from .typing import NOTSET
+from .typing import NOTSET, NOTSETTYPE
 from quickstats.utils.serialization_utils import load_data_file
 from quickstats.utils.string_utils import format_aligned_dict
 
@@ -50,9 +50,7 @@ _ATOMIC_TYPES = frozenset({
     property,
 })
 
-T = TypeVar('T')
-
-def _make_copy(obj: T) -> T:
+def _make_copy(obj: Any) -> Any:
     if type(obj) in _ATOMIC_TYPES:
         return obj
     elif isinstance(obj, tuple) and hasattr(obj, '_fields'):
@@ -70,11 +68,11 @@ def _make_copy(obj: T) -> T:
         return type(obj)((_make_copy(k),
                           _make_copy(v))
                          for k, v in obj.items())
-    elif obj == NOTSET:
+    elif obj is NOTSET:
         return obj
     raise ValueError(f'copying of object with type {type(obj)} is not allowed')
 
-def update_nested_dict(d: dict, u: dict) -> dict:
+def update_nested_dict(d: dict, u: Mapping) -> dict:
     for k, v in u.items():
         if isinstance(d.get(k, None), Mapping) and isinstance(v, Mapping):
             d[k] = update_nested_dict(d.get(k, {}), v)
@@ -130,7 +128,7 @@ def _recursive_repr(user_function):
         return result
     return wrapper
 
-def _is_configscheme_class(obj):
+def _is_configscheme_class(obj) -> TypeGuard[type['ConfigScheme']]:
     return inspect.isclass(obj) and issubclass(obj, ConfigScheme)
 
 def _is_configcomponent_class(obj):
@@ -142,7 +140,7 @@ def is_config_scheme(obj):
     cls = obj if isinstance(obj, type) else type(obj)
     return hasattr(cls, _CONFIGCOMPONENTS)
 
-def _get_annotations(obj, cls:Optional=None):
+def _get_annotations(obj, cls:Optional[type]=None):
     if not hasattr(obj, '__annotations__'):
         return {}
     annotations = getattr(obj, '__annotations__')
@@ -205,7 +203,7 @@ def is_valid_variable_name(name:str):
 class ConfigComponent:
     def __init__(self, dtype: Union[type, str], required: bool = False,
                  default: Optional[Any] = NOTSET,
-                 default_factory: Optional[Callable] = NOTSET,
+                 default_factory: Union[Callable, NOTSETTYPE] = NOTSET,
                  description: Optional[str] = None,
                  constraints: Optional[list['BaseConstraint']] = None,
                  name: Optional[str] = None,
@@ -277,11 +275,11 @@ class ConfigComponent:
         self._default = value
 
     @property
-    def default_factory(self) -> Optional[Callable]:
+    def default_factory(self) -> Union[Callable, NOTSETTYPE]:
         return self._default_factory
 
     @default_factory.setter
-    def default_factory(self, factory: Callable):
+    def default_factory(self, factory: Union[Callable, NOTSETTYPE]):
         if factory is not NOTSET:
             self._validator(factory())
         elif _is_configscheme_class(self.dtype):
@@ -292,8 +290,9 @@ class ConfigComponent:
         if self.default is not NOTSET:
             # NB: probably not necessary to make a copy
             return _make_copy(self.default)
-        if self.default_factory is not NOTSET:
-            return self.default_factory()
+        factory = self.default_factory
+        if callable(factory):
+            return factory()
         return NOTSET
 
     def type_check(self, value: Any) -> bool:
@@ -715,7 +714,7 @@ class ConfigurableObject(AbstractObject, metaclass=ConfigurableObjectMeta):
                          with_description:bool=True) -> str:
         if inspect.isclass(self):
             configs = {}
-            required_components = {}
+            required_components: dict[str, Optional[list[str]]] = {}
             for name, annotation in _get_config_unit_annotations(self).items():
                 configs[name] = annotation.scheme
                 required_components[name] = annotation.required_components

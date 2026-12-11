@@ -23,7 +23,7 @@ class Registry:
     """
     Class registry that maintains registered classes and handles validation.
     """
-    def __init__(self):
+    def __init__(self) -> None:
         self._entries: dict[str, type] = {}
         self._aliases: dict[str, set[str]] = defaultdict(set)
         self._validators: list[Callable[[type], bool]] = []
@@ -34,7 +34,7 @@ class Registry:
             if not validator(cls):
                 raise ValidationError(f"Class {cls.__name__} failed validation")
 
-    def register(self, cls: type[T], key: Optional[str] = None, aliases: Optional[list[str]] = None) -> None:
+    def register(self, cls: type, key: Optional[str] = None, aliases: Optional[list[str]] = None) -> None:
         """Register a class with optional custom key and aliases."""
         reg_key = key or cls.__name__
 

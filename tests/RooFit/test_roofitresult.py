@@ -31,3 +31,19 @@ class TestDictionarySource:
     def test_a_dictionary_from_to_dict_rebuilds_the_result(self, fit_result):
         source = fit_result.to_dict()
         assert RooFitResult(source).to_dict() == source
+
+
+class TestMatrixDataFrames:
+
+    @pytest.mark.parametrize(
+        "method, matrix",
+        [
+            ("get_correlation_matrix_dataframe", "correlation_matrix"),
+            ("get_covariance_matrix_dataframe", "covariance_matrix"),
+        ],
+        ids=["correlation", "covariance"],
+    )
+    def test_rows_and_columns_are_the_floating_parameters(self, fit_result, method, matrix):
+        dataframe = getattr(fit_result, method)()
+        assert list(dataframe.index) == list(dataframe.columns) == ["mean", "sigma"]
+        assert (dataframe.to_numpy() == getattr(fit_result, matrix)).all()

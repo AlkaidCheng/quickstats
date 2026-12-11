@@ -10,12 +10,14 @@ from __future__ import annotations
 from typing import Any, Union
 from collections.abc import Hashable
 
-from .registries import get_registry, create_registry_metaclass
+from .registries import RegistryMeta, get_registry
 
 Number = Union[int, float]
 
 ConstraintRegistry = get_registry('constraint')
-ConstraintRegistryMeta = create_registry_metaclass(ConstraintRegistry)
+
+class ConstraintRegistryMeta(RegistryMeta):
+    _registry = ConstraintRegistry
 
 class BaseConstraint(metaclass=ConstraintRegistryMeta):
     """

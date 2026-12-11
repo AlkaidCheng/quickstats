@@ -4,12 +4,14 @@ from typing import Optional, Union, Any
 
 
 from quickstats import cached_import
-from quickstats.core.registries import get_registry, create_registry_metaclass
+from quickstats.core.registries import RegistryMeta, get_registry
 from quickstats.concepts import RealVariable, RealVariableSet, Histogram1D, AnalyticModel
 from .data_source import DataSource
 
 PredefinedModelRegistry = get_registry('predefined_models')
-PredefinedModelRegistryMeta = create_registry_metaclass(PredefinedModelRegistry)
+
+class PredefinedModelRegistryMeta(RegistryMeta):
+    _registry = PredefinedModelRegistry
 
 ParametersType = Union[
     list[RealVariable],

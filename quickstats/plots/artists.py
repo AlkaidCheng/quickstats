@@ -5,7 +5,7 @@ from matplotlib.patches import Ellipse as Ellipse_mpl
 from quickstats import ScopeMap
 from quickstats.core import mappings as mp
 from quickstats.core.decorators import enhanced_dataclass
-from quickstats.core.registries import get_registry, create_registry_metaclass
+from quickstats.core.registries import RegistryMeta, get_registry
 from quickstats.core.typing import ArrayLike, Real
 from quickstats.concepts import Graph1D
 from .core import StylesType
@@ -28,7 +28,10 @@ StylesMapType = dict[str, StylesType]
 # with :func:`get_artist_class` and its color keys with
 # :func:`get_artist_color_keys`.
 _ARTIST_REGISTRY = get_registry('plot_artists')
-_ArtistMeta = create_registry_metaclass(_ARTIST_REGISTRY)
+
+
+class _ArtistMeta(RegistryMeta):
+    _registry = _ARTIST_REGISTRY
 
 
 def get_artist_class(name: Optional[str]) -> Optional[type]:

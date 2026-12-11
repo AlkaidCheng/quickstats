@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Binning.create and Binning.create_many in quickstats.concepts build one binning, or one per axis, from a Binning, bin edges or a number of bins. (!784)
+- RooDataSet.to_RooDataHist and to_histogram1d in quickstats.interface.root accept a number of bins, which divides each observable's range. (!784)
 - RealVariableSet.from_dict in quickstats.concepts builds a set from the dictionary its data property returns. (!777)
 - is_array_1d in quickstats.core.typing tells whether a value is a one-dimensional array-like. (!756)
 - AbstractPlot.resolve_axis_range resolves an axis range from the caller's limits and the range the class computes, widened to show the registered artists. (!734)
@@ -116,6 +118,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- BinningError in quickstats.concepts derives from ValueError. (!784)
 - RooRealVar.range and RooRealVar.named_ranges in quickstats.interface.root hold (min, max) tuples instead of NumPy arrays. (!782)
 - get_rmin_rmax in quickstats.maths.numerics raises ValueError, instead of RuntimeError, for a range that does not hold two values. (!776)
 - NOTSET in quickstats.core.typing is a one-member enum, so type checkers narrow a comparison with it, and its repr reads NOTSET. (!758)
@@ -392,6 +395,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- RooDataSet.to_RooDataHist and to_histogram1d in quickstats.interface.root accept bin edges as a tuple or a range, where they raised ValueError. (!784)
 - The np_correlation command writes its correlation plot and JSON output again, where it raised AttributeError after the fit. (!783)
 - RooAbsPdf.get_bin_values and to_histogram1d in quickstats.interface.root accept integer bin edges, where they raised TypeError. (!781)
 - RooRealVar in quickstats.interface.root keeps each named range with its own name, where ranges not given in ascending order were swapped between names. (!780)

@@ -106,7 +106,16 @@ class Histogram1D(ROOTObjectMixin):
         return self._operate("add", other)
 
     def __sub__(self, other: Union[Histogram1D, Real]) -> Histogram1D:
-        """Return a new histogram that is the difference of this histogram and another histogram or scalar."""
+        """Return a new histogram that is the difference of this histogram and another histogram or scalar.
+
+        The difference holds weighted (sumw2) data. Subtracting another
+        histogram adds the variances of the two histograms in each bin, as
+        ``TH1::Add`` does in ROOT: a Poisson count histogram contributes its
+        bin content, any other histogram its squared errors, and a histogram
+        without errors nothing. With asymmetric errors, the lower error of
+        the difference takes the upper error of the subtracted histogram.
+        Subtracting a scalar keeps the errors of this histogram.
+        """
         return self._operate("sub", other)
 
     def __mul__(self, other: Union[Real, ArrayLike]) -> Histogram1D:
@@ -136,7 +145,7 @@ class Histogram1D(ROOTObjectMixin):
         return self._ioperate("add", other)
 
     def __isub__(self, other: Union[Histogram1D, Real]) -> Histogram1D:
-        """Perform in-place subtraction with another histogram or scalar."""
+        """Perform in-place subtraction with another histogram or scalar, combining the errors as ``__sub__`` does."""
         return self._ioperate("sub", other)
 
     def __itruediv__(self, other: Union[Histogram1D, Real, ArrayLike]) -> Histogram1D:
@@ -192,7 +201,9 @@ class Histogram1D(ROOTObjectMixin):
         bin_content, bin_errors = operation(other, **kwargs)
         bin_content_raw, bin_errors_raw = self._operate_masked(method, other, **kwargs)
 
-        if isinstance(other, Histogram1D):
+        if method == "sub":
+            error_mode = BinErrorMode.SUMW2
+        elif isinstance(other, Histogram1D):
             error_mode = self._resolve_error_mode(bin_content, other._error_mode)
         else:
             error_mode = self._error_mode
@@ -278,7 +289,9 @@ class Histogram1D(ROOTObjectMixin):
         bin_content, bin_errors = operation(other)
         bin_content_raw, bin_errors_raw = self._operate_masked(method, other)
 
-        if isinstance(other, Histogram1D):
+        if method == "sub":
+            self._error_mode = BinErrorMode.SUMW2
+        elif isinstance(other, Histogram1D):
             self._error_mode = self._resolve_error_mode(
                 bin_content, other._error_mode
             )
@@ -471,7 +484,8 @@ class Histogram1D(ROOTObjectMixin):
             The resulting bin content and bin errors after the operation.
         """
         y_self = self._bin_content_clean
-        if isinstance(other, Real):
+        is_scalar = isinstance(other, Real)
+        if is_scalar:
             y_other = np.full(y_self.shape, other, dtype=y_self.dtype)
             yerr_other = (np.zeros_like(y_self), np.zeros_like(y_self))
             other = type(self)(
@@ -485,11 +499,22 @@ class Histogram1D(ROOTObjectMixin):
 
         y_other = other._bin_content_clean
         y = y_self - y_other if neg else y_self + y_other
+        if neg:
+            # a difference of counts is not a count
+            y = y.astype(float)
 
         y_final = apply_ghost(y, ghost_weight=self._ghost_weight) if self.use_ghost else y
 
         if self._bin_errors is None and other._bin_errors is None:
             return y_final, None
+
+        if neg and not is_scalar:
+            var_lo, var_hi = self._variances()
+            other_var_lo, other_var_hi = other._variances()
+            # a difference falls when the subtracted histogram rises
+            errlo = np.sqrt(var_lo + other_var_hi)
+            errhi = np.sqrt(var_hi + other_var_lo)
+            return y_final, (errlo, errhi)
 
         if self._bin_errors is not None and other._bin_errors is not None:
             use_poisson = False
@@ -511,6 +536,17 @@ class Histogram1D(ROOTObjectMixin):
             yerr = self._bin_errors if self._bin_errors is not None else other._bin_errors
 
         return y_final, yerr
+
+    def _variances(self) -> tuple[np.ndarray, np.ndarray]:
+        """Return the lower and upper variance of each bin: the bin content
+        for Poisson counts, the squared errors otherwise, and zero without
+        errors."""
+        if self._bin_errors is None:
+            return np.zeros(self.nbins), np.zeros(self.nbins)
+        if self._error_mode == BinErrorMode.POISSON and not self.is_weighted():
+            variance = self._bin_content_clean.astype(float)
+            return variance, variance
+        return self._bin_errors[0] ** 2, self._bin_errors[1] ** 2
 
     def _sub(
         self,

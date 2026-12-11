@@ -7,13 +7,17 @@ import numpy as np
 import pytest
 
 from quickstats.concepts import Histogram1D, StackedHistogram
-from quickstats.maths.histograms import HistComparisonMode
+from quickstats.maths.histograms import BinErrorMode, HistComparisonMode
 
 
 def _hist(content, errors=None):
     content = np.asarray(content, dtype=float)
     return Histogram1D(bin_content=content, bin_edges=np.arange(content.size + 1, dtype=float),
                        bin_errors=errors, error_mode='sumw2')
+
+
+def _counts(content):
+    return Histogram1D(bin_content=np.asarray(content), bin_edges=np.arange(len(content) + 1, dtype=float))
 
 
 class TestDivisionErrors:
@@ -45,6 +49,51 @@ class TestDivisionErrors:
 
     def test_no_errors_on_either_side_gives_none(self):
         assert (_hist([4.0]) / _hist([2.0])).bin_errors is None
+
+
+
+class TestSubtractionErrors:
+    """a - b adds the variances of a and b: the bin content of a Poisson
+    count histogram, the squared errors of any other."""
+
+    def test_counts_minus_counts(self):
+        difference = _counts([2, 5]) - _counts([1, 2])
+        assert difference.error_mode == BinErrorMode.SUMW2 and difference.is_weighted()
+        assert difference.bin_content == pytest.approx([1, 3])
+        assert difference.bin_errors[0] == pytest.approx(np.sqrt([3, 7]))
+        assert difference.bin_errors[1] == pytest.approx(np.sqrt([3, 7]))
+
+    def test_counts_minus_weighted(self):
+        difference = _counts([4]) - _hist([1.5], [0.5])
+        assert difference.bin_errors[0] == pytest.approx([np.sqrt(4.25)])
+        assert difference.bin_errors[1] == pytest.approx([np.sqrt(4.25)])
+
+    def test_asymmetric_errors_pair_across(self):
+        difference = _hist([2.5], [[0.4], [0.8]]) - _hist([1.5], [[0.1], [0.5]])
+        assert difference.bin_errors[0] == pytest.approx([np.hypot(0.4, 0.5)])
+        assert difference.bin_errors[1] == pytest.approx([np.hypot(0.8, 0.1)])
+
+    def test_a_constant_keeps_the_errors(self):
+        a = _counts([2, 5])
+        shifted = a - 1
+        assert shifted.bin_content == pytest.approx([1, 4])
+        assert shifted.bin_errors[0] == pytest.approx(a.bin_errors[0])
+        assert shifted.bin_errors[1] == pytest.approx(a.bin_errors[1])
+
+    def test_in_place_subtraction_matches(self):
+        a, b = _counts([2, 5]), _counts([1, 2])
+        expected = a - b
+        a -= b
+        assert a.error_mode == BinErrorMode.SUMW2
+        assert a.bin_content == pytest.approx(expected.bin_content)
+        assert a.bin_errors[0] == pytest.approx(expected.bin_errors[0])
+        assert a.bin_errors[1] == pytest.approx(expected.bin_errors[1])
+
+    def test_scaling_a_difference_scales_its_errors(self):
+        difference = _counts([2, 5]) - _counts([1, 2])
+        doubled = difference * 2
+        assert doubled.bin_errors[0] == pytest.approx(2 * difference.bin_errors[0])
+        assert doubled.bin_errors[1] == pytest.approx(2 * difference.bin_errors[1])
 
 
 class TestCompare:

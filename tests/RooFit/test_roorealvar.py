@@ -52,3 +52,12 @@ class TestParseBinning:
     def test_an_unknown_named_range_is_refused(self, uniform_var):
         with pytest.raises(RuntimeError, match="does not contain a range named"):
             RooRealVar.parse_binning(uniform_var, bin_range="missing")
+
+
+class TestNamedRanges:
+
+    def test_each_name_keeps_its_own_range(self):
+        named_ranges = {"SR": [5.0, 8.0], "SB": [1.0, 4.0]}
+        variable = RooRealVar.create("x", range=[0.0, 10.0], named_ranges=named_ranges).new()
+        assert (variable.getMin("SR"), variable.getMax("SR")) == (5.0, 8.0)
+        assert (variable.getMin("SB"), variable.getMax("SB")) == (1.0, 4.0)

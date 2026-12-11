@@ -87,9 +87,8 @@ class RooRealVar:
     @staticmethod
     def _parse_named_ranges(named_ranges:Optional[dict[str, list[float]]]=None):
         if named_ranges:
-            ranges = get_proper_ranges(list(named_ranges.values()), no_overlap=False)
-            result = {k:v for k, v in zip(named_ranges.keys(), ranges)}
-            return result
+            return {name: get_proper_ranges([value_range])[0]
+                    for name, value_range in named_ranges.items()}
         return None
 
     @staticmethod

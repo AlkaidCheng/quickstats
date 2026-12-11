@@ -2,10 +2,17 @@
 import numpy as np
 import pytest
 
-from quickstats.maths.statistics import get_stacked_hist_data
+from quickstats.maths.statistics import get_hist_comparison_data, get_stacked_hist_data
 
 SAMPLE_A = np.array([0.1, 0.4, 0.6, 0.9])
 SAMPLE_B = np.array([0.2, 0.3, 0.7])
+
+
+def test_hist_comparison_difference():
+    reference = {'x': np.array([0.25, 0.75]), 'y': np.array([1.0, 2.0])}
+    target = {'x': np.array([0.25, 0.75]), 'y': np.array([2.0, 5.0])}
+    comparison = get_hist_comparison_data(reference, target, mode='difference')
+    assert comparison['y'] == pytest.approx([1.0, 3.0])
 
 
 class TestStackedHistData:

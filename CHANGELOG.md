@@ -323,6 +323,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- Parameter from quickstats.core, which raised AttributeError on construction. (!759)
+- The quickstats.core.objects module, which nothing in the package imported. (!759)
+- create_registry_metaclass from quickstats.core.registries, replaced by subclassing RegistryMeta. (!759)
 - Array1D from quickstats.core.typing, replaced by is_array_1d. (!756)
 - The subscripted form ArrayLike[...], which type checkers did not read. (!756)
 - UpperLimit3DPlot.resolve_fill_styles, replaced by get_target_styles('fill', '<dataset>.<band>'). (!727)
@@ -384,6 +387,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- ChoiceConstraint raises ValueError for a rejected value when its choices cannot be sorted together, where it raised TypeError. (!759)
 - A RooProcessor config that opens with an include line keeps the actions of the included file, which TVirtualTree.merge dropped. (!758)
 - NamedTreeNode with a union data type raises ValidationError for data of another type, where it raised AttributeError. (!758)
 - TFile.list_files and resolve_paths expand a local wildcard, where they raised UnboundLocalError. (!757)

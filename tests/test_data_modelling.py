@@ -555,6 +555,11 @@ class TestCreateHistogram:
         h = dm.create_histogram(binning=Binning(50, (_OBS_LO, _OBS_HI)))
         assert h.nbins == 50
 
+    def test_histogram_number_of_bins_divides_the_observable_range(self, fitted_gauss):
+        dm, _ = fitted_gauss
+        h = dm.create_histogram(binning=50)
+        np.testing.assert_allclose(h.bin_edges, Binning(50, (_OBS_LO, _OBS_HI)).bin_edges)
+
     def test_histogram_custom_binning_edges(self, fitted_gauss):
         """Passing explicit bin edges is respected."""
         dm, _ = fitted_gauss

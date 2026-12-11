@@ -20,7 +20,7 @@ from quickstats.maths.statistics import (
     chi2_to_pvalue
 )
 from quickstats.maths.histograms import bin_edge_to_bin_center
-from quickstats.interface.cppyy.vectorize import array_to_view, vec_to_array
+from quickstats.interface.cppyy.vectorize import vec_to_array
 from quickstats.utils.string_utils import unique_string
 
 from .TH1 import TH1
@@ -179,7 +179,7 @@ class RooAbsPdf(AbstractObject):
     def get_bin_values(
         pdf: "ROOT.RooAbsPdf",
         obs: Union["ROOT.RooRealVar", "ROOT.RooArgSet"],
-        bin_edges: Optional[Union[ArrayLike, Sequence[ArrayLike]]] = None,
+        bin_edges: Optional[Union[str, Binning, ArrayLike, Sequence[Union[Binning, ArrayLike]]]] = None,
         scale_by_expected: bool = False,
         scale_factor: float = 1.0,
         mode: Union[int, str, BinEvalMode] = BinEvalMode.SIMPSON
@@ -193,12 +193,13 @@ class RooAbsPdf(AbstractObject):
             The PDF to evaluate.
         obs : RooRealVar, RooArgSet
             The observable(s) defining the histogram axes.
-        bin_edges : ArrayLike, Sequence[ArrayLike], or str, optional
-            Bin edges for each observable. For > 1D, provide a sequence of arrays
-            that defines the bin edges of the observables in the order defined in
-            obs. If a string, it is interpreted as a named binning already set on
-            the observables. If None, edges are extracted from the observables'
-            default binning.
+        bin_edges : str, Binning, array-like, int, or a sequence of these, optional
+            The binning of the observables.  A string names a binning already
+            set on the observables.  A ``Binning``, bin edges, or a number of
+            bins dividing each observable's range is used for every
+            observable; a sequence of these gives one binning per observable,
+            in the order of `obs`.  A list or tuple of numbers is one set of
+            bin edges.  If None, the observables' default binning is used.
         scale_by_expected : bool, optional
             If True and the PDF is extended, scale all bin contents by the
             expected number of events within the binning range. For non-extended
@@ -223,8 +224,8 @@ class RooAbsPdf(AbstractObject):
         TypeError
             If `obs` is not a supported RooFit or sequence type.
         ValueError
-            If the dimensionality of `obs` and `bin_edges` do not match, or if
-            any edge array is not 1D.
+            If `bin_edges` is a sequence of binnings whose length is neither
+            one nor the number of observables, or is not a valid binning.
         """
         ROOT = cached_import("ROOT")
         mode = BinEvalMode.parse(mode)
@@ -242,23 +243,13 @@ class RooAbsPdf(AbstractObject):
         elif isinstance(bin_edges, str):
             binning_name = bin_edges
         else:
+            from quickstats.interface.root.RooAbsBinning import RooAbsBinning
+
+            bin_ranges = [(obs_i.getMin(), obs_i.getMax()) for obs_i in obs]
+            binnings = Binning.create_many(bin_edges, len(obs), bin_ranges=bin_ranges)
             binning_name = unique_string()
-            if len(obs) == 1:
-                bin_edges = np.asarray(bin_edges).reshape(1, -1)
-            if len(bin_edges) != len(obs):
-                raise ValueError(
-                    f"Number of edge arrays ({len(bin_edges)}) does not match "
-                    f"number of observables ({len(obs)})."
-                )
-            for edges, obs_i in zip(bin_edges, obs):
-                edges = np.asarray(edges, dtype=float)
-                if edges.ndim != 1:
-                    raise ValueError(
-                        f"Bin edges must be a 1D array. Found ndim={edges.ndim} "
-                        f"for observable {obs_i.GetName()}."
-                    )
-                binning = ROOT.RooBinning(len(edges) - 1, array_to_view(edges))
-                obs_i.setBinning(binning, binning_name)
+            for binning, obs_i in zip(binnings, obs):
+                obs_i.setBinning(RooAbsBinning.create(binning), binning_name)
 
         result = ROOT.RooFitUtils.PdfBinner.compute(
             pdf, obs, binning_name, cpp_method, scale_by_expected, scale_factor)
@@ -803,11 +794,11 @@ class RooAbsPdf(AbstractObject):
             The observable(s) defining the normalisation and binning axes.
             Exactly one observable shared between ``pdf`` and ``observables``
             is required.
-        bin_edges : array-like, str, or None, optional
-            Bin edges for the observable.  If ``None``, the default binning
-            set on the observable is used.  If a string, it is interpreted
-            as a named binning already set on the observable.  Default is
-            ``None``.
+        bin_edges : str, Binning, array-like, int, or None, optional
+            The binning of the observable: the name of a binning already set
+            on the observable, a ``Binning``, bin edges, or a number of bins
+            dividing the observable's range.  If ``None``, the default
+            binning set on the observable is used.  Default is ``None``.
         bin_eval_mode : Union[BinEvalMode, str, int], optional
             How the PDF is evaluated within each bin.  Default is
             ``CENTER``.
@@ -842,14 +833,14 @@ class RooAbsPdf(AbstractObject):
         obs = pdf_obs.first()
 
         if bin_edges is None or isinstance(bin_edges, str):
-            bin_edges_arr = RooRealVar.get_binning(obs, bin_edges).bin_edges
+            binning = RooRealVar.get_binning(obs, bin_edges)
         else:
-            bin_edges_arr = bin_edges
+            binning = Binning.create(bin_edges, bin_range=(obs.getMin(), obs.getMax()))
 
         bin_content = RooAbsPdf.get_bin_values(
             pdf,
             obs,
-            bin_edges=bin_edges_arr,
+            bin_edges=binning,
             scale_by_expected=scale_by_expected,
             scale_factor=scale_factor,
             mode=bin_eval_mode,
@@ -857,7 +848,7 @@ class RooAbsPdf(AbstractObject):
 
         return Histogram1D(
             bin_content=bin_content,
-            bin_edges=bin_edges_arr,
+            bin_edges=binning.bin_edges,
             bin_errors=None,
         )
 
@@ -1001,7 +992,7 @@ class RooAbsPdf(AbstractObject):
     def get_gof_stats(
         pdf: "ROOT.RooAbsPdf",
         data: "ROOT.RooAbsData",
-        binning: Optional[Union[ArrayLike, Binning]] = None,
+        binning: Optional[Union[str, Binning, ArrayLike]] = None,
         n_float_params: int = 0,
         bin_eval_mode: Union[BinEvalMode, str, int] = BinEvalMode.EXACT,
         chi2_method: Union[Chi2Method, str, int] = Chi2Method.AUTO,
@@ -1022,10 +1013,13 @@ class RooAbsPdf(AbstractObject):
             The fitted PDF.
         data : ROOT.RooAbsData
             The dataset to evaluate against.
-        binning : array-like, Binning, or None, optional
+        binning : str, Binning, array-like, int, or None, optional
             Binning for chi-squared evaluation when ``data`` is a
-            ``RooDataSet``.  Ignored for ``RooDataHist`` inputs.  Falls back
-            to the observable's default binning when ``None``.
+            ``RooDataSet``: the name of a binning already set on the
+            observable, a ``Binning``, bin edges, or a number of bins
+            dividing the observable's range.  Ignored for ``RooDataHist``
+            inputs.  Falls back to the observable's default binning when
+            ``None``.
         n_float_params : int, optional
             Number of floating parameters; reduces the degrees of freedom by
             this amount plus one (for the internal normalisation constraint).
@@ -1066,12 +1060,12 @@ class RooAbsPdf(AbstractObject):
             datahist = data
             nbins = RooDataHist.get_binnings(data)[0].nbins
         else:
-            if binning is None:
-                resolved_binning = RooRealVar.get_binning(observable)
-            elif isinstance(binning, Binning):
-                resolved_binning = binning
+            if binning is None or isinstance(binning, str):
+                resolved_binning = RooRealVar.get_binning(observable, binning)
             else:
-                resolved_binning = Binning(bins=np.asarray(binning))
+                resolved_binning = Binning.create(
+                    binning, bin_range=(observable.getMin(), observable.getMax())
+                )
 
             datahist = RooDataSet.to_RooDataHist(data, binning=resolved_binning)
             nbins = resolved_binning.nbins

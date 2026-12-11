@@ -46,9 +46,9 @@ class TF1(TObject):
 
         Parameters
         ----------
-        binning : Binning or array-like
-            The bin edges to evaluate over.  Accepts a ``Binning`` instance
-            or any array-like that can be converted to one.
+        binning : Binning, array-like or int
+            The binning to evaluate over: a ``Binning``, bin edges, or a
+            number of bins dividing the function's range.
         bin_eval_mode : Union[BinEvalMode, str, int], optional
             How the function is evaluated within each bin:
 
@@ -76,8 +76,7 @@ class TF1(TObject):
 
         bin_eval_mode = BinEvalMode.parse(bin_eval_mode)
 
-        if not isinstance(binning, Binning):
-            binning = Binning(bins=np.asarray(binning))
+        binning = Binning.create(binning, bin_range=(self.f.GetXmin(), self.f.GetXmax()))
 
         edges   = binning.bin_edges
         centers = binning.bin_centers

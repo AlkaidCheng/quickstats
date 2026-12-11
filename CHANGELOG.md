@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- RooAbsPdf.get_bin_values, RooAbsPdf.to_histogram1d, RooAbsPdf.get_gof_stats, TF1.to_histogram and DataModelling.create_histogram accept a number of bins, which divides the observable's or function's range. (!785)
+- RooAbsPdf.get_bin_values and to_histogram1d accept a Binning, and RooAbsPdf.get_gof_stats accepts the name of a binning registered on the observable. (!785)
 - Binning.create and Binning.create_many in quickstats.concepts build one binning, or one per axis, from a Binning, bin edges or a number of bins. (!784)
 - RooDataSet.to_RooDataHist and to_histogram1d in quickstats.interface.root accept a number of bins, which divides each observable's range. (!784)
 - RealVariableSet.from_dict in quickstats.concepts builds a set from the dictionary its data property returns. (!777)
@@ -118,6 +120,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- RooAbsPdf.get_bin_values applies one set of bin edges to every observable instead of raising ValueError. (!785)
 - BinningError in quickstats.concepts derives from ValueError. (!784)
 - RooRealVar.range and RooRealVar.named_ranges in quickstats.interface.root hold (min, max) tuples instead of NumPy arrays. (!782)
 - get_rmin_rmax in quickstats.maths.numerics raises ValueError, instead of RuntimeError, for a range that does not hold two values. (!776)

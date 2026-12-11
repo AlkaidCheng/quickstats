@@ -1,4 +1,5 @@
 """Tests for enhanced_dataclass under inheritance."""
+from dataclasses import field
 from enum import Enum
 
 import pytest
@@ -63,3 +64,20 @@ class TestInheritance:
                             lambda value, typ, **kw: calls.append(value) or real(value, typ, **kw))
         cls()
         assert len(calls) == checks
+
+
+@enhanced_dataclass
+class Decoded:
+    value: int = field(default=0, metadata={'decoder': int})
+    hook_calls: int = 0
+
+    def __post_init__(self) -> None:
+        self.hook_calls += 1
+
+
+class TestDecoders:
+
+    def test_a_class_with_its_own_hook_decodes_its_fields(self):
+        decoded = Decoded(value='3')
+        assert decoded.value == 3
+        assert decoded.hook_calls == 1

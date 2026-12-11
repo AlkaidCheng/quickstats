@@ -522,13 +522,13 @@ def enhanced_dataclass(
                 final_post_init = validate_wrapper
 
             if field_decoders:
-                user_post_init = final_post_init
+                post_init_to_decode = final_post_init
                 def decode_wrapper(self) -> None:
                     decoders = self.__class__._FIELD_DECODERS_CACHE
                     for name, decoder_func in decoders.items():
                         raw_value = getattr(self, name)
                         object.__setattr__(self, name, decoder_func(raw_value))
-                    user_post_init(self)
+                    post_init_to_decode(self)
                 final_post_init = decode_wrapper
 
             setattr(dataclass_cls, '__post_init__', final_post_init)

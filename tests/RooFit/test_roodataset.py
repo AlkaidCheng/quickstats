@@ -156,12 +156,13 @@ class TestToRooDataHistNoBinning:
 
 
 class TestToRooDataHistBinningSpellings:
-    """A Binning, an array of edges, a list of edges and a registered binning name select the same binning."""
+    """A Binning, an array, list or tuple of edges and a registered binning name select the same binning."""
 
     SPELLING_SPECS = [
         pytest.param(lambda binning, name: binning, id="binning_object"),
         pytest.param(lambda binning, name: binning.bin_edges, id="numpy_edges"),
         pytest.param(lambda binning, name: binning.bin_edges.tolist(), id="edge_list"),
+        pytest.param(lambda binning, name: tuple(binning.bin_edges.tolist()), id="edge_tuple"),
         pytest.param(lambda binning, name: name, id="named_binning"),
     ]
 
@@ -180,6 +181,11 @@ class TestToRooDataHistBinningSpellings:
         from quickstats.interface.root.RooDataSet import RooDataSet
         dh = RooDataSet.to_RooDataHist(dataset_1d, uniform_binning)
         assert dh.numEntries() == uniform_binning.nbins
+
+    def test_a_number_of_bins_divides_the_observable_range(self, dataset_1d, uniform_binning):
+        from quickstats.interface.root.RooDataSet import RooDataSet
+        dh = RooDataSet.to_RooDataHist(dataset_1d, uniform_binning.nbins)
+        assert np.allclose(_bin_edges_from_datahist(dh), uniform_binning.bin_edges)
 
     def test_preserves_total_entries(self, dataset_1d, nonuniform_binning):
         from quickstats.interface.root.RooDataSet import RooDataSet
@@ -233,7 +239,7 @@ class TestToRooDataHistMultiObservable:
 
     def test_mismatched_binning_list_raises(self, dataset_2d, nonuniform_binning):
         from quickstats.interface.root.RooDataSet import RooDataSet
-        with pytest.raises(ValueError, match="number of observables"):
+        with pytest.raises(ValueError, match="one binning per axis"):
             RooDataSet.to_RooDataHist(
                 dataset_2d,
                 [nonuniform_binning, nonuniform_binning, nonuniform_binning],

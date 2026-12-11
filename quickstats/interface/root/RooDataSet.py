@@ -32,15 +32,6 @@ def _get_weight_var(dataset):
         return dataset.weightVar()
     return None
 
-def _is_edge_list(obj: object) -> bool:
-    """Return True if ``obj`` is a flat list of numeric bin edges."""
-    return (
-        isinstance(obj, list)
-        and len(obj) > 0
-        and isinstance(obj[0], (int, float, np.floating, np.integer))
-    )
-
-
 class RooDataSet(AbstractObject):
 
     DEFAULT_WEIGHT_NAME : str = "weight"
@@ -1750,18 +1741,19 @@ class RooDataSet(AbstractObject):
         ----------
         dataset : ROOT.RooDataSet
             The unbinned dataset to convert.
-        binning : str, Binning, array-like, list of Binning, or list of array-like, optional
+        binning : str, Binning, array-like, int, or a sequence of these, optional
             The binning to apply.
 
             * ``None``: delegate to ``dataset.binnedClone()``, which uses
               the default binning already set on each observable.
             * ``str``: the name of a named binning already set on the
               observables.
-            * ``Binning`` or array-like: a single binning applied to all
-              observables.  For multi-observable datasets, the same binning
-              is used for every observable.
-            * ``list``: one ``Binning`` or array-like per observable.  The
-              list length must match the number of observables.
+            * ``Binning``, bin edges, or a number of bins dividing each
+              observable's range: the same binning for every observable.
+              A list or tuple of numbers is one set of bin edges.
+            * A sequence of these: one binning per observable.  Its length
+              must be one, for the same binning on every observable, or
+              the number of observables.
 
         name : str, optional
             Name for the returned ``RooDataHist``.  Defaults to
@@ -1777,8 +1769,8 @@ class RooDataSet(AbstractObject):
         Raises
         ------
         ValueError
-            If ``binning`` is a list whose length does not match the number
-            of observables.
+            If ``binning`` is a sequence of binnings whose length is neither
+            one nor the number of observables, or is not a valid binning.
         """
         ROOT = cached_import("ROOT")
 
@@ -1794,31 +1786,9 @@ class RooDataSet(AbstractObject):
         if isinstance(binning, str):
             binning_name = binning
         else:
-            # --- Normalise to a list of Binning, one per observable ---
-            if isinstance(binning, (Binning, np.ndarray)) or _is_edge_list(binning):
-                # Single specification (Binning, numpy array, or flat list of
-                # edges) — broadcast to all observables.
-                binnings = [binning] * nobs
-            else:
-                # List of per-observable specifications.
-                if len(binning) == 1:
-                    binnings = binning * nobs
-                elif len(binning) == nobs:
-                    binnings = binning
-                else:
-                    raise ValueError(
-                        f"Length of binning list ({len(binning)}) does not match "
-                        f"the number of observables ({nobs}).  Provide either a "
-                        f"single binning (broadcast to all observables) or one "
-                        f"binning per observable."
-                    )
+            bin_ranges = [(obs_var.getMin(), obs_var.getMax()) for obs_var in obs]
+            binnings = Binning.create_many(binning, nobs, bin_ranges=bin_ranges)
 
-            binnings = [
-                b if isinstance(b, Binning) else Binning(np.asarray(b))
-                for b in binnings
-            ]
-
-            # --- Set binning on each observable ---
             from quickstats.interface.root.RooAbsBinning import RooAbsBinning
 
             binning_name = unique_string()
@@ -1842,18 +1812,19 @@ class RooDataSet(AbstractObject):
         ----------
         data : ROOT.RooDataSet
             The 1-D unbinned dataset to convert.
-        binning : str, Binning, array-like, list of Binning, or list of array-like, optional
+        binning : str, Binning, array-like, int, or a sequence of these, optional
             The binning to apply.
 
             * ``None``: delegate to ``dataset.binnedClone()``, which uses
               the default binning already set on each observable.
             * ``str``: the name of a named binning already set on the
               observables.
-            * ``Binning`` or array-like: a single binning applied to all
-              observables.  For multi-observable datasets, the same binning
-              is used for every observable.
-            * ``list``: one ``Binning`` or array-like per observable.  The
-              list length must match the number of observables.
+            * ``Binning``, bin edges, or a number of bins dividing each
+              observable's range: the same binning for every observable.
+              A list or tuple of numbers is one set of bin edges.
+            * A sequence of these: one binning per observable.  Its length
+              must be one, for the same binning on every observable, or
+              the number of observables.
 
         Returns
         -------

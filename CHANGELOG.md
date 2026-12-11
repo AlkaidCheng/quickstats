@@ -389,6 +389,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- histogram in quickstats.maths.histograms, and Histogram1D.create, give each bin of a binned dataset its own sumw2 error when the bin centers are unsorted or some bins are missing. (!773)
 - get_histogram_bin_edges in quickstats.maths.histograms works on NumPy 2, where get_histogram_bins raised BinError, and reads one-dimensional samples and sequences of coordinate arrays as np.histogramdd does. (!772)
 - get_hist_comparison_data in quickstats.maths.statistics returns the difference for mode='difference', where it raised NameError. (!771)
 - get_stacked_hist_data in quickstats.maths.statistics accepts unweighted samples with merge=False and None entries in weights, where it raised, and raises ValueError for a weights list whose length differs from x. (!770)

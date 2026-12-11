@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from quickstats.maths.histograms import get_histogram_bin_edges
+from quickstats.maths.histograms import get_histogram_bin_edges, histogram
 
 SAMPLE = np.array([[1, 2], [3, 4], [5, 6]])
 
@@ -31,3 +31,22 @@ class TestHistogramBinEdges:
         x_edges, y_edges = get_histogram_bin_edges([SAMPLE[:, 0], SAMPLE[:, 1]], bins=[2, 2])
         assert x_edges == pytest.approx([1, 3, 5])
         assert y_edges == pytest.approx([2, 4, 6])
+
+
+class TestBinnedDatasetErrors:
+    """Bin centers with bin contents as weights get the square root of each
+    content as its sumw2 error."""
+
+    def test_unsorted_bin_centers(self):
+        content, _, errors = histogram(
+            np.array([1.5, 0.5, 3.5, 2.5]), weights=np.array([9.0, 4.0, 25.0, 16.0]),
+            bins=4, bin_range=(0, 4), evaluate_error=True, error_mode='sumw2')
+        assert content == pytest.approx([4, 9, 16, 25])
+        assert errors == pytest.approx([2, 3, 4, 5])
+
+    def test_some_bins_missing(self):
+        content, _, errors = histogram(
+            np.array([0.5, 2.5]), weights=np.array([4.0, 16.0]),
+            bins=4, bin_range=(0, 4), evaluate_error=True, error_mode='sumw2', normalize=True)
+        assert content == pytest.approx([0.2, 0, 0.8, 0])
+        assert errors == pytest.approx([0.1, 0, 0.2, 0])

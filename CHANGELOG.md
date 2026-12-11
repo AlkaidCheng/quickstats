@@ -389,6 +389,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Histogram1D subtraction, and with it compare(mode='difference') and the difference panels of HistogramPlot and PdfDistributionPlot, adds the variances of the two histograms as ROOT's TH1::Add does, instead of taking Poisson errors of the difference. (!774)
+- Adding two Histogram1D objects of which one has no errors no longer zeroes the other's errors in the masked bins. (!774)
 - histogram in quickstats.maths.histograms, and Histogram1D.create, give each bin of a binned dataset its own sumw2 error when the bin centers are unsorted or some bins are missing. (!773)
 - get_histogram_bin_edges in quickstats.maths.histograms works on NumPy 2, where get_histogram_bins raised BinError, and reads one-dimensional samples and sequences of coordinate arrays as np.histogramdd does. (!772)
 - get_hist_comparison_data in quickstats.maths.statistics returns the difference for mode='difference', where it raised NameError. (!771)

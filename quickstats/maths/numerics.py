@@ -1,4 +1,5 @@
 from typing import Union, Any, Optional
+from collections.abc import Sequence
 from fractions import Fraction
 import decimal
 import math
@@ -182,9 +183,9 @@ def get_proper_ranges(ranges:Union[list[float], list[list[float]], np.ndarray],
     try:
         ranges = np.array(ranges)
     except Exception:
-        ranges = None
+        raise ValueError("invalid range format") from None
 
-    if (ranges is None) or ranges.dtype == np.dtype('O'):
+    if ranges.dtype == np.dtype('O'):
         raise ValueError("invalid range format")
     # single interval
     if ranges.ndim == 1:
@@ -211,7 +212,7 @@ def get_proper_ranges(ranges:Union[list[float], list[list[float]], np.ndarray],
             raise ValueError("found overlap ranges")
     return ranges
 
-def get_rmin_rmax(range:tuple[float], require_finite:bool=True):
+def get_rmin_rmax(range:Sequence[float], require_finite:bool=True):
     try:
         rmin, rmax = range
     except Exception:
@@ -397,13 +398,13 @@ def all_integers(data: np.ndarray):
     fractional_part, _ = np.modf(data)
     return np.all(fractional_part == 0)
 
-def is_integer(x: Real) -> bool:
+def is_integer(x: float | Real) -> bool:
     """
     Check if a real value is an integer.
 
     Parameters
     ----------
-    x : Real
+    x : float or Real
         A real number that can be of type int, float, np.float32, np.int32, np.uint32, etc.
 
     Returns

@@ -71,7 +71,7 @@ def poisson_interval(
     nsigma: float = 1.0,
     offset: bool = True,
     asymptotic_threshold: int = -1,
-) -> tuple[ArrayLike, ArrayLike]:
+) -> tuple[np.ndarray, np.ndarray]:
     r"""
     Calculate the Poisson error interval for binned data.
 
@@ -105,9 +105,9 @@ def poisson_interval(
 
     Returns
     -------
-    lower : ArrayLike
+    lower : np.ndarray
         Lower bounds (or downward errors if offset=True).
-    upper : ArrayLike
+    upper : np.ndarray
         Upper bounds (or upward errors if offset=True).
 
     Examples
@@ -463,7 +463,7 @@ def significance_to_pvalue(
 
     # For a two-tailed test, the sign doesn't matter, only the magnitude.
     if two_tailed:
-        significances = np.abs(significances)
+        significances = abs(significances)
 
     # Calculate the one-tailed p-value first.
     if module_exists('scipy'):
@@ -868,10 +868,18 @@ def cls_expected_bands(
            arXiv:1007.1727 [physics.data-an].
 
     """
-    if median_limit is None and sigma is None:
-        raise ValueError(
-            "Either `median_limit` or `sigma` must be provided to calculate "
-            "the expected CLs limit bands."
+    # If sigma is not given, calculate it from the median limit.
+    if sigma is None:
+        if median_limit is None:
+            raise ValueError(
+                "Either `median_limit` or `sigma` must be provided to calculate "
+                "the expected CLs limit bands."
+            )
+        sigma = sigma_from_median_limit(
+            median_limit=median_limit,
+            target_cls=target_cls,
+            round_chi2=round_chi2,
+            dof=1
         )
 
     # Use scipy if available for statistical functions, otherwise fall back to ROOT
@@ -883,15 +891,6 @@ def cls_expected_bands(
         ROOT = cached_import("ROOT")
         phi = ROOT.Math.gaussian_cdf
         phi_inv = ROOT.Math.gaussian_quantile
-
-    # If sigma is not given, calculate it from the median limit.
-    if sigma is None:
-        sigma = sigma_from_median_limit(
-            median_limit=median_limit,
-            target_cls=target_cls,
-            round_chi2=round_chi2,
-            dof=1
-        )
 
     limits = {}
 
@@ -1084,11 +1083,13 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
     else:
         norm_factor = 1
 
-    # make sure bin_content has int type when no weights are given
+    # make sure bin_content has int type when no weights are given;
+    # NumPy's type stubs take the range as a (min, max) tuple, while NumPy
+    # accepts any two-element sequence
     if unweighted:
-        bin_content, bin_edges = np.histogram(x, bins=bins, range=bin_range)
+        bin_content, bin_edges = np.histogram(x, bins=bins, range=bin_range)  # type: ignore[arg-type]
     else:
-        bin_content, bin_edges = np.histogram(x, bins=bins, range=bin_range, weights=weights)
+        bin_content, bin_edges = np.histogram(x, bins=bins, range=bin_range, weights=weights)  # type: ignore[arg-type]
 
     if divide_bin_width:
         bin_width = bin_edge_to_bin_width(bin_edges)
@@ -1102,7 +1103,7 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
         if error_mode == BinErrorMode.POISSON:
             bin_errors =  poisson_interval(bin_content)
         elif error_mode == BinErrorMode.SUMW2:
-            bin_content_weight2, _ = np.histogram(x, bins=bins, range=bin_range, weights=weights**2)
+            bin_content_weight2, _ = np.histogram(x, bins=bins, range=bin_range, weights=weights**2)  # type: ignore[arg-type]
             bin_errors = np.sqrt(bin_content_weight2)
         if norm_factor != 1:
             if isinstance(bin_errors, tuple):
@@ -1334,22 +1335,21 @@ def get_hist_data(x:np.ndarray, weights:Optional[np.ndarray]=None,
                                    evaluate_error=yerr,
                                    error_mode=error_mode)
     x = bin_edge_to_bin_center(bin_edges)
+    half_widths: Optional[np.ndarray] = None
     if xerr:
         # todo do not hard-code number of digits to keep
-        xerr = np.round(np.diff(bin_edges) / 2, 5)
-    else:
-        xerr = None
+        half_widths = np.round(np.diff(bin_edges) / 2, 5)
     hist_data = {
         "x": x,
         "y": y,
-        "xerr": xerr,
+        "xerr": half_widths,
         "yerr": yerr
     }
     return hist_data
 
 
 def get_stacked_hist_data(x:list[np.ndarray],
-                          weights:list[Optional[np.ndarray]]=None,
+                          weights:Optional[list[Optional[np.ndarray]]]=None,
                           bins:Union[int, Sequence]=10,
                           bin_range:Optional[Sequence]=None,
                           underflow:bool=False,
@@ -1365,14 +1365,13 @@ def get_stacked_hist_data(x:list[np.ndarray],
     if bin_range is None:
         bin_range = (np.min(merged_x), np.max(merged_x))
     if merge:
+        merged_weights: Optional[np.ndarray] = None
         if weights is not None:
             merged_weights = np.concatenate([
                 np.ones_like(x_i, dtype=float) if weights_i is None else weights_i
                 for x_i, weights_i in zip(x, weights, strict=True)
             ])
             assert merged_x.shape == merged_weights.shape
-        else:
-            merged_weights = None
         hist_data = get_hist_data(x=merged_x, weights=merged_weights,
                                   bins=bins, bin_range=bin_range,
                                   underflow=underflow,
@@ -1409,7 +1408,7 @@ def get_stacked_hist_data(x:list[np.ndarray],
                     data['yerr'] = data['yerr'] / norm_factor
         if divide_bin_width:
             bin_edges = np.histogram_bin_edges([bin_range[0], bin_range[1]],
-                                               bins=bins, range=bin_range)
+                                               bins=bins, range=bin_range)  # type: ignore[arg-type]
             bin_widths = bin_edge_to_bin_width(bin_edges)
             for data in hist_data_list:
                 data['y'] = data['y'] / bin_widths
@@ -1544,16 +1543,16 @@ def get_hist_comparison_data(reference_data, target_data,
 
 def get_global_pvalue_significance(x:np.ndarray, pvalue_local:Optional[np.ndarray]=None,
                                    Z_local:Optional[np.ndarray]=None, Z_ref:float=0):
-    if (pvalue_local is None) and (Z_local is None):
-        raise ValueError('either pvalue_local or Z_local must be provided')
-    elif (pvalue_local is not None) and (Z_local is not None):
-        raise ValueError('can not specify both pvalue_local and Z_local')
-    elif (pvalue_local is not None) and (Z_local is None):
+    if pvalue_local is not None:
+        if Z_local is not None:
+            raise ValueError('can not specify both pvalue_local and Z_local')
         Z_local = pvalue_to_significance(pvalue_local)
         pvalue_local = np.array(pvalue_local)
-    elif (pvalue_local is None) and (Z_local is not None):
+    elif Z_local is not None:
         Z_local = np.array(Z_local)
         pvalue_local = significance_to_pvalue(Z_local)
+    else:
+        raise ValueError('either pvalue_local or Z_local must be provided')
     sort_idx = np.argsort(x)
     x = x[sort_idx]
     Z_local = Z_local[sort_idx]

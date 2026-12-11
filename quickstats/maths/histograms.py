@@ -8,7 +8,6 @@ from typing import (
     Union, Optional
 )
 from collections.abc import Sequence
-from numbers import Real
 from dataclasses import dataclass
 
 import numpy as np
@@ -20,7 +19,7 @@ from .numerics import array_issubset
 from .statistics import poisson_interval, BinErrorMode
 
 BinType = Union[int, ArrayLike]
-RangeType = Optional[Union[tuple[Real, Real], list[Real]]]
+RangeType = Optional[Union[tuple[float, float], list[float]]]
 
 class HistogramError(Exception):
     """Base exception for histogram-related errors."""
@@ -262,22 +261,22 @@ def get_clipped_data(
     return np.clip(x, xmin, xmax)
 
 def normalize_range(
-    bin_range: Optional[tuple[Optional[float], ...]] = None,
+    bin_range: Optional[Sequence[RangeType]] = None,
     dimension: int = 1
-) -> tuple[Optional[float], ...]:
+) -> tuple[RangeType, ...]:
     """
     Normalize range for each dimension.
 
     Parameters
     ----------
-    bin_range : Optional[Tuple[Optional[float], ...]], default None
-        Range for each dimension
+    bin_range : Optional[Sequence[RangeType]], default None
+        Range (min, max) or None for each dimension
     dimension : int, default 1
         Number of dimensions
 
     Returns
     -------
-    Tuple[Optional[float], ...]
+    Tuple[RangeType, ...]
         Normalized range
 
     Raises
@@ -287,8 +286,8 @@ def normalize_range(
 
     Examples
     --------
-    >>> normalize_range((0, 1), dimension=2)
-    (0, 1)
+    >>> normalize_range([(0, 1), None], dimension=2)
+    ((0, 1), None)
     """
     try:
         if bin_range is None:
@@ -307,7 +306,7 @@ def normalize_range(
 def get_histogram_bin_edges(
     sample: ArrayLike,
     bins: BinType = 10,
-    bin_range: RangeType = None
+    bin_range: Optional[Sequence[RangeType]] = None
 ) -> tuple[np.ndarray, ...]:
     """
     Return the bin edges of each dimension of a sample.
@@ -328,7 +327,7 @@ def get_histogram_bin_edges(
         per dimension, each a bin count or an increasing array of bin
         edges. The edges of a 1-D sample are therefore given as
         ``[[0, 0.5, 1]]``.
-    bin_range : RangeType, default None
+    bin_range : Optional[Sequence[RangeType]], default None
         The ``(min, max)`` limits of each dimension, as a sequence with one
         entry per dimension. A None entry, or None for the whole argument,
         takes the smallest and largest sample value. A dimension given bin
@@ -371,28 +370,28 @@ def get_histogram_bin_edges(
     """
     try:
         try:
-            if not (isinstance(sample, np.ndarray) and sample.ndim == 2):
+            if isinstance(sample, np.ndarray) and sample.ndim == 2:
+                points = sample
+            else:
                 # a sequence of coordinate arrays, as np.histogramdd reads it
-                sample = np.atleast_2d(sample).T
-            num_samples, sample_dimensions = sample.shape
+                points = np.atleast_2d(sample).T
+            num_samples, sample_dimensions = points.shape
         except ValueError as e:
             raise BinError("Invalid sample shape") from e
 
         # Initialize arrays
-        num_bins = np.empty(sample_dimensions, dtype=np.intp)
-        bin_edges_list = [None] * sample_dimensions
+        bin_edges_list: list[np.ndarray] = []
         bin_values = _normalize_bins(bins, sample_dimensions)
-        bin_range = normalize_range(bin_range, dimension=sample_dimensions)
+        ranges = normalize_range(bin_range, dimension=sample_dimensions)
 
         # Calculate edges for each dimension
         for i in range(sample_dimensions):
-            bin_edges_list[i] = _get_dimension_edges(
-                sample[:, i],
+            bin_edges_list.append(_get_dimension_edges(
+                points[:, i],
                 bin_values[i],
-                bin_range[i],
+                ranges[i],
                 dimension_idx=i
-            )
-            num_bins[i] = len(bin_edges_list[i]) + 1
+            ))
 
         return tuple(bin_edges_list)
 
@@ -404,7 +403,7 @@ def get_histogram_bin_edges(
 def _normalize_bins(
     bins: BinType,
     dimensions: int
-) -> list[Union[int, Sequence[float]]]:
+) -> list[BinType]:
     """Normalize bin specification to list form."""
     try:
         if isinstance(bins, (Sequence, np.ndarray)) and len(bins) == dimensions:
@@ -419,21 +418,23 @@ def _normalize_bins(
 
 def _get_dimension_edges(
     data: np.ndarray,
-    bins: Union[int, Sequence[float]],
-    bin_range: Optional[Sequence[float]],
+    bins: BinType,
+    bin_range: RangeType,
     dimension_idx: int
 ) -> np.ndarray:
     """Calculate bin edges for one dimension."""
-    if np.ndim(bins) == 0:
-        if bins < 1:
+    edges = np.asarray(bins)
+    if edges.ndim == 0:
+        if edges < 1:
             raise BinError(
                 f"Number of bins must be positive, got {bins} for dimension {dimension_idx}"
             )
 
-        return np.histogram_bin_edges(data, bins=bins, range=bin_range)
+        # NumPy's type stubs take the range as a (min, max) tuple, while
+        # NumPy accepts any two-element sequence
+        return np.histogram_bin_edges(data, bins=bins, range=bin_range)  # type: ignore[arg-type]
 
-    if np.ndim(bins) == 1:
-        edges = np.asarray(bins)
+    if edges.ndim == 1:
         if not np.all(np.diff(edges) > 0):
             raise BinError(
                 f"Bin edges must be monotonically increasing in dimension {dimension_idx}"
@@ -448,9 +449,9 @@ def _calculate_bin_errors(
     bin_content: np.ndarray,
     x: np.ndarray,
     y: Optional[np.ndarray],
-    weights: Optional[np.ndarray],
-    bins: BinType,
-    bin_range: RangeType,
+    weights: np.ndarray,
+    bins: Union[BinType, Sequence[BinType]],
+    bin_range: Union[RangeType, Sequence[RangeType]],
     error_mode: Union[BinErrorMode, str],
     unweighted: bool,
     norm_factor: Union[float, np.ndarray],
@@ -458,8 +459,9 @@ def _calculate_bin_errors(
 ) -> Union[np.ndarray, tuple[np.ndarray, np.ndarray]]:
     """Calculate bin errors for histogram.
 
-    The norm factor is a scalar, or one factor per bin when the bin
-    contents are divided by the bin width.
+    The bins and bin range are passed to np.histogram, or to
+    np.histogram2d when is_2d is True. The norm factor is a scalar, or
+    one factor per bin when the bin contents are divided by the bin width.
     """
     error_mode = BinErrorMode.parse(error_mode)
 
@@ -470,6 +472,7 @@ def _calculate_bin_errors(
             else BinErrorMode.SUMW2
         )
 
+    errors: Union[np.ndarray, tuple[np.ndarray, np.ndarray]]
     if error_mode == BinErrorMode.POISSON:
         if is_2d:
             errlo, errhi = poisson_interval(bin_content.flatten())
@@ -480,19 +483,17 @@ def _calculate_bin_errors(
         else:
             errors = poisson_interval(bin_content)
     else:  # SUMW2
-        assert weights is not None
+        # bins and bin_range have the np.histogram2d form when is_2d is True
+        # and the np.histogram form otherwise, which mypy cannot tell apart
         if is_2d:
+            assert y is not None
             bin_content_weight2, _, _ = np.histogram2d(
-                x, y,  # type: ignore
-                bins=bins,
-                range=bin_range,
+                x, y, bins=bins, range=bin_range,  # type: ignore[arg-type]
                 weights=weights**2
             )
         else:
             bin_content_weight2, edges = np.histogram(
-                x,
-                bins=bins,
-                range=bin_range,
+                x, bins=bins, range=bin_range,  # type: ignore[arg-type]
                 weights=weights**2
             )
             xlow, xhigh = edges[0], edges[-1]
@@ -508,7 +509,7 @@ def _calculate_bin_errors(
 
     if np.any(norm_factor != 1):
         if isinstance(errors, tuple):
-            errors = tuple(err / norm_factor for err in errors)
+            errors = (errors[0] / norm_factor, errors[1] / norm_factor)
         else:
             errors /= norm_factor
 
@@ -594,12 +595,14 @@ def histogram(
         else:
             norm_factor = 1
 
-        # make sure bin_content has int type when no weights are given
+        # make sure bin_content has int type when no weights are given;
+        # NumPy's type stubs take the range as a (min, max) tuple, while
+        # NumPy accepts any two-element sequence
         if unweighted:
-            bin_content, bin_edges = np.histogram(x, bins=bins, range=bin_range)
+            bin_content, bin_edges = np.histogram(x, bins=bins, range=bin_range)  # type: ignore[arg-type]
         else:
             bin_content, bin_edges = np.histogram(
-                x, bins=bins, range=bin_range, weights=weights
+                x, bins=bins, range=bin_range, weights=weights  # type: ignore[arg-type]
             )
 
         if divide_bin_width:
@@ -627,7 +630,7 @@ def histogram2d(
     y: np.ndarray,
     weights: Optional[np.ndarray] = None,
     bins: Union[BinType, Sequence[BinType]] = 10,
-    bin_range: Union[RangeType, Sequence[RangeType]] = None,
+    bin_range: Optional[Sequence[RangeType]] = None,
     underflow: bool = False,
     overflow: bool = False,
     divide_bin_width: bool = False,
@@ -655,7 +658,7 @@ def histogram2d(
         - If [int, int], the number of bins in each dimension (nx, ny = bins).
         - If [array, array], the bin edges in each dimension (x_edges, y_edges = bins).
         - A combination [int, array] or [array, int], where int is the number of bins and array is the bin edges.
-    bin_range : RangeType, default None
+    bin_range : Optional[Sequence[RangeType]], default None
         The leftmost and rightmost edges of the bins along each dimension: [[xmin, xmax], [ymin, ymax]].
         Values outside of this range will be considered outliers and not tallied in the histogram.
     underflow : bool, default False
@@ -713,13 +716,15 @@ def histogram2d(
         else:
             norm_factor = 1
 
+        # NumPy's type stubs reject float bin edges and None ranges,
+        # which np.histogram2d accepts.
         if unweighted:
             bin_content, x_edges, y_edges = np.histogram2d(
-                x, y, bins=bins, range=bin_range
+                x, y, bins=bins, range=bin_range  # type: ignore[arg-type]
             )
         else:
             bin_content, x_edges, y_edges = np.histogram2d(
-                x, y, bins=bins, range=bin_range, weights=weights
+                x, y, bins=bins, range=bin_range, weights=weights  # type: ignore[arg-type]
             )
 
         if divide_bin_width:
@@ -916,8 +921,8 @@ def get_cumul_hist(
     return y_cum, yerr_cum
 
 def get_bin_centers_from_range(
-    xlow: Real,
-    xhigh: Real,
+    xlow: float,
+    xhigh: float,
     nbins: int,
     bin_precision: Optional[int] = None
 ) -> np.ndarray:
@@ -926,9 +931,9 @@ def get_bin_centers_from_range(
 
     Parameters
     ----------
-    xlow : Real
+    xlow : float
         Lower bound of range
-    xhigh : Real
+    xhigh : float
         Upper bound of range
     nbins : int
         Number of bins
@@ -1301,7 +1306,7 @@ def has_ghost(y: np.ndarray, ghost_threshold: Optional[float] = None) -> bool:
     False
     """
     ghost_threshold = ghost_threshold if ghost_threshold is not None else CONFIG.ghost_threshold
-    return np.any((y > 0) & (y <= ghost_threshold))
+    return bool(np.any((y > 0) & (y <= ghost_threshold)))
 
 def rebin_dataset(
     x: np.ndarray,

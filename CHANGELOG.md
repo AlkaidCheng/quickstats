@@ -146,7 +146,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - DataModelingPlot sets its comparison defaults through get_comparison_defaults instead of overriding resolve_comparison_options. (!684)
 - PdfDistributionPlot.draw refuses a comparison option it does not know, a component compared with itself, or a plot_format other than 'errorbar', instead of ignoring them. (!683)
 - A PdfDistributionPlot comparison component draws no error decoration through show_error False; its error_format None now means unset. (!683)
- a dataset's styles, plot options, error options and labels from its name and registers its legend entries, and the masked part of a blinded dataset is the legend entry '<name>.masked'. (!681)
+- PdfDistributionPlot.draw_single_data resolves a dataset's styles, plot options, error options and labels from its name and registers its legend entries, and the masked part of a blinded dataset is the legend entry '<name>.masked'. (!681)
 - PdfDistributionPlot draws the points and the error decoration of an error-bar dataset through MaskedSeries, so the error band of a blinded dataset stops at the blind window instead of bridging it. (!680)
 - get_artist_colors returns no colors for a container without members instead of raising, and resolve_artist_color refuses a value that is not an artist instead of reading it as no color. (!679)
 - PdfDistributionPlot holds each dataset as a Graph1D, validated when loaded, and its comparison panel leaves out a bin whose error is not finite. (!678)

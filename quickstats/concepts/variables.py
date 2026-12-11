@@ -679,6 +679,47 @@ class RealVariableSet(ArgumentSet):
         else:
             raise TypeError(f"Unsupported input type for RealVariableSet: {type(value)}")
 
+    @classmethod
+    def from_dict(cls, source: dict[str, dict[str, Any]], **kwargs: Any) -> RealVariableSet:
+        """
+        Create a set from a mapping of variable names to variable data.
+
+        Parameters
+        ----------
+        source : dict[str, dict[str, Any]]
+            Mapping from each variable name to the keyword arguments of
+            RealVariable, in the form the data property returns.
+        **kwargs
+            Keyword arguments of the RealVariableSet constructor, such as
+            name.
+
+        Returns
+        -------
+        RealVariableSet
+            The set of the variables in source.
+
+        Examples
+        --------
+        Build a set from a plain dictionary:
+
+        >>> variables = RealVariableSet.from_dict(
+        ...     {'mu': {'value': 1.0, 'range': (0, 2)},
+        ...      'sigma': {'value': 0.5, 'range': (0.1, 5), 'errors': (-0.1, 0.2)}},
+        ...     name='poi',
+        ... )
+        >>> variables.names
+        ['mu', 'sigma']
+        >>> variables['sigma'].errors
+        (-0.1, 0.2)
+
+        Rebuild a set from its data:
+
+        >>> RealVariableSet.from_dict(variables.data).data == variables.data
+        True
+        """
+        components = [RealVariable(name=name, **data) for name, data in source.items()]
+        return cls(components, **kwargs)
+
     def _clone(
         self,
         components: Optional[Union[list[Argument], tuple[Argument, ...], ArgumentSet]] = None,

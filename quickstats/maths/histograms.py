@@ -501,7 +501,9 @@ def _calculate_bin_errors(
                 x, weights, xlow, xhigh, nbins,
             )
             if binned_dataset:
-                bin_content_weight2 = weights
+                # the weights of a binned dataset are bin contents, whose
+                # variance is the content itself
+                bin_content_weight2 = bin_content
         errors = np.sqrt(bin_content_weight2)
 
     if np.any(norm_factor != 1):

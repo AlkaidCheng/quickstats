@@ -565,7 +565,7 @@ class ConfigScheme(AbstractObject, metaclass=MergeConfigAnnotationsMeta):
     def create(cls, source:dict, strict:bool=False) -> "ConfigScheme":
         instance = cls()
         instance.load(source, strict=strict)
-        return instnace
+        return instance
 
     def parse_dict(self, source:dict, strict:bool=False) -> None:
         if not isinstance(source, dict):

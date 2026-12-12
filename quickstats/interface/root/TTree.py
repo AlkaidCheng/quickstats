@@ -128,8 +128,7 @@ class TTree(TObject):
             # support "?#tree_name" and "?query#tree_name"
             if (query or ("?#" in name)):
                 if '=' in anchor:
-                    query += '#'
-                    query += anchor
+                    query = f"{query or ''}#{anchor}"
                 else:
                     treename = anchor
             else:

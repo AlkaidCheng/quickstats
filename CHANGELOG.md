@@ -400,6 +400,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Misspelled words in CLI help, log and error messages, and docstrings across the package are corrected. (!800)
 - ModelConfig.sanity_check in quickstats.interface.root spells "nuisance parameter" correctly in its error messages. (!799)
 - switch_verbosity in quickstats.core lets an exception raised in its block propagate instead of printing it and continuing, so ExtendedModel.generate_asimov raises the error of a failed Asimov generation. (!798)
 - RooAbsPdf.get_asimov_dataset in quickstats.interface.root, and ExtendedModel.generate_asimov which calls it, generate an Asimov dataset for a pdf that is not a RooSimultaneous instead of raising UnboundLocalError. (!797)

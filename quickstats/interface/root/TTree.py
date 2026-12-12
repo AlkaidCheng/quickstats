@@ -15,8 +15,8 @@ class TTree(TObject):
 
     def initialize(self, tree: "ROOT.TTree"):
         ROOT = cached_import("ROOT")
-        if not isinstance(source, ROOT.TTree):
-            raise TypeError('`tree` must be an instance of ROOT.Tree')
+        if not isinstance(tree, ROOT.TTree):
+            raise TypeError('`tree` must be an instance of ROOT.TTree')
         self.obj = tree
 
     def get_entries(self, selection:Optional[str]=None):

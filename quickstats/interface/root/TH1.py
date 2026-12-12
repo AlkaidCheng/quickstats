@@ -271,7 +271,7 @@ class TH1(TObject):
                 continue
             h.SetBinContent(i, ghost_weight)
 
-    def rebin(self, bins:Union[int, np.ndarray]=None):
+    def rebin(self, bins:Union[int, np.ndarray]):
         if isinstance(bins, int):
             bins = np.linspace(self.bin_low_edge[0], self.bin_low_edge[-1], bins + 1)
         ROOT = cached_import("ROOT")

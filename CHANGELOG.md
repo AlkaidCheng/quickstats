@@ -398,6 +398,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- TTree.parse_tree_filename, and the TChain and RDataFrame file specifications that use it, accept a file name ending in a `?#key=value` anchor instead of raising TypeError. (!790)
 - TFile.get_tree_compression_summary without a tree name summarizes the file's main tree instead of raising AttributeError. (!789)
 - TChain.add adds files to the chain, reading their trees under the chain's default_treename, instead of raising UnboundLocalError. (!788)
 - The TTree wrapper accepts a ROOT.TTree instead of raising NameError, so DataModelling.fit and create_data_source take a ROOT tree. (!787)

@@ -334,6 +334,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- The quickstats.concurrent.runners module is removed; no release could import it, and its BaseRunner could not run a task. (!804)
 - get_histogram_bins from quickstats.maths.histograms and quickstats.maths.statistics, replaced by get_histogram_bin_edges in quickstats.maths.histograms. (!772)
 - set_verbosity from quickstats.core.methods, a duplicate of quickstats.set_verbosity. (!764)
 - Parameter from quickstats.core, which raised AttributeError on construction. (!759)
@@ -663,12 +664,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - PDF distribution and histogram extraction via RooAbsPdf.get_distribution_1d and get_histogram works again. (!404)
 - WSComparer.save_excel applies the target_items filter and closes the Excel writer for pandas 2.0. (!404)
 - Workspace combination validates constraint-PDF dependencies, and does so on modern ROOT. (!404)
-- BaseRunner.run_task returns the run results as annotated. (!404)
 - quickstats.analysis.systematics is importable again. (!403)
 - ExtendedModel.get_category_pdf_distributions no longer raises NameError. (!403)
 - Test-suite collection is restored; LegendEntry and PlottingError are importable from quickstats.plots. (!401)
 - Exiting the freeze_var context manager no longer raises NameError or masks in-context exceptions. (!400)
-- quickstats.concurrent.runners is importable again. (!399)
 - UpperLimit3DPlot.draw() works on matplotlib 3.10 and above. (!398)
 - UpperLimitBenchmarkPlot.draw() works again, with colors and labels resolved from the maps. (!397)
 - CollectiveDataPlot, HypoTestInverterPlot and TestStatisticDistributionPlot are constructible again; HypoTestInverterPlot's dead nsig constructor parameter is dropped. (!396)

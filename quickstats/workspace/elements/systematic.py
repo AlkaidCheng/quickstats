@@ -443,7 +443,7 @@ class Systematic(BaseElement, Owned[Union['Category', 'Sample']]):
     @property
     def nuis_expr(self) -> str:
         if self.use_beta:
-            return f"prod::{self.nuis_name}({self.name}[0, -5, 5], {beta_name}[{self.sign}])"
+            return f"prod::{self.nuis_name}({self.name}[0, -5, 5], {self.beta_name}[{self.sign}])"
         return f"{self.nuis_name}[0, -5, 5]"
 
     @cached_property

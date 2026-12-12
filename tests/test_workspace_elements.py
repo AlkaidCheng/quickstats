@@ -496,6 +496,13 @@ class TestWorkspaceElements(unittest.TestCase):
             SystematicDomain(Name="Dom3", Systematics=(s5, s6))
         self.assertIn("Inconsistent beta factor usage", str(cm.exception))
 
+    def test_beta_nuisance_expression(self):
+        """A systematic with a beta factor scales its nuisance parameter by the beta term."""
+        syst = Systematic(Name="lumi", Constr="gaus", Magnitude=0.02, WhereTo="yield")
+        syst._use_beta = True
+        self.assertEqual(syst.nuis_expr,
+                         "prod::_allproc__lumi__prod(lumi[0, -5, 5], _allproc__lumi__beta[1])")
+
     def test_beta_propagation_and_reset(self):
         """
         [Sync] Test that UseBeta flows from Workspace -> Systematic and resets on removal.

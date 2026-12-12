@@ -12,6 +12,8 @@ from quickstats.utils.roofit_utils import (
     dataset_to_histogram,
     get_correlation_matrix,
     get_gaus_response_variations,
+    get_gaussian_pdf_attributes,
+    get_poisson_pdf_attributes,
     get_systematics_variations,
 )
 
@@ -32,6 +34,23 @@ def gaussian_and_data():
         x.setVal(value)
         dataset.add(ROOT.RooArgSet(x), 2.0)
     return pdf, dataset, (x, mean, sigma, weight)
+
+
+def test_gaussian_pdf_attributes_as_dict(gaussian_and_data):
+    pdf, _, _ = gaussian_and_data
+    attributes = get_gaussian_pdf_attributes(ROOT.RooArgSet(pdf), fmt="dict")
+    assert [entry["name"] for entry in attributes] == ["gauss"]
+    assert attributes[0]["mean (name)"] == "mean"
+    assert attributes[0]["sigma (value)"] == pytest.approx(1.0)
+
+
+def test_poisson_pdf_attributes_as_dataframe():
+    n = ROOT.RooRealVar("n", "n", 3.0, 0.0, 20.0)
+    expected = ROOT.RooRealVar("expected", "expected", 4.0)
+    pdf = ROOT.RooPoisson("pois", "pois", n, expected)
+    attributes = get_poisson_pdf_attributes(ROOT.RooArgSet(pdf))
+    assert list(attributes["name"]) == ["pois"]
+    assert list(attributes["mean (name)"]) == ["expected"]
 
 
 class TestConstructCategorizedPdfDataset:

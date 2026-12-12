@@ -709,7 +709,6 @@ class RooDataSet(AbstractObject):
         for i in range(dataset.numEntries()):
             dataset.get(i)
             x_val = x.getVal()
-            obs.setVal(x_val)
             weight = dataset.weight() * weight_scale
             # ignore data in the blind range
             if (blind_range and (x_val > blind_range[0]) and (x_val < blind_range[1])):
@@ -1349,7 +1348,7 @@ class RooDataSet(AbstractObject):
             variables.add(weight_var)
             weight_name = weight_var.GetName()
             assert weight_name not in data
-            data[weight_name] = np.ones(len(data[obseravbles[0].GetName()]))
+            data[weight_name] = np.ones(len(data[observables[0].GetName()]))
         binning_map = {}
         nbins_total = 0
         for observable in observables:

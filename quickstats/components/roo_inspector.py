@@ -36,7 +36,7 @@ class RooInspector(AbstractObject):
         for column_name in column_names:
             try:
                 column_types[column_name] = str(self.rdf.GetColumnType(column_name))
-            except Eception:
+            except Exception:
                 column_types[column_name] = "undefined"
         return column_types
 

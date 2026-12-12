@@ -400,6 +400,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- RooDataSet.to_pandas in quickstats.interface.root returns the category labels of a dataset with categories instead of raising ValueError, and a RooDataSet keeps its category labels after the ROOT dataset it was built from is freed. (!796)
 - RooDataSet.get_category_distributions in quickstats.interface.root and ExtendedModel.get_category_pdf_distributions raise ValueError when asked to merge an empty list of categories, where they returned None for every array. (!795)
 - TH1.create_model in quickstats.interface.root, and the get_histo1d methods that use it, raise ValueError for a reversed or infinite bin range instead of building a histogram on that axis. (!794)
 - Assigning the verbosity of a DefaultModel, such as BumpHunt1D, sets the logger to the new level instead of raising NameError. (!792)

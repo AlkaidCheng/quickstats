@@ -20,7 +20,7 @@ class RooCategory:
             n_cat = len(category)
             self.category_labels = [''] * n_cat
             for category_data in category:
-                self.category_labels[category_data.second] = category_data.first
+                self.category_labels[category_data.second] = str(category_data.first)
 
     def new(self):
         ROOT = cached_import("ROOT")

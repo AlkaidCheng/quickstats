@@ -51,9 +51,13 @@ def process_hypotest_results(htr_list:list["ROOT.RooStats.HypoTestResult"],
     alt_dist_vec  = vector['double'](alt_dist)
     null_sampling_dist = ROOT.RooStats.SamplingDistribution("null_dist", "", null_dist_vec)
     alt_sampling_dist  = ROOT.RooStats.SamplingDistribution("alt_dist", "", alt_dist_vec)
+    # Python owns the clone. RooStats takes ownership of each distribution.
     new_htr = htr_list[0].Clone()
+    ROOT.SetOwnership(new_htr, True)
     new_htr.SetNullDistribution(null_sampling_dist)
+    ROOT.SetOwnership(null_sampling_dist, False)
     new_htr.SetAltDistribution(alt_sampling_dist)
+    ROOT.SetOwnership(alt_sampling_dist, False)
     new_htr.SetTestStatisticData(teststat)
     if do_invert:
         new_htr.SetBackgroundAsAlt()

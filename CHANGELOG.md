@@ -408,6 +408,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `toy_limit` keeps the toy distributions alive through each merge and releases the temporary result afterward, preventing a crash on ROOT 6.40. (!814)
 - Repeated fits in one process release each file-backed workspace after its last use. ExtendedModel filters components by class in C++ to speed up PDF tagging. (!811)
 - TH2.GetBinContentArray and TH3.GetBinContentArray in quickstats.interface.root return the bin contents in the requested dtype instead of the histogram's storage type. (!808)
 - The TH1, TH2 and TH3 wrappers read bin centers, widths and low edges as double, so the axis values of an integer histogram are no longer truncated. (!808)

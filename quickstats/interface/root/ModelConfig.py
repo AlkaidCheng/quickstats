@@ -11,7 +11,7 @@ class ObjectType(GeneralEnum):
     PDF = (0, "pdf", "pdf")
     OBS = (1, "observables", "observable")
     POIS = (2, "parameters of interest", "parameter of interest")
-    NUIS = (3, "nuisance parameters", "nuisane parameter")
+    NUIS = (3, "nuisance parameters", "nuisance parameter")
     GLOBS = (4, "global observables", "global observable")
 
     plural_str: str

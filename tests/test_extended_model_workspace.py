@@ -1,12 +1,14 @@
+import gc
 import os
 import tempfile
 import unittest
+import weakref
 
 import pytest
 
 ROOT = pytest.importorskip("ROOT", reason="ROOT is not available in this environment")
 
-from quickstats.components import ExtendedModel  # noqa: E402
+from quickstats.components import ExtendedMinimizer, ExtendedModel  # noqa: E402
 
 
 def build_workspace(name):
@@ -99,6 +101,28 @@ def build_extended_workspace(name):
     data.add(observables)
     ws.Import(data)
     return ws
+
+
+class TestNLLLifetime(unittest.TestCase):
+
+    def test_nll_keeps_its_workspace_alive_until_released(self) -> None:
+        workspace = build_extended_workspace("w_nll")
+        workspace_ref = weakref.ref(workspace)
+        minimizer = ExtendedMinimizer(
+            workspace.pdf("pdf"), workspace.data("combData"), verbosity="ERROR"
+        )
+        nll = minimizer.create_nll()
+        initial = nll.getVal()
+
+        del minimizer, workspace
+        gc.collect()
+        self.assertIsNotNone(workspace_ref())
+        workspace_ref().var("mu").setVal(6.0)
+        self.assertGreater(nll.getVal(), initial)
+
+        del nll
+        gc.collect()
+        self.assertIsNone(workspace_ref())
 
 
 class TestGenerateToys(unittest.TestCase):

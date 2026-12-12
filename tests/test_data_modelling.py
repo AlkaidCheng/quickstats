@@ -6,6 +6,8 @@ Run with:  pytest tests/components/modelling/test_data_modelling.py -v
 
 from __future__ import annotations
 
+import array
+
 import numpy as np
 import pytest
 import scipy.stats
@@ -115,6 +117,18 @@ def gauss_roo_dataset():
     ds = pdf.generate(ROOT.RooArgSet(x), _N_GAUSS)
     ds.SetName("gauss_rds")
     return ds
+
+
+@pytest.fixture(scope="module")
+def gauss_tree():
+    tree = ROOT.TTree("gauss_tree", "gauss_tree")
+    x = array.array("d", [0.0])
+    tree.Branch("x", x, "x/D")
+    for value in _gauss_samples:
+        x[0] = value
+        tree.Fill()
+    tree.ResetBranchAddresses()
+    return tree
 
 
 @pytest.fixture(scope="module")
@@ -259,6 +273,9 @@ class TestDataSourceVariants:
 
     def test_histogram1d(self, gauss_histogram1d):
         _assert_fit_success(_make_gauss_dm().fit(gauss_histogram1d))
+
+    def test_root_tree(self, gauss_tree):
+        _assert_fit_success(_make_gauss_dm(weight_name=None).fit(gauss_tree))
 
     def test_data_source_passthrough(self, gauss_histogram1d):
         from quickstats.components.modelling.histogram_data_source import HistogramDataSource
@@ -521,6 +538,13 @@ class TestCreateDataSourceDispatch:
         assert isinstance(
             _make_gauss_dm().create_data_source(gauss_histogram1d),
             HistogramDataSource,
+        )
+
+    def test_root_tree_returns_tree_source(self, gauss_tree):
+        from quickstats.components.modelling import TreeDataSource
+        assert isinstance(
+            _make_gauss_dm(weight_name=None).create_data_source(gauss_tree),
+            TreeDataSource,
         )
 
 

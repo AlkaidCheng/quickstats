@@ -745,7 +745,7 @@ def get_pdf_attributes(pdfs: "ROOT.RooArgSet", attributes, pdf_class=None, fmt:s
             result[f"{attribute.lower()} (name)"] = variable.GetName()
             result[f"{attribute.lower()} (value)"] = variable.getVal()
         results.append(result)
-    if fmt.lower == "dict":
+    if fmt.lower() == "dict":
         return results
     if fmt.lower() == "pandas":
         import pandas as pd
@@ -753,9 +753,11 @@ def get_pdf_attributes(pdfs: "ROOT.RooArgSet", attributes, pdf_class=None, fmt:s
     raise ValueError(f'invalid output format "{fmt}" (choose between "dict" or "pandas")')
 
 def get_gaussian_pdf_attributes(pdfs:"ROOT.RooArgSet", fmt:str="pandas"):
+    ROOT = cached_import("ROOT")
     return get_pdf_attributes(pdfs, ["X", "Mean", "Sigma"], ROOT.RooGaussian, fmt=fmt)
 
 def get_poisson_pdf_attributes(pdfs:"ROOT.RooArgSet", fmt:str="pandas"):
+    ROOT = cached_import("ROOT")
     return get_pdf_attributes(pdfs, ["X", "Mean"], pdf_class=ROOT.RooPoisson, fmt=fmt)
 
 

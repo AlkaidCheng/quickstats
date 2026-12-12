@@ -387,6 +387,21 @@ class TestRooDataSet:
         assert binned_dataset.numEntries() == _OBS_NBINS
         assert binned_dataset.sumEntries() == pytest.approx(dataset.sumEntries(), abs=1e-7)
 
+    def test_bin_unweighted_dataset(self, observable, samples):
+        """Binning a dataset without a weight variable counts its events."""
+        dataset = RooDataSet.from_numpy({'myy': samples}, ROOT.RooArgSet(observable))
+        binned_dataset = RooDataSet.bin_dataset(dataset)
+        assert binned_dataset.numEntries() == _OBS_NBINS
+        assert binned_dataset.sumEntries() == pytest.approx(_N_EVENTS)
+
+    def test_to_TH1_counts_the_events(self, observable, samples):
+        """Each histogram bin holds the number of events in its observable range."""
+        dataset = RooDataSet.from_numpy({'myy': samples}, ROOT.RooArgSet(observable))
+        hist = RooDataSet.to_TH1(dataset, 'hist_myy')
+        counts, _ = np.histogram(samples, bins=_OBS_NBINS, range=(_OBS_LO, _OBS_HI))
+        contents = [hist.GetBinContent(i + 1) for i in range(_OBS_NBINS)]
+        np.testing.assert_array_equal(contents, counts)
+
 
 class TestFromRooDataHist:
     """A binned dataset over several categories converts to a weighted

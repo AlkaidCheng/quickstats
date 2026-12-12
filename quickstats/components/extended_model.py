@@ -1666,6 +1666,7 @@ class ExtendedModel(AbstractObject):
         List[ROOT.RooDataSet]
             List of generated toy datasets.
         """
+        ROOT = cached_import("ROOT")
         if n_toys > 1:
             if seed == 0:
                 seeds = [0] * n_toys

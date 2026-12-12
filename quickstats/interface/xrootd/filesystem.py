@@ -63,7 +63,7 @@ class FileSystem(AbstractObject):
                                     "XRootD might not work properly.")
                 if service_principals:
                     self.stdout.warning("Available kerberos service principals:\n" +
-                                        "\n".join(sercice_principals))
+                                        "\n".join(service_principals))
             else:
                 self.stdout.info("Found valid kerberos ticket for CERN.CH.")
 

@@ -69,5 +69,38 @@ class TestExtendedModelModelConfigWorkspace(unittest.TestCase):
         self.assertIsNotNone(ExtendedModel(ws, mc_name="ModelConfig", verbosity="WARNING").pdf)
 
 
+def build_extended_workspace(name):
+    """Return a workspace holding an extended Gaussian model of x with
+    mean mu, 50 expected events and one observed event."""
+    ws = ROOT.RooWorkspace(name)
+    ws.factory("Gaussian::gauss(x[0,10], mu[5,0,10], sigma[1])")
+    ws.factory("ExtendPdf::pdf(gauss, nevents[50,0,1000])")
+    model_config = ROOT.RooStats.ModelConfig("ModelConfig", ws)
+    model_config.SetPdf("pdf")
+    model_config.SetParametersOfInterest("mu")
+    model_config.SetObservables("x")
+    model_config.SetNuisanceParameters(ROOT.RooArgSet())
+    model_config.SetGlobalObservables(ROOT.RooArgSet())
+    ws.Import(model_config)
+    observables = ROOT.RooArgSet(ws.var("x"))
+    data = ROOT.RooDataSet("combData", "combData", observables)
+    data.add(observables)
+    ws.Import(data)
+    return ws
+
+
+class TestGenerateToys(unittest.TestCase):
+
+    def test_generates_one_dataset_per_seed(self):
+        """Each seed gives one toy dataset drawn from the model pdf."""
+        model = ExtendedModel(build_extended_workspace("w_toys"), mc_name="ModelConfig",
+                              verbosity="WARNING")
+        toys = model.generate_toys(n_toys=2, seed=[1, 2], binned=False,
+                                   randomize_globs=False, do_import=False)
+        self.assertEqual(len(toys), 2)
+        for toy in toys:
+            self.assertGreater(toy.numEntries(), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

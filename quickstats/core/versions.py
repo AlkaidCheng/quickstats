@@ -4,6 +4,7 @@ from typing import Union, TypeVar, Any
 import re
 import numbers
 from functools import total_ordering
+from itertools import zip_longest
 from dataclasses import dataclass
 
 T = TypeVar("T", bound="BaseVersion")

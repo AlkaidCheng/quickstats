@@ -165,12 +165,10 @@ class TestROOTVersion(unittest.TestCase):
 class TestPrereleaseOrdering(unittest.TestCase):
     """Ordering between two pre-release versions."""
 
-    @unittest.expectedFailure
     def test_prereleases_order_by_identifier(self):
         """Pre-release identifiers order alphabetically: alpha precedes beta."""
         self.assertTrue(Version("1.2.3-alpha") < Version("1.2.3-beta"))
 
-    @unittest.expectedFailure
     def test_numeric_prerelease_precedes_alphanumeric(self):
         """A numeric pre-release identifier ranks below an alphanumeric one."""
         self.assertTrue(Version("1.2.3-1") < Version("1.2.3-alpha"))

@@ -120,6 +120,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- array2root in quickstats.utils.data_conversion raises ModuleVersionError instead of RuntimeError when the installed uproot is older than 4.2.0. (!812)
 - Version in quickstats.core.versions reads, prints and orders versions as PEP 440 defines them, so require_module_version accepts installed versions such as 0.8.5.6 or 2.5.0rc1. (!810)
 - split_str in quickstats.utils.string_utils takes use_parentheses in place of the misspelled use_paranthesis keyword. (!805)
 - WSComparer and ComparisonData.get_df name the one-to-many mapping category "split" instead of "splitted". (!805)

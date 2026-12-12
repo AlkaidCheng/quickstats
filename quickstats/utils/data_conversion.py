@@ -8,9 +8,9 @@ import uuid
 import numpy as np
 
 import quickstats
-from quickstats import DescriptiveEnum, module_exists, cached_import
+from quickstats import DescriptiveEnum, module_exists, cached_import, stdout
+from quickstats.core.modules import ModuleError, get_module_version, require_module_version
 from quickstats.core.type_map import DTYPE_TO_CPP
-from quickstats.core.versions import Version
 
 if TYPE_CHECKING:
     from quickstats.concepts import RealVariable
@@ -27,6 +27,10 @@ root_datatypes = ["bool", "Bool_t", "Byte_t", "char", "char*", "Char_t",
 
 uproot_datatypes = ["bool", "double", "float", "int", "int8_t", "int64_t", "char*", "int32_t", "uint64_t", "uint32_t"]
 
+# Oldest uproot that array2root writes ROOT files with; uproot writes ROOT
+# files from 4.1.0 (https://github.com/scikit-hep/uproot5/releases/tag/4.1.0).
+UPROOT_MIN_VERSION = "4.2.0"
+
 class ConversionMode(DescriptiveEnum):
     ALL = (0, "Convert all variable types")
     REMOVE_NON_STANDARD_TYPE = (1, "Remove variables of non-standard type (i.e. other than bool, int, float, str, etc.)")
@@ -36,16 +40,13 @@ def get_default_library(custom_columns:bool=False):
     if custom_columns:
         return "root"
     try:
-        import uproot
-        has_uproot = True
-        if Version(uproot.__version__) < (4, 2, 0):
-            print("WARNING: uproot version too old (<4.2.0), will switch to using ROOT instead")
-            has_uproot = False
-    except ImportError:
-        has_uproot = False
-    if has_uproot:
-        return "uproot"
-    return "root"
+        uproot_version = get_module_version("uproot")
+    except ModuleError:  # uproot is not installed or fails to import
+        return "root"
+    if uproot_version is not None and uproot_version < UPROOT_MIN_VERSION:
+        stdout.warning(f"uproot version too old (<{UPROOT_MIN_VERSION}), will switch to using ROOT instead")
+        return "root"
+    return "uproot"
 
 def downcast_dataframe(df):
     import pandas as pd
@@ -83,8 +84,7 @@ def array2root(array_data:dict[str, np.ndarray], filename:str, treename:str,
             df.Snapshot.__getitem__(tuple(snapshot_templates))(treename, filename, columns)
     elif library == "uproot":
         import uproot
-        if Version(uproot.__version__) < (4, 2, 0):
-            raise RuntimeError("uproot version too old (requires 4.2.0+)")
+        require_module_version("uproot", UPROOT_MIN_VERSION)
         file = uproot.recreate(filename)
         file[treename] = array_data
         file.close()

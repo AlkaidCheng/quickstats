@@ -27,7 +27,8 @@ class DefaultModel(BaseModel):
         return _dumper.dump(self.model_dump())
 
     def __setattr__(self, name: str, value: Any):
-        if hasattr(self, f'_validate_{name}'):
+        validator_name = f'_validate_{name}'
+        if hasattr(self, validator_name):
             validator_func = getattr(self, validator_name)
             value = validator_func(value=value)
         super().__setattr__(name, value)
@@ -52,7 +53,7 @@ class DefaultModel(BaseModel):
                 getattr(self, validator_name)(field_value)
 
     def _validate_verbosity(self, value: Union[int, str]) -> Union[int, str]:
-        self._stdout = Logger(self.verbosity)
+        self._stdout = Logger(value)
         return value
 
     def configure_dumper(self, **kwargs) -> None:

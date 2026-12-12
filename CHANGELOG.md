@@ -398,6 +398,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Assigning the verbosity of a DefaultModel, such as BumpHunt1D, sets the logger to the new level instead of raising NameError. (!792)
 - RDataFrame.from_files with several file groups no longer repeats every column of the first group under its tree name. (!791)
 - TTree.parse_tree_filename, and the TChain and RDataFrame file specifications that use it, accept a file name ending in a `?#key=value` anchor instead of raising TypeError. (!790)
 - TFile.get_tree_compression_summary without a tree name summarizes the file's main tree instead of raising AttributeError. (!789)

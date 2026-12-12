@@ -128,7 +128,7 @@ class RDataFrame(TObject):
         return chain
 
     @semistaticmethod
-    def _parse_backend(self, backend:Optional[str]=None):
+    def _parse_backend(self, backend:Optional[Union[str, RDataFrameBackend]]=None):
         if not backend:
             backend = RDataFrameBackend.DEFAULT
         else:
@@ -184,7 +184,7 @@ class RDataFrame(TObject):
     def from_files(self, *filenames_chain,
                    treename:Optional[str]=None,
                    columns:Optional[list[str]]=None,
-                   backend:str=None,
+                   backend:Optional[str]=None,
                    backend_options:Optional[dict]=None,
                    multithread_safe=True):
         """
@@ -217,7 +217,7 @@ class RDataFrame(TObject):
         if not has_friends:
             # do not require TChain
             if len(set(trees)) == 1:
-                args = (trees[0], files)
+                args: tuple = (trees[0], files)
             else:
                 chain = self.get_chain_from_spec(spec, multithread_safe=multithread_safe)
                 args = (chain,)
@@ -237,17 +237,17 @@ class RDataFrame(TObject):
         return kernel(*args, **backend_options)
 
     @semistaticmethod
-    def from_dataset_spec(self, dataset_spec, backend:str=None,
+    def from_dataset_spec(self, dataset_spec, backend:Optional[str]=None,
                           backend_options:Optional[dict]=None):
-        backend = self._parse_backend(backend)
-        if backend != RDataFrameBackend.DEFAULT:
+        backend_type = self._parse_backend(backend)
+        if backend_type != RDataFrameBackend.DEFAULT:
             self.stdout.warning("Creating RDataFrame from DatasetSpec is not supported " +\
-                               f"with the {backend.name} backend. Fall back to default " +\
+                               f"with the {backend_type.name} backend. Fall back to default " +\
                                 "backend")
-            backend = RDataFrameBackend.DEFAULT
+            backend_type = RDataFrameBackend.DEFAULT
         if backend_options is None:
             backend_options = {}
-        kernel = self._get_kernel(backend)
+        kernel = self._get_kernel(backend_type)
         return kernel(dataset_spec, **backend_options)
 
     @staticmethod
@@ -269,14 +269,14 @@ class RDataFrame(TObject):
         selected_columns = filter_by_wildcards(selected_columns, exclude, exclusion=True)
         selected_columns = remove_duplicates(selected_columns)
 
-        mode = ConversionMode.parse(mode)
-        if mode in [ConversionMode.REMOVE_NON_STANDARD_TYPE,
-                    ConversionMode.REMOVE_NON_ARRAY_TYPE]:
+        conversion_mode = ConversionMode.parse(mode)
+        if conversion_mode in [ConversionMode.REMOVE_NON_STANDARD_TYPE,
+                               ConversionMode.REMOVE_NON_ARRAY_TYPE]:
             column_types = np.array([get_rdf_column_type(rdf, col) for col in selected_columns])
-            if mode == ConversionMode.REMOVE_NON_ARRAY_TYPE:
+            if conversion_mode == ConversionMode.REMOVE_NON_ARRAY_TYPE:
                 column_types = reduce_vector_types(column_types)
             new_columns = list(np.array(selected_columns)[np.where(np.isin(column_types, root_datatypes))])
-            removed_columns = np.setdiff1d(selected_columns, new_columns)
+            removed_columns = list(np.setdiff1d(selected_columns, new_columns))
             selected_columns = new_columns
         else:
             removed_columns = []
@@ -388,7 +388,7 @@ class RDataFrame(TObject):
                 raise ValueError("Could not estimate bytes per row from sample")
             rows_per_batch = max(1, max_bytes // bytes_per_row)
         else:
-            rows_per_batch = batch_size
+            rows_per_batch = int(batch_size)
 
         for start in range(0, total_rows, rows_per_batch):
             end = min(start + rows_per_batch, total_rows)

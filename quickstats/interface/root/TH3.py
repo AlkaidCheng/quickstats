@@ -1,7 +1,8 @@
 import numpy as np
 
 from quickstats import cached_import
-from quickstats.interface.root import TObject, TArrayData
+from quickstats.interface.root.TObject import TObject
+from quickstats.interface.root.TArrayData import TArrayData
 from quickstats.interface.cppyy.vectorize import view_to_array
 
 class TH3(TObject):

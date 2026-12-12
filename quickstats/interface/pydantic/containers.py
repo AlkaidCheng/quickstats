@@ -1,5 +1,5 @@
 from __future__ import annotations
-from typing import Any, TypeVar
+from typing import Any, Generic, TypeVar
 from collections.abc import Callable
 from pydantic_core import core_schema
 
@@ -80,7 +80,7 @@ class PydanticManagedList(ManagedList[T_Item, T_Owner]):
         )
 
 
-class PydanticManagedDict(ManagedDict[K, T_Item, T_Owner]):
+class PydanticManagedDict(ManagedDict[T_Item, T_Owner, K], Generic[K, T_Item, T_Owner]):
     """
     ManagedDict with Pydantic V2 schema support.
 

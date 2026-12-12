@@ -585,13 +585,13 @@ class RooAbsPdf(AbstractObject):
         from quickstats.interface.root import RooDataSet
         ROOT = cached_import("ROOT")
 
-        method = AsimovGenMethod.parse(method)
-        if method == AsimovGenMethod.LEGACY:
+        gen_method = AsimovGenMethod.parse(method)
+        if gen_method == AsimovGenMethod.LEGACY:
             asimov_gen_func = self._get_legacy_asimov_dataset
-        elif method == AsimovGenMethod.BASELINE:
+        elif gen_method == AsimovGenMethod.BASELINE:
             asimov_gen_func = self._get_baseline_asimov_dataset
         else:
-            raise ValueError(f"Unknown asimov generation method: {method}")
+            raise ValueError(f"Unknown asimov generation method: {gen_method}")
 
         if not isinstance(pdf, ROOT.RooSimultaneous):
             dataset = asimov_gen_func(

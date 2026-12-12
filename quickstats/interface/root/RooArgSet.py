@@ -20,7 +20,7 @@ class RooArgSet:
     def from_RealVariableSet(data: RealVariableSet):
         if not isinstance(data, RealVariableSet):
             raise TypeError('`data` must be an instance of RealVariableSet')
-        args = [RooRealVar(variable).new() for variable in data]
+        args = [RooRealVar(variable).new() for variable in data.components.values()]
         return RooArgSet.from_list(args)
 
     @staticmethod

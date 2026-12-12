@@ -108,7 +108,7 @@ def _cpp_type_for_element(element: Any) -> str:
     )
 
 
-def array_to_ptr(arr: np.ndarray) -> ctypes.POINTER:
+def array_to_ptr(arr: np.ndarray) -> ctypes._Pointer:
     """Return a ctypes pointer to the underlying memory of a NumPy array.
 
     Parameters

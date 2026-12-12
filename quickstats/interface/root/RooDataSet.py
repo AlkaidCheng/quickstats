@@ -216,7 +216,7 @@ class RooDataSet(AbstractObject):
                                      for observable in observables}
             else:
                 category_index_map = None
-                default_value_map = None
+                default_value_map = {}
 
             # make a copy
             data = {key: np.array(value) for key, value in data.items()}
@@ -613,7 +613,7 @@ class RooDataSet(AbstractObject):
                                        pdf:"ROOT.RooAbsPdf",
                                        variables:"ROOT.RooArgSet",
                                        weight_name:str="weightVar",
-                                       name:str=None, title:str=None):
+                                       name:Optional[str]=None, title:Optional[str]=None):
         ROOT = cached_import("ROOT")
         if name is None:
             name = ""
@@ -808,9 +808,9 @@ class RooDataSet(AbstractObject):
         else:
             self.weight = None
 
-    def clip_to_range(self, ranges:Optional[Union[tuple[float], dict[str, tuple[float]]]]=None,
+    def clip_to_range(self, ranges:Optional[Union[tuple[float, float], dict[str, tuple[float, float]]]]=None,
                       inplace:bool=True):
-        index_map = {}
+        index_map: dict[str, list[int]] = {}
 
         for category in self.category_map:
             category_index = self.category_map[category]['category_index']
@@ -887,7 +887,7 @@ class RooDataSet(AbstractObject):
     def get_category_histogram(self, category:str, histname:str='hist',
                                histtitle:Optional[str]=None,
                                nbins:Optional[int]=None,
-                               bin_range:Optional[tuple[float]]=None,
+                               bin_range:Optional[tuple[float, float]]=None,
                                weight_scale:Optional[float]=None,
                                include_error:bool=True,
                                remove_ghost:bool=False):
@@ -914,7 +914,7 @@ class RooDataSet(AbstractObject):
         self,
         category:str,
         nbins:Optional[int]=None,
-        bin_range:Optional[tuple[float]]=None,
+        bin_range:Optional[tuple[float, float]]=None,
         weight_scale:Optional[float]=None,
         include_error:bool=True,
         remove_ghost:bool=False
@@ -994,7 +994,7 @@ class RooDataSet(AbstractObject):
         raise NotImplementedError
 
     @staticmethod
-    def _get_merged_distribution(distributions:dict[str, dict[str, np.ndarray]]) -> dict[str, np.ndarray]:
+    def _get_merged_distribution(distributions:dict[str, dict[str, np.ndarray]]) -> dict[str, Optional[np.ndarray]]:
         x, y, yerrlo, yerrhi = None, None, None, None
         for category, distribution in distributions.items():
             if x is None:
@@ -1016,6 +1016,7 @@ class RooDataSet(AbstractObject):
             'y': y
         }
         if (yerrlo is not None) and (yerrhi is not None):
+            assert y is not None
             # check if distribution is unbinned
             if all(y_i.is_integer() for y_i in y) and (not np.array_equal(yerrlo, yerrhi)):
                 yerrlo, yerrhi = RooDataSet.get_weight_error(y, "poisson")
@@ -1027,26 +1028,22 @@ class RooDataSet(AbstractObject):
 
     def get_category_distributions(self, categories:Optional[list[str]]=None,
                                    nbins:Optional[Union[dict[str, int], int]]=None,
-                                   bin_range:Optional[Union[dict[str, tuple[float]], tuple[float]]]=None,
+                                   bin_range:Optional[Union[dict[str, tuple[float, float]], tuple[float, float]]]=None,
                                    include_error:bool=True,
                                    weight_scales:Optional[Union[float, dict[str, float]]]=None,
                                    remove_ghost:bool=False,
-                                   merge:bool=False) -> dict[str, np.ndarray]:
+                                   merge:bool=False) -> dict[str, Any]:
         if categories is None:
             categories = list(self.category_map)
         if weight_scales is None:
             weight_scales = {}
         if not isinstance(weight_scales, dict):
             weight_scales = {category: weight_scales for category in categories}
-        if not isinstance(nbins, dict):
-            nbins = {category: nbins for category in categories}
-        if not isinstance(bin_range, dict):
-            bin_range = {category: bin_range for category in categories}
         distributions = {}
         for category in categories:
             weight_scale = weight_scales.get(category, None)
-            nbins_cat = nbins.get(category, None)
-            bin_range_cat = bin_range.get(category, None)
+            nbins_cat = nbins.get(category, None) if isinstance(nbins, dict) else nbins
+            bin_range_cat = bin_range.get(category, None) if isinstance(bin_range, dict) else bin_range
             distribution = self.get_category_distribution(category=category,
                                                           nbins=nbins_cat,
                                                           bin_range=bin_range_cat,
@@ -1508,7 +1505,7 @@ class RooDataSet(AbstractObject):
             np.random.seed(seed)
 
         for i in range(n_toys):
-            toy_data = {}
+            toy_data: dict[str, dict[str, np.ndarray]] = {}
             for category in self.category_map:
                 toy_data[category] = {}
                 obs_name = self.category_map[category]['observable']

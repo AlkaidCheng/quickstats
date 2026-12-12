@@ -43,8 +43,7 @@ class XRDHelper(AbstractObject):
             options.append(f"--retry {retry}")
         if silent:
             options.append("--silent")
-        options = " ".join(options)
-        cmd = f"xrdcp {options} {src} {dst}"
+        cmd = f"xrdcp {' '.join(options)} {src} {dst}"
         os.system(cmd)
 
     @semistaticmethod

@@ -1,4 +1,5 @@
 from typing import Union, Optional
+from collections.abc import Mapping, Sequence
 import copy
 import math
 
@@ -19,7 +20,7 @@ class RooRealVar:
         return self._range
 
     @range.setter
-    def range(self, value:Optional[list[float]]=None):
+    def range(self, value:Optional[Union[Sequence[float], np.ndarray]]=None):
         self._range = self._parse_value_range(value, self.value)
 
     @property
@@ -27,15 +28,15 @@ class RooRealVar:
         return self._named_ranges
 
     @named_ranges.setter
-    def named_ranges(self, value:Optional[dict[str, list[float]]]=None):
+    def named_ranges(self, value:Optional[Mapping[str, Sequence[float]]]=None):
         self._named_ranges = self._parse_named_ranges(value)
 
     def __init__(self, obj:Optional[Union[dict, "ROOT.RooRealVar"]]=None):
-        self.name   = None
-        self.title  = None
-        self.value  = None
-        self.nbins = None
-        self.unit   = None
+        self.name: Optional[str] = None
+        self.title: Optional[str] = None
+        self.value: Optional[float] = None
+        self.nbins: Optional[int] = None
+        self.unit: Optional[str] = None
         self.range  = None
         self.named_ranges = None
         if obj is not None:
@@ -58,11 +59,11 @@ class RooRealVar:
             self.name = obj.name
             self.title = obj.description
             self.value = obj.value
-            self.range = (obj.range.min, obj.range.max)
+            self.range = (float(obj.range.min), float(obj.range.max))
             self.nbins = obj.nbins
-            named_ranges = {}
+            named_ranges: dict[str, Sequence[float]] = {}
             for range_name, range_data in obj.named_ranges.items():
-                named_ranges[range_name] = (range_data.min, range_data.max)
+                named_ranges[range_name] = (float(range_data.min), float(range_data.max))
             self.named_ranges = named_ranges
             self.unit = obj.unit
         else:
@@ -85,14 +86,14 @@ class RooRealVar:
             self.named_ranges = named_ranges
 
     @staticmethod
-    def _parse_named_ranges(named_ranges:Optional[dict[str, list[float]]]=None):
+    def _parse_named_ranges(named_ranges:Optional[Mapping[str, Sequence[float]]]=None):
         if named_ranges:
             return {name: get_rmin_rmax(value_range, require_finite=False)
                     for name, value_range in named_ranges.items()}
         return None
 
     @staticmethod
-    def _parse_value_range(value_range:Optional[list[float]]=None,
+    def _parse_value_range(value_range:Optional[Union[Sequence[float], np.ndarray]]=None,
                            nominal_value:Optional[float]=None):
         if value_range is None:
             return None
@@ -166,15 +167,15 @@ class RooRealVar:
 
             return Binning(bins=nbins, bin_range=bin_range)
 
-        bin_range = Range.create(bin_range)
+        binning_range = Range.create(bin_range)
 
         # Calculate number of bins if not specified
         if nbins is None:
-            nbins = int((bin_range.max - bin_range.min) / nominal_width)
+            nbins = int((binning_range.max - binning_range.min) / nominal_width)
             # Ensure at least 1 bin
             nbins = max(1, nbins)
 
-        return Binning(bins=nbins, bin_range=bin_range)
+        return Binning(bins=nbins, bin_range=binning_range)
 
     @classmethod
     def create(cls, name:str, title:Optional[str]=None,

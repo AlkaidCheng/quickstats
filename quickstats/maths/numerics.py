@@ -212,13 +212,13 @@ def get_proper_ranges(ranges:Union[list[float], list[list[float]], np.ndarray],
             raise ValueError("found overlap ranges")
     return ranges
 
-def get_rmin_rmax(range:Sequence[float], require_finite:bool=True) -> tuple[float, float]:
+def get_rmin_rmax(range:Sequence[float] | np.ndarray, require_finite:bool=True) -> tuple[float, float]:
     """
     Convert a range to a validated (min, max) tuple.
 
     Parameters
     ----------
-    range : Sequence[float]
+    range : Sequence[float] or numpy.ndarray
         The range as a sequence of two values, (min, max).
     require_finite : bool, default True
         Whether both ends of the range must be finite.

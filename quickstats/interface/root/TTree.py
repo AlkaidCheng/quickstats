@@ -84,7 +84,7 @@ class TTree(TObject):
 
     def get_histo1d(self, observable:str, weight:Optional[str]=None,
                     bins:ArrayLike=10,
-                    bin_range:ArrayLike=None,
+                    bin_range:Optional[ArrayLike]=None,
                     selection:Optional[str]=None,
                     name:Optional[str]=None,
                     title:Optional[str]=None):

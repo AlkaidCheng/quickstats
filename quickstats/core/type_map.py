@@ -1,7 +1,7 @@
 import ctypes
 import numpy as np
 
-DTYPE_TO_CTYPES = {
+DTYPE_TO_CTYPES: dict[np.dtype, type[ctypes._SimpleCData]] = {
     np.dtype('bool'):    ctypes.c_bool,
     np.dtype('int8'):    ctypes.c_byte,
     np.dtype('uint8'):   ctypes.c_ubyte,

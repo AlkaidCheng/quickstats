@@ -6,7 +6,7 @@ class RooVectorDataStore:
     def to_numpy(
         store:"ROOT.RooVectorDataStore",
         copy: bool = True
-    ) -> np.ndarray:
+    ) -> dict[str, np.ndarray]:
         if hasattr(store, 'to_numpy'):
             return store.to_numpy(copy=copy)
         from quickstats.interface.cppyy.vectorize import view_to_array

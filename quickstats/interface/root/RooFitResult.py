@@ -6,7 +6,7 @@ from quickstats import AbstractObject, cached_import
 from quickstats.concepts import RealVariableSet, RealVariable
 from quickstats.maths.numerics import square_matrix_to_dataframe
 from quickstats.maths.interpolation import piecewise_interpolate
-from quickstats.interface.root import TMatrixSym
+from .TMatrixSym import TMatrixSym
 
 def convert_parameters(source: "ROOT.RooArgList", name: str = "parameters", use_asym_error: bool = True) -> RealVariableSet:
     components = []
@@ -38,8 +38,8 @@ class RooFitResult(AbstractObject):
         verbosity: Optional[Union[int, str]] = "INFO",
     ):
         super().__init__(verbosity=verbosity)
-        self._time = None
-        self._stats = None
+        self._time: Optional[float] = None
+        self._stats: Optional[dict[str, Any]] = None
         self.parse(source, use_asym_error=use_asym_error)
 
     def parse(self, source: Union["ROOT.RooFitResult", dict[str, Any]], use_asym_error: bool = True):
@@ -199,12 +199,12 @@ class RooFitResult(AbstractObject):
     def correlation(self, param_1: str, param_2: Optional[str] = None) -> float:
         index_1 = self.get_parameter_index(param_1, strict=True)
         index_2 = index_1 if param_2 is None else self.get_parameter_index(param_2, strict=True)
-        return self.correlation_matrix[index_1, index_2]
+        return float(self.correlation_matrix[index_1, index_2])
 
     def covariance(self, param_1: str, param_2: Optional[str] = None) -> float:
         index_1 = self.get_parameter_index(param_1, strict=True)
         index_2 = index_1 if param_2 is None else self.get_parameter_index(param_2, strict=True)
-        return self.covariance_matrix[index_1, index_2]
+        return float(self.covariance_matrix[index_1, index_2])
 
     def randomize_parameters(self, size: int = 1, seed: Optional[int] = None, code:Optional[int] = None, fmt: str = "array"):
         npar = self.parameters.size
@@ -215,7 +215,9 @@ class RooFitResult(AbstractObject):
         R = v @ L.T
         if code is not None:
             V = np.zeros_like(R)
-            for i, parameter in enumerate(self.parameters):
+            for i, parameter in enumerate(self.parameters.components.values()):
+                # the components of a RealVariableSet are RealVariable instances
+                assert isinstance(parameter, RealVariable)
                 nominal = parameter.value
                 low = nominal + parameter.errorlo
                 high = nominal + parameter.errorhi

@@ -28,3 +28,18 @@ class TestGetTreeCompressionSummary:
         write_tree(path, "events", [float(value) for value in range(100)])
         file = TFile(str(path))
         assert file.get_tree_compression_summary() == file.get_tree_compression_summary("events")
+
+
+class TestGet:
+
+    def test_a_key_returns_the_stored_object(self, tmp_path):
+        path = tmp_path / "data.root"
+        write_tree(path, "events", [0.0, 1.0])
+        assert TFile(str(path)).get("events").GetEntries() == 2
+
+    def test_without_a_key_the_open_file_is_returned(self, tmp_path):
+        path = tmp_path / "data.root"
+        write_tree(path, "events", [0.0])
+        file = TFile(str(path))
+        assert file.get() is file.obj
+        assert isinstance(file.get(), ROOT.TFile)

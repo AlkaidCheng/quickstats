@@ -54,3 +54,16 @@ class TestSummaryText:
     def test_a_result_without_statistics_lists_none(self, fit_result):
         parameters_text = fit_result.get_summary_text(show_stats=False)
         assert fit_result.get_summary_text() == parameters_text + "Statistics:\n\n"
+
+
+class TestMatrixElements:
+
+    @pytest.mark.parametrize(
+        "method, matrix",
+        [("correlation", "correlation_matrix"), ("covariance", "covariance_matrix")],
+        ids=["correlation", "covariance"],
+    )
+    def test_an_element_is_a_python_float(self, fit_result, method, matrix):
+        value = getattr(fit_result, method)("mean", "sigma")
+        assert type(value) is float
+        assert value == getattr(fit_result, matrix)[0, 1]

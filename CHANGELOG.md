@@ -405,6 +405,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- ResponseFunction exports to HS3 JSON under the type "response" and reads its exported parameter lists back, so a workspace exported with it imports again. (!806)
 - WSComparer.from_json and from_excel restore the right-hand side of each comparison, so a loaded comparison can be processed again. (!805)
 - is_null_ptr in quickstats.interface.cppyy detects null pointers returned by ROOT, so ExtendedModel loads a model config without nuisance-parameter or global-observable sets as empty sets. (!803)
 - Functions that raised NameError from a misspelled or unimported name now run, among them ExtendedModel.generate_toys, RooDataSet.bin_dataset on unweighted datasets and pre-release Version comparisons. (!802)

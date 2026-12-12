@@ -376,7 +376,7 @@ namespace {
   class ResponseFunctionStreamer : public RooFit::JSONIO::Exporter {
 public:
   virtual const std::string& key() const override {
-    static const std::string _key = "resonse";
+    static const std::string _key = "response";
     return _key;
   }
   
@@ -422,21 +422,21 @@ public:
       
       RooArgList vars;
       for (const auto &d : p["vars"].children()) {
-         std::string objname(RooJSONFactoryWSTool::name(d));
+         std::string objname(d.val());
          RooRealVar *obj = tool->request<RooRealVar>(objname, name);
          vars.add(*obj);
       }
 
       RooArgList high;
       for (const auto &d : p["high"].children()) {
-         std::string objname(RooJSONFactoryWSTool::name(d));
+         std::string objname(d.val());
          RooAbsReal *obj = tool->request<RooAbsReal>(objname, name);
          high.add(*obj);
       }
 
       RooArgList low;
       for (const auto &d : p["low"].children()) {
-         std::string objname(RooJSONFactoryWSTool::name(d));
+         std::string objname(d.val());
          RooAbsReal *obj = tool->request<RooAbsReal>(objname, name);
          low.add(*obj);
       }

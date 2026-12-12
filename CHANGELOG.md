@@ -400,6 +400,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- is_null_ptr in quickstats.interface.cppyy detects null pointers returned by ROOT, so ExtendedModel loads a model config without nuisance-parameter or global-observable sets as empty sets. (!803)
 - Functions that raised NameError from a misspelled or unimported name now run, among them ExtendedModel.generate_toys, RooDataSet.bin_dataset on unweighted datasets and pre-release Version comparisons. (!802)
 - ConfigScheme.create in quickstats.core.configuration returns the loaded configuration instead of raising NameError. (!801)
 - Misspelled words in CLI help, log and error messages, and docstrings across the package are corrected. (!800)

@@ -172,11 +172,10 @@ disable_error_code = ["name-defined"]
 # its errors are fixed. Unlisted modules are checked.
 [[tool.mypy.overrides]]
 module = [
-    "quickstats.plots.*",       #  829
-    "quickstats.components.*",  #  590
-    "quickstats.analysis.*",    #  291
-    "quickstats.concepts.*",    #  207
+    "quickstats.plots.*",       #  828
+    "quickstats.components.*",  #  588
+    "quickstats.analysis.*",    #  289
+    "quickstats.concepts.*",    #  188
     "quickstats.workspace.*",   #  175
-    "quickstats.interface.*",   #  166
 ]
 ignore_errors = true

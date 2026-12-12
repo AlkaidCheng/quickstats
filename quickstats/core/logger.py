@@ -13,7 +13,6 @@ import sys
 import time
 import difflib
 import logging
-import traceback
 import threading
 from typing import Union, Optional, ClassVar, TypeVar, TextIO
 from collections.abc import Generator, Callable
@@ -501,6 +500,9 @@ def switch_verbosity(target: Logger, verbosity: VerbosityLevel) -> Generator[Non
     """
     Temporarily change verbosity level.
 
+    The original level is restored when the block exits, including when it
+    raises; the exception propagates to the caller.
+
     Parameters
     ----------
     target : Logger
@@ -512,8 +514,6 @@ def switch_verbosity(target: Logger, verbosity: VerbosityLevel) -> Generator[Non
     try:
         target.verbosity = verbosity
         yield
-    except Exception:
-        traceback.print_exc(file=sys.stdout)
     finally:
         target.verbosity = original
 

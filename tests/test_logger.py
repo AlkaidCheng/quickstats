@@ -206,15 +206,15 @@ class TestVerbositySwitch(unittest.TestCase):
         self.assertEqual(printer.verbosity, Verbosity.INFO)
 
     def test_switch_verbosity_with_exception(self):
-        """Test verbosity restoration after exception."""
+        """An exception raised in the block propagates and the verbosity is restored."""
         printer = Logger(verbosity=Verbosity.INFO)
 
-        try:
-            with switch_verbosity(printer, Verbosity.DEBUG):
-                raise Exception("test error")
-        except Exception:
-            pass
+        with captured_output() as out:
+            with self.assertRaisesRegex(ValueError, "test error"):
+                with switch_verbosity(printer, Verbosity.DEBUG):
+                    raise ValueError("test error")
 
+        self.assertEqual(out.getvalue(), "")
         self.assertEqual(printer.verbosity, Verbosity.INFO)
 
 class TestDefaultFormat(unittest.TestCase):

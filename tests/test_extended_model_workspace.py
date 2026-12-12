@@ -1,6 +1,8 @@
+import gc
 import os
 import tempfile
 import unittest
+import weakref
 
 import pytest
 
@@ -29,7 +31,55 @@ def build_model_config(name, ws):
     return model_config
 
 
+class TestWorkspaceComponentTags(unittest.TestCase):
+
+    def setUp(self) -> None:
+        self.ws = ROOT.RooWorkspace("w")
+        self.ws.factory("Gaussian::signal(x[5,0,10], mean[5,0,10], sigma[1,0.1,3])")
+        self.ws.factory("Gaussian::background(x, mean, width[2,0.1,5])")
+        self.ws.factory("SUM::model(frac[0.6,0,1]*signal, background)")
+        self.ws.factory("SUM::control(frac*signal, background)")
+        self.ws.factory("RooRealSumPdf::binned({signal,background},{frac})")
+        self.ws.factory("GaussModel::resolution(x, mean, sigma)")
+
+    def test_binned_likelihood_tags_real_sums(self) -> None:
+        ExtendedModel.activate_binned_likelihood(self.ws)
+        self.assertTrue(self.ws.pdf("binned").getAttribute("BinnedLikelihood"))
+        self.assertFalse(self.ws.pdf("model").getAttribute("BinnedLikelihood"))
+
+    def test_measurement_checks_only_additive_pdfs(self) -> None:
+        candidates = []
+
+        def is_measurement(name: str) -> bool:
+            candidates.append(name)
+            return name == "model"
+
+        ExtendedModel.set_measurement(self.ws, is_measurement)
+        self.assertEqual(candidates, ["model", "control"])
+        self.assertTrue(self.ws.pdf("model").getAttribute("MAIN_MEASUREMENT"))
+        self.assertFalse(self.ws.pdf("control").getAttribute("MAIN_MEASUREMENT"))
+
+    def test_cache_control_includes_resolution_models(self) -> None:
+        ExtendedModel.deactivate_lv2_const_optimization(
+            self.ws, lambda name: name in {"resolution", "mean"}
+        )
+        self.assertTrue(self.ws.pdf("resolution").getAttribute("NOCacheAndTrack"))
+        self.assertFalse(self.ws.pdf("signal").getAttribute("NOCacheAndTrack"))
+        self.assertFalse(self.ws.var("mean").getAttribute("NOCacheAndTrack"))
+
+
 class TestExtendedModelModelConfigWorkspace(unittest.TestCase):
+
+    def test_model_releases_the_workspace_loaded_from_a_file(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "model.root")
+            build_extended_workspace("w").writeToFile(path)
+            model = ExtendedModel(path, verbosity="ERROR")
+            self.assertTrue(model.workspace.__python_owns__)
+            workspace_ref = weakref.ref(model.workspace)
+            del model
+            gc.collect()
+            self.assertIsNone(workspace_ref())
 
     def test_model_config_without_workspace_is_attached(self):
         """A model config read without its workspace reference is attached

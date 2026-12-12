@@ -7,7 +7,7 @@
 import os
 import math
 from typing import Any, Optional, Union
-from collections.abc import Sequence, Callable
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import field
 
 import numpy as np
@@ -58,17 +58,17 @@ from .schemes import WorkspaceNamingScheme
 from quickstats import enhanced_dataclass
 
 
-def _iterate_ws_components(ws: "ROOT.RooWorkspace"):
-    """Yield the workspace components by index rather than with the Python iterator.
-
-    ws.components() is a reference into the workspace, so its proxy holds a lifeline to the
-    workspace. Iterating it in Python stores the begin/end iterators on that proxy, a reference
-    cycle the garbage collector cannot break; the proxy, and with it the whole workspace, would
-    then never be freed.
-    """
-    components = ws.components()
-    for i in range(components.size()):
-        yield components[i]
+def _iterate_ws_components(
+    ws: "ROOT.RooWorkspace", class_name: str, *, exact: bool = False
+) -> Iterator["ROOT.RooAbsArg"]:
+    """Yield workspace components of the requested class, including subclasses by default."""
+    # Filter in C++ so only matching components need Python proxies.
+    selected = RooArgSet.select_by_class(ws.components(), class_name)
+    # On ROOT 6.34, iterating a RooArgSet directly can keep its proxy alive.
+    for index in range(selected.size()):
+        component = selected[index]
+        if not exact or component.ClassName() == class_name:
+            yield component
 
 
 class RestoreState(DescriptiveEnum):
@@ -312,17 +312,9 @@ class ExtendedModel(AbstractObject):
         ws : ROOT.RooWorkspace
             The workspace.
         """
-        ROOT = cached_import("ROOT")
-        for component in _iterate_ws_components(ws):
-            try:
-                # A pdf is binned if it has attribute "BinnedLikelihood" and it is a RooRealSumPdf (or derived class).
-                flag = component.IsA().InheritsFrom(ROOT.RooRealSumPdf.Class())
-            except Exception:
-                flag = component.ClassName() == "RooRealSumPdf"
-            if flag:
-                component.setAttribute('BinnedLikelihood')
-                self.stdout.info(f'Activated binned likelihood attribute for {component.GetName()}')
-        return None
+        for component in _iterate_ws_components(ws, "RooRealSumPdf"):
+            component.setAttribute('BinnedLikelihood')
+            self.stdout.info(f'Activated binned likelihood attribute for {component.GetName()}')
 
     @semistaticmethod
     def set_measurement(self, ws: "ROOT.RooWorkspace", condition: Any) -> None:
@@ -336,17 +328,11 @@ class ExtendedModel(AbstractObject):
         condition : Any
             A callable to decide if a component should be tagged.
         """
-        ROOT = cached_import("ROOT")
-        for component in _iterate_ws_components(ws):
+        for component in _iterate_ws_components(ws, "RooAddPdf", exact=True):
             name = component.GetName()
-            try:
-                flag = component.IsA() == ROOT.RooAddPdf.Class()
-            except Exception:
-                flag = component.ClassName() == "RooAddPdf"
-            if flag and condition(name):
+            if condition(name):
                 component.setAttribute('MAIN_MEASUREMENT')
                 self.stdout.info(f'Activated main measurement attribute for {name}')
-        return None
 
     @semistaticmethod
     def deactivate_lv2_const_optimization(self, ws: "ROOT.RooWorkspace", condition: Any) -> None:
@@ -360,11 +346,10 @@ class ExtendedModel(AbstractObject):
         condition : Any
             A callable that returns True for names to be deactivated.
         """
-        ROOT = cached_import("ROOT")
         self.stdout.info('Deactivating level 2 constant term optimization for specified pdfs')
-        for component in _iterate_ws_components(ws):
+        for component in _iterate_ws_components(ws, "RooAbsPdf"):
             name = component.GetName()
-            if component.InheritsFrom(ROOT.RooAbsPdf.Class()) and condition(name):
+            if condition(name):
                 component.setAttribute("NOCacheAndTrack")
                 self.stdout.info(f'Deactivated level 2 constant term optimization for {name}')
 

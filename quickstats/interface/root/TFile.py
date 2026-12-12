@@ -215,7 +215,7 @@ class TFile(TObject):
     def get_tree_compression_summary(self, treename:Optional[str]=None):
         file = self.obj
         if treename is None:
-            treename = self._deduce_treename(file)
+            treename = self._get_main_treename(file)
         tree = file.Get(treename)
         total_bytes = tree.GetTotBytes()
         zip_bytes = tree.GetZipBytes()

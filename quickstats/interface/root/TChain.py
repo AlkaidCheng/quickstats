@@ -55,7 +55,7 @@ class TChain(TTree):
 
     def add(self, source: Union[str, list[str], dict[str, str]]):
         ROOT = cached_import("ROOT")
-        specs = self._get_specs(specs)
+        specs = self._get_specs(source, default_treename=self.default_treename)
         chain = self.obj
         for filename, treename in specs.items():
             chain.AddFile(filename, ROOT.TTree.kMaxEntries, treename)

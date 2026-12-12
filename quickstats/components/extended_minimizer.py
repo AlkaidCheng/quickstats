@@ -806,7 +806,7 @@ class ExtendedMinimizer(AbstractObject):
         Returns
         -------
         "ROOT.RooAbsReal"
-            The NLL variable.
+            If the PDF belongs to a workspace, the NLL keeps that workspace alive.
         """
         if self.nll and self.config.reuse_nll:
             return self.nll
@@ -848,8 +848,11 @@ class ExtendedMinimizer(AbstractObject):
             nll_name = f"nll_{self.pdf.GetName()}_{dataset.GetName()}"
             nll.SetName(nll_name)
 
-        # fix memory leak
         ROOT.SetOwnership(nll, True)
+        # The NLL can outlive the minimizer and still use workspace parameters.
+        workspace = self.pdf.workspace()
+        if workspace:
+            nll._workspace_ref = workspace
         self.nll = nll
         return nll
 

@@ -410,6 +410,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - TH2.GetBinContentArray and TH3.GetBinContentArray in quickstats.interface.root return the bin contents in the requested dtype instead of the histogram's storage type. (!808)
 - The TH1, TH2 and TH3 wrappers read bin centers, widths and low edges as double, so the axis values of an integer histogram are no longer truncated. (!808)
+- The NLL returned by ExtendedMinimizer.create_nll keeps the PDF's workspace alive so evaluating it after releasing the minimizer no longer crashes ROOT. (!813)
 - BumpHunt1D scans with use_sideband=True run and scale the reference to the data outside each scan window, as pyBumpHunter does. (!807)
 - BumpHunt1D no longer reports a shifted bump location when scan_step is greater than 1 or the reference histogram starts with empty bins. (!807)
 - ResponseFunction exports to HS3 JSON under the type "response" and reads its exported parameter lists back, so a workspace exported with it imports again. (!806)

@@ -279,7 +279,9 @@ class TFile(TObject):
         for src_i, dst_i in zip(src, dst):
             helper.copy_files([src_i], [dst_i], force=not cache, **kwargs)
 
-    def get(self, key:str):
+    def get(self, key:Optional[str]=None):
+        if key is None:
+            return self.obj
         return self.obj.Get(key)
 
     def close(self):

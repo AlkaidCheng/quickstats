@@ -120,6 +120,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- TFile.get in quickstats.interface.root returns the open ROOT file when called without a key, as TObject.get does. (!794)
+- RooFitResult.correlation and RooFitResult.covariance in quickstats.interface.root return a Python float instead of a NumPy scalar. (!794)
 - RooAbsPdf.get_bin_values applies one set of bin edges to every observable instead of raising ValueError. (!785)
 - BinningError in quickstats.concepts derives from ValueError. (!784)
 - RooRealVar.range and RooRealVar.named_ranges in quickstats.interface.root hold (min, max) tuples instead of NumPy arrays. (!782)
@@ -398,6 +400,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- TH1.create_model in quickstats.interface.root, and the get_histo1d methods that use it, raise ValueError for a reversed or infinite bin range instead of building a histogram on that axis. (!794)
 - Assigning the verbosity of a DefaultModel, such as BumpHunt1D, sets the logger to the new level instead of raising NameError. (!792)
 - RDataFrame.from_files with several file groups no longer repeats every column of the first group under its tree name. (!791)
 - TTree.parse_tree_filename, and the TChain and RDataFrame file specifications that use it, accept a file name ending in a `?#key=value` anchor instead of raising TypeError. (!790)

@@ -407,7 +407,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- A model loaded from a file is freed with it, so running many fits in one process no longer leaks the workspace of each one (about 110 MB per fit on the HH 4b workspace). (!809)
+- A model loaded from a file is freed with it, so running many fits in one process no longer leaks the workspace of each one (about 110 MB per fit on the HH 4b workspace). (!811)
 - TH2.GetBinContentArray and TH3.GetBinContentArray in quickstats.interface.root return the bin contents in the requested dtype instead of the histogram's storage type. (!808)
 - The TH1, TH2 and TH3 wrappers read bin centers, widths and low edges as double, so the axis values of an integer histogram are no longer truncated. (!808)
 - BumpHunt1D scans with use_sideband=True run and scale the reference to the data outside each scan window, as pyBumpHunter does. (!807)

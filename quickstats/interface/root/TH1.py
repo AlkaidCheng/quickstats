@@ -47,9 +47,9 @@ class TH1(TObject):
         if h is not None:
             self.bin_content  = self.GetBinContentArray(h, self.dtype, self.underflow_bin, self.overflow_bin)
             self.bin_error    = self.GetBinErrorArray(h, self.dtype, self.underflow_bin, self.overflow_bin)
-            self.bin_center   = self.GetBinCenterArray(h, self.dtype, self.underflow_bin, self.overflow_bin)
-            self.bin_width    = self.GetBinWidthArray(h, self.dtype, self.underflow_bin, self.overflow_bin)
-            self.bin_low_edge = self.GetBinLowEdgeArray(h, self.dtype, self.underflow_bin, self.overflow_bin)
+            self.bin_center   = self.GetBinCenterArray(h, 'double', self.underflow_bin, self.overflow_bin)
+            self.bin_width    = self.GetBinWidthArray(h, 'double', self.underflow_bin, self.overflow_bin)
+            self.bin_low_edge = self.GetBinLowEdgeArray(h, 'double', self.underflow_bin, self.overflow_bin)
         else:
             self.bin_content = None
             self.bin_error = None

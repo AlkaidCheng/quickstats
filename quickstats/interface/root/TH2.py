@@ -3,6 +3,7 @@ import numpy as np
 from quickstats import semistaticmethod, cached_import
 from quickstats.interface.root.TObject import TObject
 from quickstats.interface.root.TArrayData import TArrayData
+from quickstats.core.type_map import CPP_TO_DTYPE
 from quickstats.interface.cppyy.vectorize import view_to_array
 
 class TH2(TObject):
@@ -31,12 +32,12 @@ class TH2(TObject):
         self.bin_content    = self.GetBinContentArray(h, self.dtype, self.underflow_bin, self.overflow_bin)
         #self.x_labels       = self.GetXLabelArray(h)
         #self.y_labels       = self.GetYLabelArray(h)
-        self.x_bin_center   = self.GetXBinCenterArray(h, self.dtype, self.underflow_bin, self.overflow_bin)
-        self.y_bin_center   = self.GetYBinCenterArray(h, self.dtype, self.underflow_bin, self.overflow_bin)
-        self.x_bin_width    = self.GetXBinWidthArray(h, self.dtype, self.underflow_bin, self.overflow_bin)
-        self.y_bin_width    = self.GetYBinWidthArray(h, self.dtype, self.underflow_bin, self.overflow_bin)
-        self.x_bin_low_edge = self.GetXBinLowEdgeArray(h, self.dtype, self.underflow_bin, self.overflow_bin)
-        self.y_bin_low_edge = self.GetYBinLowEdgeArray(h, self.dtype, self.underflow_bin, self.overflow_bin)
+        self.x_bin_center   = self.GetXBinCenterArray(h, 'double', self.underflow_bin, self.overflow_bin)
+        self.y_bin_center   = self.GetYBinCenterArray(h, 'double', self.underflow_bin, self.overflow_bin)
+        self.x_bin_width    = self.GetXBinWidthArray(h, 'double', self.underflow_bin, self.overflow_bin)
+        self.y_bin_width    = self.GetYBinWidthArray(h, 'double', self.underflow_bin, self.overflow_bin)
+        self.x_bin_low_edge = self.GetXBinLowEdgeArray(h, 'double', self.underflow_bin, self.overflow_bin)
+        self.y_bin_low_edge = self.GetYBinLowEdgeArray(h, 'double', self.underflow_bin, self.overflow_bin)
 
     @staticmethod
     def GetBinContentArray(h, dtype:str='double', underflow_bin:bool=False, overflow_bin:bool=False):
@@ -53,7 +54,9 @@ class TH2(TObject):
         x_end = -1 if not overflow_bin else nbins_x
         y_end = -1 if not overflow_bin else nbins_y
         np_arr = np_arr[y_start:y_end, x_start:x_end]
-        return np_arr
+        if dtype not in CPP_TO_DTYPE:
+            raise ValueError(f'unsupported dtype "{dtype}" (choose from {", ".join(CPP_TO_DTYPE)})')
+        return np_arr.astype(CPP_TO_DTYPE[dtype], copy=False)
 
     @staticmethod
     def GetXLabelArray(h:"ROOT.TH2"):

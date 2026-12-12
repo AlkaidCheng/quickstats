@@ -42,3 +42,12 @@ class TestSanityCheck:
         model_config = build_model_config(workspace, "sigma,alpha")
         assert not ModelConfig(verbosity="INFO").sanity_check(model_config)
         assert 'pdf does not depend on nuisance parameter "alpha"' in capsys.readouterr().out
+
+    def test_undefined_global_observables_are_reported(self, workspace, capsys):
+        model_config = ROOT.RooStats.ModelConfig("ModelConfig", workspace)
+        model_config.SetPdf("pdf")
+        model_config.SetParametersOfInterest("mu")
+        model_config.SetObservables("x")
+        model_config.SetNuisanceParameters("sigma")
+        assert not ModelConfig(verbosity="INFO").sanity_check(model_config)
+        assert "global observables not defined in model config" in capsys.readouterr().out

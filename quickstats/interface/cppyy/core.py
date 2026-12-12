@@ -18,4 +18,4 @@ def addressof(obj: Any):
     return cppyy.ll.addressof(obj)
 
 def is_null_ptr(obj: Any):
-    return obj is cppyy.nullptr
+    return obj == cppyy.nullptr

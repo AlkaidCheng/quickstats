@@ -69,6 +69,18 @@ class TestExtendedModelModelConfigWorkspace(unittest.TestCase):
         self.assertIsNotNone(ExtendedModel(ws, mc_name="ModelConfig", verbosity="WARNING").pdf)
 
 
+class TestUndefinedArgumentSets(unittest.TestCase):
+
+    def test_undefined_sets_load_as_empty_sets(self):
+        """A model config without nuisance-parameter or global-observable sets
+        loads both as empty sets."""
+        ws = build_workspace("w_sets")
+        ws.Import(build_model_config("ModelConfig", ws))
+        model = ExtendedModel(ws, mc_name="ModelConfig", verbosity="ERROR")
+        self.assertEqual(model.get_variables("nuisance_parameter").size(), 0)
+        self.assertEqual(model.get_variables("global_observable").size(), 0)
+
+
 def build_extended_workspace(name):
     """Return a workspace holding an extended Gaussian model of x with
     mean mu, 50 expected events and one observed event."""

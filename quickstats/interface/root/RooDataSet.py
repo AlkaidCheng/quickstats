@@ -137,7 +137,7 @@ class RooDataSet(AbstractObject):
 
         if category_label and (category is not None):
             index_values = data[category_col]
-            category_map = {d.second:d.first for d in category}
+            category_map = {d.second: str(d.first) for d in category}
             label_values = np.vectorize(category_map.get)(index_values)
         else:
             label_values = None
@@ -589,7 +589,7 @@ class RooDataSet(AbstractObject):
                                    category_label=False)
         result = []
         for cat_data in category:
-            cat_label = cat_data.first
+            cat_label = str(cat_data.first)
             cat_index = cat_data.second
             mask = numpy_data['category_index'] == cat_index
             obs_with_changing_values = []

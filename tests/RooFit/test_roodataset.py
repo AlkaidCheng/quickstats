@@ -4,8 +4,6 @@ Tests for quickstats/interface/root/RooDataSet.py
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-
 import numpy as np
 import pytest
 
@@ -166,6 +164,29 @@ def _total_entries(dh: "ROOT.RooDataHist") -> float:
     return dh.sumEntries()
 
 
+def _channel_root_dataset() -> "ROOT.RooDataSet":
+    """A dataset over the categories SR and CR, each with its own observable
+    and two unit-weight entries."""
+    channel = ROOT.RooCategory("channel", "channel")
+    channel.defineType("SR", 0)
+    channel.defineType("CR", 1)
+    x_sr = ROOT.RooRealVar("x_SR", "x_SR", 0.0, 4.0)
+    x_cr = ROOT.RooRealVar("x_CR", "x_CR", 0.0, 4.0)
+    for observable in (x_sr, x_cr):
+        observable.setBins(4)
+    weight = ROOT.RooRealVar("weight", "weight", 1.0)
+    sr_default = RooRealVar.get_default_value(x_sr)
+    cr_default = RooRealVar.get_default_value(x_cr)
+    arrays = {
+        "x_SR": np.array([0.5, 1.5, sr_default, sr_default]),
+        "x_CR": np.array([cr_default, cr_default, 1.5, 2.5]),
+        "channel": np.array([0, 0, 1, 1]),
+        "weight": np.ones(4),
+    }
+    variables = ROOT.RooArgSet(x_sr, x_cr, channel, weight)
+    return RooDataSet.from_numpy(arrays, variables, weight_name="weight")
+
+
 # ---------------------------------------------------------------------------
 # Tests
 # ---------------------------------------------------------------------------
@@ -279,31 +300,10 @@ class TestToRooDataHistMultiObservable:
 
 
 @pytest.fixture
-def channel_dataset() -> Iterator[RooDataSet]:
-    """A dataset over the categories SR and CR, each with its own observable
-    and two unit-weight entries."""
-    channel = ROOT.RooCategory("channel", "channel")
-    channel.defineType("SR", 0)
-    channel.defineType("CR", 1)
-    x_sr = ROOT.RooRealVar("x_SR", "x_SR", 0.0, 4.0)
-    x_cr = ROOT.RooRealVar("x_CR", "x_CR", 0.0, 4.0)
-    for observable in (x_sr, x_cr):
-        observable.setBins(4)
-    weight = ROOT.RooRealVar("weight", "weight", 1.0)
-    sr_default = RooRealVar.get_default_value(x_sr)
-    cr_default = RooRealVar.get_default_value(x_cr)
-    arrays = {
-        "x_SR": np.array([0.5, 1.5, sr_default, sr_default]),
-        "x_CR": np.array([cr_default, cr_default, 1.5, 2.5]),
-        "channel": np.array([0, 0, 1, 1]),
-        "weight": np.ones(4),
-    }
-    variables = ROOT.RooArgSet(x_sr, x_cr, channel, weight)
-    dataset = RooDataSet.from_numpy(arrays, variables, weight_name="weight")
-    # the wrapper reads its category labels from the ROOT dataset, which
-    # therefore lives until the test ends
-    yield RooDataSet(dataset)
-
+def channel_dataset() -> RooDataSet:
+    """The wrapper of the dataset from ``_channel_root_dataset``. The ROOT
+    dataset itself is freed when the fixture returns."""
+    return RooDataSet(_channel_root_dataset())
 
 class TestRooDataSet:
 
@@ -426,3 +426,30 @@ class TestCategoryDistributions:
     def test_merging_no_categories_raises(self, channel_dataset):
         with pytest.raises(ValueError, match="no category distributions to merge"):
             channel_dataset.get_category_distributions([], merge=True)
+
+
+class TestCategoryLabels:
+
+    def test_the_category_map_is_keyed_by_python_strings(self, channel_dataset):
+        assert sorted(channel_dataset.category_map) == ["CR", "SR"]
+        assert all(type(label) is str for label in channel_dataset.category_map)
+
+    def test_the_category_wrapper_holds_python_strings(self, channel_dataset):
+        labels = channel_dataset.category.category_labels
+        assert labels == ["SR", "CR"]
+        assert all(type(label) is str for label in labels)
+
+    def test_split_categories_are_keyed_by_python_strings(self):
+        split = RooDataSet.to_numpy(_channel_root_dataset(), split_category=True)
+        assert sorted(split) == ["CR", "SR"]
+        assert all(type(label) is str for label in split)
+
+    def test_to_pandas_labels_each_entry(self):
+        dataframe = RooDataSet.to_pandas(_channel_root_dataset())
+        assert dataframe["category_label"].tolist() == ["SR", "SR", "CR", "CR"]
+
+    def test_new_rebuilds_the_categories(self, channel_dataset):
+        dataset = channel_dataset.new()
+        category = dataset.get().find("channel")
+        assert sorted(str(state.first) for state in category) == ["CR", "SR"]
+        assert dataset.numEntries() == 4

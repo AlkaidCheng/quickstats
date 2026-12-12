@@ -227,7 +227,8 @@ class RDataFrame(TObject):
                 chain = self.get_chain_from_spec(spec, multithread_safe=multithread_safe)
                 if main_chain is None:
                     main_chain = chain
-                main_chain.AddFriend(chain)
+                else:
+                    main_chain.AddFriend(chain)
             args = (main_chain,)
         if columns is not None:
             args += (columns,)

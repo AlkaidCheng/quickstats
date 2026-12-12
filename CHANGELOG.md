@@ -120,6 +120,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- split_str in quickstats.utils.string_utils takes use_parentheses in place of the misspelled use_paranthesis keyword. (!805)
+- WSComparer and ComparisonData.get_df name the one-to-many mapping category "split" instead of "splitted". (!805)
+- The XML workspace builders name the placeholder pdf of a sample built from a histFactory function <model>_dummy_pdf instead of <model>_dummpy_pdf. (!805)
+- SystPartitionMethod.JACKNIFE in the deprecated systematics evaluation tool is renamed to JACKKNIFE. (!805)
 - TFile.get in quickstats.interface.root returns the open ROOT file when called without a key, as TObject.get does. (!794)
 - RooFitResult.correlation and RooFitResult.covariance in quickstats.interface.root return a Python float instead of a NumPy scalar. (!794)
 - RooAbsPdf.get_bin_values applies one set of bin edges to every observable instead of raising ValueError. (!785)
@@ -400,6 +404,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- WSComparer.from_json and from_excel restore the right-hand side of each comparison, so a loaded comparison can be processed again. (!805)
 - is_null_ptr in quickstats.interface.cppyy detects null pointers returned by ROOT, so ExtendedModel loads a model config without nuisance-parameter or global-observable sets as empty sets. (!803)
 - Functions that raised NameError from a misspelled or unimported name now run, among them ExtendedModel.generate_toys, RooDataSet.bin_dataset on unweighted datasets and pre-release Version comparisons. (!802)
 - ConfigScheme.create in quickstats.core.configuration returns the loaded configuration instead of raising NameError. (!801)

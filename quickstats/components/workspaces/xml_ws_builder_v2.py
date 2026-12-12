@@ -1328,7 +1328,7 @@ class XMLWSBuilder(XMLWSBase):
         if not isinstance(pdf, ROOT.RooAbsPdf):
             self.stdout.warning(f"The object {model_name} is not a p.d.f as seen from RoOFit")
             self.stdout.warning("Constructing RooRealSumPdf for the pdf from histFactory")
-            dummy_pdf = ROOT.RooUniform(f"{sample.model_name}_dummpy_pdf", "for RooRealSumPdf construction",
+            dummy_pdf = ROOT.RooUniform(f"{sample.model_name}_dummy_pdf", "for RooRealSumPdf construction",
                                         obs_ext)
             frac = ROOT.RooRealVar(f"{sample.model_name}_real_pdf_frac", "for RooRealSumPdf construction", 1)
             pdf = ROOT.RooRealSumPdf(sample.model_name, "from histFactory", ROOT.RooArgList(pdf, dummy_pdf),

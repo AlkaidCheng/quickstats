@@ -21,6 +21,18 @@ def poi_data():
     return data
 
 
+class TestProcessMappings:
+
+    def test_one_to_many_mapping_is_split(self):
+        data = ComparisonData()
+        data.add_single(name_1="a", definition_1="x+y")
+        data.add_single(name_2="b", definition_2="x")
+        data.add_single(name_2="c", definition_2="y")
+        data.process()
+        data.process_mappings({"one_to_one": {}, "split": {"a": ["b", "c"]}, "merge": {}})
+        assert sorted(data.get_df("split")["name"]) == ["a", "b", "c"]
+
+
 class TestFromDataframe:
     """A comparison restored from its saved records, as from_json reads them."""
 

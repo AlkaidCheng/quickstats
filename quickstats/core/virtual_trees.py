@@ -112,7 +112,7 @@ class TVirtualTree:
             self.current_node.children.extend(other_children)
             return None
         self_children = self.current_node.children
-        # connect the childrens
+        # connect the children
         self_children[-1].next_sibling = other_children[0]
         other_children[0].prev_sibling = self_children[-1]
         self_children.extend(other_children)

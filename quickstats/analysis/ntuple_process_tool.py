@@ -620,7 +620,7 @@ class NTupleProcessTool(ConfigurableObject):
         if self.cutflow_report is None:
             self.load_cutflow_report(samples)
 
-        colors = ["#36B1BF","#F2385A","#FDC536"]  # turqouise, pink, yellow
+        colors = ["#36B1BF","#F2385A","#FDC536"]  # turquoise, pink, yellow
 
         if samples is None:
             samples = list(self.cutflow_report.keys())
@@ -653,7 +653,7 @@ class NTupleProcessTool(ConfigurableObject):
             axs[1].bar(cut_labels, df["yield_efficiency"], color=colors[1])
             axs[1].set_ylabel("Efficiency [%]", fontsize=14)
 
-            # Culmulative efficiency bar chart
+            # Cumulative efficiency bar chart
             axs[2].bar(cut_labels, df["yield_cumulative_efficiency"], color=colors[2])
             axs[2].set_ylabel("Cumulative Efficiency [%]", fontsize=14)
 

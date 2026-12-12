@@ -103,7 +103,7 @@ class Likelihood(AnalysisObject):
             form {"cond": <conditional_fit_snapshot>, "uncond": <unconditional_fit_snapshot>} and
             can only be used if evaluation mode = "hybrid".
         do_minos: bool, default = False
-            Evalate minos error for all parameters of interest.
+            Evaluate minos error for all parameters of interest.
         """
         ROOT = cached_import("ROOT")
         mode = FitMode.parse(mode)
@@ -258,7 +258,7 @@ class Likelihood(AnalysisObject):
 
         self.roofit_result = roofit_result
 
-        # finallizing
+        # finalizing
         self.minimizer.config.minos = tmp_do_minos
         self.minimizer.minos_set = ROOT.RooArgSet()
 
@@ -268,7 +268,7 @@ class Likelihood(AnalysisObject):
                      mode:Union[int, str, FitMode]="uncond",
                      snapshot_name:Optional[str]=AnalysisObject.kCurrentSnapshotName):
         """
-        Evalute post-fit NLL value
+        Evaluate post-fit NLL value
 
         Parameters
         ------------------------------------------------------------------------------

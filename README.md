@@ -12,7 +12,7 @@ To set up from lxplus, just do
 source setup.sh
 ```
 
-### 2. Genearl User
+### 2. General User
 
 To set up locally, make sure you have pyROOT 6.34+ installed (using conda is recommended), and do
 ```
@@ -162,12 +162,12 @@ The \<value_expression\> supports the following syntax:
 - Set both nominal value and range: `"<parameter_name>=<nominal_value>_<min_value>_<max_value>"`
 - Set nominal value, range, and error: `"<parameter_name>=<nominal_value>_<min_value>_<max_value>_<error_value>"`
 
-Note that one can ommit values if you do not want to modify a particular data, i.e.:
+Note that one can omit values if you do not want to modify a particular data, i.e.:
 
 - Set only the nominal value and the minimal range: `"<parameter_name>=<nominal_value>_<min_value>_"`
 - Set only the error value: `"<parameter_name>=___<error_value>"`
 
-Additional, if you want to change only the state of the variable(s), you may completely ommit the value expression. The state can be controlled via the `mode` argument in `set_parameters` if you are using the API. Or through the use of `--fix` (variables marked as constant) or `--profile` (variables marked as floating) if you are using the CLI.
+Additional, if you want to change only the state of the variable(s), you may completely omit the value expression. The state can be controlled via the `mode` argument in `set_parameters` if you are using the API. Or through the use of `--fix` (variables marked as constant) or `--profile` (variables marked as floating) if you are using the CLI.
 
 Some CLI examples:
 

@@ -231,7 +231,7 @@ class TestInterpolateBins:
                 right_trap = 0.5*(10.0-9.5)*(10.0+10.0) = 5.000
                 average    = 9.875
 
-            Interior bins recover the exact content due to symmetric trapeziods.
+            Interior bins recover the exact content due to symmetric trapezoids.
         """
         result   = uniform_hist.interpolate_bins(uniform_hist.bin_edges)
         expected = np.array([1.125, 2., 3., 4., 5., 6., 7., 8., 9., 9.875])

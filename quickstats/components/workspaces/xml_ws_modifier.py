@@ -572,7 +572,7 @@ class XMLWSModifier(XMLWSBase):
         snapshot = old_ws.getSnapshot(snapshot_name)
         if not snapshot:
             self.stdout.warning(f"Snapshot {snapshot_name} not found in the original workspace")
-        # get variables from orginal workspace, make sure to make a clone
+        # get variables from original workspace, make sure to make a clone
         if variable_type is None:
             variables = snapshot.Clone()
         else:
@@ -639,7 +639,7 @@ class XMLWSModifier(XMLWSBase):
         generic_objects = [obj for obj in generic_objects if isinstance(obj, ROOT.RooArgSet)]
         if rename_map is None:
             rename_map = {}
-        # Speicial handling for CMS DiscreteNuisance as it doesn't have a name
+        # Special handling for CMS DiscreteNuisance as it doesn't have a name
         get_disc_set = old_ws.genobj(DiscreteNuisance().config['disc_set_keyword'])
         if get_disc_set:
             self.stdout.info(f"Adding name for generic object {DiscreteNuisance().config['disc_set_keyword']}")

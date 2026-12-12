@@ -201,7 +201,7 @@ double ResponseFunction::PolyInterpValue(int i, double x) const
     assert(n == (unsigned int)_highList.getSize());
     _polCoeff.resize(n * 6);
     // cache the polynomial coefficient values
-    // which do not dpened on x but on the boundaries values
+    // which do not depend on x but on the boundaries values
     for (unsigned j = 0; j < n; j++)
       cacheCoef(j);
     _logInit = kTRUE;
@@ -209,7 +209,7 @@ double ResponseFunction::PolyInterpValue(int i, double x) const
   else
   {
     // Check upper and lower variations of i to see whether it is constant
-    // If not, need to update the coefficient everytime
+    // If not, need to update the coefficient every time
     if (!_highList[i].isConstant() || !_lowList[i].isConstant())
       cacheCoef(i);
   }

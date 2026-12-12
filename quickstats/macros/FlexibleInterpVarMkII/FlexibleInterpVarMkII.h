@@ -62,7 +62,7 @@ protected:
   TIterator* _lowIter ;  //! do not persist
   TIterator* _highIter ;  //! do not persist
 
-  mutable Bool_t         _logInit ;            //! flag used for chaching polynomial coefficients
+  mutable Bool_t         _logInit ;            //! flag used for caching polynomial coefficients
   mutable std::vector< double>  _polCoeff;     //! cached polynomial coefficients
   
   Double_t evaluate() const;

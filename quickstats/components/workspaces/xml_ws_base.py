@@ -168,13 +168,13 @@ class XMLWSBase(AbstractObject):
 
     def import_expression(self, ws:"ROOT.RooWorkspace", object_expr:str, check_defined:bool=False):
         object_name, object_type = self._get_object_name_and_type_from_expr(object_expr)
-        # throw error when attemping to access undefined object
+        # throw error when attempting to access undefined object
         if object_type == "defined":
             if (not ws.arg(object_name)):
                 raise RuntimeError(f"object `{object_name}` does not exist")
             else:
                 return object_name
-        # throw error? when attemping to define already existing object
+        # throw error? when attempting to define already existing object
         if check_defined:
             if ws.arg(object_name):
                 self.stdout.debug(f"object {object_name} already exists")

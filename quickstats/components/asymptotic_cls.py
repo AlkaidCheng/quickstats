@@ -534,7 +534,7 @@ class AsymptoticCLs(AnalysisObject):
                                                        nll_options=self.default_nll_options,
                                                        method=self.asimov_method)
         else:
-            # use cutom asimov dataset
+            # use custom asimov dataset
             asimov_data_0 = self.asimov_data_0
 
         asimov_0_nll = self.create_nll(asimov_data_0)

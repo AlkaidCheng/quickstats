@@ -32,7 +32,7 @@ class XMLWSBuilder(XMLWSBase):
         "common": ":common:",
         "self": ":self:",
         "category": ":category:",
-        # C++ logics
+        # C++ logic
         "lt": ":lt:",
         "le": ":le:",
         "gt": ":gt:",
@@ -1156,7 +1156,7 @@ class XMLWSBuilder(XMLWSBase):
         beta *= uncerts_sign[0]
         syst.beta = beta
 
-        #assymetric uncertainties
+        #asymmetric uncertainties
         if len(uncert_expr) == 2:
             syst.errorhi = abs(uncert_val[0]) if (uncert_val[0] is not None) else uncert_expr[0]
             syst.errorlo = abs(uncert_val[1]) if (uncert_val[1] is not None) else uncert_expr[1]
@@ -1648,7 +1648,7 @@ class XMLWSBuilder(XMLWSBase):
         # import constraint terms
         for np_name, glob_name, constr_name in zip(np_list, glob_list, constr_list):
             new_np_name = np_name
-            # check wheterh NP has been renamed. If yes, update the NP name
+            # check whether NP has been renamed. If yes, update the NP name
             for old_name, new_name in name_maps.items():
                 if np_name == old_name:
                     new_np_name == new_name
@@ -1703,7 +1703,7 @@ class XMLWSBuilder(XMLWSBase):
                 else:
                     float_set.add(var)
         poi_obs_names = self.core_config['poi_names'] + [obs_name]
-        # reove POI and observable from float set
+        # remove POI and observable from float set
         for name in poi_obs_names:
             float_var = float_set.find(name)
             if float_var:

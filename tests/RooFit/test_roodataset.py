@@ -1,7 +1,5 @@
 """
-Tests for RooDataSet interface.
-
-Run with:  pytest tests/interface/root/test_roodataset.py -v
+Tests for quickstats/interface/root/RooDataSet.py
 """
 
 from __future__ import annotations
@@ -10,6 +8,7 @@ import numpy as np
 import pytest
 
 from quickstats.concepts import Binning
+from quickstats.interface.root import RooDataSet, RooRealVar
 
 ROOT = pytest.importorskip("ROOT", reason="ROOT is not available in this environment")
 
@@ -25,6 +24,9 @@ _UNIFORM_HI     = 1.0
 _NONUNIFORM_EDGES = np.array([0.0, 0.1, 0.3, 0.6, 1.0])
 _WEIGHT         = 2.0
 _NAMED_BINNING  = "test_named_binning"
+_OBS_LO, _OBS_HI = 105., 160.
+_OBS_NBINS      = 55
+_BLIND_ABOVE    = 120.
 
 
 # ---------------------------------------------------------------------------
@@ -104,6 +106,47 @@ def named_binning(x_obs, nonuniform_binning) -> str:
     return _NAMED_BINNING
 
 
+@pytest.fixture
+def samples():
+    """Uniform observable values covering the full observable range."""
+    return np.random.default_rng(1234).uniform(_OBS_LO, _OBS_HI, _N_EVENTS)
+
+
+@pytest.fixture
+def observable():
+    obs = ROOT.RooRealVar('myy', 'myy', 125)
+    obs.setRange(_OBS_LO, _OBS_HI)
+    obs.setBins(_OBS_NBINS)
+    return obs
+
+
+@pytest.fixture
+def txt_file(tmp_path, samples):
+    """A single-column text file holding the observable values."""
+    path = tmp_path / 'dataset.txt'
+    np.savetxt(path, samples)
+    return str(path)
+
+
+@pytest.fixture
+def ntuple_file(tmp_path, samples):
+    """A ROOT file holding a tree with an observable and a unit weight branch."""
+    path = str(tmp_path / 'dataset.root')
+    file = ROOT.TFile(path, 'RECREATE')
+    tree = ROOT.TTree('tree', 'tree')
+    value = np.zeros(1, dtype=np.float64)
+    weight = np.ones(1, dtype=np.float64)
+    tree.Branch('myy', value, 'myy/D')
+    tree.Branch('weight', weight, 'weight/D')
+    for sample in samples:
+        value[0] = sample
+        tree.Fill()
+    tree.Write()
+    file.Close()
+    return path
+
+
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -137,19 +180,16 @@ class TestToRooDataHistNoBinning:
     ]
 
     def test_returns_roo_datahist(self, dataset_1d):
-        from quickstats.interface.root.RooDataSet import RooDataSet
         dh = RooDataSet.to_RooDataHist(dataset_1d)
         assert isinstance(dh, ROOT.RooDataHist)
 
     def test_preserves_total_entries(self, dataset_1d):
-        from quickstats.interface.root.RooDataSet import RooDataSet
         dh = RooDataSet.to_RooDataHist(dataset_1d)
         assert _total_entries(dh) == pytest.approx(dataset_1d.sumEntries())
 
     @pytest.mark.parametrize("kwargs, expected_name, expected_title", NAMING_SPECS)
     def test_naming(self, dataset_1d, kwargs, expected_name, expected_title):
         """The name falls back to the dataset name and the title to the name."""
-        from quickstats.interface.root.RooDataSet import RooDataSet
         dh = RooDataSet.to_RooDataHist(dataset_1d, **kwargs)
         assert dh.GetName()  == (expected_name or dataset_1d.GetName())
         assert dh.GetTitle() == (expected_title or dataset_1d.GetName())
@@ -171,24 +211,20 @@ class TestToRooDataHistBinningSpellings:
         self, dataset_1d, nonuniform_binning, named_binning, as_argument
     ):
         """Every spelling of the same non-uniform binning gives the same bin count and edges."""
-        from quickstats.interface.root.RooDataSet import RooDataSet
         binning = as_argument(nonuniform_binning, named_binning)
         dh = RooDataSet.to_RooDataHist(dataset_1d, binning)
         assert dh.numEntries() == nonuniform_binning.nbins
         assert np.allclose(_bin_edges_from_datahist(dh), nonuniform_binning.bin_edges)
 
     def test_uniform_binning_object_nbins(self, dataset_1d, uniform_binning):
-        from quickstats.interface.root.RooDataSet import RooDataSet
         dh = RooDataSet.to_RooDataHist(dataset_1d, uniform_binning)
         assert dh.numEntries() == uniform_binning.nbins
 
     def test_a_number_of_bins_divides_the_observable_range(self, dataset_1d, uniform_binning):
-        from quickstats.interface.root.RooDataSet import RooDataSet
         dh = RooDataSet.to_RooDataHist(dataset_1d, uniform_binning.nbins)
         assert np.allclose(_bin_edges_from_datahist(dh), uniform_binning.bin_edges)
 
     def test_preserves_total_entries(self, dataset_1d, nonuniform_binning):
-        from quickstats.interface.root.RooDataSet import RooDataSet
         dh = RooDataSet.to_RooDataHist(dataset_1d, nonuniform_binning)
         assert _total_entries(dh) == pytest.approx(dataset_1d.sumEntries())
 
@@ -200,7 +236,6 @@ class TestToRooDataHistWeighted:
         self, weighted_dataset_1d, nonuniform_binning
     ):
         """A non-uniform binning redistributes the entries but keeps the weight total."""
-        from quickstats.interface.root.RooDataSet import RooDataSet
         dh = RooDataSet.to_RooDataHist(weighted_dataset_1d, nonuniform_binning)
         assert weighted_dataset_1d.sumEntries() == pytest.approx(_WEIGHT * _N_EVENTS)
         assert _total_entries(dh) == pytest.approx(_WEIGHT * _N_EVENTS)
@@ -208,7 +243,6 @@ class TestToRooDataHistWeighted:
 
     def test_the_weighted_sum_survives_the_default_binning(self, weighted_dataset_1d):
         """The weight total also survives the binnedClone path."""
-        from quickstats.interface.root.RooDataSet import RooDataSet
         dh = RooDataSet.to_RooDataHist(weighted_dataset_1d)
         assert _total_entries(dh) == pytest.approx(_WEIGHT * _N_EVENTS)
 
@@ -219,13 +253,11 @@ class TestToRooDataHistMultiObservable:
     def test_single_binning_broadcast_to_all_obs(
         self, dataset_2d, nonuniform_binning
     ):
-        from quickstats.interface.root.RooDataSet import RooDataSet
         dh = RooDataSet.to_RooDataHist(dataset_2d, nonuniform_binning)
         assert isinstance(dh, ROOT.RooDataHist)
         assert dh.numEntries() == nonuniform_binning.nbins ** 2
 
     def test_per_observable_binning_list(self, dataset_2d, nonuniform_binning, uniform_binning):
-        from quickstats.interface.root.RooDataSet import RooDataSet
         dh = RooDataSet.to_RooDataHist(
             dataset_2d, [nonuniform_binning, uniform_binning]
         )
@@ -233,14 +265,123 @@ class TestToRooDataHistMultiObservable:
         assert dh.numEntries() == nonuniform_binning.nbins * uniform_binning.nbins
 
     def test_length_one_list_broadcasts(self, dataset_2d, nonuniform_binning):
-        from quickstats.interface.root.RooDataSet import RooDataSet
         dh = RooDataSet.to_RooDataHist(dataset_2d, [nonuniform_binning])
         assert dh.numEntries() == nonuniform_binning.nbins ** 2
 
     def test_mismatched_binning_list_raises(self, dataset_2d, nonuniform_binning):
-        from quickstats.interface.root.RooDataSet import RooDataSet
         with pytest.raises(ValueError, match="one binning per axis"):
             RooDataSet.to_RooDataHist(
                 dataset_2d,
                 [nonuniform_binning, nonuniform_binning, nonuniform_binning],
             )
+
+
+class TestRooDataSet:
+
+    def test_from_numpy(self):
+        """A categorised set of arrays becomes a dataset, minus the blinded events."""
+        arrays = {
+            'a': np.random.rand(300),
+            'b': np.random.rand(300),
+            'c': np.random.rand(300),
+            'cat': np.random.choice([0, 1, 2], 300)
+        }
+
+        cat = ROOT.RooCategory('cat', 'cat')
+        cat.defineType('cat_a', 0)
+        cat.defineType('cat_b', 1)
+        cat.defineType('cat_c', 2)
+        var_a = ROOT.RooRealVar('a', 'a', 1)
+        var_a.setRange(0, 1.5)
+        var_a.setBins(15)
+        var_b = ROOT.RooRealVar('b', 'b', 1)
+        var_b.setRange(0, 1.5)
+        var_b.setBins(15)
+        var_c = ROOT.RooRealVar('c', 'c', 1)
+        var_c.setRange(0, 1.5)
+        var_c.setBins(15)
+        cat_data = arrays['cat']
+        arrays['a'][cat_data != 0] = RooRealVar.get_default_value(var_a)
+        arrays['b'][cat_data != 1] = RooRealVar.get_default_value(var_b)
+        arrays['c'][cat_data != 2] = RooRealVar.get_default_value(var_c)
+        variables = ROOT.RooArgSet(var_a, var_b, var_c, cat)
+        dataset = RooDataSet.from_numpy(arrays, variables, apply_ghost=True,
+                                        blind_condition=lambda x: (x > 0.2) & (x < 0.8))
+        assert 0 < dataset.numEntries() < 300
+
+    def test_counting_dataset(self):
+        """A counting dataset holds the count as its total weight."""
+        observable = ROOT.RooRealVar('myy_count', 'myy', 1)
+        observable.setRange(120, 130)
+        dataset = RooDataSet.from_counting(23, observable=observable)
+        assert dataset.sumEntries() == pytest.approx(23.)
+
+    def test_txt_dataset(self, txt_file, observable):
+        """A single-column text file becomes an unweighted dataset."""
+        dataset = RooDataSet.from_txt(txt_file, observable)
+        assert dataset.numEntries() == _N_EVENTS
+        assert dataset.sumEntries() == pytest.approx(float(_N_EVENTS))
+
+    def test_txt_dataset_blinds_the_signal_region(self, txt_file, observable):
+        """A blind condition leaves the events it selects out of the dataset."""
+        dataset = RooDataSet.from_txt(txt_file, observable, apply_ghost=True,
+                                      blind_condition=lambda x: x > _BLIND_ABOVE)
+        assert dataset.numEntries() > 0
+        assert dataset.sumEntries() < float(_N_EVENTS)
+
+    def test_missing_txt_file_raises(self, tmp_path, observable):
+        """An absent text file is rejected instead of yielding an empty dataset."""
+        with pytest.raises(FileNotFoundError):
+            RooDataSet.from_txt(str(tmp_path / 'absent.txt'), observable)
+
+    def test_ntuple_dataset(self, ntuple_file, observable):
+        """An observable branch becomes a dataset of the same length."""
+        dataset = RooDataSet.from_ntuples(ntuple_file, observable, treename='tree',
+                                          observable_branchname='myy')
+        assert dataset.numEntries() == _N_EVENTS
+
+    def test_ntuple_dataset_blinds_the_signal_region(self, ntuple_file, observable):
+        """A blind condition leaves the events it selects out of the dataset."""
+        dataset = RooDataSet.from_ntuples(ntuple_file, observable, treename='tree',
+                                          observable_branchname='myy',
+                                          blind_condition=lambda x: x > _BLIND_ABOVE)
+        assert dataset.numEntries() > 0
+        assert dataset.sumEntries() < float(_N_EVENTS)
+
+    def test_bin_dataset(self, observable, samples):
+        """Binning a dataset gives one entry per observable bin and conserves weight."""
+        weight = ROOT.RooRealVar('weight', 'weight', 1)
+        variables = ROOT.RooArgSet(observable, weight)
+        dataset = RooDataSet.from_numpy({'myy': samples, 'weight': np.ones(_N_EVENTS)},
+                                        variables, weight_name='weight')
+        binned_dataset = RooDataSet.bin_dataset(dataset)
+        assert binned_dataset.numEntries() == _OBS_NBINS
+        assert binned_dataset.sumEntries() == pytest.approx(dataset.sumEntries(), abs=1e-7)
+
+
+class TestFromRooDataHist:
+    """A binned dataset over several categories converts to a weighted
+    dataset that keeps the yield of each category."""
+
+    def test_each_category_keeps_its_yield(self):
+        x = ROOT.RooRealVar("x", "", 0, 10)
+        x.setBins(5)
+        channel = ROOT.RooCategory("channel", "")
+        for label in ("SR", "CR"):
+            channel.defineType(label)
+        pdf = ROOT.RooSimultaneous("simPdf", "", channel)
+        gaussians = [ROOT.RooGaussian(f"g_{label}", "", x, ROOT.RooFit.RooConst(5),
+                                      ROOT.RooFit.RooConst(2)) for label in ("SR", "CR")]
+        for label, gaussian in zip(("SR", "CR"), gaussians):
+            pdf.addPdf(gaussian, label)
+        binned = ROOT.RooDataHist("binned", "", ROOT.RooArgSet(x, channel))
+        for label, weight in (("SR", 3.0), ("CR", 7.0)):
+            channel.setLabel(label)
+            x.setVal(5.0)
+            binned.add(ROOT.RooArgSet(x, channel), weight)
+        dataset = RooDataSet.from_RooDataHist(binned, pdf)
+        yields = {}
+        for label in ("SR", "CR"):
+            selection = dataset.reduce(f"channel==channel::{label}")
+            yields[label] = selection.sumEntries()
+        assert yields == {"SR": 3.0, "CR": 7.0}

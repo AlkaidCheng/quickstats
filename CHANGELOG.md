@@ -400,6 +400,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Functions that raised NameError from a misspelled or unimported name now run, among them ExtendedModel.generate_toys, RooDataSet.bin_dataset on unweighted datasets and pre-release Version comparisons. (!802)
 - ConfigScheme.create in quickstats.core.configuration returns the loaded configuration instead of raising NameError. (!801)
 - Misspelled words in CLI help, log and error messages, and docstrings across the package are corrected. (!800)
 - ModelConfig.sanity_check in quickstats.interface.root spells "nuisance parameter" correctly in its error messages. (!799)

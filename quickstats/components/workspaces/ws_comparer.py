@@ -470,7 +470,7 @@ class ComparisonData:
                     0b000100 = show definitions for reconstituted objects
                     0b001000 = show definitions for renamed/remapped objects
                     0b010000 = show definitions for identical objects
-                    0b010000 = show definitions for regroupped objects
+                    0b010000 = show definitions for regrouped objects
         """
         if ext_ref is None:
             ext_ref = {}

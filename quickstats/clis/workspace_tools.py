@@ -57,7 +57,7 @@ def inspect_ws(input_file, ws_name=None, data_name=None, mc_name=None, output_fi
 @click.option('--strategy', type=int, default=1, show_default=True,
               help='Default minimization strategy.')
 @click.option('-e', '--eps', type=float, default=1.0, show_default=True,
-              help='Minimization convergence criterium.')
+              help='Minimization convergence criterion.')
 @click.option('--retry', type=int, default=1, show_default=True,
               help='Maximum number of retries upon a failed fit.')
 @click.option('--retry-policy', type=click.IntRange(0, 2), default=1, show_default=True,
@@ -163,7 +163,7 @@ def build_xml_ws(**kwargs):
 @click.option('--strategy', type=int, default=1, show_default=True,
               help='Default minimization strategy.')
 @click.option('-e', '--eps', type=float, default=1.0, show_default=True,
-              help='Minimization convergence criterium.')
+              help='Minimization convergence criterion.')
 @click.option('--retry', type=int, default=1, show_default=True,
               help='Maximum number of retries upon a failed fit.')
 @click.option('--retry-policy', type=click.IntRange(0, 2), default=1, show_default=True,
@@ -226,7 +226,7 @@ kDefaultVisibility = ",".join(["workspace=0b11001", "category=0b10011", "snapsho
               help='Path to the input workspace file (right of comparison).')
 @click.option('--items', cls=DelimitedStr, type=click.Choice(kItemChoices),
               default=kDefaultItems, show_default=True,
-              help='Items to include in the comparison (seperated by commas).')
+              help='Items to include in the comparison (separated by commas).')
 @click.option('--indent', default="   ", show_default=True,
               help='Indentation for each row.')
 @click.option('--visibility', default=kDefaultVisibility, show_default=True,
@@ -288,7 +288,7 @@ def compare_ws(**kwargs):
 @click.option('--strategy', type=int, default=1, show_default=True,
               help='Default minimization strategy.')
 @click.option('-e', '--eps', type=float, default=1.0, show_default=True,
-              help='Minimization convergence criterium.')
+              help='Minimization convergence criterion.')
 @click.option('--retry', type=int, default=1, show_default=True,
               help='Maximum number of retries upon a failed fit.')
 @click.option('--retry-policy', type=click.IntRange(0, 2), default=1, show_default=True,

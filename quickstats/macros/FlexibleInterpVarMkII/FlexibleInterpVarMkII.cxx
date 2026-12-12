@@ -185,7 +185,7 @@ double FlexibleInterpVarMkII::PolyInterpValue(int i, double x) const {
 
 
    // cache the polynomial coefficient values
-   // which do not dpened on x but on the boundaries values
+   // which do not depend on x but on the boundaries values
    if (!_logInit) {
       
       _logInit=kTRUE ;

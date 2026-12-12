@@ -155,7 +155,7 @@ class RemoteDataSource(AbstractObject):
             # only check local files
             corrupted_files = list(filter(is_corrupt, local_paths))
             if corrupted_files:
-                msg = 'Found empty/currupted file(s):\n' + '\n'.join(corrupted_files)
+                msg = 'Found empty/corrupted file(s):\n' + '\n'.join(corrupted_files)
                 if raise_on_error:
                     raise RuntimeError(msg)
                 else:
@@ -170,7 +170,7 @@ class RemoteDataSource(AbstractObject):
                 results = execute_multi_tasks(is_corrupt, remote_paths, parallel=-1)
                 corrupted_files = list(compress(remote_paths, results))
             if corrupted_files:
-                msg = 'Found empty/currupted file(s):\n' + '\n'.join(corrupted_files)
+                msg = 'Found empty/corrupted file(s):\n' + '\n'.join(corrupted_files)
                 if raise_on_error:
                     raise RuntimeError(msg)
                 else:

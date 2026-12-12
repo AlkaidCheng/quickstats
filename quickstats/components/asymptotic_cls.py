@@ -432,7 +432,7 @@ class AsymptoticCLs(AnalysisObject):
             else:
                 self.summary[summary_label].update(summary)
         self.stdout.info(f'Found limit for nll {nll_name}: {mu_guess}', bare=True)
-        self.stdout.info(f'Finished in {n_iter} itreations', bare=True)
+        self.stdout.info(f'Finished in {n_iter} iterations', bare=True)
         return mu_guess
 
     @staticmethod
@@ -534,7 +534,7 @@ class AsymptoticCLs(AnalysisObject):
                                                        nll_options=self.default_nll_options,
                                                        method=self.asimov_method)
         else:
-            # use cutom asimov dataset
+            # use custom asimov dataset
             asimov_data_0 = self.asimov_data_0
 
         asimov_0_nll = self.create_nll(asimov_data_0)

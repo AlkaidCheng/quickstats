@@ -16,7 +16,7 @@ __all__ = ['cls_limit', 'limit_scan']
 @click.option('-o', '--outname', default='limits.json', show_default=True,
               help='Name of output limit file.')
 @click.option('--mu_exp', type=float, default=0, show_default=True,
-              help='(DO NOT USE) Expected signal strengh value to be used for Asimov generation.')
+              help='(DO NOT USE) Expected signal strength value to be used for Asimov generation.')
 @click.option('--mu_inj', type=float, default=None, show_default=True,
               help='Signal injection value to be used for Asimov generation.')
 @click.option('--blind/--unblind', 'do_blind', default=True, show_default=True,
@@ -58,7 +58,7 @@ __all__ = ['cls_limit', 'limit_scan']
 @click.option('--strategy', type=int, default=1, show_default=True,
               help='Default minimization strategy.')
 @click.option('-e', '--eps', type=float, default=1.0, show_default=True,
-              help='Minimization convergence criterium.')
+              help='Minimization convergence criterion.')
 @click.option('--retry', type=int, default=2, show_default=True,
               help='Maximum number of retries upon a failed fit.')
 @click.option('--retry-policy', type=click.IntRange(0, 2), default=1, show_default=True,
@@ -138,7 +138,7 @@ def cls_limit(**kwargs):
 @click.option('-p', '--poi', 'poi_name', default=None,
               help='Name of the parameter of interest (POI). If None, the first POI is used.')
 @click.option('--mu_exp', type=float, default=0, show_default=True,
-              help='(DO NOT USE) Expected signal strengh value to be used for Asimov generation.')
+              help='(DO NOT USE) Expected signal strength value to be used for Asimov generation.')
 @click.option('-d', '--data', 'data_name', default='combData', show_default=True,
               help='Name of dataset.')
 @click.option('--asimov_data_name', 'asimov_data_name', default=None,
@@ -184,7 +184,7 @@ def cls_limit(**kwargs):
 @click.option('--strategy', type=int, default=1, show_default=True,
               help='Default minimization strategy.')
 @click.option('-e', '--eps', type=float, default=1.0, show_default=True,
-              help='Minimization convergence criterium.')
+              help='Minimization convergence criterion.')
 @click.option('--retry', type=int, default=2, show_default=True,
               help='Maximum number of retries upon a failed fit.')
 @click.option('--retry-policy', type=click.IntRange(0, 2), default=1, show_default=True,

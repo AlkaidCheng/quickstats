@@ -953,7 +953,7 @@ class BumpHunt1D(DefaultModel):
 
             binned :
                 Boolean that specifies if the given data and background are already in histogram form.
-                If true, the data and background are considered as already 'histogramed',
+                If true, the data and background are considered as already 'histogrammed',
                 with the bin edges given by `bins`, or by `bins` and `scan_range` when `bins`
                 is a number of bins.
                 Default to False.

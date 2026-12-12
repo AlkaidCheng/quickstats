@@ -212,7 +212,7 @@ def select_styles(
     if styles_map is None:
         return (None,)
     if not keys:
-        raise ValueError('Failed to selecte styles: no keys given')
+        raise ValueError('Failed to select styles: no keys given')
     if isinstance(keys, str):
         keys = [keys]
     return (styles_map.get(key) for key in keys)

@@ -119,7 +119,7 @@ class TXMLElement(ET.Element):
         if not isinstance(root, ET.Element):
             raise TypeError(f'root node must be ElementTree.Element, not {root.__class__.__name__}')
         if not isinstance(source, ET.Element):
-            raise TypeError(f'souce node must be ElementTree.Element, not {source.__class__.__name__}')
+            raise TypeError(f'source node must be ElementTree.Element, not {source.__class__.__name__}')
         element_str = ET.tostring(source, 'unicode')
         fieldnames = [fieldname for _, fieldname, _, _ in Formatter().parse(element_str) if fieldname]
         argnames = argument_list.keys()

@@ -80,7 +80,7 @@ class EventCategorization(DataLoader):
         cache: bool, default = True
             Whether to cache existing results when possible.
         verbosity: str, default = "INFO"
-            Message verbosity level. Available chocie: ['DEBUG', 'INFO', 'WARNING', 'ERROR']
+            Message verbosity level. Available choice: ['DEBUG', 'INFO', 'WARNING', 'ERROR']
         """
         super().__init__(analysis_config=analysis_config,
                          array_dir=array_dir,
@@ -650,7 +650,7 @@ class EventCategorization(DataLoader):
         return weight_expr
 
     def get_blind_selection(self):
-        # analysis specific, should be overriden
+        # analysis specific, should be overridden
         return "1"
 
     def get_sample_weight_expr(self, sample:str, for_boundary_scan:bool=True,
@@ -740,7 +740,7 @@ class EventCategorization(DataLoader):
             index_variable = self.get_event_index_variable()
             df.set_index(index_variable, inplace=True)
             df[cat_weight_name] = 0.
-            # scale from validation dataset to inclsuive dataset
+            # scale from validation dataset to inclusive dataset
             inclusive_weight = df[weight_name].sum()
             selected_weight = (df.loc[event_indices])[weight_name].sum()
             weight_scale = inclusive_weight / selected_weight
@@ -1260,7 +1260,7 @@ class EventCategorization(DataLoader):
         ----------
         category_or_index: str / int / list of int / tuple of int
             The category name or category index to perform the query.
-            If string, it is interpretated as a category name (without the channel prefix).
+            If string, it is interpreted as a category name (without the channel prefix).
             If any of (int, list of int, tuple of int), it is interpreted as the category
             index.
         """
@@ -1294,7 +1294,7 @@ class EventCategorization(DataLoader):
             the proper category indices.
         category_or_index: str / int / list of int / tuple of int
             The category name or category index to perform the query.
-            If string, it is interpretated as a category name (without the channel prefix).
+            If string, it is interpreted as a category name (without the channel prefix).
             If any of (int, list of int, tuple of int), it is interpreted as the category
             index.
         resampling: bool, default = False
@@ -1528,7 +1528,7 @@ class EventCategorization(DataLoader):
         # save category summary
         savepath = self.path_manager.get_file("category_summary", channel=channel)
         if channel not in self.summary:
-            raise RuntimeError(f'category summary for the chanenl "{channel}" not initialized')
+            raise RuntimeError(f'category summary for the channel "{channel}" not initialized')
         with open(savepath, "w") as outfile:
             json.dump(self.summary[channel], outfile, indent=2)
         self.stdout.info(f'Saved category summary to {savepath}')
@@ -1867,7 +1867,7 @@ class EventCategorization(DataLoader):
         new_data = np.insert(data, n, 0)
         result = np.add.reduceat(new_data, slice_indices).reshape(d1, d2 + 2)
         result = np.delete(result, -1, axis=1)
-        # remove yields from disgarded region(s)
+        # remove yields from discarded region(s)
         if filter_regions is not None:
             result = np.delete(result, filter_regions, axis=1)
         return result

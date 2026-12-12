@@ -634,7 +634,7 @@ class XMLWSBuilder(XMLWSBase):
 
     def attach_constraints(self, ws:"ROOT.RooWorkspace", constraints:"ROOT.RooArgSet"):
         category_name = self.active_category
-        self.stdout.debug(f"Attaching contraint pdfs to workspace for the category {category_name}")
+        self.stdout.debug(f"Attaching constraint pdfs to workspace for the category {category_name}")
         sum_pdf_name = f"{SUM_PDF_NAME}_{category_name}"
         final_pdf_name = f"{FINAL_PDF_NAME}_{category_name}"
         remove_set = ROOT.RooArgSet()
@@ -877,7 +877,7 @@ class XMLWSBuilder(XMLWSBase):
             if (filename != "") and (self.check_file_exist(filename)):
                 raise FileNotFoundError(f"input data file `{filepath}` not found")
             if (filename == "") and (data_config.get("num_data", -1) < 0):
-                raise RuntimeError("pleasee provide either a valid input data filename, or "
+                raise RuntimeError("please provide either a valid input data filename, or "
                                    "a valid number of data events for a counting experiment")
         else:
             if data_config['filetype'] != DATA_SOURCE_ASCII:
@@ -1188,7 +1188,7 @@ class XMLWSBuilder(XMLWSBase):
         if ws.pdf(sample.model_name):
             if sample.share_pdf_group:
                 # use shared pdf
-                self.stdout.debug(f"PDF {sample.model_name} has been created in the workpace.")
+                self.stdout.debug(f"PDF {sample.model_name} has been created in the workspace.")
                 return None
             else:
                 raise RuntimeError(f"PDF {sample.model_name} already exists but the user asks to create it again")
@@ -1350,7 +1350,7 @@ class XMLWSBuilder(XMLWSBase):
         # import constraint terms
         for np_name, glob_name, constr_name in zip(np_list, glob_list, constr_list):
             new_np_name = np_name
-            # check wheterh NP has been renamed. If yes, update the NP name
+            # check whether NP has been renamed. If yes, update the NP name
             for old_name, new_name in name_maps.items():
                 if np_name == old_name:
                     new_np_name = new_name
@@ -1406,7 +1406,7 @@ class XMLWSBuilder(XMLWSBase):
                 else:
                     float_set.add(var)
         poi_obs_names = self.core_config['poi_names'] + [obs_name]
-        # reove POI and observable from float set
+        # remove POI and observable from float set
         for name in poi_obs_names:
             float_var = float_set.find(name)
             if float_var:

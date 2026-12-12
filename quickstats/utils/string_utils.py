@@ -71,7 +71,7 @@ def split_str(s: str, sep: Optional[str] = None, maxsplit: int = -1, strip: bool
         An optional casting function to apply to each substring. It should be a function
         that takes a single string argument and returns a value. Defaults to None.
     use_paranthesis: bool, default = False
-        Whether to ignore separator within paranthesis.
+        Whether to ignore separator within parentheses.
     empty_value: str, optional, default = ''
         Replace empty token with this value.
 

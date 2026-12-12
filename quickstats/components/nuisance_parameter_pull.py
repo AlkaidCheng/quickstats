@@ -231,7 +231,7 @@ class NuisanceParameterPull(AbstractObject):
         stdout.info(bare=True)
         stdout.info(f'Time to perform all fits: {end_time-start_time:.3f} s')
         stdout.info(f'Unconditional minimum of NP {nuis_name}: {nuip_hat} + {abs(nuip_errup)} - {abs(nuip_errdown)}')
-        stdout.info(f'Prefit uncertainy of NP {nuis_name}: {nuip_hat} +/- {prefit_variation}')
+        stdout.info(f'Prefit uncertainty of NP {nuis_name}: {nuip_hat} +/- {prefit_variation}')
         for i, rank_poi in enumerate(rank_pois):
             stdout.info(f'Unconditional minimum of POI {rank_poi.GetName()}: {pois_hat[i]}')
             stdout.info(f'POI when varying NP up by 1 sigma postfit (prefit): {pois_up[i]} ({pois_nom_up[i]})')

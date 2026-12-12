@@ -1569,7 +1569,7 @@ class ForestPlot(AbstractPlot):
     ) -> None:
         """Render labels for groups of rows inside the plot area.
 
-        Each label is centerd vertically between ``y_positions[start]``
+        Each label is centered vertically between ``y_positions[start]``
         and ``y_positions[end]`` (inclusive) unless ``group_label_ypos``
         places it at a fraction of the block's vertical extent, which
         runs half a row gap beyond the terminal rows exactly as the

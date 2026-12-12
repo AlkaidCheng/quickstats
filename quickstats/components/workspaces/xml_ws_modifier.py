@@ -474,7 +474,7 @@ class XMLWSModifier(XMLWSBase):
                 )
             ):
                 self.stdout.warning(
-                    'Attempting to create nuisnace parameter / global observable / POI snapshots '
+                    'Attempting to create nuisance parameter / global observable / POI snapshots '
                     'from workspace with multiple model configs. The definition of objects '
                     'from the first model config will be used.'
                 )
@@ -572,7 +572,7 @@ class XMLWSModifier(XMLWSBase):
         snapshot = old_ws.getSnapshot(snapshot_name)
         if not snapshot:
             self.stdout.warning(f"Snapshot {snapshot_name} not found in the original workspace")
-        # get variables from orginal workspace, make sure to make a clone
+        # get variables from original workspace, make sure to make a clone
         if variable_type is None:
             variables = snapshot.Clone()
         else:
@@ -639,7 +639,7 @@ class XMLWSModifier(XMLWSBase):
         generic_objects = [obj for obj in generic_objects if isinstance(obj, ROOT.RooArgSet)]
         if rename_map is None:
             rename_map = {}
-        # Speicial handling for CMS DiscreteNuisance as it doesn't have a name
+        # Special handling for CMS DiscreteNuisance as it doesn't have a name
         get_disc_set = old_ws.genobj(DiscreteNuisance().config['disc_set_keyword'])
         if get_disc_set:
             self.stdout.info(f"Adding name for generic object {DiscreteNuisance().config['disc_set_keyword']}")
@@ -768,11 +768,11 @@ class XMLWSModifier(XMLWSBase):
                 continue
             if nuis.isConstant() and nuis not in pois:
                 if float_all_nuis:
-                    self.stdout.warning(f"The nuisace parameter {nuis_name} is initialized as a constant. "
+                    self.stdout.warning(f"The nuisance parameter {nuis_name} is initialized as a constant. "
                                         "It will be floated in the new workspace.")
                     nuis.setConstant(False)
                 else:
-                    self.stdout.warning(f"The nuisace parameter {nuis_name} is initialized as a constant.")
+                    self.stdout.warning(f"The nuisance parameter {nuis_name} is initialized as a constant.")
                     if remove_fixed_nuis:
                         self.stdout.warning("It will be removed from the new ModelConfig.")
                         continue

@@ -254,7 +254,7 @@ class AnalysisObject(AbstractObject):
         for profiled_param in profiled_parameters:
             if aux_pois.contains(profiled_param):
                 param_name = profiled_param.GetName()
-                self.stdout.warning(f"Attemping to profile the parameter \"{param_name}\" which is a "
+                self.stdout.warning(f"Attempting to profile the parameter \"{param_name}\" which is a "
                                     f"POI defined in the workspace but not a POI used in this study. This "
                                     f"parameter will still be fixed during likelihood fit / limit setting. "
                                     f"Please designate the parameter as a POI in this study if intended.",
@@ -262,7 +262,7 @@ class AnalysisObject(AbstractObject):
         for fixed_param in fixed_parameters:
             if ana_pois.contains(fixed_param):
                 param_name = fixed_param.GetName()
-                self.stdout.warning(f"Attemping to fix the parameter \"{param_name}\" which is a "
+                self.stdout.warning(f"Attempting to fix the parameter \"{param_name}\" which is a "
                                     f"POI used in this study. This parameter will still be floated during "
                                     f"unconditional likelihood fit / limit setting.", "red")
 

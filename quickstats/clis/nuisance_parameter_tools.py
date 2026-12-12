@@ -58,7 +58,7 @@ def harmonize_np(ws_files, reference, input_config_path, base_path, outfile):
 @click.option('--strategy', type=int, default=1, show_default=True,
               help='Default minimization strategy.')
 @click.option('-e', '--eps', type=float, default=1.0, show_default=True,
-              help='Minimization convergence criterium.')
+              help='Minimization convergence criterion.')
 @click.option('-q', '--precision', type=float, default=0.001, show_default=True,
               help='Precision of sigma scan.')
 @click.option('--retry', type=int, default=1, show_default=True,
@@ -282,7 +282,7 @@ def plot_pulls(**kwargs):
 @click.option('--strategy', type=int, default=1, show_default=True,
               help='Default minimization strategy.')
 @click.option('-e', '--eps', type=float, default=1.0, show_default=True,
-              help='Minimization convergence criterium.')
+              help='Minimization convergence criterion.')
 @click.option('--retry', type=int, default=1, show_default=True,
               help='Maximum number of retries upon a failed fit.')
 @click.option('--retry-policy', type=click.IntRange(0, 2), default=1, show_default=True,

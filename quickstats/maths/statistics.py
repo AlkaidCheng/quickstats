@@ -1035,7 +1035,7 @@ def histogram(x:np.ndarray, weights:Optional[np.ndarray]=None,
            The lower and upper range of the bins.  If not provided, range is simply
            ``(x.min(), x.max())``.  Values outside the range are ignored.
        underflow: bool, default = False
-           Include undeflow data in the first bin.
+           Include underflow data in the first bin.
        overflow: bool, default = False
            Include overflow data in the last bin.
        divide_bin_width: bool, default = False
@@ -1159,7 +1159,7 @@ def histogram2d(x:np.ndarray, y:np.ndarray,
        bin_range: (optional) sequence of the form (float, float)
            (same as numpy.histogram2d) The leftmost and rightmost edges of the bins along each dimension (if not specified explicitly in the bins parameters): [[xmin, xmax], [ymin, ymax]]. All values outside of this range will be considered outliers and not tallied in the histogram.
        underflow: bool, default = False
-           Include undeflow data in the first bin.
+           Include underflow data in the first bin.
        overflow: bool, default = False
            Include overflow data in the last bin.
        divide_bin_width: bool, default = False
@@ -1296,7 +1296,7 @@ def get_hist_data(x:np.ndarray, weights:Optional[np.ndarray]=None,
             The lower and upper range of the bins.  If not provided, range is simply
             ``(x.min(), x.max())``.  Values outside the range are ignored.
         underflow: bool, default = False
-            Include undeflow data in the first bin.
+            Include underflow data in the first bin.
         overflow: bool, default = False
             Include overflow data in the last bin.
         divide_bin_width: bool, default = False

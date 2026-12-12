@@ -166,9 +166,9 @@ class TFile(TObject):
         if invalid_filenames:
             fmt_str = "\n".join(invalid_filenames)
             if raise_on_error:
-                raise RuntimeError(f'Found empty/currupted file(s):\n{fmt_str}')
+                raise RuntimeError(f'Found empty/corrupted file(s):\n{fmt_str}')
             else:
-                self.stdout.warning(f'Found empty/currupted file(s):\n{fmt_str}')
+                self.stdout.warning(f'Found empty/corrupted file(s):\n{fmt_str}')
         return valid_filenames
 
     @staticmethod
@@ -179,7 +179,7 @@ class TFile(TObject):
             source = ROOT.TFile(source)
 
         if TFile.is_corrupt(source):
-            raise RuntimeError(f'empty or currupted root file: "{source.GetName()}"')
+            raise RuntimeError(f'empty or corrupted root file: "{source.GetName()}"')
 
         return source
 

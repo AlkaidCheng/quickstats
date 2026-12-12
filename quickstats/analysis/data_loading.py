@@ -767,7 +767,7 @@ class DataLoader(AnalysisBase):
             channels = [channels]
         for channel in channels:
             if channel not in self.all_channels:
-                raise ValueError(f"unknwon channel: {channel}")
+                raise ValueError(f"unknown channel: {channel}")
             selection = self.config['channels'][channel]['selection']
             train_samples = self.config['channels'][channel]['train_samples']
             test_samples = self.config['channels'][channel]['test_samples']

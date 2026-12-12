@@ -163,7 +163,7 @@ class WSDecomposer(XMLWSBase):
             # import snapshot
             for snapshot in snapshots:
                 new_ws.saveSnapshot(snapshot.GetName(), snapshot, 1)
-            # build import import model config
+            # build import model config
             new_mc.SetWorkspace(new_ws)
             new_mc.SetPdf(new_pdf)
             new_mc.SetProtoData(proto_data)

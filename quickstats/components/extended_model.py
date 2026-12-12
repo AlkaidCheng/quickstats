@@ -1357,8 +1357,8 @@ class ExtendedModel(AbstractObject):
                 as "nominalNuis" and "nominalGlobs" if not already exist. Conditional snapshots
                 are saved as "conditionalNuis_{mu}" and "conditionalGlobs_{mu}" irrespective of
                 whether nuisance parameter profiling is performed and whether conditional mle
-                is used for the profiling. This is to faciliate the use case of Asymptotic limit
-                calculation. The names of these snahpshots can be customized via the
+                is used for the profiling. This is to facilitate the use case of Asymptotic limit
+                calculation. The names of these snapshots can be customized via the
                 `snapshot_names` option.
 
             Arguments:
@@ -1380,9 +1380,9 @@ class ExtendedModel(AbstractObject):
                     generating the asimov data. This is important for making sure the asimov data has the
                     (conditional) minimum NLL.
                 constraint_option: int, default=0
-                    Customize the target of nuisance paramaters involved in the profiling.
+                    Customize the target of nuisance parameters involved in the profiling.
                     Case 0: All nuisance parameters are allowed to float;
-                    Case 1: Constrained nuisance parameters are fixed to 0. Unconstrained nuisrance
+                    Case 1: Constrained nuisance parameters are fixed to 0. Unconstrained nuisance
                             parameters are allowed to float.
                 restore_states: int or RestoreState, default = RestoreState.ALL_VAR
                     Restore variable states at the end of asimov data generation.
@@ -1396,7 +1396,7 @@ class ExtendedModel(AbstractObject):
                 asimov_name: (Optional) str
                     Name of the generated asimov dataset. If None, defaults to "asimovData_{mu}" where
                     `{mu}` will be replaced by the value of `poi_val`. Other keywords are: `{mu_cond}`
-                    which is the the value of `poi_profile`. If multiple POIs are defined, `{mu}`
+                    which is the value of `poi_profile`. If multiple POIs are defined, `{mu}`
                     will be replaced by `<poi_name_i>_<mu_i>_<poi_name_j>_<mu_j>...` and similarly for
                     `{mu_cond}`
                 asimov_snapshot: (Optional) str

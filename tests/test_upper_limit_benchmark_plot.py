@@ -833,7 +833,7 @@ class TestPerBenchmarkGrammar:
 
     @staticmethod
     def _band_at(ax, index):
-        """The bands whose horizontal extent is centerd on a benchmark."""
+        """The bands whose horizontal extent is centered on a benchmark."""
         bands = []
         for coll in ax.collections:
             if not isinstance(coll, PolyCollection):

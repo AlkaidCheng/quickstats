@@ -1993,6 +1993,11 @@ class ExtendedModel(AbstractObject):
         -------
         Any
             PDF distributions.
+
+        Raises
+        ------
+        ValueError
+            If merge is True and categories is an empty list.
         """
         if categories is None:
             categories = list(self.get_category_map())

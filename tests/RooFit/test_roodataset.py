@@ -4,6 +4,8 @@ Tests for quickstats/interface/root/RooDataSet.py
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import numpy as np
 import pytest
 
@@ -276,6 +278,33 @@ class TestToRooDataHistMultiObservable:
             )
 
 
+@pytest.fixture
+def channel_dataset() -> Iterator[RooDataSet]:
+    """A dataset over the categories SR and CR, each with its own observable
+    and two unit-weight entries."""
+    channel = ROOT.RooCategory("channel", "channel")
+    channel.defineType("SR", 0)
+    channel.defineType("CR", 1)
+    x_sr = ROOT.RooRealVar("x_SR", "x_SR", 0.0, 4.0)
+    x_cr = ROOT.RooRealVar("x_CR", "x_CR", 0.0, 4.0)
+    for observable in (x_sr, x_cr):
+        observable.setBins(4)
+    weight = ROOT.RooRealVar("weight", "weight", 1.0)
+    sr_default = RooRealVar.get_default_value(x_sr)
+    cr_default = RooRealVar.get_default_value(x_cr)
+    arrays = {
+        "x_SR": np.array([0.5, 1.5, sr_default, sr_default]),
+        "x_CR": np.array([cr_default, cr_default, 1.5, 2.5]),
+        "channel": np.array([0, 0, 1, 1]),
+        "weight": np.ones(4),
+    }
+    variables = ROOT.RooArgSet(x_sr, x_cr, channel, weight)
+    dataset = RooDataSet.from_numpy(arrays, variables, weight_name="weight")
+    # the wrapper reads its category labels from the ROOT dataset, which
+    # therefore lives until the test ends
+    yield RooDataSet(dataset)
+
+
 class TestRooDataSet:
 
     def test_from_numpy(self):
@@ -385,3 +414,15 @@ class TestFromRooDataHist:
             selection = dataset.reduce(f"channel==channel::{label}")
             yields[label] = selection.sumEntries()
         assert yields == {"SR": 3.0, "CR": 7.0}
+
+
+class TestCategoryDistributions:
+
+    def test_merging_sums_the_categories(self, channel_dataset):
+        merged = channel_dataset.get_category_distributions(["SR", "CR"], merge=True)
+        np.testing.assert_array_equal(merged["x"], [0.5, 1.5, 2.5, 3.5])
+        np.testing.assert_array_equal(merged["y"], [1.0, 2.0, 1.0, 0.0])
+
+    def test_merging_no_categories_raises(self, channel_dataset):
+        with pytest.raises(ValueError, match="no category distributions to merge"):
+            channel_dataset.get_category_distributions([], merge=True)

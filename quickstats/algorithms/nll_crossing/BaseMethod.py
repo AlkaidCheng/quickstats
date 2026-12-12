@@ -109,8 +109,8 @@ class RootFindingAlgorithm(AbstractObject):
                 self.on_step_begin(kwargs)
                 self.run_step(kwargs)
                 self.on_step_end(kwargs)
-                kwargs["converegd"] = self.convergence_criteria(kwargs)
-                if kwargs["converegd"]:
+                kwargs["converged"] = self.convergence_criteria(kwargs)
+                if kwargs["converged"]:
                     break
                 self.update(kwargs)
             self.on_loop_end(kwargs)

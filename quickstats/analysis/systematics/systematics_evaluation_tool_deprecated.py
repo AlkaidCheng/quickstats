@@ -21,7 +21,7 @@ class ShapeSystEvalMethod(DescriptiveEnum):
 class SystPartitionMethod(DescriptiveEnum):
     INDIVIDUAL = (0, "No partition")
     BOOTSTRAP = (1, "Partition using bootstrap toys")
-    JACKNIFE = (2, "Partition using the jackknife method")
+    JACKKNIFE = (2, "Partition using the jackknife method")
 
 FILE_NAMES = {
     "individual_detailed"  : "{syst_type}_systematics_detailed.json",

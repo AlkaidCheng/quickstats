@@ -31,24 +31,24 @@ class TestSplitStr(unittest.TestCase):
     def test_plain_split(self):
         self.assertEqual(split_str('a=1, b=2', sep=','), ['a=1', 'b=2'])
 
-    def test_paranthesis_split_with_default_maxsplit(self):
+    def test_parentheses_split_with_default_maxsplit(self):
         """The default maxsplit (-1, str.split convention) must mean
         unlimited in the parenthesis-aware branch too; re.split treats a
         negative maxsplit as no splits at all."""
         self.assertEqual(
-            split_str('klambda=-1.0,ktop=-5.0_5.0_1.0', sep=',', use_paranthesis=True),
+            split_str('klambda=-1.0,ktop=-5.0_5.0_1.0', sep=',', use_parentheses=True),
             ['klambda=-1.0', 'ktop=-5.0_5.0_1.0'],
         )
 
-    def test_paranthesis_protects_the_separator(self):
+    def test_parentheses_protects_the_separator(self):
         self.assertEqual(
-            split_str('a=(1,2),b=3', sep=',', use_paranthesis=True),
+            split_str('a=(1,2),b=3', sep=',', use_parentheses=True),
             ['a=(1,2)', 'b=3'],
         )
 
-    def test_paranthesis_split_honours_an_explicit_maxsplit(self):
+    def test_parentheses_split_honours_an_explicit_maxsplit(self):
         self.assertEqual(
-            split_str('a,b,c', sep=',', maxsplit=1, use_paranthesis=True),
+            split_str('a,b,c', sep=',', maxsplit=1, use_parentheses=True),
             ['a', 'b,c'],
         )
 
@@ -73,9 +73,9 @@ class TestSplitStr(unittest.TestCase):
             [1, None, 2],
         )
 
-    def test_paranthesis_without_sep_raises(self):
+    def test_parentheses_without_sep_raises(self):
         with self.assertRaises(ValueError):
-            split_str('a,b', use_paranthesis=True)
+            split_str('a,b', use_parentheses=True)
 
 
 class TestSplitLines(unittest.TestCase):

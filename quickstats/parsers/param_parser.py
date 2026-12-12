@@ -189,7 +189,7 @@ class ParamParser:
 
         for component in ind_components:
             param_values: dict[str, list[None] | np.ndarray] = {}
-            param_expr_list = split_str(component, sep=',', remove_empty=True, use_paranthesis=True)
+            param_expr_list = split_str(component, sep=',', remove_empty=True, use_parentheses=True)
             for expr in param_expr_list:
                 tokens = split_str(expr, sep='=')
                 if len(tokens) == 1:
@@ -331,7 +331,7 @@ class ParamParser:
         # components separated by ; are subject to independent conditions
         ind_components = split_str(expr, sep=';', remove_empty=True)
         for component in ind_components:
-            conditions = split_str(component, sep=',', remove_empty=True, use_paranthesis=True)
+            conditions = split_str(component, sep=',', remove_empty=True, use_parentheses=True)
             match_condition: dict[str, list[Callable[..., bool]]] = {}
             for condition in conditions:
                 tokens = split_str(condition, sep='=')

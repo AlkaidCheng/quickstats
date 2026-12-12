@@ -237,7 +237,7 @@ class ComparisonData:
                 if df.loc[name_1]['_merge'] != "left_only":
                     continue
                 df.loc[name_1, ["name_alt"]] = "::".join(names_2)
-                df.loc[name_1, ["category"]] = "splitted"
+                df.loc[name_1, ["category"]] = "split"
             for name_2 in names_2:
                 # object type did not change
                 if name_2 not in df.index:
@@ -245,7 +245,7 @@ class ComparisonData:
                 if df.loc[name_2]['_merge'] != "right_only":
                     continue
                 df.loc[name_2, ["name_alt"]] = name_1
-                df.loc[name_2, ["category"]] = "splitted"
+                df.loc[name_2, ["category"]] = "split"
 
         for name_2, names_1 in mappings['merge'].items():
             for name_1 in names_1:
@@ -274,7 +274,7 @@ class ComparisonData:
         expression_right = df_merge['definition_right'].str.replace(regex, "", regex=True)
         df_merge['same_expression'] = expression_left == expression_right
         df_merge['category'] = df_merge['_merge']
-        new_categories = ["identical", "redefined", "reconstituted", "renamed", "remapped", "splitted", "merged"]
+        new_categories = ["identical", "redefined", "reconstituted", "renamed", "remapped", "split", "merged"]
         df_merge['category'] = df_merge['category'].cat.add_categories(new_categories)
         mask_identical = (df_merge['_merge'] == "both") & (df_merge['same_definition'])
         mask_redefined = (df_merge['_merge'] == "both") & (~df_merge['same_definition'])
@@ -302,7 +302,7 @@ class ComparisonData:
                     unique_right  = different name, found in right only, no common server with right
                     renamed       = different name, same definition, same servers
                     remapped      = different name, different definition, same servers
-                    splitted      = a single instance of left plays the role of multiple instances of right
+                    split         = a single instance of left plays the role of multiple instances of right
                     merged        = roles of multiple instances of left played by a single instance of right
                     common        = same name
                     distinct      = different_name
@@ -324,14 +324,14 @@ class ComparisonData:
                     df = df[~df['same_expression']]
                 if category == "reconstituted":
                     df = df[df['same_expression']]
-        elif category in ["distinct", "renamed", "remapped", "splitted", "merged"]:
+        elif category in ["distinct", "renamed", "remapped", "split", "merged"]:
             df = self.df_merge[self.df_merge['_merge'] != "both"]
             if category == "renamed":
                 df = df[df['category'] == "renamed"]
             elif category == "remapped":
                 df = df[df['category'] == "remapped"]
-            elif category == "splitted":
-                df = df[df['category'] == "splitted"]
+            elif category == "split":
+                df = df[df['category'] == "split"]
             elif category == "merged":
                 df = df[df['category'] == "merged"]
         elif category == "left_only":
@@ -349,7 +349,7 @@ class ComparisonData:
         else:
             raise ValueError('invalid category (choose from "identical", "redefined", "reconstituted", '
                              '"reexpressed", "left_only", "right_only", "unique_left", "unique_right", '
-                             '"renamed", "remapped", "splitted", "merged", "common", "distinct", "any")')
+                             '"renamed", "remapped", "split", "merged", "common", "distinct", "any")')
         # make a copy and reset index
         df = df.reset_index(drop=True)
         return df
@@ -359,9 +359,9 @@ class ComparisonData:
             raise RuntimeError("no merged dataframe to restore")
         df = self.df_merge
         df_1 = df[df['_merge'] != "right_only"][['name','class_left', 'definition_left']]
-        df_1 = df_1.rename(columns={"class_left":"class", "definition_left":"defintion"})
+        df_1 = df_1.rename(columns={"class_left":"class", "definition_left":"definition"})
         df_2 = df[df['_merge'] != "left_only"][['name','class_right', 'definition_right']]
-        df_2 = df_1.rename(columns={"class_right":"class", "definition_right":"defintion"})
+        df_2 = df_2.rename(columns={"class_right":"class", "definition_right":"definition"})
         self.df_1 = df_1
         self.df_2 = df_2
         if self.is_composite:
@@ -547,12 +547,12 @@ class ComparisonData:
             }
             summary_str += self._get_mapped_content_summary_str(**content_kwargs)
 
-            df = self.get_df("splitted")
+            df = self.get_df("split")
             contents_1, contents_2 = self._get_ext_mapping_contents(df, ext_ref)
             content_kwargs = {
                 "contents_1": contents_1,
                 "contents_2": contents_2,
-                "title": "Splitted Object (Modified Name, Modified Definition, One to Many)",
+                "title": "Split Object (Modified Name, Modified Definition, One to Many)",
                 "title_color": "bright yellow",
                 "indent": indent,
                 "show_content": visibility & kRegrouped

@@ -46,7 +46,7 @@ def split_lines(s: str, comment_string: Optional[str] = "#", remove_blank: bool 
     return lines
 
 def split_str(s: str, sep: Optional[str] = None, maxsplit: int = -1, strip: bool = True, remove_empty: bool = False, cast: Optional[Callable] = None,
-              use_paranthesis:bool = False, empty_value:Optional[str]='') -> list:
+              use_parentheses:bool = False, empty_value:Optional[str]='') -> list:
     """
     Splits a string and applies optional transformations.
 
@@ -70,7 +70,7 @@ def split_str(s: str, sep: Optional[str] = None, maxsplit: int = -1, strip: bool
     cast : Callable, optional
         An optional casting function to apply to each substring. It should be a function
         that takes a single string argument and returns a value. Defaults to None.
-    use_paranthesis: bool, default = False
+    use_parentheses: bool, default = False
         Whether to ignore separator within parentheses.
     empty_value: str, optional, default = ''
         Replace empty token with this value.
@@ -80,9 +80,9 @@ def split_str(s: str, sep: Optional[str] = None, maxsplit: int = -1, strip: bool
     list
         A list of substrings (or transformed substrings) obtained by splitting the input string.
     """
-    if use_paranthesis:
+    if use_parentheses:
         if sep is None:
-            raise ValueError('separator can not be None when "use_paranthesis" option is set to True')
+            raise ValueError('separator can not be None when "use_parentheses" option is set to True')
         re_maxsplit = 0 if maxsplit == -1 else maxsplit
         items = re.split(sep + r'\s*(?![^()]*\))', s, maxsplit=re_maxsplit)
     else:

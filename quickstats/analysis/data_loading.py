@@ -420,16 +420,16 @@ class ManualSplitAlgo(SplitAlgoBase):
         #???
         #extra_variables = self.config.get("extra_variables", [])
         analysis_dataset = self.combine_analysis_datasets(list(analysis_datasets.values()))
-        splitted_dataset = {}
+        split_dataset = {}
         for sample, sample_dataset in analysis_dataset.items():
             x, y, weight = sample_dataset["x"], sample_dataset["y"], sample_dataset["weight"]
-            splitted_sample_dataset = split_func(x, y, weight, sample=sample)
-            for dataset_type in splitted_sample_dataset:
-                if dataset_type not in splitted_dataset:
-                    splitted_dataset[dataset_type] = {}
-                splitted_dataset[dataset_type][sample] = splitted_sample_dataset[dataset_type]
+            split_sample_dataset = split_func(x, y, weight, sample=sample)
+            for dataset_type in split_sample_dataset:
+                if dataset_type not in split_dataset:
+                    split_dataset[dataset_type] = {}
+                split_dataset[dataset_type][sample] = split_sample_dataset[dataset_type]
         result = {}
-        for dataset_type, dataset_i in splitted_dataset.items():
+        for dataset_type, dataset_i in split_dataset.items():
             result.update(self.get_dataset_split(data_transformer, dataset_type, dataset_i))
         return result
 

@@ -180,6 +180,40 @@ def array_issubset(a:np.ndarray, b:np.ndarray):
 def get_proper_ranges(ranges:Union[list[float], list[list[float]], np.ndarray],
                       reference_value:Optional[float]=None,
                       no_overlap:bool=True):
+    """
+    Validate one or more (min, max) ranges and return them sorted.
+
+    Parameters
+    ----------
+    ranges : list[float], list[list[float]] or numpy.ndarray
+        A single (min, max) pair or a sequence of such pairs.
+    reference_value : float, optional
+        A value every range must contain.
+    no_overlap : bool, default True
+        Whether the ranges must not overlap. Ranges that share an end
+        point do not overlap.
+
+    Returns
+    -------
+    numpy.ndarray
+        The ranges as an array of shape (n, 2), with the rows sorted by
+        their lower bound. A single pair gives one row.
+
+    Raises
+    ------
+    ValueError
+        If the ranges are not (min, max) pairs, if a minimum is larger
+        than its maximum, if a range does not contain `reference_value`,
+        or if `no_overlap` is True and two ranges overlap.
+
+    Examples
+    --------
+    >>> get_proper_ranges([0, 1])
+    array([[0, 1]])
+    >>> get_proper_ranges([[5, 6], [1, 2]])
+    array([[1, 2],
+           [5, 6]])
+    """
     try:
         ranges = np.array(ranges)
     except Exception:

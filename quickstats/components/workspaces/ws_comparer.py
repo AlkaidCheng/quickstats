@@ -359,9 +359,9 @@ class ComparisonData:
             raise RuntimeError("no merged dataframe to restore")
         df = self.df_merge
         df_1 = df[df['_merge'] != "right_only"][['name','class_left', 'definition_left']]
-        df_1 = df_1.rename(columns={"class_left":"class", "definition_left":"defintion"})
+        df_1 = df_1.rename(columns={"class_left":"class", "definition_left":"definition"})
         df_2 = df[df['_merge'] != "left_only"][['name','class_right', 'definition_right']]
-        df_2 = df_1.rename(columns={"class_right":"class", "definition_right":"defintion"})
+        df_2 = df_2.rename(columns={"class_right":"class", "definition_right":"definition"})
         self.df_1 = df_1
         self.df_2 = df_2
         if self.is_composite:

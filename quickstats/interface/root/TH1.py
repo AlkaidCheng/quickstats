@@ -5,6 +5,7 @@ import numpy as np
 from quickstats import cached_import
 from quickstats.core.typing import NOTSET
 from quickstats.core.type_map import DTYPE_TO_CPP
+from quickstats.maths.numerics import get_rmin_rmax
 from quickstats.concepts import Histogram1D
 from quickstats.maths.statistics import (
     poisson_interval, Chi2Method,
@@ -301,7 +302,7 @@ class TH1(TObject):
 
     @staticmethod
     def create_model(bins: ArrayLike=10,
-                     bin_range: Optional[ArrayLike]=None,
+                     bin_range: RangeType=None,
                      name: str='histo1d',
                      title: Optional[str]=None):
         ROOT = cached_import("ROOT")
@@ -315,7 +316,7 @@ class TH1(TObject):
         elif bin_range is None:
             model = ROOT.RDF.TH1DModel(name, title, bins, 0., 0.)
         else:
-            xlow, xhigh = np.asarray(bin_range)
+            xlow, xhigh = get_rmin_rmax(bin_range)
             model = ROOT.RDF.TH1DModel(name, title, bins, xlow, xhigh)
         return model
 

@@ -1,6 +1,7 @@
 """Unit tests for quickstats.interface.root.TH1: rebinning a wrapper built
-from numpy arrays, repeated in the same process, and the rebin helper of
-quickstats.maths.histograms that goes through it."""
+from numpy arrays, repeated in the same process, the rebin helper of
+quickstats.maths.histograms that goes through it, and the RDataFrame
+histogram model."""
 import numpy as np
 import pytest
 
@@ -91,3 +92,24 @@ class TestRebinDatasetHelper:
         x2, y2 = rebin_dataset(x1, y1, 2)
         assert x2 == pytest.approx([1.5, 4.5])
         assert y2 == pytest.approx([21.0, 57.0])
+
+
+class TestCreateModel:
+
+    @pytest.mark.parametrize(
+        "bin_range",
+        [(0.0, 2.0), [0.0, 2.0], np.array([0.0, 2.0])],
+        ids=["tuple", "list", "array"],
+    )
+    def test_a_range_sets_the_axis(self, bin_range):
+        model = TH1.create_model(bins=4, bin_range=bin_range)
+        assert (model.fNbinsX, model.fXLow, model.fXUp) == (4, 0.0, 2.0)
+
+    @pytest.mark.parametrize(
+        "bin_range",
+        [(2.0, 0.0), (0.0, np.inf), (0.0, 1.0, 2.0)],
+        ids=["reversed", "infinite", "three-values"],
+    )
+    def test_an_invalid_range_raises(self, bin_range):
+        with pytest.raises(ValueError):
+            TH1.create_model(bins=4, bin_range=bin_range)

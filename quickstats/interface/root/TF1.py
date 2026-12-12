@@ -5,7 +5,7 @@ from quickstats import cached_import
 from quickstats.maths.statistics import Chi2Method, PoissonVarianceType, BinEvalMode
 from quickstats.concepts.binning import Binning
 from quickstats.concepts.histogram1d import Histogram1D
-from quickstats.interface.root import TObject
+from quickstats.interface.root.TObject import TObject
 
 class TF1(TObject):
 

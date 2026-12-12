@@ -6,7 +6,7 @@ from XRootD.client import FileSystem as XRootDFileSystem
 from XRootD.client.flags import StatInfoFlags
 from  XRootD.client import glob_funcs
 
-FILESYSTEMS = {}
+FILESYSTEMS: dict[str, "FileSystem"] = {}
 
 __all__ = ["FileSystem", "get_filesystem"]
 

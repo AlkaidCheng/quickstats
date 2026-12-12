@@ -3,6 +3,7 @@ import numpy as np
 
 from quickstats import semistaticmethod, cached_import
 from quickstats.core.typing import ArrayLike
+from quickstats.maths.histograms import RangeType
 from quickstats.utils.data_blinder import ArrayBlindConditionType
 from .TObject import TObject
 from .RooDataSet import RooDataSet
@@ -84,7 +85,7 @@ class TTree(TObject):
 
     def get_histo1d(self, observable:str, weight:Optional[str]=None,
                     bins:ArrayLike=10,
-                    bin_range:ArrayLike=None,
+                    bin_range:RangeType=None,
                     selection:Optional[str]=None,
                     name:Optional[str]=None,
                     title:Optional[str]=None):

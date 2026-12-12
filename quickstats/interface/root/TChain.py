@@ -8,7 +8,7 @@ from .TFile import TFile
 class TChain(TTree):
 
     def __init__(self, source: Optional[Union[str, list[str], dict[str, str], "ROOT.TTree"]] = None,
-                 default_treename: str=None, **kwargs):
+                 default_treename: Optional[str]=None, **kwargs):
         TObject.__init__(self, source=source, default_treename=default_treename, **kwargs)
 
     @staticmethod
@@ -21,7 +21,7 @@ class TChain(TTree):
 
     @staticmethod
     def _get_specs(source: Optional[Union[str, list[str], dict[str, str]]] = None,
-                   default_treename: str = None):
+                   default_treename: Optional[str] = None):
         if source is None:
             return {}
         def get_filename_treename(name:str):
@@ -44,7 +44,7 @@ class TChain(TTree):
         return specs
 
     def initialize(self, source: Optional[Union[str, list[str], dict[str, str]]] = None,
-                   default_treename: str = None):
+                   default_treename: Optional[str] = None):
         ROOT = cached_import("ROOT")
         if isinstance(source, ROOT.TTree):
             self.obj = source

@@ -778,7 +778,7 @@ class RealVariableSet(ArgumentSet):
         return {name: component.errors for name, component in self._components.items()}
 
     @property
-    def data(self) -> dict[str, Optional[tuple[float, float]]]:
+    def data(self) -> dict[str, dict[str, Any]]:
         return {name: component.data for name, component in self._components.items()}
 
     def set_constant(self, value: bool = True) -> None:

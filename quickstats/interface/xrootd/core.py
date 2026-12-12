@@ -1,14 +1,15 @@
 from contextlib import contextmanager
+from typing import Optional
 
 __all__ = ["get_cachedir", "set_cachedir", "switch_cachedir"]
 
 class Setting:
-    CACHEDIR = None
+    CACHEDIR: Optional[str] = None
 
 def get_cachedir():
     return Setting.CACHEDIR
 
-def set_cachedir(dirname:str=None):
+def set_cachedir(dirname:Optional[str]=None):
     Setting.CACHEDIR = dirname
 
 @contextmanager

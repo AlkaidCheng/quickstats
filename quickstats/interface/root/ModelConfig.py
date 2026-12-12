@@ -14,6 +14,9 @@ class ObjectType(GeneralEnum):
     NUIS = (3, "nuisance parameters", "nuisane parameter")
     GLOBS = (4, "global observables", "global observable")
 
+    plural_str: str
+    singular_str: str
+
     def __new__(cls, value:int, plural_str:str, singular_str:str):
         obj = object.__new__(cls)
         obj._value_ = value

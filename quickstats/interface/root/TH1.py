@@ -5,6 +5,7 @@ import numpy as np
 from quickstats import cached_import
 from quickstats.core.typing import NOTSET
 from quickstats.core.type_map import DTYPE_TO_CPP
+from quickstats.maths.numerics import get_rmin_rmax
 from quickstats.concepts import Histogram1D
 from quickstats.maths.statistics import (
     poisson_interval, Chi2Method,
@@ -12,6 +13,7 @@ from quickstats.maths.statistics import (
     BinEvalMode, BinErrorMode
 )
 from quickstats.maths.histograms import (
+    RangeType,
     histogram,
     is_poisson_data,
     get_hist_mean, get_hist_mean_error,
@@ -19,7 +21,8 @@ from quickstats.maths.histograms import (
     bin_edge_to_bin_center,
     bin_center_to_bin_edge
 )
-from quickstats.interface.root import TObject, TArrayData
+from quickstats.interface.root.TObject import TObject
+from quickstats.interface.root.TArrayData import TArrayData
 
 class TH1(TObject):
 
@@ -57,7 +60,7 @@ class TH1(TObject):
     @classmethod
     def from_numpy_data(cls, x:np.ndarray, weights:Optional[np.ndarray]=None,
                         bins:ArrayLike=10,
-                        bin_range:ArrayLike=None,
+                        bin_range:RangeType=None,
                         normalize:bool=False,
                         **kwargs):
         bin_content, bin_edges, bin_error = histogram(x, weights=weights,
@@ -73,7 +76,7 @@ class TH1(TObject):
     @classmethod
     def from_numpy_histogram(cls, bin_content:np.ndarray,
                              bin_edges:np.ndarray,
-                             bin_error:Optional[np.ndarray]=None,
+                             bin_error:Optional[ArrayLike]=None,
                              **kwargs):
         assert (bin_content.ndim == 1) and (bin_edges.ndim == 1)
         instance = TH1(**kwargs)
@@ -91,7 +94,7 @@ class TH1(TObject):
 
     @staticmethod
     def _to_ROOT(name:str, bin_content, bin_width=None, bin_center=None, bin_low_edge=None,
-                 bin_error=None, title:str=None):
+                 bin_error=None, title:Optional[str]=None):
         ROOT = cached_import("ROOT")
         if ((bin_low_edge is None) and (bin_center is None)) or \
            ((bin_low_edge is not None) and (bin_center is not None)):
@@ -119,7 +122,7 @@ class TH1(TObject):
             h.SetBinError(i + 1, bin_error[i])
         return h
 
-    def to_ROOT(self, name:str, title:str=None):
+    def to_ROOT(self, name:str, title:Optional[str]=None):
         self.sanity_check()
         return self._to_ROOT(name, self.bin_content, bin_low_edge=self.bin_low_edge,
                              bin_error=self.bin_error, title=title)
@@ -180,10 +183,10 @@ class TH1(TObject):
             (not np.allclose(source_bin_edges[idx_first[0]:idx_last[0]+1], target_bin_edges, atol=tol))):
             raise RuntimeError("binnings of the target histogram is not a subset of the "
                                "binnings of the source histogram")
-        idx_first, idx_last = int(idx_first[0]), int(idx_last[0])
+        offset = int(idx_first[0])
         nbins = target.GetNbinsX()
         for i in range(1, nbins + 1):
-            bin_index = idx_first + i
+            bin_index = offset + i
             bin_content = source.GetBinContent(bin_index) * weight_scale
             bin_error = source.GetBinError(bin_index) * weight_scale
             target.SetBinContent(i, bin_content)
@@ -271,7 +274,7 @@ class TH1(TObject):
                 continue
             h.SetBinContent(i, ghost_weight)
 
-    def rebin(self, bins:Union[int, np.ndarray]=None):
+    def rebin(self, bins:Union[int, np.ndarray]):
         if isinstance(bins, int):
             bins = np.linspace(self.bin_low_edge[0], self.bin_low_edge[-1], bins + 1)
         ROOT = cached_import("ROOT")
@@ -299,7 +302,7 @@ class TH1(TObject):
 
     @staticmethod
     def create_model(bins: ArrayLike=10,
-                     bin_range: ArrayLike=None,
+                     bin_range: RangeType=None,
                      name: str='histo1d',
                      title: Optional[str]=None):
         ROOT = cached_import("ROOT")
@@ -313,7 +316,7 @@ class TH1(TObject):
         elif bin_range is None:
             model = ROOT.RDF.TH1DModel(name, title, bins, 0., 0.)
         else:
-            xlow, xhigh = bin_range
+            xlow, xhigh = get_rmin_rmax(bin_range)
             model = ROOT.RDF.TH1DModel(name, title, bins, xlow, xhigh)
         return model
 

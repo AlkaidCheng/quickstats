@@ -28,7 +28,7 @@ def run_query(input_filename=None):
             required_columns.append(column)
     return tree.arrays(required_columns)
 
-def get_template_query_str(columns:list[str]=None):
+def get_template_query_str(columns:Optional[list[str]]=None):
     if columns is None:
         columns = ["*"]
     columns = sorted(columns)

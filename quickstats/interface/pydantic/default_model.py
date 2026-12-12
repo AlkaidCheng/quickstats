@@ -21,10 +21,10 @@ class DefaultModel(BaseModel):
                               arbitrary_types_allowed=True)
 
     _stdout : Logger = Logger('INFO')
-    _parent : "DefaultModel" = None
+    _parent : Optional["DefaultModel"] = None
 
     def __repr__(self) -> str:
-        return _dumper.dump(self.model_dump())
+        return _dumper.dump(self.model_dump()) or ""
 
     def __setattr__(self, name: str, value: Any):
         validator_name = f'_validate_{name}'
@@ -68,8 +68,8 @@ class DefaultModel(BaseModel):
         help_text = f"{cls.__name__}\n\n"
 
         # Add information about each field
-        for field_name, field_info in cls.__fields__.items():
-            field_type = get_type_hint_str(field_info.annotation)
+        for field_name, field_info in cls.model_fields.items():
+            field_type = get_type_hint_str(field_info.annotation)  # type: ignore[arg-type]
             field_default = field_info.default if field_info.default is not None else "None"
             field_description = field_info.description if field_info.description else "No description provided."
 

@@ -405,6 +405,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- BumpHunt1D scans with use_sideband=True run and scale the reference to the data outside each scan window, as pyBumpHunter does. (!807)
+- BumpHunt1D no longer reports a shifted bump location when scan_step is greater than 1 or the reference histogram starts with empty bins. (!807)
 - ResponseFunction exports to HS3 JSON under the type "response" and reads its exported parameter lists back, so a workspace exported with it imports again. (!806)
 - WSComparer.from_json and from_excel restore the right-hand side of each comparison, so a loaded comparison can be processed again. (!805)
 - is_null_ptr in quickstats.interface.cppyy detects null pointers returned by ROOT, so ExtendedModel loads a model config without nuisance-parameter or global-observable sets as empty sets. (!803)

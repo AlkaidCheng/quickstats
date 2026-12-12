@@ -23,6 +23,11 @@ from .settings import BumpHuntMode, SignalStrengthScale, AutoScanStep
 
 __all__ = ['BumpHunt1D']
 
+# Floor on local p-values under sideband normalization, from pyBumpHunter's
+# BumpHunter1D._scan_hist:
+# https://github.com/scikit-hep/pyBumpHunter/blob/v0.5.2/pyBumpHunter/bumphunter_1dim.py
+SIDEBAND_PVALUE_FLOOR = 1e-300
+
 
 class BumpHuntOutput1D:
     """
@@ -328,9 +333,9 @@ class BumpHuntOutput1D:
         ref_hist = self.ref_hists[channel]._bin_content.astype(float)
         if 'norm_scale' in self.results:
             if self.nchannel == 1:
-                norm_scale = self.results['norm_scale']
+                norm_scale = self.results['norm_scale'][0]
             else:
-                norm_scale = self.results['norm_scale'][channel]
+                norm_scale = self.results['norm_scale'][0][channel]
             ref_hist *= norm_scale
         excess = (data_hist > ref_hist) & (ref_hist > 0)
         deficit = data_hist < ref_hist
@@ -559,8 +564,6 @@ class BumpHunt1D(DefaultModel):
         description="Type of executor to use for parallelism. Can be 'process' for multiprocessing or 'thread' for multithreading. Default is 'process'."
     )
 
-    _pvalue_thres: float = 1e-300
-
     @staticmethod
     def _get_pval_algo(mode: Union[str, BumpHuntMode] = 'excess') -> Callable:
         """Get algorithm for evaluating local pvalues from slices of data and reference counts."""
@@ -657,7 +660,10 @@ class BumpHunt1D(DefaultModel):
 
         pval_arr = np.empty(widths.shape, dtype=object)
         window_arr = np.empty(widths.shape, dtype=object)
-        delta_arr = np.zeros(widths.shape, dtype=object)
+        # best window of each width: p-value, first bin, data minus reference, sideband scale
+        min_pval_arr = np.ones(widths.shape)
+        min_loc_arr = np.zeros(widths.shape, dtype=int)
+        signal_arr = np.zeros(widths.shape, dtype=object)
         scale_arr = np.ones(widths.shape)
 
         for i, (width, step) in enumerate(zip(widths, steps)):
@@ -674,34 +680,36 @@ class BumpHunt1D(DefaultModel):
             N_data = sliced_sum(data, slices)
             N_ref = sliced_sum(ref, slices)
 
-            # compute and apply side-band normalization scale factor (if needed)
+            # scale the reference to the data outside the window
             if use_sideband:
                 scale = (data_total - N_data) / (ref_total - N_ref)
-                N_ref *= scale
-                scale_arr[i] = scale
+                N_ref = N_ref * scale
 
             pval = pval_algo(N_data, N_ref)
 
             if use_sideband:
-                # prevent issue with very low p-value, sometimes induced by normalization in the tail
-                pval = np.minimum(pval, self._pvalue_thres)
+                # floor very low p-values, sometimes induced by the normalization in the tail
+                pval = np.maximum(pval, SIDEBAND_PVALUE_FLOOR)
 
             pval_arr[i] = pval
             window_arr[i] = slices
-            delta_arr[i] = N_data - N_ref
+            best = np.argmin(pval)
+            min_pval_arr[i] = pval[best]
+            min_loc_arr[i] = pos[best]
+            signal_arr[i] = N_data[best] - N_ref[best]
+            if use_sideband:
+                scale_arr[i] = scale[best]
 
-        # get the minimum p-value and associated window among all width
-        min_pvals = np.array(list(map(np.min, pval_arr)))
-        min_locs = np.array(list(map(np.argmin, pval_arr)))
-        idx = min_pvals.argmin()
+        # get the minimum p-value and associated window among all widths
+        idx = min_pval_arr.argmin()
 
         result = {
             'pval_arr': pval_arr,
             'window_arr': window_arr,
-            'min_pval': min_pvals[idx],
+            'min_pval': min_pval_arr[idx],
             'min_width': widths[idx],
-            'min_loc': min_locs[idx],
-            'signal_eval': delta_arr[idx][min_locs[idx]],
+            'min_loc': min_loc_arr[idx],
+            'signal_eval': signal_arr[idx],
             'norm_scale': scale_arr[idx] if use_sideband else None
         }
         if not detailed:

@@ -598,7 +598,7 @@ class RooAbsPdf(AbstractObject):
                 pdf,
                 observables,
                 weight_name=weight_name,
-                dataset_name=category_dataset_name,
+                dataset_name=dataset_name,
                 remove_non_positive_bins=remove_non_positive_bins
             )
             return dataset

@@ -9,6 +9,7 @@ import pytest
 
 from quickstats.concepts import Binning
 from quickstats.interface.root.RooAbsPdf import RooAbsPdf
+from quickstats.interface.root.RooDataSet import RooDataSet
 
 ROOT = pytest.importorskip("ROOT", reason="ROOT is not available in this environment")
 
@@ -99,3 +100,32 @@ class TestGetGofStats:
         by_edges = RooAbsPdf.get_gof_stats(pdf, data, binning=[0.0, 4.0, 6.0, 10.0])
         assert by_name["nbins"] == 3
         assert by_name["chi2"] == pytest.approx(by_edges["chi2"])
+
+
+class TestGetAsimovDataset:
+
+    @pytest.mark.parametrize("method", ["baseline", "legacy"])
+    def test_a_single_channel_pdf_matches_its_one_category_simultaneous(self, method):
+        x = ROOT.RooRealVar("x", "x", 0.0, 10.0)
+        x.setBins(10)
+        mean = ROOT.RooRealVar("mean", "mean", 5.0)
+        sigma = ROOT.RooRealVar("sigma", "sigma", 1.5)
+        gauss = ROOT.RooGaussian("gauss", "gauss", x, mean, sigma)
+        nsig = ROOT.RooRealVar("nsig", "nsig", 100.0)
+        pdf = ROOT.RooExtendPdf("pdf", "pdf", gauss, nsig)
+        channel = ROOT.RooCategory("channel", "channel")
+        channel.defineType("SR", 0)
+        simpdf = ROOT.RooSimultaneous("simpdf", "simpdf", channel)
+        simpdf.addPdf(pdf, "SR")
+        observables = ROOT.RooArgSet(x)
+
+        single = RooAbsPdf.get_asimov_dataset(
+            pdf, observables, dataset_name="asimov", method=method
+        )
+        simultaneous = RooAbsPdf.get_asimov_dataset(simpdf, observables, method=method)
+
+        assert single.GetName() == "asimov"
+        single_data = RooDataSet.to_numpy(single)
+        simultaneous_data = RooDataSet.to_numpy(simultaneous)
+        np.testing.assert_allclose(single_data["x"], simultaneous_data["x"])
+        np.testing.assert_allclose(single_data["weight"], simultaneous_data["weight"])

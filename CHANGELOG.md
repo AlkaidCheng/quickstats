@@ -120,6 +120,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Version in quickstats.core.versions reads, prints and orders versions as PEP 440 defines them, so require_module_version accepts installed versions such as 0.8.5.6 or 2.5.0rc1. (!810)
 - split_str in quickstats.utils.string_utils takes use_parentheses in place of the misspelled use_paranthesis keyword. (!805)
 - WSComparer and ComparisonData.get_df name the one-to-many mapping category "split" instead of "splitted". (!805)
 - The XML workspace builders name the placeholder pdf of a sample built from a histFactory function <model>_dummy_pdf instead of <model>_dummpy_pdf. (!805)
@@ -338,6 +339,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- VersionInfo and BaseVersion are removed from quickstats.core.versions, and Version drops to_tuple, cast, prerelease and build in favor of release, pre, post, dev and local. (!810)
 - The quickstats.concurrent.runners module is removed; no release could import it, and its BaseRunner could not run a task. (!804)
 - get_histogram_bins from quickstats.maths.histograms and quickstats.maths.statistics, replaced by get_histogram_bin_edges in quickstats.maths.histograms. (!772)
 - set_verbosity from quickstats.core.methods, a duplicate of quickstats.set_verbosity. (!764)

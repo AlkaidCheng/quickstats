@@ -1,292 +1,385 @@
-from __future__ import annotations
+"""Version, the version of a piece of software as PEP 440 writes it, and
+ROOTVersion, a version of ROOT."""
 
-from typing import Union, TypeVar, Any
-import re
 import numbers
-from functools import total_ordering
-from itertools import zip_longest
-from dataclasses import dataclass
+import re
+from typing import Any, NamedTuple
 
-T = TypeVar("T", bound="BaseVersion")
+__all__ = ["Version", "ROOTVersion"]
 
-@dataclass(frozen=True)
-class VersionInfo:
-    """Immutable container for version information."""
-    major: int
-    minor: int
-    micro: int = 0
-    prerelease: str = ""
-    build: str = ""
+# The text of a version, without surrounding whitespace: the pattern of PEP
+# 440, which also reads the other spellings that its normalization rules name,
+# such as a leading "v", "alpha" for "a" or "-" for "."
+# (https://peps.python.org/pep-0440/#appendix-b-parsing-version-strings-with-regular-expressions).
+_VERSION_PATTERN = re.compile(
+    r"""
+    v?
+    (?:(?P<epoch>[0-9]+)!)?
+    (?P<release>[0-9]+(?:\.[0-9]+)*)
+    (?P<pre>
+        [-_.]?
+        (?P<pre_label>a|b|c|rc|alpha|beta|pre|preview)
+        [-_.]?
+        (?P<pre_number>[0-9]+)?
+    )?
+    (?P<post>
+        -(?P<implicit_post_number>[0-9]+)
+        |
+        [-_.]?
+        (?:post|rev|r)
+        [-_.]?
+        (?P<post_number>[0-9]+)?
+    )?
+    (?P<dev>
+        [-_.]?
+        dev
+        [-_.]?
+        (?P<dev_number>[0-9]+)?
+    )?
+    (?:\+(?P<local>[a-z0-9]+(?:[-_.][a-z0-9]+)*))?
+    """,
+    re.VERBOSE | re.IGNORECASE | re.ASCII,
+)
 
-    def __post_init__(self) -> None:
-        """Validate version components after initialization."""
-        for component in (self.major, self.minor, self.micro):
-            if not isinstance(component, int) or component < 0:
-                raise ValueError("Version components must be non-negative integers")
+# The text of a ROOT version, as root-config --version ("6.34.04") and
+# gROOT.GetVersion() ("6.34/04") write it; text after the three numbers is
+# not read.
+_ROOT_VERSION_PATTERN = re.compile(r"(?P<major>\d+)\.(?P<minor>\d+)[./](?P<micro>\d+)")
 
-    def to_tuple(self) -> tuple[int, int, int, str, str]:
-        """Convert to tuple representation."""
-        return (self.major, self.minor, self.micro, self.prerelease, self.build)
+# The normalized label of each spelling of a pre-release, and the labels in the
+# order of their releases
+# (https://peps.python.org/pep-0440/#pre-release-spelling).
+_PRE_RELEASE_LABELS = {
+    "a": "a",
+    "alpha": "a",
+    "b": "b",
+    "beta": "b",
+    "c": "rc",
+    "pre": "rc",
+    "preview": "rc",
+    "rc": "rc",
+}
+_PRE_RELEASE_ORDER = ("a", "b", "rc")
 
 
-@total_ordering
-class BaseVersion:
-    """Abstract base class for version implementations."""
+class _Parts(NamedTuple):
+    epoch: int
+    release: tuple[int, ...]
+    pre: tuple[str, int] | None
+    post: int | None
+    dev: int | None
+    local: str | None
 
-    def __init__(self) -> None:
-        """Initialize the base version."""
-        self._version_info: VersionInfo
+
+class Version:
+    """A version of a piece of software, as PEP 440 writes it.
+
+    A version is made from its text, such as ``Version("0.8.5.6")``, from the
+    numbers of its release, such as ``Version((6, 34, 0))``, or from another
+    version. The text may use any spelling that PEP 440 reads, and ``str``
+    gives it in the normalized form: ``Version("v3.6.0-beta")`` prints as
+    ``3.6.0b0``.
+
+    Versions are ordered as PEP 440 orders them. Trailing zeros of the
+    release do not count, so ``2.0`` equals ``2.0.0``. A development release
+    comes before the pre-releases of its release, a pre-release before its
+    release, and a post-release after it.
+
+    A version also compares with text and with a tuple of release numbers,
+    which are read as versions first: ``Version("3.1.1") >= (3, 1)`` holds.
+    ``==`` gives ``False`` for text that is not a version and for a value of
+    any other type. An ordering raises the ``ValueError`` of text that is not
+    a version, and a ``TypeError`` for a value of any other type. A version
+    and its text are equal but have different hashes, so a set of versions
+    does not find a string.
+
+    Parameters
+    ----------
+    version : str or tuple of int or Version
+        The text of the version, the numbers of its release, or a version.
+
+    Raises
+    ------
+    ValueError
+        If `version` is text that is not a valid version, or a tuple that
+        is not one or more non-negative integers.
+    TypeError
+        If `version` is of another type.
+
+    Examples
+    --------
+    >>> Version("0.8.5.6") > "0.8.5"
+    True
+    >>> Version("2.0rc1") < Version("2.0") < Version("2.0.post1")
+    True
+    >>> Version("0.8.6.dev3+g40e9389a").local
+    'g40e9389a'
+    """
+
+    __slots__ = ("_parts", "_key")
+
+    _parts: _Parts
+    _key: tuple[Any, ...]
+
+    def __init__(self, version: "str | tuple[int, ...] | Version") -> None:
+        if isinstance(version, Version):
+            parts = version._parts
+        elif isinstance(version, str):
+            parts = self._read_text(version)
+        elif isinstance(version, tuple):
+            parts = _Parts(0, self._read_release(version), None, None, None, None)
+        else:
+            raise TypeError(
+                "A version is made from its text, the numbers of its release or "
+                f"another version, not from a {type(version).__name__}"
+            )
+        self._parts = parts
+        self._key = _order_key(parts)
+
+    @classmethod
+    def _read_text(cls, text: str) -> _Parts:
+        match = _VERSION_PATTERN.fullmatch(text.strip())
+        if match is None:
+            raise ValueError(f'"{text}" is not a valid version')
+        pre = None
+        if match["pre"]:
+            label = _PRE_RELEASE_LABELS[match["pre_label"].lower()]
+            pre = (label, int(match["pre_number"] or 0))
+        post = None
+        if match["post"]:
+            post = int(match["implicit_post_number"] or match["post_number"] or 0)
+        local = None
+        if match["local"]:
+            local = ".".join(
+                str(int(segment)) if segment.isdigit() else segment
+                for segment in re.split(r"[-_.]", match["local"].lower())
+            )
+        return _Parts(
+            epoch=int(match["epoch"] or 0),
+            release=tuple(int(number) for number in match["release"].split(".")),
+            pre=pre,
+            post=post,
+            dev=int(match["dev_number"] or 0) if match["dev"] else None,
+            local=local,
+        )
+
+    @staticmethod
+    def _read_release(numbers: tuple[Any, ...]) -> tuple[int, ...]:
+        is_release = bool(numbers) and all(
+            isinstance(number, int) and not isinstance(number, bool) and number >= 0
+            for number in numbers
+        )
+        if not is_release:
+            raise ValueError(
+                f"{numbers!r} is not a release: one or more non-negative integers"
+            )
+        return numbers
 
     @property
-    def version_info(self) -> VersionInfo:
-        """Get version information."""
-        return self._version_info
+    def epoch(self) -> int:
+        """The epoch, 0 unless the text starts with one, as ``1!2.0``."""
+        return self._parts.epoch
+
+    @property
+    def release(self) -> tuple[int, ...]:
+        """The numbers of the release, as ``(3, 1, 1)``."""
+        return self._parts.release
 
     @property
     def major(self) -> int:
-        return self._version_info.major
+        """The first number of the release."""
+        return self.release[0]
 
     @property
     def minor(self) -> int:
-        return self._version_info.minor
+        """The second number of the release, 0 when it has one number."""
+        return self.release[1] if len(self.release) > 1 else 0
 
     @property
     def micro(self) -> int:
-        return self._version_info.micro
+        """The third number of the release, 0 when it has fewer."""
+        return self.release[2] if len(self.release) > 2 else 0
 
     @property
-    def prerelease(self) -> str:
-        return self._version_info.prerelease
+    def pre(self) -> tuple[str, int] | None:
+        """The pre-release, as ``("rc", 1)``, its label ``a``, ``b`` or ``rc``."""
+        return self._parts.pre
 
     @property
-    def build(self) -> str:
-        return self._version_info.build
+    def post(self) -> int | None:
+        """The number of the post-release, as 1 for ``1.0.post1``."""
+        return self._parts.post
 
-    def to_tuple(self) -> tuple[int, int, int, str, str]:
-        return self._version_info.to_tuple()
+    @property
+    def dev(self) -> int | None:
+        """The number of the development release, as 3 for ``1.0.dev3``."""
+        return self._parts.dev
 
-    def __eq__(self, other: object) -> bool:
-        other = self.__class__.cast(other)
-        return self.to_tuple()[:4] == other.to_tuple()[:4]  # Ignore build
-
-    def __lt__(self, other: object) -> bool:
-        other = self.__class__.cast(other)
-        self_tuple = self.to_tuple()
-        other_tuple = other.to_tuple()
-
-        # Compare major.minor.micro
-        for v1, v2 in zip(self_tuple[:3], other_tuple[:3]):
-            if v1 != v2:
-                return v1 < v2
-
-        # Compare pre-release versions
-        return self._compare_prerelease(self.prerelease, other.prerelease) < 0
-
-    @staticmethod
-    def _compare_prerelease(pre1: str, pre2: str) -> int:
-        """Compare pre-release versions according to SemVer rules."""
-        if not pre1 and not pre2:
-            return 0
-        if not pre1:
-            return 1  # No pre-release is higher
-        if not pre2:
-            return -1
-
-        pre1_parts = pre1.split('.')
-        pre2_parts = pre2.split('.')
-
-        for p1, p2 in zip_longest(pre1_parts, pre2_parts, fillvalue=None):
-            if p1 is None:
-                return -1
-            if p2 is None:
-                return 1
-
-            n1 = int(p1) if p1.isdigit() else None
-            n2 = int(p2) if p2.isdigit() else None
-
-            if n1 is not None and n2 is not None:
-                if n1 != n2:
-                    return -1 if n1 < n2 else 1
-            elif n1 is not None:
-                return -1  # Numeric has lower precedence
-            elif n2 is not None:
-                return 1
-            elif p1 != p2:
-                return -1 if p1 < p2 else 1
-
-        return 0
-
-    @classmethod
-    def cast(cls: type[T], other: Any) -> T:
-        """Cast a value to a Version instance."""
-        if isinstance(other, cls):
-            return other
-        if isinstance(other, BaseVersion):
-            return cls(other.to_tuple())  # type: ignore[call-arg]
-        try:
-            return cls(other)  # type: ignore[call-arg]
-        except (ValueError, TypeError) as e:
-            raise TypeError(f"Cannot cast {type(other).__name__} to {cls.__name__}") from e
-
-    def __hash__(self) -> int:
-        return hash(self.to_tuple()[:4])  # Ignore build
-
-
-class Version(BaseVersion):
-    """A class to represent and compare package versions with pre-release and build metadata."""
-
-    _VERSION_PATTERN = re.compile(
-        r'^(\d+)\.(\d+)(?:\.(\d+))?'        # Core version (major.minor.micro)
-        r'(?:-([a-zA-Z0-9.-]+))?'           # Optional pre-release
-        r'(?:\+([a-zA-Z0-9.-]+))?$'         # Optional build metadata
-    )
-
-    def __init__(
-        self,
-        version: Union[str, tuple[Union[int, str], ...], Version, VersionInfo]
-    ) -> None:
-        """Initialize a Version instance."""
-        super().__init__()
-
-        if isinstance(version, str):
-            parsed_tuple = self._parse_version_string(version)
-        elif isinstance(version, tuple):
-            parsed_tuple = self._parse_version_tuple(version)
-        elif isinstance(version, Version):
-            parsed_tuple = version.to_tuple()
-        elif isinstance(version, VersionInfo):
-            parsed_tuple = version.to_tuple()
-        else:
-            raise TypeError("Version must be a string, tuple, Version, or VersionInfo instance")
-
-        self._version_info = VersionInfo(*parsed_tuple)
-
-    @classmethod
-    def _parse_version_string(cls, version: str) -> tuple[int, int, int, str, str]:
-        """Parse a version string into a tuple."""
-        if not version:
-            raise ValueError("Version string cannot be empty")
-
-        match = cls._VERSION_PATTERN.match(version)
-        if not match:
-            raise ValueError("Invalid version string format")
-
-        major, minor, micro, prerelease, build = match.groups()
-        try:
-            major_val = int(major)
-            minor_val = int(minor)
-            micro_val = int(micro) if micro else 0
-        except (ValueError, TypeError) as e:
-            raise ValueError("Version components must be valid integers") from e
-
-        return major_val, minor_val, micro_val, prerelease or "", build or ""
-
-    @classmethod
-    def _parse_version_tuple(cls, version: tuple[Union[int, str], ...]) -> tuple[int, int, int, str, str]:
-        """Validate a version tuple."""
-        if not (2 <= len(version) <= 5):
-            raise ValueError("Version tuple must have 2 to 5 elements")
-
-        major, minor, *optional = version
-        if not (isinstance(major, int) and isinstance(minor, int)):
-            raise ValueError("Major and minor versions must be integers")
-
-        micro = 0
-        prerelease = ""
-        build = ""
-
-        if optional:
-            first = optional[0]
-            if isinstance(first, int):
-                micro = first
-            elif isinstance(first, str):
-                prerelease = first
-            else:
-                raise ValueError("Optional third element must be micro (int) or prerelease (str)")
-
-            if len(optional) >= 2:
-                if not isinstance(optional[1], str):
-                    raise ValueError("Pre-release identifier must be a string")
-                prerelease = optional[1]
-
-            if len(optional) == 3:
-                if not isinstance(optional[2], str):
-                    raise ValueError("Build metadata must be a string")
-                build = optional[2]
-
-        return major, minor, micro, prerelease, build
-
-    def __repr__(self) -> str:
-        components: list[Union[int, str]] = [self.major, self.minor]
-        if self.micro or self.prerelease or self.build:
-            components.append(self.micro)
-        if self.prerelease:
-            components.append(repr(self.prerelease))
-        if self.build:
-            components.append(repr(self.build))
-        return f"{self.__class__.__name__}({', '.join(str(c) for c in components)})"
+    @property
+    def local(self) -> str | None:
+        """The local label, as ``"ubuntu.1"`` for ``1.0+Ubuntu-001``."""
+        return self._parts.local
 
     def __str__(self) -> str:
-        version = f"{self.major}.{self.minor}"
-        if self.micro or self.prerelease or self.build:
-            version += f".{self.micro}"
-        if self.prerelease:
-            version += f"-{self.prerelease}"
-        if self.build:
-            version += f"+{self.build}"
-        return version
+        parts = self._parts
+        text = ".".join(str(number) for number in parts.release)
+        if parts.epoch:
+            text = f"{parts.epoch}!{text}"
+        if parts.pre is not None:
+            text += f"{parts.pre[0]}{parts.pre[1]}"
+        if parts.post is not None:
+            text += f".post{parts.post}"
+        if parts.dev is not None:
+            text += f".dev{parts.dev}"
+        if parts.local is not None:
+            text += f"+{parts.local}"
+        return text
+
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}({str(self)!r})"
+
+    def __hash__(self) -> int:
+        return hash(self._key)
+
+    def __eq__(self, other: object) -> bool:
+        try:
+            other_key = self._key_of(other)
+        except ValueError:
+            return False
+        return NotImplemented if other_key is None else self._key == other_key
+
+    def __lt__(self, other: object) -> bool:
+        other_key = self._key_of(other)
+        return NotImplemented if other_key is None else self._key < other_key
+
+    def __le__(self, other: object) -> bool:
+        other_key = self._key_of(other)
+        return NotImplemented if other_key is None else self._key <= other_key
+
+    def __gt__(self, other: object) -> bool:
+        other_key = self._key_of(other)
+        return NotImplemented if other_key is None else self._key > other_key
+
+    def __ge__(self, other: object) -> bool:
+        other_key = self._key_of(other)
+        return NotImplemented if other_key is None else self._key >= other_key
+
+    def _key_of(self, other: object) -> tuple[Any, ...] | None:
+        """Return the order key of `other` read as a version, or ``None`` for another type."""
+        if isinstance(other, Version):
+            return other._key
+        if isinstance(other, (str, tuple)):
+            return type(self)(other)._key
+        return None
 
 
 class ROOTVersion(Version):
-    """Class representing a ROOT version number."""
+    """A version of ROOT.
 
-    _ROOT_VERSION_PATTERN = re.compile(
-        r"(?P<major>\d+)\.(?P<minor>\d+)[./](?P<micro>\d+)"
-    )
+    A ROOT version is made from its text in either of ROOT's spellings,
+    ``"6.34/04"`` or ``"6.34.04"``, from the integer that
+    ``gROOT.GetVersionInt()`` gives, such as ``63404``, from the numbers of
+    its release or from another version. It has at most three release
+    numbers and no other part, so ``str`` gives all of it as ROOT writes
+    it, ``6.34/04``. It is ordered as any other version and also compares
+    with the integer, so ``ROOTVersion(63404) >= (6, 34)`` and
+    ``ROOTVersion(63404) == 63404`` hold.
 
-    def __init__(
-        self,
-        version: Union[int, str, tuple[Union[int, str], ...], Version, VersionInfo]
-    ) -> None:
-        """Initialize a ROOTVersion instance."""
+    Parameters
+    ----------
+    version : int or str or tuple of int or Version
+        The integer of the version, its text, the numbers of its release,
+        or a version.
+
+    Raises
+    ------
+    ValueError
+        If `version` is an integer below 10000, text that is not a ROOT
+        version, a tuple that is not one to three non-negative integers,
+        or a version with more than three release numbers or with an
+        epoch, a pre-, post- or development release or a local label.
+    TypeError
+        If `version` is of another type.
+
+    Examples
+    --------
+    >>> str(ROOTVersion(63404))
+    '6.34/04'
+    >>> ROOTVersion("6.34.04") > (6, 30)
+    True
+    """
+
+    __slots__ = ()
+
+    def __init__(self, version: "int | str | tuple[int, ...] | Version") -> None:
         if isinstance(version, (int, numbers.Integral)):
-            version = self._parse_version_int(int(version))
+            version = self._read_integer(int(version))
         super().__init__(version)
+        parts = self._parts
+        if len(parts.release) > 3 or parts != _Parts(0, parts.release, None, None, None, None):
+            raise ValueError(f'"{Version.__str__(self)}" is not a valid ROOT version')
 
     @classmethod
-    def _parse_version_int(cls, version: int) -> tuple[int, int, int, str, str]:
-        """Parse an integer version number."""
-        if version < 10000:
-            raise ValueError(f"{version} is not a valid ROOT version integer")
+    def _read_text(cls, text: str) -> _Parts:
+        match = _ROOT_VERSION_PATTERN.match(text)
+        if match is None:
+            raise ValueError(f'"{text}" is not a valid ROOT version')
+        release = tuple(int(match[name]) for name in ("major", "minor", "micro"))
+        return _Parts(0, release, None, None, None, None)
 
-        major = version // 10000
-        minor = (version // 100) % 100
-        micro = version % 100
-
-        return major, minor, micro, "", ""
-
-    @classmethod
-    def _parse_version_string(cls, version: str) -> tuple[int, int, int, str, str]:
-        """Parse a ROOT version string."""
-        if not version:
-            raise ValueError("Version string cannot be empty")
-
-        match = cls._ROOT_VERSION_PATTERN.match(version)
-        if not match:
-            raise ValueError(f"'{version}' is not a valid ROOT version string")
-
-        try:
-            major, minor, micro = (int(match.group(name)) for name in ('major', 'minor', 'micro'))
-            return major, minor, micro, "", ""
-        except ValueError as e:
-            raise ValueError("Version components must be valid integers") from e
+    @staticmethod
+    def _read_integer(number: int) -> tuple[int, int, int]:
+        if number < 10000:
+            raise ValueError(f"{number} is not a valid ROOT version integer")
+        return number // 10000, number // 100 % 100, number % 100
 
     def __str__(self) -> str:
-        """Return the ROOT-style string representation."""
         return f"{self.major}.{self.minor:02d}/{self.micro:02d}"
 
+    def _key_of(self, other: object) -> tuple[Any, ...] | None:
+        """Return the order key of `other` read as a ROOT version when it is an
+        integer, else as `Version` reads it."""
+        if isinstance(other, numbers.Integral) and not isinstance(other, bool):
+            return type(self)(int(other))._key
+        return super()._key_of(other)
+
     def to_int(self) -> int:
-        """Convert to ROOT integer version format."""
-        if any(x >= 100 for x in (self.minor, self.micro)):
+        """Return the integer of the version, as ``gROOT.GetVersionInt()`` gives it.
+
+        Raises
+        ------
+        ValueError
+            If the minor or micro number is 100 or more.
+        """
+        if self.minor >= 100 or self.micro >= 100:
             raise ValueError("Minor and micro versions must be less than 100")
         return self.major * 10000 + self.minor * 100 + self.micro
+
+
+def _order_key(parts: _Parts) -> tuple[Any, ...]:
+    """Return a key whose order is that of the versions, as PEP 440 states it.
+
+    https://peps.python.org/pep-0440/#summary-of-permitted-suffixes-and-relative-ordering
+    """
+    release = list(parts.release)
+    while release and release[-1] == 0:
+        release.pop()
+    if parts.pre is not None:
+        pre_key: tuple[int, ...] = (
+            2,
+            _PRE_RELEASE_ORDER.index(parts.pre[0]),
+            parts.pre[1],
+        )
+    elif parts.dev is not None and parts.post is None:
+        pre_key = (1,)
+    else:
+        pre_key = (3,)
+    post_key = (0,) if parts.post is None else (1, parts.post)
+    dev_key = (1,) if parts.dev is None else (0, parts.dev)
+    local_key: tuple[tuple[int, int, str], ...] = ()
+    if parts.local is not None:
+        local_key = tuple(
+            (1, int(segment), "") if segment.isdigit() else (0, 0, segment)
+            for segment in parts.local.split(".")
+        )
+    return (parts.epoch, tuple(release), pre_key, post_key, dev_key, local_key)

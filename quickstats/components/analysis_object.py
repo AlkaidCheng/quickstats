@@ -277,6 +277,10 @@ class AnalysisObject(AbstractObject):
                                        runtimedef_expr=runtimedef_expr,
                                        verbosity=self.stdout.verbosity,
                                        discrete_nuisance=discrete_nuisance)
+        # The model's workspace is deleted with the model. Keep it alive from the minimizer as well,
+        # so the NLL and RooMinimizer (attributes set earlier) are always deleted before the workspace
+        # whose parameters they use.
+        minimizer._workspace_ref = self.model.workspace
 
         nll_options = {k:v for k,v in kwargs.items() if NLLConfig.has_field(k)}
 

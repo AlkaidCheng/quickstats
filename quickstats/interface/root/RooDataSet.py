@@ -995,6 +995,8 @@ class RooDataSet(AbstractObject):
 
     @staticmethod
     def _get_merged_distribution(distributions:dict[str, dict[str, np.ndarray]]) -> dict[str, Optional[np.ndarray]]:
+        if not distributions:
+            raise ValueError("no category distributions to merge")
         x, y, yerrlo, yerrhi = None, None, None, None
         for category, distribution in distributions.items():
             if x is None:

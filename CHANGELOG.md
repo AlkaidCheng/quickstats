@@ -400,6 +400,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- switch_verbosity in quickstats.core lets an exception raised in its block propagate instead of printing it and continuing, so ExtendedModel.generate_asimov raises the error of a failed Asimov generation. (!798)
 - RooAbsPdf.get_asimov_dataset in quickstats.interface.root, and ExtendedModel.generate_asimov which calls it, generate an Asimov dataset for a pdf that is not a RooSimultaneous instead of raising UnboundLocalError. (!797)
 - RooDataSet.to_pandas in quickstats.interface.root returns the category labels of a dataset with categories instead of raising ValueError, and a RooDataSet keeps its category labels after the ROOT dataset it was built from is freed. (!796)
 - RooDataSet.get_category_distributions in quickstats.interface.root and ExtendedModel.get_category_pdf_distributions raise ValueError when asked to merge an empty list of categories, where they returned None for every array. (!795)

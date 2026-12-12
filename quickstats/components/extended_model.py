@@ -58,6 +58,19 @@ from .schemes import WorkspaceNamingScheme
 from quickstats import enhanced_dataclass
 
 
+def _iterate_ws_components(ws: "ROOT.RooWorkspace"):
+    """Yield the workspace components by index rather than with the Python iterator.
+
+    ws.components() is a reference into the workspace, so its proxy holds a lifeline to the
+    workspace. Iterating it in Python stores the begin/end iterators on that proxy, a reference
+    cycle the garbage collector cannot break; the proxy, and with it the whole workspace, would
+    then never be freed.
+    """
+    components = ws.components()
+    for i in range(components.size()):
+        yield components[i]
+
+
 class RestoreState(DescriptiveEnum):
 
     ALL_VAR = (0, 'Restore state of all variables.')
@@ -300,7 +313,7 @@ class ExtendedModel(AbstractObject):
             The workspace.
         """
         ROOT = cached_import("ROOT")
-        for component in ws.components():
+        for component in _iterate_ws_components(ws):
             try:
                 # A pdf is binned if it has attribute "BinnedLikelihood" and it is a RooRealSumPdf (or derived class).
                 flag = component.IsA().InheritsFrom(ROOT.RooRealSumPdf.Class())
@@ -324,7 +337,7 @@ class ExtendedModel(AbstractObject):
             A callable to decide if a component should be tagged.
         """
         ROOT = cached_import("ROOT")
-        for component in ws.components():
+        for component in _iterate_ws_components(ws):
             name = component.GetName()
             try:
                 flag = component.IsA() == ROOT.RooAddPdf.Class()
@@ -349,7 +362,7 @@ class ExtendedModel(AbstractObject):
         """
         ROOT = cached_import("ROOT")
         self.stdout.info('Deactivating level 2 constant term optimization for specified pdfs')
-        for component in ws.components():
+        for component in _iterate_ws_components(ws):
             name = component.GetName()
             if component.InheritsFrom(ROOT.RooAbsPdf.Class()) and condition(name):
                 component.setAttribute("NOCacheAndTrack")
@@ -393,6 +406,10 @@ class ExtendedModel(AbstractObject):
                     chosen_by_default = True
                 ws_name = ws_names[0]
             ws = file.Get(ws_name)
+            # TFile::Get hands over an object nobody owns: let Python delete the workspace
+            # with the model instead of leaking it.
+            if ws:
+                ROOT.SetOwnership(ws, True)
         elif isinstance(source, ROOT.RooWorkspace):
             file = None
             ws = source

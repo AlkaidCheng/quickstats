@@ -112,7 +112,7 @@ class XMLWSBase(AbstractObject):
         for name in attrib_name:
             if name in attrib_node:
                 if found_attribute:
-                    raise RuntimeError("values defined for multiple alises of the same attribute: "
+                    raise RuntimeError("values defined for multiple aliases of the same attribute: "
                                       f"{','.join(attrib_name)}")
                 attrib_val = attrib_node[name]
                 found_attribute = True

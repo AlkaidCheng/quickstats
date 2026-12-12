@@ -1528,7 +1528,7 @@ class EventCategorization(DataLoader):
         # save category summary
         savepath = self.path_manager.get_file("category_summary", channel=channel)
         if channel not in self.summary:
-            raise RuntimeError(f'category summary for the chanenl "{channel}" not initialized')
+            raise RuntimeError(f'category summary for the channel "{channel}" not initialized')
         with open(savepath, "w") as outfile:
             json.dump(self.summary[channel], outfile, indent=2)
         self.stdout.info(f'Saved category summary to {savepath}')

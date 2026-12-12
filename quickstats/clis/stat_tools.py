@@ -17,7 +17,7 @@ __all__ = ['generate_standard_asimov', 'generate_asimov', 'toy_significance', 't
 @click.option('-s', '--poi_scale', type=float, default=1.0, show_default=True,
               help='Scale factor applied to the poi value.')
 @click.option('-e', '--eps', type=float, default=1.0, show_default=True,
-              help='Minimization convergence criterium.')
+              help='Minimization convergence criterion.')
 @click.option('--strategy', type=int, default=1, show_default=True,
               help='Default minimization strategy.')
 @click.option('-f', '--fix', 'fix_param', default="", show_default=True,
@@ -129,16 +129,16 @@ def generate_standard_asimov(**kwargs):
                    '\b\n observables when generating the asimov data. This is important for '
                    '\b\n making sure the asimov data has the (conditional) minimal NLL.')
 @click.option('--constraint-option', type=int, default=0, show_default=True,
-              help='\b\n Customize the target of nuisance paramaters involved in the profiling. '
+              help='\b\n Customize the target of nuisance parameters involved in the profiling. '
                    '\b\n Case 0: All nuisance parameters are allowed to float; '
                    '\b\n Case 1: Constrained nuisance parameters are fixed to 0. '
-                   '\b\n         Unconstrained nuisrance parameters are allowed to float.')
+                   '\b\n         Unconstrained nuisance parameters are allowed to float.')
 @click.option('--restore-states', type=int, default=0, show_default=True,
               help='\b\n Restore variable states at the end of asimov data generation. '
                    '\b\n Case 0: All variable states will be restored; '
                    '\b\n Case 1: Only global observable states will be restored.')
 @click.option('-e', '--eps', type=float, default=1.0, show_default=True,
-              help='Minimization convergence criterium.')
+              help='Minimization convergence criterion.')
 @click.option('--strategy', type=int, default=1, show_default=True,
               help='Default minimization strategy.')
 @click.option('-f', '--fix', 'fix_param', default="", show_default=True,

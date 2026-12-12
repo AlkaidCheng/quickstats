@@ -550,7 +550,7 @@ class XMLWSBuilder(XMLWSBase):
                             norm_factor_comp = f"{self.KEYWORDS['expectation_prefix']}{syst_group}"
                             norm_factor_components.append(norm_factor_comp)
                         else:
-                            raise RuntimeError(f"unknwon systematic group `{syst_group}` in "
+                            raise RuntimeError(f"unknown systematic group `{syst_group}` in "
                                                f"Sample `{sample.process}`")
             norm_comp_str = ",".join(norm_factor_components)
             norm_str = f"prod::{sample.norm_name}({norm_comp_str})"
@@ -841,7 +841,7 @@ class XMLWSBuilder(XMLWSBase):
 
     def attach_constraints(self, ws:"ROOT.RooWorkspace", constraints:"ROOT.RooArgSet"):
         category_name = self.active_category
-        self.stdout.debug(f"Attaching contraint pdfs to workspace for the category {category_name}")
+        self.stdout.debug(f"Attaching constraint pdfs to workspace for the category {category_name}")
         sum_pdf_name = f"{self.KEYWORDS['sum_pdf_name']}_{category_name}"
         final_pdf_name = f"{self.KEYWORDS['final_pdf_name']}_{category_name}"
         remove_set = ROOT.RooArgSet()
@@ -1081,7 +1081,7 @@ class XMLWSBuilder(XMLWSBase):
             if (filename != "") and (self.check_file_exist(filename)):
                 raise FileNotFoundError(f"input data file `{filepath}` not found")
             if (filename == "") and (data_config.get("num_data", -1) < 0):
-                raise RuntimeError("pleasee provide either a valid input data filename, or "
+                raise RuntimeError("please provide either a valid input data filename, or "
                                    "a valid number of data events for a counting experiment")
         else:
             if data_config['filetype'] != self.KEYWORDS['ascii']:
@@ -1485,7 +1485,7 @@ class XMLWSBuilder(XMLWSBase):
             is_shared_pdf = sample.share_pdf_group != ""
             if is_shared_pdf:
                 # use shared pdf
-                self.stdout.debug(f"PDF {sample.model_name} has been created in the workpace.")
+                self.stdout.debug(f"PDF {sample.model_name} has been created in the workspace.")
                 return None
             else:
                 raise RuntimeError(f"PDF {sample.model_name} already exists but the user asks to create it again")
@@ -1698,7 +1698,7 @@ class XMLWSBuilder(XMLWSBase):
             if (not var.isConstant()):
                 if var.getMin() == var.getMax():
                     var_name = var.GetName()
-                    self.stdout.info(f"Fixing {var_name} to constant as it has same upper and loer boundary")
+                    self.stdout.info(f"Fixing {var_name} to constant as it has same upper and lower boundary")
                     var.setConstant(True)
                 else:
                     float_set.add(var)

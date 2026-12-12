@@ -474,7 +474,7 @@ class XMLWSModifier(XMLWSBase):
                 )
             ):
                 self.stdout.warning(
-                    'Attempting to create nuisnace parameter / global observable / POI snapshots '
+                    'Attempting to create nuisance parameter / global observable / POI snapshots '
                     'from workspace with multiple model configs. The definition of objects '
                     'from the first model config will be used.'
                 )
@@ -768,11 +768,11 @@ class XMLWSModifier(XMLWSBase):
                 continue
             if nuis.isConstant() and nuis not in pois:
                 if float_all_nuis:
-                    self.stdout.warning(f"The nuisace parameter {nuis_name} is initialized as a constant. "
+                    self.stdout.warning(f"The nuisance parameter {nuis_name} is initialized as a constant. "
                                         "It will be floated in the new workspace.")
                     nuis.setConstant(False)
                 else:
-                    self.stdout.warning(f"The nuisace parameter {nuis_name} is initialized as a constant.")
+                    self.stdout.warning(f"The nuisance parameter {nuis_name} is initialized as a constant.")
                     if remove_fixed_nuis:
                         self.stdout.warning("It will be removed from the new ModelConfig.")
                         continue

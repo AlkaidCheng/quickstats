@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from .category import Category
 
 MODEL_DESCRIPTIONS = {
-    'type': 'Type of the model. It can be one of "userdef" (user-defined), "external" (imported from external workspaec) or "histogram".',
+    'type': 'Type of the model. It can be one of "userdef" (user-defined), "external" (imported from external workspace) or "histogram".',
     'userdefined': {
         'items': 'List of object definitions (in workspace factory syntax) defining the building blocks of the model.',
         'modelitem': 'Expression (in workspace factory syntax) that defines the final pdf of the model. The name of pdf specified in here will be ignored, as the program has internal rules to name the pdf with the physics process and channel names.',

@@ -135,7 +135,7 @@ class Systematic(AbstractObject):
                 elif syst_type == SystematicType.Norm:
                     self.domain = domain
                 else:
-                    raise RuntimeError(f'Unknown systematic loacation {self.whereto} '
+                    raise RuntimeError(f'Unknown systematic location {self.whereto} '
                                        f'for NP {self.name}. Choose from "{NORM_SYST_KEYWORD}" (NormSyst) '
                                        f'or "{SHAPE_SYST_KEYWORD}" (ShapeSyst)')
         else:

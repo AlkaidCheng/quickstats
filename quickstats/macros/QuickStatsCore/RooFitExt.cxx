@@ -28,7 +28,7 @@ namespace RooFitExt{
                                 const int& recursion_limit){
         
         if (recursion_count >= recursion_limit)
-            throw std::runtime_error( "failed to unfold product pdf components: recusion limit reached" );
+            throw std::runtime_error( "failed to unfold product pdf components: recursion limit reached" );
 
         const RooArgList & pdf_list = prod_pdf.pdfList();
         if (pdf_list.getSize() == 1)
@@ -94,7 +94,7 @@ namespace RooFitExt{
                            const bool& stripDisconnected){
         
         if (recursion_count >= recursion_limit)
-            throw std::runtime_error( "failed to unfold constraints: recusion limit reached" );
+            throw std::runtime_error( "failed to unfold constraints: recursion limit reached" );
         
         for (const auto pdf : *constraintPdfs){
             bool isProperConstraintPdf = false;

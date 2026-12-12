@@ -55,7 +55,7 @@ __all__ = ['likelihood_fit', 'likelihood_scan']
 @click.option('--strategy', type=int, default=1, show_default=True,
               help='Default minimization strategy.')
 @click.option('-e', '--eps', type=float, default=1.0, show_default=True,
-              help='Minimization convergence criterium.')
+              help='Minimization convergence criterion.')
 @click.option('--retry', type=int, default=1, show_default=True,
               help='Maximum number of retries upon a failed fit.')
 @click.option('--retry-policy', type=click.IntRange(0, 2), default=1, show_default=True,
@@ -249,7 +249,7 @@ def likelihood_fit(**kwargs):
 @click.option('--strategy', type=int, default=1, show_default=True,
               help='Default minimization strategy.')
 @click.option('-e', '--eps', type=float, default=1.0, show_default=True,
-              help='Minimization convergence criterium.')
+              help='Minimization convergence criterion.')
 @click.option('--retry', type=int, default=1, show_default=True,
               help='Maximum number of retries upon a failed fit.')
 @click.option('--retry-policy', type=click.IntRange(0, 2), default=1, show_default=True,
@@ -369,7 +369,7 @@ def likelihood_scan(**kwargs):
 @click.option('--strategy', type=int, default=1, show_default=True,
               help='Default minimization strategy.')
 @click.option('-e', '--eps', type=float, default=1.0, show_default=True,
-              help='Minimization convergence criterium.')
+              help='Minimization convergence criterion.')
 @click.option('--retry', type=int, default=1, show_default=True,
               help='Maximum number of retries upon a failed fit.')
 @click.option('--retry-policy', type=click.IntRange(0, 2), default=1, show_default=True,

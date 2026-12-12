@@ -166,7 +166,7 @@ class AnalysisCategorizationBoundaryScanConfig(ConfigScheme):
                                 description="(per-sample) Selection applied when performing boundary scan.")
 
     datasets : ConfigComponent(Optional[list[str]], default_factory=list,
-                               description="Dataset(s) that should take non-zero weight when peroforming "
+                               description="Dataset(s) that should take non-zero weight when performing "
                                            "boundary scan; this is typically the test dataset; if empty, "
                                            "the full dataset is used.")
 
@@ -306,7 +306,7 @@ class AnalysisConfig(ConfigScheme):
     kinematic_regions : ConfigComponent(Optional[list[str]], default=None,
                                         description="Kinematic regions of the analysis; if defined, input "
                                                     "datasets are assumed to be split according to these "
-                                                    "regions; these regions typically correpond to the "
+                                                    "regions; these regions typically correspond to the "
                                                     "relevant analysis channels.")
 
     variables : ConfigComponent(AnalysisVariablesConfig)

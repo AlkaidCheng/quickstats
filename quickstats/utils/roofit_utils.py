@@ -590,7 +590,7 @@ def get_asym_response_variations(nuis: "ROOT.RooRealVar", client):
     nominal = client.nominal()
     if (low.size() != 1) or (high.size() != 1):
         raise RuntimeError(f'invalid low/high value format for the FlexibleInterpVar '
-                           f'intance "{client.GetName()}"')
+                           f'instance "{client.GetName()}"')
     return {"nominal": nominal, "low": round(low[0], 8), "high": round(high[0], 8), "type": "asym"}
 
 def get_ProcessNormalization_response_variations(nuis: "ROOT.RooRealVar", client):

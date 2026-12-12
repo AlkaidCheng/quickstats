@@ -432,7 +432,7 @@ class AsymptoticCLs(AnalysisObject):
             else:
                 self.summary[summary_label].update(summary)
         self.stdout.info(f'Found limit for nll {nll_name}: {mu_guess}', bare=True)
-        self.stdout.info(f'Finished in {n_iter} itreations', bare=True)
+        self.stdout.info(f'Finished in {n_iter} iterations', bare=True)
         return mu_guess
 
     @staticmethod

@@ -29,6 +29,8 @@ DTYPE_TO_CPP = {
     np.dtype('float64'): "double",
 }
 
+CPP_TO_DTYPE = {v: k for k, v in DTYPE_TO_CPP.items()}
+
 DTYPE_TO_FORMAT = {
     np.dtype('bool'):    '?',
     np.dtype('int8'):    'b',

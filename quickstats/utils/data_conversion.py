@@ -10,6 +10,7 @@ import numpy as np
 import quickstats
 from quickstats import DescriptiveEnum, module_exists, cached_import
 from quickstats.core.type_map import DTYPE_TO_CPP
+from quickstats.core.versions import Version
 
 if TYPE_CHECKING:
     from quickstats.concepts import RealVariable
@@ -37,9 +38,7 @@ def get_default_library(custom_columns:bool=False):
     try:
         import uproot
         has_uproot = True
-        from packaging import version
-        uproot_version = uproot.__version__
-        if version.parse(uproot_version) < version.parse("4.2.0"):
+        if Version(uproot.__version__) < (4, 2, 0):
             print("WARNING: uproot version too old (<4.2.0), will switch to using ROOT instead")
             has_uproot = False
     except ImportError:
@@ -84,9 +83,7 @@ def array2root(array_data:dict[str, np.ndarray], filename:str, treename:str,
             df.Snapshot.__getitem__(tuple(snapshot_templates))(treename, filename, columns)
     elif library == "uproot":
         import uproot
-        from packaging import version
-        uproot_version = uproot.__version__
-        if version.parse(uproot_version) < version.parse("4.2.0"):
+        if Version(uproot.__version__) < (4, 2, 0):
             raise RuntimeError("uproot version too old (requires 4.2.0+)")
         file = uproot.recreate(filename)
         file[treename] = array_data

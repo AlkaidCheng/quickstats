@@ -4,6 +4,9 @@ Tests for quickstats/interface/root/RooDataSet.py
 
 from __future__ import annotations
 
+import gc
+from typing import Any
+
 import numpy as np
 import pytest
 
@@ -190,6 +193,28 @@ def _channel_root_dataset() -> "ROOT.RooDataSet":
 # ---------------------------------------------------------------------------
 # Tests
 # ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("binning", [None, [0.0, 0.25, 1.0]], ids=["default", "edges"])
+def test_histogram_can_outlive_its_dataset(binning: list[float] | None) -> None:
+    from tests.test_extended_model_workspace import native_ref
+
+    x = ROOT.RooRealVar("x", "", 0.0, 1.0)
+    x.setBins(2)
+    variables = ROOT.RooArgSet(x)
+    data = ROOT.RooDataSet("data", "", variables)
+    data.add(variables)
+    source_ref = native_ref(data)
+    hist = RooDataSet.to_RooDataHist(data, binning)
+    hist_ref = native_ref(hist)
+
+    del data
+    gc.collect()
+    assert not source_ref.GetObject()
+    assert hist.sumEntries() == 1.0
+    del hist
+    gc.collect()
+    assert not hist_ref.GetObject()
+
 
 class TestToRooDataHistNoBinning:
     """binning=None delegates to binnedClone with the observable's default binning."""
@@ -404,10 +429,73 @@ class TestRooDataSet:
 
 
 class TestFromRooDataHist:
-    """A binned dataset over several categories converts to a weighted
-    dataset that keeps the yield of each category."""
+    """Conversion preserves bin weights and releases temporary objects."""
 
-    def test_each_category_keeps_its_yield(self):
+    def test_no_shared_observable_raises(self) -> None:
+        x = ROOT.RooRealVar("x", "", 0.0, 2.0)
+        y = ROOT.RooRealVar("y", "", 0.0, 2.0)
+        pdf = ROOT.RooGaussian(
+            "pdf", "", x, ROOT.RooFit.RooConst(1), ROOT.RooFit.RooConst(1)
+        )
+        hist = ROOT.RooDataHist("hist", "", ROOT.RooArgSet(y))
+        with pytest.raises(ReferenceError):
+            RooDataSet.from_RooDataHist(hist, pdf)
+
+    def test_dataset_can_outlive_its_histogram(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from tests.test_extended_model_workspace import native_ref
+
+        x = ROOT.RooRealVar("x", "", 0.0, 2.0)
+        x.setBins(2)
+        pdf = ROOT.RooGaussian(
+            "pdf", "", x, ROOT.RooFit.RooConst(1), ROOT.RooFit.RooConst(1)
+        )
+        get_observables = pdf.getObservables
+        selections = []
+
+        def track_observables(data: ROOT.RooAbsData) -> ROOT.RooArgSet:
+            selection = get_observables(data)
+            selections.append(native_ref(selection))
+            return selection
+
+        monkeypatch.setattr(pdf, "getObservables", track_observables)
+        variables = ROOT.RooArgSet(x)
+        hist = ROOT.RooDataHist("hist", "", variables)
+        for index, weight in enumerate((3.0, 7.0)):
+            x.setBin(index)
+            hist.add(variables, weight)
+        hist_ref = native_ref(hist)
+        dataset = RooDataSet.from_RooDataHist(hist, pdf)
+        dataset_ref = native_ref(dataset)
+
+        del hist
+        gc.collect()
+        assert not hist_ref.GetObject()
+        assert selections and all(not ref.GetObject() for ref in selections)
+        assert x.__python_owns__
+        assert dataset.sumEntries() == 10.0
+        for index, weight in enumerate((3.0, 7.0)):
+            assert dataset.get(index).getRealValue("x") == index + 0.5
+            assert dataset.weight() == weight
+        del dataset
+        gc.collect()
+        assert not dataset_ref.GetObject()
+
+    def test_each_category_keeps_its_yield(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from tests.test_extended_model_workspace import native_ref
+
+        category_refs = []
+        get_map = RooDataSet.get_dataset_map
+
+        def track_datasets(datasets: dict[str, ROOT.RooDataSet]) -> Any:
+            category_refs.extend(native_ref(data) for data in datasets.values())
+            return get_map(datasets)
+
+        monkeypatch.setattr(RooDataSet, "get_dataset_map", staticmethod(track_datasets))
+
         x = ROOT.RooRealVar("x", "", 0, 10)
         x.setBins(5)
         channel = ROOT.RooCategory("channel", "")
@@ -424,11 +512,11 @@ class TestFromRooDataHist:
             x.setVal(5.0)
             binned.add(ROOT.RooArgSet(x, channel), weight)
         dataset = RooDataSet.from_RooDataHist(binned, pdf)
-        yields = {}
-        for label in ("SR", "CR"):
-            selection = dataset.reduce(f"channel==channel::{label}")
-            yields[label] = selection.sumEntries()
-        assert yields == {"SR": 3.0, "CR": 7.0}
+        gc.collect()
+        assert len(category_refs) == 2
+        assert all(not ref.GetObject() for ref in category_refs)
+        assert dataset.sumEntries("channel==channel::SR") == 3.0
+        assert dataset.sumEntries("channel==channel::CR") == 7.0
 
 
 class TestCategoryDistributions:

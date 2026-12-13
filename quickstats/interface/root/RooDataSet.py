@@ -22,6 +22,7 @@ from .roofit_extension import (
     deduce_category_index_map,
     isolate_category_observables
 )
+from .helper import preserve_ownership, take_ownership
 from .RooAbsData import RooAbsData
 from .RooRealVar import RooRealVar
 from .RooVectorDataStore import RooVectorDataStore
@@ -473,53 +474,82 @@ class RooDataSet(AbstractObject):
         return dataset
 
     @staticmethod
-    def from_RooDataHist(source:"ROOT.RooDataHist", pdf:"ROOT.RooAbsPdf",
-                         name:Optional[str]=None):
+    def _copy_histogram_bins(
+        source: "ROOT.RooDataHist",
+        pdf: "ROOT.RooAbsPdf",
+        name: str,
+        weight_name: str,
+    ) -> tuple["ROOT.RooDataSet", "ROOT.RooRealVar"]:
+        """Copy one channel and return its dataset and borrowed PDF observable."""
+        ROOT = cached_import("ROOT")
+        observables = take_ownership(pdf.getObservables(source))
+        # first() and indexing can tie the temporary set to the observable proxy.
+        observable = next(iter(observables.get()), None)
+        if observable is None:
+            raise ReferenceError(
+                f"PDF '{pdf.GetName()}' shares no observable with "
+                f"histogram '{source.GetName()}'"
+            )
+        source_var = source.get().find(observable.GetName())
+        weight = ROOT.RooRealVar(weight_name, weight_name, 1)
+        dataset = ROOT.RooDataSet(
+            name, name, ROOT.RooArgSet(observable, weight), ROOT.RooFit.WeightVar(weight)
+        )
+        # CopyData borrows these objects. Older PyROOT versions transfer
+        # ownership when passing a mutable pointer to C++.
+        with (
+            preserve_ownership(dataset),
+            preserve_ownership(observable),
+            preserve_ownership(weight),
+        ):
+            ROOT.RooFitUtils.AbsData.CopyData(
+                source, dataset, source_var, observable, weight
+            )
+        return dataset, observable
+
+    @staticmethod
+    def from_RooDataHist(
+        source: "ROOT.RooDataHist",
+        pdf: "ROOT.RooAbsPdf",
+        name: str | None = None,
+    ) -> "ROOT.RooDataSet":
+        """Convert histogram bins to weighted rows, preserving category labels.
+
+        The returned dataset owns its rows and can outlive the input histogram.
+        """
         ROOT = cached_import("ROOT")
         if name is None:
             name = source.GetName()
-        parameters = source.get()
-        category = None
-        for parameter in parameters:
-            if parameter.ClassName() == "RooCategory":
-                category = parameter
-                break
-      # case multi-category data
-        if category is not None:
-            dataset_map = {}
-            category_datasets = RooAbsData.split(source, category)
-            n_cat = len(category)
-            observables = ROOT.RooArgSet()
-            for i in range(n_cat):
-                category.setBin(i)
-                cat_name = category.getLabel()
-                pdf_i = pdf.getPdf(cat_name)
-                data_i = category_datasets[cat_name]
-                obs_i = pdf_i.getObservables(data_i).first()
-                _obs_i = data_i.get().find(obs_i.GetName())
-                w_i = ROOT.RooRealVar(f"weight_{i}", f"weight_{i}", 1)
-                dataset_i = ROOT.RooDataSet(f"dataset_{i}", f"dataset_{i}",
-                                            ROOT.RooArgSet(obs_i, w_i),
-                                            ROOT.RooFit.WeightVar(w_i))
-                ROOT.RooFitUtils.AbsData.CopyData(data_i, dataset_i, _obs_i, obs_i, w_i)
-                dataset_map[cat_name] = dataset_i
-                observables.add(obs_i)
-            w = ROOT.RooRealVar("weight", "weight", 1)
-            observables.add(w)
-            cpp_dataset_map = RooDataSet.get_dataset_map(dataset_map)
-            dataset = ROOT.RooDataSet(name, name, observables,
-                                      ROOT.RooFit.Index(category),
-                                      ROOT.RooFit.Import(cpp_dataset_map),
-                                      ROOT.RooFit.WeightVar(w))
-        # case single-category data
-        else:
-            obs = pdf.getObservables(source).first()
-            _obs = source.get().find(obs.GetName())
-            w = ROOT.RooRealVar("weight", "weight", 1)
-            dataset = ROOT.RooDataSet(name, name, ROOT.RooArgSet(obs, w),
-                                      ROOT.RooFit.WeightVar(w))
-            ROOT.RooFitUtils.AbsData.CopyData(source, dataset, _obs, obs, w)
-        return dataset
+        category = RooDataSet.get_dataset_category(source)
+        if category is None:
+            dataset, _ = RooDataSet._copy_histogram_bins(source, pdf, name, "weight")
+            return dataset
+
+        dataset_map = {}
+        category_datasets = RooAbsData.split(source, category)
+        observables = ROOT.RooArgSet()
+        for i in range(len(category)):
+            category.setBin(i)
+            label = category.getLabel()
+            dataset_map[label], observable = RooDataSet._copy_histogram_bins(
+                category_datasets[label],
+                pdf.getPdf(label),
+                f"dataset_{i}",
+                f"weight_{i}",
+            )
+            observables.add(observable)
+
+        weight = ROOT.RooRealVar("weight", "weight", 1)
+        observables.add(weight)
+        cpp_dataset_map = RooDataSet.get_dataset_map(dataset_map)
+        return ROOT.RooDataSet(
+            name,
+            name,
+            observables,
+            ROOT.RooFit.Index(category),
+            ROOT.RooFit.Import(cpp_dataset_map),
+            ROOT.RooFit.WeightVar(weight),
+        )
 
     @staticmethod
     def _get_cat_and_obs(variables:"ROOT.RooArgSet"):
@@ -554,7 +584,7 @@ class RooDataSet(AbstractObject):
 
     @staticmethod
     def get_dataset_category(
-        dataset: "ROOT.RooDataSet"
+        dataset: "ROOT.RooAbsData"
     ) -> Optional["ROOT.RooCategory"]:
         """
         Extract the category variable from the dataset.
@@ -1774,7 +1804,7 @@ class RooDataSet(AbstractObject):
         title = title or name
 
         if binning is None:
-            return dataset.binnedClone(name, title)
+            return take_ownership(dataset.binnedClone(name, title))
 
         obs  = dataset.get()
         nobs = len(obs)
@@ -1782,13 +1812,14 @@ class RooDataSet(AbstractObject):
         if isinstance(binning, str):
             binning_name = binning
         else:
-            bin_ranges = [(obs_var.getMin(), obs_var.getMax()) for obs_var in obs]
+            variables = obs.get()
+            bin_ranges = [(var.getMin(), var.getMax()) for var in variables]
             binnings = Binning.create_many(binning, nobs, bin_ranges=bin_ranges)
 
             from quickstats.interface.root.RooAbsBinning import RooAbsBinning
 
             binning_name = unique_string()
-            for obs_var, binning_obs in zip(obs, binnings):
+            for obs_var, binning_obs in zip(variables, binnings):
                 rbinning = RooAbsBinning.create(binning_obs)
                 obs_var.setBinning(rbinning, binning_name)
 

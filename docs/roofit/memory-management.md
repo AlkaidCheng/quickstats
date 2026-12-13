@@ -335,6 +335,20 @@ payload. Calling `file.Get(name)` on every key can deserialize an unrelated
 workspace. An older tree key can also share its name with a newer workspace.
 The newest cycle is the one a lookup by bare name will read.
 
+## Repeated binning on a live observable
+
+Each distinct name passed to `RooRealVar.setBinning` can keep another
+binning on the variable. Dropping a histogram or an array of bin contents
+does not clear those names. On ROOT 6.34.04, `removeRange(name)` reset
+the bounds but left the name registered.
+
+Pass edges or a bin count directly to `RooAbsPdf.get_bin_values` or
+`RooDataSet.to_RooDataHist`. The PDF evaluator borrows the binnings for
+one call. Dataset conversion sets the binning on copies of the axes.
+For a binning that needs a name, define it once and pass that name.
+To check for growth, compare `set(x.getBinningNames())` after warm-up
+and after repeated calls on the same observable.
+
 ## Ownership and copying in C++
 
 ### Scope allocating results with `ensureUnique`

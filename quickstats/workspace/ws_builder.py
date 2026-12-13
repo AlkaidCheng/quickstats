@@ -1088,9 +1088,9 @@ class WSBuilder(WSBase):
 
     def _build_model_config(self, workspace: Workspace, ws: "ROOT.RooWorkspace") -> "ROOT.RooStats.ModelConfig":
         self.stdout.debug('Implementing workspace model config.')
-        ROOT = cached_import('ROOT')
+        from quickstats.interface.root import RooWorkspace
 
-        model_config = ROOT.RooStats.ModelConfig(workspace.modelconfig_name, ws)
+        model_config = RooWorkspace.create_model_config(ws, workspace.modelconfig_name)
         pdf = ws.pdf(workspace.combined_pdf_name)
 
         if not pdf:

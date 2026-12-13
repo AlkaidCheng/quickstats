@@ -433,13 +433,12 @@ class TestWSBuilderIntegration(unittest.TestCase):
         self.assertEqual(nps.getSize(), 1)
         self.assertIsNotNone(nps.find("LumiUncert"))
 
-        # Verify Uncert Expressions were created (Result of using get_uncert_expr correctly).
-        # The uncertainty magnitudes are RooConstantVar, so they are workspace
-        # components rather than allVars() entries.
+        # The uncertainty magnitudes are RooConstVars, which allVars() omits.
         has_uncert = False
-        for f in ws.components():
-            # Look for expressions like uncertHi__yield_LumiUncert
-            if "uncertHi__" in f.GetName() and "LumiUncert" in f.GetName():
+        components = ws.components()
+        for index in range(components.size()):
+            name = components[index].GetName()
+            if "uncertHi__" in name and "LumiUncert" in name:
                 has_uncert = True
                 break
         self.assertTrue(has_uncert, "High Uncertainty expression was not created in Workspace")

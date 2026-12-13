@@ -408,6 +408,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `likelihood_scan --cache-ws`, workspace builders and snapshot operations release their temporary workspaces on ROOT 6.34. (!815)
+- `modify_ws` keeps renamed variables alive while copying snapshot values and importing argument sets. (!815)
 - `toy_limit` keeps the toy distributions alive through each merge and releases the temporary result afterward, preventing a crash on ROOT 6.40. (!814)
 - Repeated fits in one process release each file-backed workspace after its last use. ExtendedModel filters components by class in C++ to speed up PDF tagging. (!811)
 - TH2.GetBinContentArray and TH3.GetBinContentArray in quickstats.interface.root return the bin contents in the requested dtype instead of the histogram's storage type. (!808)

@@ -7,7 +7,7 @@
 import os
 import math
 from typing import Any, Optional, Union
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import field
 
 import numpy as np
@@ -46,6 +46,7 @@ from quickstats.interface.root import (
     RooDataSet,
     RooArgSet,
     RooMsgService,
+    RooWorkspace,
     RooAbsPdf,
     RooAbsArg,
     roofit_extension as rf_ext
@@ -56,19 +57,6 @@ from .extended_minimizer import ExtendedMinimizer
 from .discrete_nuisance import DiscreteNuisance
 from .schemes import WorkspaceNamingScheme
 from quickstats import enhanced_dataclass
-
-
-def _iterate_ws_components(
-    ws: "ROOT.RooWorkspace", class_name: str, *, exact: bool = False
-) -> Iterator["ROOT.RooAbsArg"]:
-    """Yield workspace components of the requested class, including subclasses by default."""
-    # Filter in C++ so only matching components need Python proxies.
-    selected = RooArgSet.select_by_class(ws.components(), class_name)
-    # On ROOT 6.34, iterating a RooArgSet directly can keep its proxy alive.
-    for index in range(selected.size()):
-        component = selected[index]
-        if not exact or component.ClassName() == class_name:
-            yield component
 
 
 class RestoreState(DescriptiveEnum):
@@ -312,7 +300,7 @@ class ExtendedModel(AbstractObject):
         ws : ROOT.RooWorkspace
             The workspace.
         """
-        for component in _iterate_ws_components(ws, "RooRealSumPdf"):
+        for component in RooWorkspace.iter_components(ws, "RooRealSumPdf"):
             component.setAttribute('BinnedLikelihood')
             self.stdout.info(f'Activated binned likelihood attribute for {component.GetName()}')
 
@@ -328,7 +316,7 @@ class ExtendedModel(AbstractObject):
         condition : Any
             A callable to decide if a component should be tagged.
         """
-        for component in _iterate_ws_components(ws, "RooAddPdf", exact=True):
+        for component in RooWorkspace.iter_components(ws, "RooAddPdf", exact=True):
             name = component.GetName()
             if condition(name):
                 component.setAttribute('MAIN_MEASUREMENT')
@@ -347,7 +335,7 @@ class ExtendedModel(AbstractObject):
             A callable that returns True for names to be deactivated.
         """
         self.stdout.info('Deactivating level 2 constant term optimization for specified pdfs')
-        for component in _iterate_ws_components(ws, "RooAbsPdf"):
+        for component in RooWorkspace.iter_components(ws, "RooAbsPdf"):
             name = component.GetName()
             if condition(name):
                 component.setAttribute("NOCacheAndTrack")
@@ -1747,7 +1735,9 @@ class ExtendedModel(AbstractObject):
                 # getSnapshots needs ROOT 6.26; the warning branch serves older ROOT,
                 # below ROOT_MIN_VERSION.
                 if (quickstats.root_version >= (6, 26, 0)):
-                    config["snapshot_list"] = [i.GetName() for i in self.workspace.getSnapshots()]
+                    config["snapshot_list"] = [
+                        snapshot.GetName() for snapshot in RooWorkspace.iter_snapshots(self.workspace)
+                    ]
                 else:
                     self.stdout.warning(
                         "Saving of snapshots not supported with ROOT version < 6.26.0. "
@@ -2731,9 +2721,9 @@ class ExtendedModel(AbstractObject):
             # getSnapshots needs ROOT 6.26; the warning branch serves older ROOT,
             # below ROOT_MIN_VERSION.
             if quickstats.root_version >= (6, 26, 0):
-                snapshots = self.workspace.getSnapshots()
-                summary_str += f"Snapshots ({len(snapshots)}):\n"
-                summary_str += "".join([f"\t{snap.GetName()}\n" for snap in snapshots])
+                names = [snap.GetName() for snap in RooWorkspace.iter_snapshots(self.workspace)]
+                summary_str += f"Snapshots ({len(names)}):\n"
+                summary_str += "".join(f"\t{name}\n" for name in names)
             else:
                 self.stdout.warning("Snapshot listing is only available after ROOT 6.26/00")
         if 'category' in items:

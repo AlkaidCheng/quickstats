@@ -9,6 +9,8 @@ import pytest
 ROOT = pytest.importorskip("ROOT", reason="ROOT is not available in this environment")
 
 from quickstats.components.workspaces import XMLWSCombiner  # noqa: E402
+from quickstats.interface.cppyy import is_null_ptr  # noqa: E402
+from quickstats.interface.root import RooArgSet  # noqa: E402
 
 
 def write_channel_workspace(path):
@@ -59,26 +61,95 @@ COMBINATION_XML = """<!DOCTYPE Combination SYSTEM 'Combination.dtd'>
 """
 
 
-def test_combiner_releases_both_reloaded_workspaces(tmp_path: Path) -> None:
-    from tests.test_extended_model_workspace import native_ref
-
+def make_combiner(tmp_path: Path, xml: str = COMBINATION_XML) -> XMLWSCombiner:
     channel = tmp_path / "channel.root"
     write_channel_workspace(str(channel))
     config = tmp_path / "combination.xml"
-    config.write_text(COMBINATION_XML.format(input=channel, output=tmp_path / "out.root"))
-    combiner = XMLWSCombiner(str(config), unlimited_stack=False, verbosity="ERROR")
+    config.write_text(xml.format(input=channel, output=tmp_path / "out.root"))
+    return XMLWSCombiner(str(config), unlimited_stack=False, verbosity="ERROR")
+
+
+@pytest.mark.parametrize("cache", [False, True])
+def test_combiner_releases_workspaces_and_snapshots(tmp_path: Path, cache: bool) -> None:
+    from tests.test_extended_model_workspace import native_ref
+
+    combiner = make_combiner(tmp_path)
     combiner.create_combined_workspace(
-        save_rename_ws=True, save_combine_ws=True, import_class_code=False
+        save_rename_ws=cache, save_combine_ws=cache, import_class_code=False
     )
     renamed = native_ref(combiner.tmp_ws)
     combined = native_ref(combiner.comb_ws)
-    assert renamed.GetObject() and combined.GetObject()
+    nuisance = native_ref(combiner.tmp_nuis.find("alpha_chan"))
+    global_obs = native_ref(combiner.tmp_glob.find("glob_alpha_chan"))
+    observable = native_ref(combiner.comb_obs.find("x_chan"))
+    refs = (renamed, combined, nuisance, global_obs, observable)
+    assert all(ref.GetObject() for ref in refs)
     assert combiner.comb_ws.obj("ModelConfig").GetPdf().GetName() == "combPdf"
     assert combiner.comb_ws.data("combData").numEntries() == 3
     del combiner
     gc.collect()
-    assert not renamed.GetObject()
-    assert not combined.GetObject()
+    for ref in refs:
+        assert is_null_ptr(ref.GetObject())
+
+
+def test_shared_constraint_survives_both_channels(tmp_path: Path) -> None:
+    channel = """
+    <Channel Name="{name}" InputFile="{{input}}" WorkspaceName="w"
+             ModelConfigName="ModelConfig" DataName="obsData">
+      <POIList Input="mu"/>
+      <RenameMap>
+        <Syst OldName="alpha_constraint(alpha,glob_alpha)" NewName="common"/>
+      </RenameMap>
+    </Channel>"""
+    xml = (
+        '<Combination OutputFile="{output}"><POIList Combined="mu[1~0~5]"/>'
+        + channel.format(name="one")
+        + channel.format(name="two")
+        + "</Combination>"
+    )
+    combiner = make_combiner(tmp_path, xml)
+    combiner.create_combined_workspace(import_class_code=False)
+    ws = combiner.comb_ws
+    del combiner
+    gc.collect()
+
+    config = ws.obj("ModelConfig")
+    nuisance = RooArgSet.get_single(config.GetNuisanceParameters())
+    global_obs = RooArgSet.get_single(config.GetGlobalObservables())
+    assert nuisance.GetName() == "common"
+    assert global_obs.GetName() == "common_In"
+    assert ws.pdf("common_Pdf").dependsOn(ws.var("common"))
+    data = ws.data("combData")
+    assert data.numEntries() == 6
+    for name in ("one", "two"):
+        label = f"combCat_{name}_SR"
+        assert config.GetPdf().getPdf(label).dependsOn(ws.var(f"x_{name}"))
+        values = []
+        for i in range(data.numEntries()):
+            row = data.get(i)
+            if row.getCatLabel("combCat") == label:
+                values.append(row.getRealValue(f"x_{name}"))
+        assert values == [4.0, 5.0, 6.0]
+
+
+def test_failed_combination_releases_observables(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.test_extended_model_workspace import native_ref
+
+    combiner = make_combiner(tmp_path)
+    refs = []
+
+    def fail_after_selection(observables: "ROOT.RooArgSet") -> None:
+        refs.append(native_ref(observables))
+        raise RuntimeError("dataset creation failed")
+
+    monkeypatch.setattr(combiner, "_get_obs_and_weight", fail_after_selection)
+    with pytest.raises(RuntimeError, match="dataset creation failed"):
+        combiner.create_combined_workspace(import_class_code=False)
+    gc.collect()
+    assert len(refs) == 1
+    assert is_null_ptr(refs[0].GetObject())
 
 
 class TestXMLWSCombinerSimplifiedImport(unittest.TestCase):

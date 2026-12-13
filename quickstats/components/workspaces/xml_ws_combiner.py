@@ -22,6 +22,7 @@ from quickstats.utils.serialization_utils import load_data_file
 from quickstats.maths.numerics import is_float
 from quickstats.components.workspaces import XMLWSBase, WSObjectType, BracketType
 from quickstats.interface.root import RooAbsData, RooDataSet, RooWorkspace
+from quickstats.interface.root.helper import take_ownership
 from quickstats.components.discrete_nuisance import DiscreteNuisance
 
 class XMLWSCombiner(XMLWSBase):
@@ -178,14 +179,14 @@ class XMLWSCombiner(XMLWSBase):
         if ws_type == "rename":
             self.tmp_file = file
             self.tmp_ws = workspace
-            self.tmp_nuis = nuis_set.snapshot()
-            self.tmp_glob = glob_set.snapshot()
             if discrete_parameters:
-                self.discrete_params = discrete_parameters.snapshot()
+                self.discrete_params = take_ownership(discrete_parameters.snapshot())
             else:
                 self.discrete_params = ROOT.RooArgSet(self.cms_disc_set_keyword)
             if constrpdf_list_all:
-                self.constrpdf_list_all = constrpdf_list_all.snapshot(False)
+                self.constrpdf_list_all = take_ownership(
+                    constrpdf_list_all.snapshot(False)
+                )
             else:
                 self.constrpdf_list_all = ROOT.RooArgSet(self.cms_nuis_pdf_keyword)
         elif ws_type == "combine":
@@ -195,9 +196,9 @@ class XMLWSCombiner(XMLWSBase):
                 raise RuntimeError(f'failed to load observable set "{obs_set_name}"')
             self.comb_file = file
             self.comb_ws = workspace
-            self.tmp_nuis = nuis_set.snapshot()
-            self.tmp_glob = glob_set.snapshot()
             self.comb_obs = obs_set
+        self.tmp_nuis = take_ownership(nuis_set.snapshot())
+        self.tmp_glob = take_ownership(glob_set.snapshot())
 
     def reset_comb_ws(self):
         workspace_name = self.combination_config["workspace_name"]
@@ -470,7 +471,7 @@ class XMLWSCombiner(XMLWSBase):
                                        ignore_list:Optional[list[str]]=None) -> None:
         if ignore_list is None:
             ignore_list = []
-        for arg in args:
+        for arg in args.get():
             arg_name = arg.GetName()
             if arg_name in ignore_list:
                 continue
@@ -554,6 +555,15 @@ class XMLWSCombiner(XMLWSBase):
     def print_input_summary(self) -> None:
         summary_text = self.get_summary_text()
         self.stdout.info(summary_text, bare=True)
+
+    @staticmethod
+    def _add_snapshot(target: "ROOT.RooArgSet", source: "ROOT.RooArgSet") -> None:
+        """Keep each snapshot alive for as long as the target borrows its members."""
+        snapshot = take_ownership(source.snapshot())
+        if not hasattr(target, "_snapshot_owners"):
+            target._snapshot_owners = []
+        target._snapshot_owners.append(snapshot)
+        target.add(snapshot, True)
 
     def rename_channel(self, channel:str) -> None:
         self._channel_check(channel, check_poi_map=True)
@@ -670,7 +680,7 @@ class XMLWSCombiner(XMLWSBase):
             pois = model.pois
             constr_pdfs = ROOT.RooArgSet()
             # get the relevant constraint pdfs
-            for glob in global_observables:
+            for glob in global_observables.get():
                 glob_name = glob.GetName()
                 if glob_name in ignore_list:
                     continue
@@ -725,7 +735,7 @@ class XMLWSCombiner(XMLWSBase):
         cat = pdf.indexCat()
         old_cat_name = cat.GetName()
         new_cat_name = f"{self.KEYWORDS['comb_cat_name']}_{channel}"
-        old_obs_names = [obs.GetName() for obs in observables]
+        old_obs_names = [obs.GetName() for obs in observables.get()]
         new_obs_names = [f"{obs_name}_{channel}" for obs_name in old_obs_names]
         old_name = ",".join([old_cat_name] + old_obs_names)
         new_name = ",".join([new_cat_name] + new_obs_names)
@@ -738,8 +748,8 @@ class XMLWSCombiner(XMLWSBase):
                            ROOT.RooFit.RenameVariable(old_name, new_name),
                            silent=False)
         self.update_channel_argset(channel, workspace, self.tmp_ws)
-        self.tmp_nuis.add(model.nuisance_parameters.snapshot(), True)
-        self.tmp_glob.add(model.global_observables.snapshot(), True)
+        self._add_snapshot(self.tmp_nuis, model.nuisance_parameters)
+        self._add_snapshot(self.tmp_glob, model.global_observables)
 
     def update_channel_argset(self, channel:str, orig_ws:"ROOT.RooWorkspace", new_ws:"ROOT.RooWorkspace"):
         channel_config = self.channel_config[channel]
@@ -748,7 +758,7 @@ class XMLWSCombiner(XMLWSBase):
             argset_old = orig_ws.obj(argset_name)
             assert isinstance(argset_old, ROOT.RooArgSet)
             components = []
-            for arg in argset_old:
+            for arg in argset_old.get():
                 names = [arg.GetName(), f"{arg.GetName()}_{channel}"]
                 for name in names:
                     obj = new_ws.obj(name)
@@ -808,7 +818,7 @@ class XMLWSCombiner(XMLWSBase):
             self.stdout.info(f"Category {i+1}: {cat_name_i} --> {new_cat_name_i}", bare=True)
             pdf_i = channel_pdf.getPdf(cat_name_i)
             data_i = channel_datasets[cat_name_i]
-            observables_i = pdf_i.getObservables(data_i)
+            observables_i = take_ownership(pdf_i.getObservables(data_i))
             obs_and_weight, weight_var = self._get_obs_and_weight(observables_i)
             # create new dataset
             new_data_i = ROOT.RooDataSet(f"{new_cat_name_i}_data", f"{new_cat_name_i}_data",
@@ -830,7 +840,7 @@ class XMLWSCombiner(XMLWSBase):
                 self.comb_pdf.addPdf(pdf_i, new_cat_name_i)
 
             self.comb_data_map[new_cat_name_i] = new_data_i
-            self.comb_obs.add(observables_i.snapshot(), True)
+            self._add_snapshot(self.comb_obs, observables_i)
 
     def combine(self, load_rename_ws:bool=True, save_combine_ws:bool=True) -> None:
         title = format_delimiter_enclosed_text("Create Combined Pdf and Dataset",

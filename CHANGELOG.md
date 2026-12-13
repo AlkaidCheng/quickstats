@@ -410,6 +410,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `XMLWSCombiner` keeps snapshot members alive during workspace combination and releases temporary sets and variables after use, including when reloading cached workspaces. (!826)
 - `RooAbsPdf` and the chi-squared estimators release temporary observable sets, integrals and plot frames after evaluation. (!824)
 - `RooDataSet.from_RooDataHist` and `RooDataSet.to_RooDataHist` release temporary objects and discarded results after conversion. (!823)
 - `ExtendedModel.generate_asimov` releases temporary observable sets, and `generate_toys` releases discarded datasets while keeping imported copies available. (!821)

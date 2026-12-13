@@ -411,6 +411,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `likelihood_scan` and other logged fits restore ROOT output without compiling a new function after every log. (!831)
 - `variable_collection_to_dataframe` no longer retains temporary `RooArgSet` and `RooArgList` inputs, including the parameter sets used by `likelihood_fit`. (!830)
 - `RooAbsPdf.get_bin_values` and `RooDataSet.to_RooDataHist` no longer register a new named binning on the input observables for each call with explicit edges or bin counts. (!828)
 - `XMLWSCombiner` keeps snapshot members alive during workspace combination and releases temporary sets and variables after use, including when reloading cached workspaces. (!826)

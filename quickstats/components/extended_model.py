@@ -214,6 +214,7 @@ class ExtendedModel(AbstractObject):
 
     @property
     def model_config(self) -> "ROOT.RooStats.ModelConfig":
+        """Return the configuration borrowed from this model's workspace."""
         return self._model_config
 
     @property
@@ -378,11 +379,7 @@ class ExtendedModel(AbstractObject):
                     )
                     chosen_by_default = True
                 ws_name = ws_names[0]
-            ws = file.Get(ws_name)
-            # TFile::Get hands over an object nobody owns: let Python delete the workspace
-            # with the model instead of leaking it.
-            if ws:
-                ROOT.SetOwnership(ws, True)
+            ws = RooWorkspace.read_from_file(file, ws_name)
         elif isinstance(source, ROOT.RooWorkspace):
             file = None
             ws = source
@@ -1766,7 +1763,7 @@ class ExtendedModel(AbstractObject):
     @semistaticmethod
     def load_ws(
         self, filename: str, ws_name: Optional[str] = None, mc_name: Optional[str] = None
-    ) -> tuple[str, "ROOT.RooWorkspace", "ROOT.RooStats.ModelConfig"]:
+    ) -> tuple["ROOT.TFile", "ROOT.RooWorkspace", "ROOT.RooStats.ModelConfig"]:
         """
         Load a workspace from a ROOT file.
 
@@ -1781,8 +1778,9 @@ class ExtendedModel(AbstractObject):
 
         Returns
         -------
-        Tuple[str, ROOT.RooWorkspace, ROOT.RooStats.ModelConfig]
-            Tuple of (file, workspace, model_config).
+        tuple[ROOT.TFile, ROOT.RooWorkspace, ROOT.RooStats.ModelConfig]
+            The open file, workspace and model configuration. Keeping the
+            configuration also keeps its workspace and file alive.
 
         Raises
         ------
@@ -1809,9 +1807,7 @@ class ExtendedModel(AbstractObject):
                     " are \"{}\". Will choose the first one by default".format(filename, ','.join(ws_names))
                 )
             ws_name = ws_names[0]
-        ws = file.Get(ws_name)
-        if not ws:
-            raise RuntimeError(f'Failed to load workspace: "{ws_name}"')
+        ws = RooWorkspace.read_from_file(file, ws_name)
         if mc_name is None:
             mc_names = [
                 i.GetName() for i in ws.allGenericObjects() if 'ModelConfig' in i.ClassName()
@@ -1827,6 +1823,10 @@ class ExtendedModel(AbstractObject):
         mc = ws.obj(mc_name)
         if not mc:
             raise RuntimeError(f'failed to load model config "{mc_name}"')
+        # The tuple can be unpacked and only the configuration retained.
+        # ROOT 6.34 also needs the file to resolve its workspace reference.
+        ws._file_ref = file
+        mc._workspace_ref = ws
         return file, ws, mc
 
     def get_category_map(self, pdf: Optional["ROOT.RooAbsPdf"] = None) -> dict[str, "ROOT.RooAbsPdf"]:

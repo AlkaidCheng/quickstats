@@ -311,14 +311,30 @@ def declare_expression(expression:str, name:Optional[str]=None,
             quickstats.stdout.warning("Failed to initialize distributed code declarations. Ignored.")
     return status
 
-def get_tree_names(f:"ROOT.TFile"):
+
+def get_trees(f: "ROOT.TFile") -> list["ROOT.TTree"]:
+    """Return trees in key order, borrowed from the open file."""
     ROOT = cached_import("ROOT")
-    tree_names = []
-    for i in f.GetListOfKeys():
-        obj = f.Get(i.GetName())
-        if isinstance(obj, ROOT.TTree):
-            tree_names.append(obj.GetName())
-    return tree_names
+    trees = []
+    for key in f.GetListOfKeys():
+        name = key.GetName()
+        # Get(name) reads the latest cycle, which can have a different class.
+        latest = f.GetKey(name)
+        if not latest:
+            continue
+        cls = ROOT.TClass.GetClass(latest.GetClassName())
+        if not cls or not cls.InheritsFrom("TTree"):
+            continue
+        tree = f.Get(name)
+        if isinstance(tree, ROOT.TTree):
+            trees.append(tree)
+    return trees
+
+
+def get_tree_names(f: "ROOT.TFile") -> list[str]:
+    """Return the stored tree names, including trees written under an alias."""
+    return [tree.GetName() for tree in get_trees(f)]
+
 
 def merge_root_files(source_files:Union[str, list[str]], target_file:str, treename:Optional[str]=None,
                      multithread:bool=True, keep_order:bool=False, use_template:bool=True,

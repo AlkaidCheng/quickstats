@@ -7,7 +7,7 @@ from quickstats import semistaticmethod, cached_import
 from quickstats.utils.path_utils import (resolve_paths, is_remote_path, remote_isdir, remote_listdir, listdir,
                                          local_path_exists, split_uri,
                                          remote_path_exists)
-from quickstats.utils.root_utils import is_corrupt
+from quickstats.utils.root_utils import get_tree_names, get_trees, is_corrupt
 from quickstats.utils.sys_utils import format_bytes
 from .TObject import TObject
 
@@ -27,24 +27,20 @@ class TFile(TObject):
         return is_corrupt(f)
 
     @semistaticmethod
-    def _get_all_treenames(self, source:Union["ROOT.TFile", str]):
-        ROOT = cached_import("ROOT")
+    def _get_all_treenames(self, source: Union["ROOT.TFile", str]) -> list[str]:
         if isinstance(source, str):
-            source = ROOT.TFile.Open(source)
-        keys = [key.GetName() for key in source.GetListOfKeys()]
-        objs = [source.Get(key) for key in keys]
-        trees = [obj for obj in objs if isinstance(obj, ROOT.TTree)]
-        treenames = [tree.GetName() for tree in trees]
-        return treenames
+            ROOT = cached_import("ROOT")
+            with ROOT.TFile.Open(source) as file:
+                return get_tree_names(file)
+        return get_tree_names(source)
 
     @semistaticmethod
-    def _get_main_treename(self, source:Union["ROOT.TFile", str]):
-        ROOT = cached_import("ROOT")
+    def _get_main_treename(self, source: Union["ROOT.TFile", str]) -> str:
         if isinstance(source, str):
-            source = ROOT.TFile.Open(source)
-        keys = [key.GetName() for key in source.GetListOfKeys()]
-        objs = [source.Get(key) for key in keys]
-        trees = [obj for obj in objs if isinstance(obj, ROOT.TTree)]
+            ROOT = cached_import("ROOT")
+            with ROOT.TFile.Open(source) as file:
+                return self._get_main_treename(file)
+        trees = get_trees(source)
         if not trees:
             raise RuntimeError('No tree found in the root file')
         elif len(trees) == 1:

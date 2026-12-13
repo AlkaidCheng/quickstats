@@ -408,6 +408,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `ExtendedModel.load_ws`, workspace combination and external XML model reads release loaded workspaces when their last user is gone. (!816)
+- Tree discovery skips unrelated objects in ROOT files, including large workspaces. (!816)
 - `likelihood_scan --cache-ws`, workspace builders and snapshot operations release their temporary workspaces on ROOT 6.34. (!815)
 - `modify_ws` keeps renamed variables alive while copying snapshot values and importing argument sets. (!815)
 - `toy_limit` keeps the toy distributions alive through each merge and releases the temporary result afterward, preventing a crash on ROOT 6.40. (!814)

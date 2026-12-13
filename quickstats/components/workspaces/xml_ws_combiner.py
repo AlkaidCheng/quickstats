@@ -21,7 +21,7 @@ from quickstats.utils.common_utils import format_delimiter_enclosed_text
 from quickstats.utils.serialization_utils import load_data_file
 from quickstats.maths.numerics import is_float
 from quickstats.components.workspaces import XMLWSBase, WSObjectType, BracketType
-from quickstats.interface.root import RooAbsData, RooDataSet, RooWorkspace
+from quickstats.interface.root import RooAbsData, RooArgSet, RooDataSet, RooWorkspace
 from quickstats.interface.root.helper import take_ownership
 from quickstats.components.discrete_nuisance import DiscreteNuisance
 
@@ -556,15 +556,6 @@ class XMLWSCombiner(XMLWSBase):
         summary_text = self.get_summary_text()
         self.stdout.info(summary_text, bare=True)
 
-    @staticmethod
-    def _add_snapshot(target: "ROOT.RooArgSet", source: "ROOT.RooArgSet") -> None:
-        """Keep each snapshot alive for as long as the target borrows its members."""
-        snapshot = take_ownership(source.snapshot())
-        if not hasattr(target, "_snapshot_owners"):
-            target._snapshot_owners = []
-        target._snapshot_owners.append(snapshot)
-        target.add(snapshot, True)
-
     def rename_channel(self, channel:str) -> None:
         self._channel_check(channel, check_poi_map=True)
         channel_config = self.channel_config[channel]
@@ -748,8 +739,8 @@ class XMLWSCombiner(XMLWSBase):
                            ROOT.RooFit.RenameVariable(old_name, new_name),
                            silent=False)
         self.update_channel_argset(channel, workspace, self.tmp_ws)
-        self._add_snapshot(self.tmp_nuis, model.nuisance_parameters)
-        self._add_snapshot(self.tmp_glob, model.global_observables)
+        RooArgSet.add_snapshot(self.tmp_nuis, model.nuisance_parameters)
+        RooArgSet.add_snapshot(self.tmp_glob, model.global_observables)
 
     def update_channel_argset(self, channel:str, orig_ws:"ROOT.RooWorkspace", new_ws:"ROOT.RooWorkspace"):
         channel_config = self.channel_config[channel]
@@ -840,7 +831,7 @@ class XMLWSCombiner(XMLWSBase):
                 self.comb_pdf.addPdf(pdf_i, new_cat_name_i)
 
             self.comb_data_map[new_cat_name_i] = new_data_i
-            self._add_snapshot(self.comb_obs, observables_i)
+            RooArgSet.add_snapshot(self.comb_obs, observables_i)
 
     def combine(self, load_rename_ws:bool=True, save_combine_ws:bool=True) -> None:
         title = format_delimiter_enclosed_text("Create Combined Pdf and Dataset",

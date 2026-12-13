@@ -265,12 +265,16 @@ def get_relevant_components(target, reference:set["ROOT.RooArgSet"]):
         result.add(target)
     components = None
     if isinstance(target, ROOT.RooAbsPdf):
-        components = target.getComponents()
+        from quickstats.interface.root.helper import take_ownership
+
+        components = take_ownership(target.getComponents())
         components.remove(target)
     elif isinstance(target, ROOT.RooProduct):
         components = target.components()
-    if (components is not None) and components.getSize():
-        for component in components:
+    if components is not None:
+        # Indexing preserves the Python proxies used for membership in reference.
+        for index in range(components.getSize()):
+            component = components[index]
             relevant_components = get_relevant_components(component, reference)
             result.add(relevant_components)
     return result

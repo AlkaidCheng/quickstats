@@ -6,6 +6,7 @@ import numpy as np
 
 from quickstats import cached_import
 from quickstats.maths.statistics import Chi2Method, BinEvalMode
+from .helper import preserve_ownership, take_ownership
 from .RooAbsData import DataErrorType, RooAbsData
 from .RooAbsPdf import ExtendedMode, RooAbsPdf
 
@@ -79,12 +80,15 @@ def compute_RooAbsReal_chi2(
 
     resolved_error_type = RooAbsData.resolve_data_error_type(data, error_type)
     resolved_extended_mode = RooAbsPdf.resolve_extended_mode(pdf, extended)
-    chi2_obj = pdf.createChi2(
-        data,
-        ROOT.RooFit.DataError(resolved_error_type),
-        ROOT.RooFit.Extended(resolved_extended_mode)
+    chi2_obj = take_ownership(
+        pdf.createChi2(
+            data,
+            ROOT.RooFit.DataError(resolved_error_type),
+            ROOT.RooFit.Extended(resolved_extended_mode),
+        )
     )
     return float(chi2_obj.getVal())
+
 
 def compute_RooAbsReal_chi2_impl(
     pdf: "ROOT.RooAbsPdf",
@@ -155,7 +159,7 @@ def compute_RooAbsReal_chi2_impl(
     resolved_extended_mode = RooAbsPdf.resolve_extended_mode(pdf, extended)
 
     data_obs = data.get()
-    pdf_obs = pdf.getObservables(data_obs)
+    pdf_obs = take_ownership(pdf.getObservables(data_obs))
 
     x_data = data_obs.first()
     x_pdf = pdf_obs.first()
@@ -195,6 +199,27 @@ def compute_RooAbsReal_chi2_impl(
 
     return total_chi2
 
+
+def _create_chi2_frame(
+    pdf: "ROOT.RooAbsPdf",
+    data: "ROOT.RooDataHist",
+    error_type: Union[DataErrorType, str, int],
+) -> "ROOT.RooPlot":
+    ROOT = cached_import("ROOT")
+    shared = RooAbsPdf.get_common_observables(pdf, data, require_single=True)
+    (observable,) = shared.get()
+    errors = RooAbsData.resolve_data_error_type(data, error_type, for_plot=True)
+
+    # Detach the frame so it can be released while the ROOT file is open.
+    frame = observable.frame()
+    frame.SetDirectory(ROOT.nullptr)
+    take_ownership(frame)
+    with preserve_ownership(frame):
+        data.plotOn(frame, ROOT.RooFit.DataError(errors), ROOT.RooFit.Name("h_data"))
+        pdf.plotOn(frame, ROOT.RooFit.Name("p_curve"))
+    return frame
+
+
 def compute_RooCurve_chi2(
     pdf: "ROOT.RooAbsPdf",
     data: "ROOT.RooDataHist",
@@ -218,13 +243,7 @@ def compute_RooCurve_chi2(
     float
         The raw sum of pulls squared.
     """
-    ROOT = cached_import("ROOT")
-    observable = RooAbsPdf.get_common_observables(pdf, data, require_single=True).first()
-    resolved_error_type = RooAbsData.resolve_data_error_type(data, error_type, for_plot=True)
-
-    frame = observable.frame()
-    data.plotOn(frame, ROOT.RooFit.DataError(resolved_error_type), ROOT.RooFit.Name("h_data"))
-    pdf.plotOn(frame, ROOT.RooFit.Name("p_curve"))
+    frame = _create_chi2_frame(pdf, data, error_type)
 
     hist = frame.getHist("h_data")
     y_vals = hist.GetY()
@@ -263,13 +282,7 @@ def compute_RooCurve_chi2_impl(
     float
         The manually computed visual chi-squared sum.
     """
-    ROOT = cached_import("ROOT")
-    observable = RooAbsPdf.get_common_observables(pdf, data, require_single=True).first()
-    resolved_error_type = RooAbsData.resolve_data_error_type(data, error_type, for_plot=True)
-
-    frame = observable.frame()
-    data.plotOn(frame, ROOT.RooFit.DataError(resolved_error_type), ROOT.RooFit.Name("h_data"))
-    pdf.plotOn(frame, ROOT.RooFit.Name("p_curve"))
+    frame = _create_chi2_frame(pdf, data, error_type)
 
     curve = frame.getCurve("p_curve")
     hist = frame.getHist("h_data")

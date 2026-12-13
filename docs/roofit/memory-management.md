@@ -185,6 +185,21 @@ destroying a proxy deletes its C++ object. Setting the flag neither copies the
 object nor keeps another owner alive. If nobody deletes an allocation it leaks.
 If two owners delete it, the process can crash.
 
+**Use `take_ownership` when the exact overload gives the caller a new object
+to delete.** A method name such as `get...` or a false `__python_owns__` flag
+alone cannot tell you who should delete it. Check the C++ signature and the
+ownership contract before changing the flag.
+
+| Situation | Example | What to do |
+|---|---|---|
+| The call returns a new, caller-owned object | `pdf.getObservables(data.get())`, `pdf.getParameters(obs)`, `source.snapshot()` | Wrap the result in `take_ownership(...)` before validation can raise. |
+| Python already owns the object | `ROOT.RooArgSet(source)` | No helper is needed. Keep the owners of the borrowed members alive. |
+| The call returns a borrowed object | `data.get()`, `ws.var(name)`, `ws.set(name)`, `ws.data(name)`, `args.find(name)` | Leave ownership alone and keep the parent alive. |
+| The call fills a supplied object | `source.snapshot(output)` | Keep the existing owner of `output`. The return value is a status. |
+| C++ borrows a mutable pointer and PyROOT may change its flag | `ROOT.RooStats.RemoveConstantParameters(args)` | Use `with preserve_ownership(args):` around the call. |
+| A directory or smart pointer owns the object | A plot frame attached to a directory, or a dataset held by a unique pointer | Leave it with its owner. To transfer it to Python, detach or release it first. |
+| C++ takes ownership of the original object | `result.SetNullDistribution(dist)` | After the setter succeeds, call `ROOT.SetOwnership(dist, False)`. |
+
 ### Take ownership of a fresh result
 
 `take_ownership(obj)` calls `ROOT.SetOwnership(obj, True)` and returns the
@@ -197,15 +212,18 @@ pdf = ROOT.RooGaussian("g", "g", x, mu, sigma)
 variables = take_ownership(pdf.getVariables())
 selected = take_ownership(variables.selectCommon(working))
 assert selected.find("mu")
+
+data = ROOT.RooDataSet("data", "data", ROOT.RooArgSet(x))
+observables = take_ownership(pdf.getObservables(data.get()))
+assert ROOT.addressof(observables.find("x")) == ROOT.addressof(x)
+del observables
+assert pdf.dependsOn(x)
 ```
 
-Check the **exact overload**. The allocating forms of `getVariables()`,
-`getParameters(...)`, `getObservables(...)`, `selectCommon(...)` and
-`snapshot()` return new containers. An overload such as
-`source.snapshot(output)` fills an existing container. Its return value is
-a status. A lookup such as `ws.var(name)`, `ws.set(name)`, `ws.data(name)`
-or `args.find(name)` returns a borrowed object. Adopting one can leave its
-owner with a dangling pointer.
+Here `data.get()` borrows the dataset's row. The allocating
+[`getObservables` overload](https://root.cern.ch/doc/v640/classRooAbsArg.html)
+returns a new set containing the PDF's original variable. Python deletes the
+set when its proxy goes away. The variable keeps its original owner.
 
 ### Preserve ownership across a borrowing call
 

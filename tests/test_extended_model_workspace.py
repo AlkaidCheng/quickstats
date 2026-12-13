@@ -378,6 +378,34 @@ def test_unfolded_constraints_borrow_the_workspace_pdf(tmp_path: Path) -> None:
     assert pdfs[0].dependsOn(globals_[0])
 
 
+@pytest.mark.parametrize("method", ["baseline", "legacy"])
+def test_asimov_releases_the_pdf_observable_set(
+    method: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from quickstats.interface.root import RooAbsPdf
+
+    ws = build_extended_workspace("w_asimov")
+    pdf = ws.pdf("pdf")
+    refs = []
+    get_observables = pdf.getObservables
+
+    def track_observables(args: "ROOT.RooArgSet") -> "ROOT.RooArgSet":
+        observables = get_observables(args)
+        refs.append(native_ref(observables))
+        return observables
+
+    monkeypatch.setattr(pdf, "getObservables", track_observables)
+    inputs = ROOT.RooArgSet(ws.var("x"))
+    data = RooAbsPdf.get_asimov_dataset(pdf, inputs, method=method)
+    # ROOT 6.34 keeps the last normalization set passed to getVal alive.
+    pdf.getVal(inputs)
+    gc.collect()
+
+    assert refs and all(not ref.GetObject() for ref in refs)
+    assert data.numEntries() == ws.var("x").numBins()
+    assert data.sumEntries() == pytest.approx(50.0, rel=1e-4)
+
+
 def test_matching_globals_releases_constraint_sets(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -405,6 +433,20 @@ def test_matching_globals_releases_constraint_sets(
     assert len(refs) == 2 and all(not ref.GetObject() for ref in refs)
 
 
+@pytest.mark.parametrize("binned", [False, True])
+def test_imported_toy_survives_release_of_the_generated_dataset(binned: bool) -> None:
+    model = ExtendedModel(build_extended_workspace("w_import"), verbosity="ERROR")
+    toy, = model.generate_toys(n_toys=1, seed=42, binned=binned, randomize_globs=False, do_import=True)
+    ref = native_ref(toy)
+    name, count = toy.GetName(), toy.sumEntries()
+    assert count > 0 and ref.GetObject()
+    del toy
+    gc.collect()
+
+    assert not ref.GetObject()
+    assert model.workspace.data(name).sumEntries() == count
+
+
 class TestGenerateToys(unittest.TestCase):
 
     def test_generates_one_dataset_per_seed(self):
@@ -414,8 +456,13 @@ class TestGenerateToys(unittest.TestCase):
         toys = model.generate_toys(n_toys=2, seed=[1, 2], binned=False,
                                    randomize_globs=False, do_import=False)
         self.assertEqual(len(toys), 2)
-        for toy in toys:
-            self.assertGreater(toy.numEntries(), 0)
+        refs = [native_ref(toy) for toy in toys]
+        del model
+        gc.collect()
+        self.assertTrue(all(toy.numEntries() > 0 for toy in toys))
+        del toys
+        gc.collect()
+        self.assertTrue(all(not ref.GetObject() for ref in refs))
 
 
 if __name__ == "__main__":

@@ -99,37 +99,41 @@ def stdout_print(msg):
     sys.__stdout__.write(msg + '\n')
 
 def redirect_stdout(logfile_path):
-    from quickstats import cached_import
-    ROOT = cached_import("ROOT")
+    from quickstats.utils.root_utils import get_output_redirector
+
+    redirect = get_output_redirector()
     sys.stdout = open(logfile_path, 'w')
-    ROOT.gSystem.RedirectOutput(logfile_path)
+    redirect(logfile_path)
 
 def restore_stdout():
-    from quickstats import cached_import
-    ROOT = cached_import("ROOT")
-    if sys.stdout != sys.__stdout__:
-        sys.stdout.close()
-    sys.stdout = sys.__stdout__
-    ROOT.gROOT.ProcessLine('gSystem->RedirectOutput(0);')
+    _restore_stdout(sys.__stdout__)
+
+
+def _restore_stdout(previous):
+    from quickstats.utils.root_utils import get_output_redirector
+
+    redirect = get_output_redirector()
+    log_file = sys.stdout
+    sys.stdout = previous
+    if log_file is not previous:
+        log_file.close()
+    redirect()
+
 
 def redirect_stdout_test(func):
-    """Redirect stdout to a log file"""
-    from quickstats import cached_import
-    ROOT = cached_import("ROOT")
+    """Redirect output for a call that specifies a log file."""
     @functools.wraps(func)
-    def wrapper_timer(*args, **kwargs):
+    def wrapper(*args, **kwargs):
         logfile_path = kwargs.get('logfile_path', None)
-        if logfile_path is not None:
-            sys.stdout = open(logfile_path, 'w')
-            ROOT.gSystem.RedirectOutput(logfile_path)
-            value = func(*args, **kwargs)
-            sys.stdout.close()
-            sys.stdout = sys.__stdout__
-            ROOT.gROOT.ProcessLine('gSystem->RedirectOutput(0);')
-            return value
-        else:
+        if logfile_path is None:
             return func(*args, **kwargs)
-    return wrapper_timer
+        previous = sys.stdout
+        redirect_stdout(logfile_path)
+        try:
+            return func(*args, **kwargs)
+        finally:
+            _restore_stdout(previous)
+    return wrapper
 
 def parse_config(source:Optional[Union[dict, str]]=None):
     if source is None:

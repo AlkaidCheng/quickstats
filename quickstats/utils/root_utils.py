@@ -1,3 +1,5 @@
+from collections.abc import Callable
+from functools import cache
 from typing import Optional, Union
 import os
 import glob
@@ -310,6 +312,33 @@ def declare_expression(expression:str, name:Optional[str]=None,
         except Exception:
             quickstats.stdout.warning("Failed to initialize distributed code declarations. Ignored.")
     return status
+
+@cache
+def get_output_redirector() -> Callable[..., int]:
+    """Return a cached wrapper for ``TSystem::RedirectOutput``.
+
+    With ``redirect = get_output_redirector()``, call ``redirect(path)`` to
+    redirect ROOT output to a file and ``redirect()`` to restore it.
+
+    On ROOT 6.34.04 and 6.40.02, ``cppyy.nullptr`` and ``ROOT.nullptr`` are
+    the same object. PyROOT raises ``TypeError`` when converting it to the
+    ``const char*`` path argument. Omitting the argument lets C++ supply
+    ``nullptr`` directly. Restoring output via ``gROOT.ProcessLine()`` would
+    compile a new Cling function on every call.
+    """
+    ROOT = cached_import("ROOT")
+    expression = """
+    #include <TSystem.h>
+    namespace QuickStats {
+        int redirectOutput(const char* path = nullptr) {
+            return gSystem->RedirectOutput(path);
+        }
+    }
+    """
+    if not declare_expression(expression, name="QuickStatsRedirectOutput"):
+        raise RuntimeError("Failed to declare the ROOT output redirector")
+    return ROOT.QuickStats.redirectOutput
+
 
 def merge_root_files(source_files:Union[str, list[str]], target_file:str, treename:Optional[str]=None,
                      multithread:bool=True, keep_order:bool=False, use_template:bool=True,

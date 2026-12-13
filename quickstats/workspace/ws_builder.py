@@ -770,10 +770,12 @@ class WSBuilder(WSBase):
         workspace = category.get_workspace()
         observable_name = category.observable_name
 
-        var_set = pdf.getVariables()
+        from quickstats.interface.root.helper import take_ownership
+
+        var_set = take_ownership(pdf.getVariables())
         float_set = ROOT.RooArgSet()
 
-        for var in var_set:
+        for var in var_set.get():
             if not var.isConstant():
                 if var.getMin() == var.getMax():
                     self.stdout.info(f"Fixing {var.GetName()} to constant as it has the same upper and lower boundary.")
@@ -790,7 +792,7 @@ class WSBuilder(WSBase):
                 float_set.remove(float_var)
 
         # Ensure all remaining floating vars are in nuis_set
-        for var in float_set:
+        for var in float_set.get():
             if not nuis_set.find(var):
                 nuis_set.add(var)
                 self.stdout.info(f"Adding {var.GetName()} to the nuisance parameter set")
@@ -827,7 +829,7 @@ class WSBuilder(WSBase):
         correlated_terms = []
         correlated_terms.extend(category.resolved_correlate_terms)
         correlated_terms.extend(workspace.pois)
-        correlated_terms.extend([nuis.GetName() for nuis in nuis_set])
+        correlated_terms.extend([nuis.GetName() for nuis in nuis_set.get()])
         correlated_terms.append(category.observable_name)
 
         correlated_terms = remove_list_duplicates(correlated_terms)
@@ -863,11 +865,14 @@ class WSBuilder(WSBase):
         if not sum_pdf:
             raise RuntimeError(f'Sum pdf "{category.sum_pdf_name}" for the category "{category.name}" is not defined.')
 
-        for constr in constr_set:
+        from quickstats.interface.root.helper import take_ownership
+
+        variables = take_ownership(sum_pdf.getVariables())
+        for constr in constr_set.get():
             constr_name = constr.GetName()
             nuis_name = get_nuis_name_from_constr_name(constr_name)
 
-            if not sum_pdf.getVariables().find(nuis_name):
+            if not variables.find(nuis_name):
                 self.stdout.warning(
                     f'Constraint term "{constr_name}" with NP {nuis_name} '
                     f'is redundant in category {category.name}. It will be removed...', "red"
@@ -876,10 +881,10 @@ class WSBuilder(WSBase):
             else:
                 self.import_object(ws, constr)
 
-        for constr in remove_set:
+        for constr in remove_set.get():
             constr_set.remove(constr)
 
-        constr_names = [constr.GetName() for constr in constr_set]
+        constr_names = [constr.GetName() for constr in constr_set.get()]
         final_pdf_expr = category.get_final_pdf_expr(constr_names)
         self.import_expression(ws, final_pdf_expr)
 
@@ -1059,7 +1064,9 @@ class WSBuilder(WSBase):
                 title=binned_dataset_name
             )
         else:
-            binned_dataset = dataset.Clone(binned_dataset_name)
+            from quickstats.interface.root.helper import take_ownership
+
+            binned_dataset = take_ownership(dataset.Clone(binned_dataset_name))
 
         return binned_dataset
 
@@ -1069,10 +1076,10 @@ class WSBuilder(WSBase):
         ws: "ROOT.RooWorkspace",
         dataset: "ROOT.RooDataSet"
     ) -> "ROOT.RooDataHist":
+        from quickstats.interface.root.helper import take_ownership
+
         self.stdout.debug(f'({category.name}) Generating datahist.')
-        hist_dataset_name = category.data.default_datahist_name
-        datahist = dataset.binnedClone(hist_dataset_name)
-        return datahist
+        return take_ownership(dataset.binnedClone(category.data.default_hist_dataset_name))
 
     def _build_workspace_argsets(
         self,
@@ -1131,7 +1138,7 @@ class WSBuilder(WSBase):
             elif data_type == 'binned dataset':
                 data_name = category.data.default_binned_dataset_name
             elif data_type == 'datahist':
-                data_name = category.data.default_datahist_name
+                data_name = category.data.default_hist_dataset_name
             else:
                 raise RuntimeError(f'Unknown data type: {data_type}')
 
@@ -1143,32 +1150,33 @@ class WSBuilder(WSBase):
             observable = self._get_observable(category, category_ws)
             variables.add(observable)
 
+        if data_type == 'datahist':
+            from quickstats.interface.root import RooDataHist
+
+            # Each histogram already stores its bin weights.
+            histograms = RooDataHist.get_datahist_map(data_map)
+            return ROOT.RooDataHist(
+                workspace.datahist_name,
+                workspace.datahist_name,
+                ROOT.RooArgList(variables),
+                ROOT.RooFit.Index(cat_store),
+                ROOT.RooFit.Import(histograms),
+            )
+
         weight_var = RooDataSet.get_default_weight_var()
         variables.add(weight_var)
-
-        if data_type == 'datahist':
-            cdata_map = RooDataSet.get_datahist_map(data_map)
-            cls = ROOT.RooDataHist
-            main_data_name = f'{workspace.dataset_name}hist'
-        else:
-            cdata_map = RooDataSet.get_dataset_map(data_map)
-            cls = ROOT.RooDataSet
-            if data_type == 'dataset':
-                main_data_name = workspace.dataset_name
-            elif data_type == 'binned dataset':
-                main_data_name = f'{workspace.dataset_name}binned'
-            else:
-                raise RuntimeError(f'Unknown data type: {data_type}')
-
-        data = cls(
+        main_data_name = (
+            workspace.dataset_name if data_type == 'dataset' else workspace.binned_dataset_name
+        )
+        datasets = RooDataSet.get_dataset_map(data_map)
+        return ROOT.RooDataSet(
             main_data_name,
             main_data_name,
             variables,
             ROOT.RooFit.Index(cat_store),
-            ROOT.RooFit.Import(cdata_map),
+            ROOT.RooFit.Import(datasets),
             ROOT.RooFit.WeightVar(weight_var)
         )
-        return data
 
     def _generate_asimov(self, workspace: Workspace, ws: "ROOT.RooWorkspace") -> None:
         """

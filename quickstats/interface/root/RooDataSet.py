@@ -201,8 +201,14 @@ class RooDataSet(AbstractObject):
                 tmp[key] = np.ascontiguousarray(arr)
             data = tmp
 
-        if (apply_ghost or blind_condition):
-            category, observables = isolate_category_observables(variables)
+        # The NumPy reader can tie the set's lifetime to a borrowed variable.
+        reader = getattr(ROOT.RooDataSet, "from_numpy", None)
+        inputs = variables
+        if reader is not None and isinstance(variables, ROOT.RooArgSet):
+            inputs = list(variables.get())
+
+        if apply_ghost or blind_condition:
+            category, observables = isolate_category_observables(inputs)
             observable_names = [observable.GetName() for observable in observables]
             if weight_name:
                 observables = [v for v in observables if v.GetName() != weight_name]
@@ -267,17 +273,9 @@ class RooDataSet(AbstractObject):
                         combined_mask = combined_mask & (~obs_mask[observable_name])
                 for key in data:
                     data[key] = data[key][combined_mask]
-        # requires ROOT's built-in method
-        if not hasattr(ROOT.RooDataSet, "from_numpy"):
-            func = RooDataSet._from_numpy
-        else:
-            func = ROOT.RooDataSet.from_numpy
-        dataset = func(data, variables,
-                       name=name,
-                       title=title,
-                       weight_name=weight_name)
-
-        return dataset
+        if reader is None:
+            reader = RooDataSet._from_numpy
+        return reader(data, inputs, name=name, title=title, weight_name=weight_name)
 
     # copied from https://github.com/root-project/root/blob/master/bindings/pyroot/pythonizations/python/ROOT/_pythonization/_roofit/_roodataset.py
     @staticmethod

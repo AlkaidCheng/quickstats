@@ -409,6 +409,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `WSBuilder` releases temporary variable sets and dataset copies and preserves bin weights when `GenHistData` is enabled. (!820)
 - `ExtendedModel.pair_constraints` and `NuisanceParameterRankingRunner` release temporary constraint and nuisance selections. (!819)
 - `ExtendedMinimizer` and `likelihood_scan --cache-ws` release temporary parameter sets and fit snapshots. (!818)
 - `ExtendedMinimizer` releases parameter range snapshots and discrete fit selections after use. (!817)

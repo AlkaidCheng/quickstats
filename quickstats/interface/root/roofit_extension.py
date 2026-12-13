@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from typing import Optional
 
 import numpy as np
@@ -169,10 +170,13 @@ def deduce_category_index_map(data: dict[str, np.ndarray],
         result[category_observable] = int(index)
     return result
 
-def isolate_category_observables(argset: "ROOT.RooArgSet") -> tuple[Optional["ROOT.RooCategory"], list["ROOT.RooRealVar"]]:
+def isolate_category_observables(
+    argset: "ROOT.RooArgSet | Sequence[ROOT.RooAbsArg]",
+) -> tuple[Optional["ROOT.RooCategory"], list["ROOT.RooRealVar"]]:
     category = None
     observables = []
-    for arg in argset:
+    for index in range(len(argset)):
+        arg = argset[index]
         class_name = arg.ClassName()
         if class_name == "RooCategory":
             if category is not None:

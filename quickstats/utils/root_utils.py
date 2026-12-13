@@ -161,24 +161,24 @@ def get_data_size(data):
         return 1
 
 def root_to_dict(filename:str, simplify:bool=True):
+    from quickstats.interface.root import TFile
+
     ROOT = cached_import("ROOT")
-    f = ROOT.TFile(filename)
-    if is_corrupt(f):
-        raise RuntimeError(f"corrupted ROOT file: {filename}")
-    treenames = [t.GetName() for t in f.GetListOfKeys()]
     result = {}
-    for treename in treenames:
-        tree = f.Get(treename)
-        rdf = ROOT.RDataFrame(tree)
-        data = rdf.AsNumpy()
-        for branch in data:
-            # convert std::string to python string
-            if rdf.GetColumnType(branch) == "string":
-                data[branch] = np.char.mod('%s', data[branch])
-            # unwrap array if size is 1
-            if simplify and (data[branch].shape[0] == 1):
-                data[branch] = data[branch][0]
-        result[treename] = data
+    with ROOT.TFile(filename) as file:
+        if is_corrupt(file):
+            raise RuntimeError(f"corrupted ROOT file: {filename}")
+        for name, tree in TFile.iter_tree_items(file):
+            rdf = ROOT.RDataFrame(tree)
+            data = rdf.AsNumpy()
+            for branch in data:
+                # convert std::string to python string
+                if rdf.GetColumnType(branch) == "string":
+                    data[branch] = np.char.mod('%s', data[branch])
+                # unwrap array if size is 1
+                if simplify and (data[branch].shape[0] == 1):
+                    data[branch] = data[branch][0]
+            result[name] = data
     return result
 
 def uproot_to_dict(file):
@@ -311,31 +311,6 @@ def declare_expression(expression:str, name:Optional[str]=None,
             quickstats.stdout.warning("Failed to initialize distributed code declarations. Ignored.")
     return status
 
-
-def get_trees(f: "ROOT.TFile") -> list["ROOT.TTree"]:
-    """Return trees in key order, borrowed from the open file."""
-    ROOT = cached_import("ROOT")
-    trees = []
-    for key in f.GetListOfKeys():
-        name = key.GetName()
-        # Get(name) reads the latest cycle, which can have a different class.
-        latest = f.GetKey(name)
-        if not latest:
-            continue
-        cls = ROOT.TClass.GetClass(latest.GetClassName())
-        if not cls or not cls.InheritsFrom("TTree"):
-            continue
-        tree = f.Get(name)
-        if isinstance(tree, ROOT.TTree):
-            trees.append(tree)
-    return trees
-
-
-def get_tree_names(f: "ROOT.TFile") -> list[str]:
-    """Return the stored tree names, including trees written under an alias."""
-    return [tree.GetName() for tree in get_trees(f)]
-
-
 def merge_root_files(source_files:Union[str, list[str]], target_file:str, treename:Optional[str]=None,
                      multithread:bool=True, keep_order:bool=False, use_template:bool=True,
                      ignore_missing_columns:bool=True, verbosity:str="INFO"):
@@ -359,8 +334,9 @@ def merge_root_files(source_files:Union[str, list[str]], target_file:str, treena
     if not rfiles:
         raise RuntimeError("no source files found")
     if treename is None:
-        f = ROOT.TFile(rfiles[0])
-        treenames = get_tree_names(f)
+        from quickstats.interface.root import TFile
+
+        treenames = TFile.get_tree_names(rfiles[0])
         if len(treenames) > 1:
             raise RuntimeError("unable to deduce tree name from source files: "
                                "multiple trees are present")

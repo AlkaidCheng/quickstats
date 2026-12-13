@@ -7,7 +7,6 @@ import pytest
 ROOT = pytest.importorskip("ROOT", reason="ROOT is not available in this environment")
 
 from quickstats.interface.root import TFile  # noqa: E402
-from quickstats.utils.root_utils import get_tree_names  # noqa: E402
 
 
 def write_tree(path, treename, values):
@@ -51,10 +50,11 @@ def test_tree_discovery_reads_only_tree_keys(
     monkeypatch.setattr(ROOT.TFile, "Get", read_tree)
     monkeypatch.setattr(ROOT.TKey, "GetClassName", key_class)
     with ROOT.TFile.Open(path) as file:
-        assert get_tree_names(file) == ["events", "metadata"]
-        assert TFile._get_all_treenames(file) == ["events", "metadata"]
+        assert [tree.GetEntries() for tree in TFile.get_trees(file)] == [2, 0]
+        assert TFile.get_tree_names(file) == ["events", "metadata"]
         assert TFile._get_main_treename(file) == "events"
         assert file.IsOpen()
+    assert TFile.get_tree_names(path) == ["events", "metadata"]
     assert TFile._get_main_treename(path) == "events"
 
 

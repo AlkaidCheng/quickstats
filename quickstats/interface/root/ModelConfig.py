@@ -1,7 +1,7 @@
 from typing import Optional
 
 
-from quickstats import semistaticmethod, AbstractObject
+from quickstats import semistaticmethod, AbstractObject, cached_import
 from quickstats import GeneralEnum
 from quickstats.interface.cppyy import is_null_ptr
 from .RooArgSet import RooArgSet
@@ -28,6 +28,7 @@ class ModelConfig(AbstractObject):
 
     @semistaticmethod
     def sanity_check(self, mc:"ROOT.RooStats.ModelConfig"):
+        ROOT = cached_import("ROOT")
         pass_check = True
         def check_objects(objects, object_type:ObjectType,
                           require_nonempty:bool=True,
@@ -54,7 +55,7 @@ class ModelConfig(AbstractObject):
                 assert objects.InheritsFrom("RooArgSet")
                 assert require_dependence.InheritsFrom("RooAbsArg")
                 dependent_objects = RooArgSet.select_dependent_parameters(objects, require_dependence)
-                invalid_objects = objects.Clone()
+                invalid_objects = ROOT.RooArgSet(objects)
                 invalid_objects.remove(dependent_objects)
                 if invalid_objects:
                     for invalid_object in invalid_objects:

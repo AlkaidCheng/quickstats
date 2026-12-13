@@ -90,17 +90,17 @@ class RooParamSetupParser:
             params = ROOT.RooArgSet(params)
         if isinstance(param_setup, (float, int)):
             param_value = param_setup
-            param_setup = {param.GetName(): param_value for param in params}
+            param_setup = {param.GetName(): param_value for param in params.get()}
         elif isinstance(param_setup, Sequence):
             if len(params) != len(param_setup):
                 raise ValueError('number of parameters do not match the number of setup values')
-            param_names = [param.GetName() for param in params]
+            param_names = [param.GetName() for param in params.get()]
             param_setup = {param_name: value for param_name, value in zip(param_names, param_setup)}
         elif isinstance(param_setup, dict):
             if strict_match:
                 param_setup_tmp = combine_dict(param_setup)
                 param_setup = {}
-                for param in params:
+                for param in params.get():
                     param_name = param.GetName()
                     if param_name in param_setup_tmp:
                         param_setup[param_name] = param_setup_tmp[param_name]
@@ -112,7 +112,7 @@ class RooParamSetupParser:
         elif param_setup is None:
             param_setup = {}
             if fill_missing:
-                param_setup = {param.GetName(): param.getVal() for param in params}
+                param_setup = {param.GetName(): param.getVal() for param in params.get()}
         else:
             raise ValueError('invalid parameter setup format')
         return param_setup

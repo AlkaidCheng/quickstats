@@ -16,6 +16,7 @@ from quickstats import AbstractObject, DescriptiveEnum, enhanced_dataclass, time
 from quickstats.core.typing import BoolOrInt, Numeric
 from quickstats.core.type_validation import check_type
 from quickstats.interface.root import RooArgSet
+from quickstats.interface.root.helper import preserve_ownership, take_ownership
 from quickstats.utils.common_utils import combine_dict
 from quickstats.utils.string_utils import split_str
 
@@ -835,7 +836,8 @@ class ExtendedMinimizer(AbstractObject):
         if root_version >= (6, 26, 0):
             nll_command_list = ROOT.RooLinkedList()
             for command in processed_commands:
-                nll_command_list.Add(command)
+                with preserve_ownership(command):
+                    nll_command_list.Add(command)
             if (self.pdf.InheritsFrom("RooSimultaneousOpt") and root_version >= (6, 30, 0)):
                 self.stdout.info("Using createNLLImpl for RooSimultaneousOpt")
                 nll = self.pdf.createNLLImpl(dataset, nll_command_list)
@@ -898,8 +900,7 @@ class ExtendedMinimizer(AbstractObject):
                             index_cat.setIndex(i)
                             cat_label = index_cat.getLabel()
                             pdf_cat = self.pdf.getPdf(cat_label)
-                            observable = pdf_cat.getObservables(
-                                dataset).first()
+                            observable = take_ownership(pdf_cat.getObservables(dataset)).first()
                             range_name = f"{named_range}_{cat_label}"
                             if observable.hasRange(range_name):
                                 value_range = observable.getRange(range_name)
@@ -957,7 +958,7 @@ class ExtendedMinimizer(AbstractObject):
                 self.minimizer.setErrorLevel(self.config.error_level)
             self.minimizer.setProfile(self.config.timer)
 
-            num_params = self.pdf.getVariables().getSize()
+            num_params = take_ownership(self.pdf.getVariables()).getSize()
             if self.config.max_calls > 0:
                 self.minimizer.setMaxFunctionCalls(self.config.max_calls)
             else:
@@ -1054,24 +1055,27 @@ class ExtendedMinimizer(AbstractObject):
                 )
         return expanded_bounds
 
+    def _get_nll_parameters(self) -> "ROOT.RooArgSet":
+        """Return a new set borrowing the parameters of the current NLL."""
+        return take_ownership(self.nll.getParameters(self.data.get()))
+
     def check_param_boundary(self) -> None:
         """Checks if any floating parameters are near their boundaries after a fit."""
-        ROOT = cached_import("ROOT")
         if not self.nll:
             self.stdout.warning('Failed to check boundary: NLL not set.')
             return
 
-        nll_params = self.nll.getParameters(self.data.get())
+        nll_params = self._get_nll_parameters()
         if self.poi:
             nll_params.remove(self.poi)
-        ROOT.RooStats.RemoveConstantParameters(nll_params)
+        RooArgSet.remove_constant_parameters(nll_params)
         nll_params = RooArgSet.select_by_class(nll_params, 'RooRealVar')
         boundary_params = RooArgSet.get_boundary_parameters(nll_params)
 
         if boundary_params:
             self.stdout.warning(
                 'Found parameters near boundary (within 1 sigma) after fit:')
-            for param in boundary_params:
+            for param in boundary_params.get():
                 self.stdout.warning(
                     f"  Parameter = {param.GetName()}, Value = {param.getVal():.4f}, "
                     f"Range = [{param.getMin():.4f}, {param.getMax():.4f}], "
@@ -1103,18 +1107,17 @@ class ExtendedMinimizer(AbstractObject):
         "ROOT.RooArgSet"
             A set of non-constant parameters.
         """
-        ROOT = cached_import("ROOT")
         if not self.nll:
             raise RuntimeError('NLL not initialized.')
-        nll_params = self.nll.getParameters(self.data.get())
-        ROOT.RooStats.RemoveConstantParameters(nll_params)
+        nll_params = self._get_nll_parameters()
+        RooArgSet.remove_constant_parameters(nll_params)
         return nll_params
 
     def print_floating_nll_params(self) -> None:
         """Prints the names and values of all floating parameters in the NLL."""
         nll_params = self.get_floating_nll_params()
         self.stdout.info("Floating parameters in NLL:")
-        for param in nll_params:
+        for param in nll_params.get():
             if param.InheritsFrom('RooRealVar'):
                 self.stdout.info(f"  {param.GetName()}: {param.getVal()}")
             elif param.InheritsFrom('RooCategory'):
@@ -1175,15 +1178,15 @@ class ExtendedMinimizer(AbstractObject):
             self.config.freeze_disassociated_params)
 
         if self.cond_set:
-            nll_variables = self.nll.getVariables()
-            selected_variables = nll_variables.selectCommon(self.cond_set)
+            nll_variables = take_ownership(self.nll.getVariables())
+            selected_variables = take_ownership(nll_variables.selectCommon(self.cond_set))
             selected_variables.assignValueOnly(self.cond_set)
             RooArgSet.set_constant_state(selected_variables, True)
 
         self.create_minimizer()
 
         status = 0
-        nll_variables = self.nll.getVariables()
+        nll_variables = take_ownership(self.nll.getVariables())
         perform_minimization = RooArgSet.select_by_constant_state(
             nll_variables, False)
 
@@ -1224,8 +1227,8 @@ class ExtendedMinimizer(AbstractObject):
             if self.minimizer is not None:
                 self.save_fit_result()
             if self.cond_set:
-                nll_variables = self.nll.getVariables()
-                selected_variables = nll_variables.selectCommon(self.cond_set)
+                nll_variables = take_ownership(self.nll.getVariables())
+                selected_variables = take_ownership(nll_variables.selectCommon(self.cond_set))
                 selected_variables.assign(self.cond_set)
 
         if not self.config.reuse_minimizer:
@@ -1283,8 +1286,8 @@ class ExtendedMinimizer(AbstractObject):
 
         initial_snapshot = None
         if self.config.retry_from_initial:
-            initial_params_all = self.nll.getParameters(self.data.get())
-            initial_snapshot = initial_params_all.snapshot()
+            initial_params_all = self._get_nll_parameters()
+            initial_snapshot = take_ownership(initial_params_all.snapshot())
             self.stdout.info("Saved initial parameter snapshot for retries.")
 
         eps = self.config.eps
@@ -1418,7 +1421,7 @@ class ExtendedMinimizer(AbstractObject):
             with timer() as t_total:
                 ROOT = cached_import("ROOT")
                 clean_snapshot = ROOT.RooArgSet()
-                nll_params = self.nll.getParameters(self.data.get())
+                nll_params = self._get_nll_parameters()
                 nll_params.remove(self.discrete_nuisance.multipdf_cats)
                 nll_params.snapshot(clean_snapshot)
 
@@ -1452,8 +1455,8 @@ class ExtendedMinimizer(AbstractObject):
             if abs(self.min_nll - self.get_nll_val()) > min_tol:
                 self.robust_minimize(cascade=cascade)
 
-            nll_params_all = self.nll.getParameters(self.data.get())
-            all_snapshot = nll_params_all.snapshot()
+            nll_params_all = self._get_nll_parameters()
+            all_snapshot = take_ownership(nll_params_all.snapshot())
             pre_min_nll = self.min_nll
 
             self.discrete_nuisance.freeze_discrete_params(True)
@@ -1461,13 +1464,13 @@ class ExtendedMinimizer(AbstractObject):
             params_to_freeze = ROOT.RooArgSet(self.discrete_nuisance.all_params)
             params_to_freeze.remove(self.discrete_nuisance.multipdf_params)
             params_to_freeze.add(self.poi)
-            ROOT.RooStats.RemoveConstantParameters(params_to_freeze)
+            RooArgSet.remove_constant_parameters(params_to_freeze)
             RooArgSet.set_constant_state(params_to_freeze, True)
 
-            nll_params = self.nll.getParameters(self.data.get())
+            nll_params = self._get_nll_parameters()
             nll_params.remove(self.discrete_nuisance.multipdf_cats)
-            ROOT.RooStats.RemoveConstantParameters(nll_params)
-            clean_snapshot = nll_params.snapshot()
+            RooArgSet.remove_constant_parameters(nll_params)
+            clean_snapshot = take_ownership(nll_params.snapshot())
 
             status = 0
             # start from simplest scan, this is the full scan if do_short_combination is off
@@ -1517,9 +1520,9 @@ class ExtendedMinimizer(AbstractObject):
             contributing_indices = self.discrete_nuisance.create_contributing_indices()
 
         # keep hold of best fitted parameters
-        nll_params = self.nll.getParameters(self.data.get())
+        nll_params = self._get_nll_parameters()
         nll_params.remove(self.discrete_nuisance.multipdf_cats)
-        nll_params_snapshot = nll_params.snapshot()
+        nll_params_snapshot = take_ownership(nll_params.snapshot())
 
         if self.config.multimin_mask_channels:
             self.caching_nll.set_mask_non_discrete_channels(True)
@@ -1630,19 +1633,18 @@ class ExtendedMinimizer(AbstractObject):
 
     def find_sigma(self) -> None:
         """(Deprecated) Finds the N-sigma uncertainty for parameters."""
-        ROOT = cached_import("ROOT")
         if self.scan_set.getSize() == 0:
-            attached_set = self.nll.getVariables()
-            ROOT.RooStats.RemoveConstantParameters(attached_set)
+            attached_set = take_ownership(self.nll.getVariables())
+            RooArgSet.remove_constant_parameters(attached_set)
             self.scan_set = attached_set
 
-        for v in self.scan_set:
+        for v in self.scan_set.get():
             if not v.InheritsFrom("RooRealVar"):
                 continue
-            variables = self.pdf.getVariables()
-            ROOT.RooStats.RemoveConstantParameters(variables)
+            variables = take_ownership(self.pdf.getVariables())
+            RooArgSet.remove_constant_parameters(variables)
             variables.add(v, True)
-            snapshot = variables.snapshot()
+            snapshot = take_ownership(variables.snapshot())
 
             n_sigma_abs = abs(self.config.n_sigma)
             val = v.getVal()
@@ -1691,13 +1693,13 @@ class ExtendedMinimizer(AbstractObject):
             precision = 5.0 * eps / (n_sigma**2)
 
         temp_options = scan_options.copy()
-        snapshot = self.cond_set.snapshot()
+        snapshot = take_ownership(self.cond_set.snapshot())
 
         for i in range(max_iter):
             self.stdout.info(f'{front_str} Iter {i + 1}: start at {val_guess:.4f}')
             val_pre = val_guess
 
-            poi_set = ROOT.RooArgSet(par).snapshot()
+            poi_set = take_ownership(ROOT.RooArgSet(par).snapshot())
             poi_set.first().setVal(val_guess)
 
             scan_options['reuse_nll'] = 1
@@ -1818,14 +1820,14 @@ class ExtendedMinimizer(AbstractObject):
         ROOT.Math.MinimizerOptions.SetDefaultPrintLevel(-1)
         ROOT.RooMsgService.instance().setGlobalKillBelow(ROOT.RooFit.FATAL)
 
-        variables = self.pdf.getVariables()
-        ROOT.RooStats.RemoveConstantParameters(variables)
+        variables = take_ownership(self.pdf.getVariables())
+        RooArgSet.remove_constant_parameters(variables)
 
         scan_opts = self.scan_options.copy()
         scan_opts['reuse_nll'] = True
         self.minimize(**scan_opts)
         map_poi2nll[var.getVal()] = 2 * self.min_nll
-        snapshot = variables.snapshot()
+        snapshot = take_ownership(variables.snapshot())
 
         scan_points = np.linspace(lo, hi, nbins)
         for val in scan_points:

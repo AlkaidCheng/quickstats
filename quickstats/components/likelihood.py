@@ -167,9 +167,9 @@ class Likelihood(AnalysisObject):
             # restore initial parameter values after each fit
             self.load_snapshot(snapshot_name["uncond"])
             # fix other pois if they are not studied
-            for poi in self.model.pois:
+            for poi in self.model.pois.get():
                 poi.setConstant(1)
-            for poi in pois:
+            for poi in pois.get():
                 poi.setConstant(0)
             if mode == FitMode.NOFIT:
                 self.minimizer.create_nll()
@@ -180,7 +180,7 @@ class Likelihood(AnalysisObject):
                 roofit_result['uncond'] = self.minimizer.fit_result
             self.save_snapshot("uncondFit", WSArgument.MUTABLE)
             nll_uncond = self.minimizer.nll.getVal()
-            for poi in pois:
+            for poi in pois.get():
                 poi_name = poi.GetName()
                 muhat[poi_name]       = poi.getVal()
                 muhat_errlo[poi_name] = poi.getErrorLo()
@@ -192,9 +192,9 @@ class Likelihood(AnalysisObject):
             self.load_snapshot(snapshot_name["cond"])
             poi_val = RooParamSetupParser.parse(pois, poi_val, fill_missing=True)
             # fix other pois if they are not studied
-            for poi in self.model.pois:
+            for poi in self.model.pois.get():
                 poi.setConstant(1)
-            for poi in pois:
+            for poi in pois.get():
                 val = poi_val[poi.GetName()]
                 # profiled poi
                 if val is None:

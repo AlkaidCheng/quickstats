@@ -86,12 +86,12 @@ class AnalysisObject(AbstractObject):
         ROOT = cached_import("ROOT")
         def check_aux_vars_are_fixed():
             aux_vars = self.model.get_variables("auxiliary")
-            ROOT.RooStats.RemoveConstantParameters(aux_vars)
+            RooArgSet.remove_constant_parameters(aux_vars)
             if self.model.has_discrete_nuisance():
                 aux_vars = RooArgSet.get_set_difference(aux_vars, self.model.discrete_nuisance.multipdf_params)
                 aux_vars = RooArgSet.get_set_difference(aux_vars, ROOT.RooArgSet(self.model.discrete_nuisance.multipdf_cats))
             if len(aux_vars) > 0:
-                aux_var_names = [v.GetName() for v in aux_vars]
+                aux_var_names = [v.GetName() for v in aux_vars.get()]
                 self.stdout.warning("The following auxiliary variables (variables that are not "
                                     "part of the POIs, observables, nuisance parameters, global "
                                     "observables and discrete nuisances) are floating: "
@@ -170,7 +170,7 @@ class AnalysisObject(AbstractObject):
         if isinstance(pois, ROOT.RooRealVar):
             poi_names = [pois.GetName()]
         else:
-            poi_names = [poi.GetName() for poi in pois]
+            poi_names = [pois[i].GetName() for i in range(pois.getSize())]
         if len(poi_names) == 1:
             self.stdout.info(f'POI set to "{poi_names[0]}"')
         elif len(poi_names) > 1:

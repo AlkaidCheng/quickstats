@@ -51,6 +51,7 @@ from quickstats.interface.root import (
     RooAbsArg,
     roofit_extension as rf_ext
 )
+from quickstats.interface.root.helper import take_ownership
 from quickstats.interface.root.roofit_extension import get_str_data
 from quickstats.components.basics import WSArgument, SetValueMode, ConstraintType
 from .extended_minimizer import ExtendedMinimizer
@@ -507,7 +508,9 @@ class ExtendedModel(AbstractObject):
             for index_label in category:
                 label = index_label.first
                 category_pdfs[label] = pdf.getPdf(label)
-                category_observables[label] = category_pdfs[label].getObservables(observables)
+                category_observables[label] = take_ownership(
+                    category_pdfs[label].getObservables(observables)
+                )
         else:
             category = None
             category_pdfs = None
@@ -607,12 +610,13 @@ class ExtendedModel(AbstractObject):
         else:
             param_setup_expr = None
         param_setup = RooParamSetupParser.parse(params, param_setup, strict_match=False)
-        params_names = [param.GetName() for param in params]
+        params_names = [param.GetName() for param in params.get()]
         modified_parameters = []
         for param_name in param_setup:
             # resolve variable set
             if param_name.startswith("<") and param_name.endswith(">"):
-                params_to_modify = self.get_variables(param_name.strip("<>"))
+                variables = self.get_variables(param_name.strip("<>"))
+                params_to_modify = variables.get() if isinstance(variables, ROOT.RooArgSet) else variables
             else:
                 params_to_modify = filter_by_wildcards(params_names, param_name)
                 if not params_to_modify:
@@ -1291,7 +1295,7 @@ class ExtendedModel(AbstractObject):
             poi_names = [expr.GetName()]
             single_poi = True
         elif isinstance(expr, ROOT.RooArgSet):
-            poi_names = [arg.GetName() for arg in expr]
+            poi_names = [arg.GetName() for arg in expr.get()]
         else:
             poi_names = list(expr)
         pois = ROOT.RooArgSet()
@@ -1859,13 +1863,13 @@ class ExtendedModel(AbstractObject):
             cat_label = cat_data.first
             cat_index = cat_data.second
             pdf_cat = pdf.getPdf(cat_label)
-            observables = pdf_cat.getObservables(self.observables)
+            observables = take_ownership(pdf_cat.getObservables(self.observables))
             category_map[cat_label] = {
                 'index': cat_index,
                 'pdf': pdf_cat.GetName(),
                 'observables': {}
             }
-            for observable in observables:
+            for observable in observables.get():
                 obs_name = observable.GetName()
                 bin_range = observable.getRange()
                 category_map[cat_label]['observables'][obs_name] = {
@@ -2396,7 +2400,7 @@ class ExtendedModel(AbstractObject):
     def _load_floating_auxiliary_variables(self) -> None:
         """Load auxiliary variables that are not constant."""
         aux_vars = self.get_variables(WSArgument.AUXILIARY)
-        floating_aux_vars = RooArgSet.from_list([v for v in aux_vars if not v.isConstant()])
+        floating_aux_vars = RooArgSet.from_list([v for v in aux_vars.get() if not v.isConstant()])
         self._floating_auxiliary_variables = floating_aux_vars
 
     def get_variables(self, variable_type: Union[str, WSArgument], sort: bool = True) -> "ROOT.RooArgSet":
@@ -2431,12 +2435,9 @@ class ExtendedModel(AbstractObject):
             if self.has_discrete_nuisance():
                 variables.add(self.discrete_nuisance.multipdf_cats)
         elif resolved_vtype == WSArgument.OBSERVABLE:
+            variables = ROOT.RooArgSet(self.observables)
             if isinstance(self.pdf, ROOT.RooSimultaneous):
-                variables = self.observables.Clone()
-                cat = self.pdf.indexCat()
-                variables.remove(cat)
-            else:
-                variables = ROOT.RooArgSet(self.observables)
+                variables.remove(self.pdf.indexCat())
         elif resolved_vtype == WSArgument.POI:
             variables = ROOT.RooArgSet(self.pois)
         elif resolved_vtype == WSArgument.GLOBAL_OBSERVABLE:

@@ -302,6 +302,24 @@ def test_expanded_bounds_release_snapshots_but_keep_parameters() -> None:
     assert parameters.__python_owns__
 
 
+def test_floating_parameter_set_releases_only_the_container() -> None:
+    ws = build_extended_workspace("w_parameters")
+    minimizer = ExtendedMinimizer(ws.pdf("pdf"), ws.data("combData"), verbosity="ERROR")
+    nll = minimizer.create_nll()
+    initial = nll.getVal()
+    parameters = minimizer.get_floating_nll_params()
+    ref = native_ref(parameters)
+    assert ref.GetObject()
+    assert not parameters.find("sigma")
+    parameters.find("mu").setVal(6.0)
+    del parameters
+    gc.collect()
+
+    assert not ref.GetObject()
+    assert ws.var("mu").getVal() == 6.0
+    assert nll.getVal() > initial
+
+
 class TestGenerateToys(unittest.TestCase):
 
     def test_generates_one_dataset_per_seed(self):

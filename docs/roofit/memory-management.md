@@ -15,6 +15,7 @@ Deleting the workspace while using those parameters can leave dangling pointers.
 |---|---|
 | Filter or reorder a set | Copy the container with `ROOT.RooArgSet(source)`. |
 | Save values for a later fit retry | Keep an owned `snapshot()` until the restore is complete. |
+| Combine saved values from several sets | Use `RooArgSet.add_snapshot(target, source)` with a Python-owned target that borrows its members. |
 | Receive a fresh allocation that the caller must delete | Use `take_ownership` in Python or `ensureUnique` inside `RooFitExt.cxx`. |
 | Pass an object to a borrowing function | Prefer a const input for reads. Use `preserve_ownership` if a mutable pointer can change the proxy's ownership flag. |
 | Hand an object to an owning C++ setter | Release Python ownership only after the setter succeeds. |
@@ -127,11 +128,35 @@ A [RooArgSet](https://root.cern.ch/doc/v640/classRooArgSet.html) either owns
 all its members or borrows all of them. Start with an empty set when
 switching ownership policies. Avoid adding members from
 a temporary owning snapshot with `destination.add(source.snapshot())`.
-The destination would borrow objects whose owner can disappear. Retain the
-snapshot or use an owning destination with `addClone` where copying the
-members is appropriate. The same issue arises when renaming snapshot
-variables. Quickstats keeps Python references to the renamed clones for as
+The destination would borrow objects whose owner can disappear. Use
+`addClone` for individual copies in an owning set. When renaming snapshot
+variables, Quickstats keeps Python references to the renamed clones for as
 long as the set or the destination workspace borrows them.
+
+### Adding snapshots to a borrowing set
+
+`RooArgSet.add_snapshot(target, source)` takes a deep snapshot and adds its
+members to `target`. Entries with the same name keep their original values.
+The target's Python proxy keeps each snapshot that contributed at least one
+member, including any dependencies needed by a copied formula.
+
+```python
+target = ROOT.RooArgSet()
+RooArgSet.add_snapshot(target, working)
+mu.setVal(4.0)
+RooArgSet.add_snapshot(target, source)
+assert target.find("mu").getVal() == 3.0
+assert target.find("sigma").getVal() == 2.0
+mu.setVal(3.0)
+del target
+```
+
+The helper raises `ValueError` if the target owns its members or Python does
+not own the target. An owning set could delete the same arguments as the
+snapshot. A workspace-owned set could outlive the Python proxy holding the
+snapshot. Keep the target proxy alive while using its copies, even through
+another borrowing set. Removing members does not release retained snapshots.
+Use a fresh target for each independent combination.
 
 ## Iterating without retaining a set
 

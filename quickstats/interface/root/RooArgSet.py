@@ -54,6 +54,40 @@ class RooArgSet:
             raise ValueError(f"Expected exactly one argument, found {size}.")
         return argset.first()
 
+    @staticmethod
+    def add_snapshot(target: "ROOT.RooArgSet", source: "ROOT.RooArgSet") -> None:
+        """Add a deep snapshot to a borrowing set, keeping existing names.
+
+        Parameters
+        ----------
+        target : ROOT.RooArgSet
+            Python-owned set that borrows its members. Keep this proxy alive
+            while using the copies. It retains each contributing snapshot.
+        source : ROOT.RooArgSet
+            Arguments to copy along with their dependencies.
+
+        Raises
+        ------
+        ValueError
+            If Python does not own the target or the target owns its members.
+        """
+        if not target.__python_owns__ or target.isOwning():
+            raise ValueError("target must be Python-owned and borrow its members")
+        if source.getSize() == 0:
+            return
+
+        snapshot = take_ownership(source.snapshot())
+        if not hasattr(target, "_snapshot_owners"):
+            target._snapshot_owners = []
+        size = target.getSize()
+        target._snapshot_owners.append(snapshot)
+        try:
+            target.add(snapshot, True)
+        finally:
+            # A partial insertion still borrows members from the snapshot.
+            if target.getSize() == size:
+                target._snapshot_owners.pop()
+
     def get_boundary_parameters(argset:"ROOT.RooArgSet"):
         return cppyy.gbl.RooFitUtils.GetBoundaryParameters(argset)
 

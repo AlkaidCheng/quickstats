@@ -1,6 +1,8 @@
+import gc
 import os
 import tempfile
 import unittest
+from pathlib import Path
 
 import pytest
 
@@ -36,7 +38,8 @@ def write_channel_workspace(path):
         data.add(observables)
     ws.Import(data)
 
-    model_config = ROOT.RooStats.ModelConfig("ModelConfig", ws)
+    model_config = ROOT.RooStats.ModelConfig("ModelConfig")
+    model_config.SetWS(ws)
     model_config.SetPdf(ws.pdf("simPdf"))
     model_config.SetObservables(observables)
     model_config.SetParametersOfInterest(ROOT.RooArgSet(ws.var("mu")))
@@ -54,6 +57,28 @@ COMBINATION_XML = """<!DOCTYPE Combination SYSTEM 'Combination.dtd'>
   </Channel>
 </Combination>
 """
+
+
+def test_combiner_releases_both_reloaded_workspaces(tmp_path: Path) -> None:
+    from tests.test_extended_model_workspace import native_ref
+
+    channel = tmp_path / "channel.root"
+    write_channel_workspace(str(channel))
+    config = tmp_path / "combination.xml"
+    config.write_text(COMBINATION_XML.format(input=channel, output=tmp_path / "out.root"))
+    combiner = XMLWSCombiner(str(config), unlimited_stack=False, verbosity="ERROR")
+    combiner.create_combined_workspace(
+        save_rename_ws=True, save_combine_ws=True, import_class_code=False
+    )
+    renamed = native_ref(combiner.tmp_ws)
+    combined = native_ref(combiner.comb_ws)
+    assert renamed.GetObject() and combined.GetObject()
+    assert combiner.comb_ws.obj("ModelConfig").GetPdf().GetName() == "combPdf"
+    assert combiner.comb_ws.data("combData").numEntries() == 3
+    del combiner
+    gc.collect()
+    assert not renamed.GetObject()
+    assert not combined.GetObject()
 
 
 class TestXMLWSCombinerSimplifiedImport(unittest.TestCase):

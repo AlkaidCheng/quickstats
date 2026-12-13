@@ -1,3 +1,4 @@
+from collections.abc import Iterator
 from typing import Optional, Union
 import os
 import re
@@ -26,25 +27,44 @@ class TFile(TObject):
     def is_corrupt(f:Union["ROOT.TFile", str]):
         return is_corrupt(f)
 
-    @semistaticmethod
-    def _get_all_treenames(self, source:Union["ROOT.TFile", str]):
+    @staticmethod
+    def iter_tree_items(file: "ROOT.TFile") -> Iterator[tuple[str, "ROOT.TTree"]]:
+        """Yield each key name and its tree, borrowed from the open file."""
         ROOT = cached_import("ROOT")
-        if isinstance(source, str):
-            source = ROOT.TFile.Open(source)
-        keys = [key.GetName() for key in source.GetListOfKeys()]
-        objs = [source.Get(key) for key in keys]
-        trees = [obj for obj in objs if isinstance(obj, ROOT.TTree)]
-        treenames = [tree.GetName() for tree in trees]
-        return treenames
+        for key in file.GetListOfKeys():
+            name = key.GetName()
+            # Get(name) reads the latest cycle, which can have a different class.
+            latest = file.GetKey(name)
+            if not latest:
+                continue
+            cls = ROOT.TClass.GetClass(latest.GetClassName())
+            if not cls or not cls.InheritsFrom("TTree"):
+                continue
+            tree = file.Get(name)
+            if isinstance(tree, ROOT.TTree):
+                yield name, tree
 
     @semistaticmethod
-    def _get_main_treename(self, source:Union["ROOT.TFile", str]):
-        ROOT = cached_import("ROOT")
+    def get_trees(self, file: "ROOT.TFile") -> list["ROOT.TTree"]:
+        """Return trees in key order, borrowed from the open file."""
+        return [tree for _, tree in self.iter_tree_items(file)]
+
+    @semistaticmethod
+    def get_tree_names(self, source: Union["ROOT.TFile", str]) -> list[str]:
+        """Return the stored tree names, including trees written under an alias."""
         if isinstance(source, str):
-            source = ROOT.TFile.Open(source)
-        keys = [key.GetName() for key in source.GetListOfKeys()]
-        objs = [source.Get(key) for key in keys]
-        trees = [obj for obj in objs if isinstance(obj, ROOT.TTree)]
+            ROOT = cached_import("ROOT")
+            with ROOT.TFile.Open(source) as file:
+                return self.get_tree_names(file)
+        return [tree.GetName() for _, tree in self.iter_tree_items(source)]
+
+    @semistaticmethod
+    def _get_main_treename(self, source: Union["ROOT.TFile", str]) -> str:
+        if isinstance(source, str):
+            ROOT = cached_import("ROOT")
+            with ROOT.TFile.Open(source) as file:
+                return self._get_main_treename(file)
+        trees = self.get_trees(source)
         if not trees:
             raise RuntimeError('No tree found in the root file')
         elif len(trees) == 1:
@@ -235,7 +255,7 @@ class TFile(TObject):
         summary["comp_setting"] = comp_setting
         summary["trees"] = {}
         if treenames is None:
-            treenames = self._get_all_treenames(file)
+            treenames = self.get_tree_names(file)
         for treename in treenames:
             summary["trees"][treename] = self.get_tree_compression_summary(treename)
         return summary

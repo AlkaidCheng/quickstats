@@ -1271,7 +1271,7 @@ class XMLWSBuilder(XMLWSBase):
         self.stdout.debug(f"Use existing PDF `{model_name}` from the workspace `{filename}`")
 
         f_ext = ROOT.TFile(filename)
-        ws_ext = f_ext.Get(ws_name)
+        ws_ext = RooWorkspace.read_from_file(f_ext, ws_name)
         pdf_ext = ws_ext.function(model_name)
 
         name_maps = {}

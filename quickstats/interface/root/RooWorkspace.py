@@ -9,6 +9,17 @@ from .RooArgSet import RooArgSet
 class RooWorkspace(AbstractObject):
 
     @staticmethod
+    def read_from_file(file: "ROOT.TFile", name: str) -> "ROOT.RooWorkspace":
+        """Read a Python-owned workspace from a freshly opened ROOT file."""
+        ROOT = cached_import("ROOT")
+        workspace = file.Get(name)
+        if not isinstance(workspace, ROOT.RooWorkspace) or not workspace:
+            raise RuntimeError(f'Failed to load workspace "{name}" from "{file.GetName()}"')
+        # TFile.Get leaves a newly read RooWorkspace without an owner.
+        ROOT.SetOwnership(workspace, True)
+        return workspace
+
+    @staticmethod
     def create_model_config(
         ws: "ROOT.RooWorkspace", name: str
     ) -> "ROOT.RooStats.ModelConfig":

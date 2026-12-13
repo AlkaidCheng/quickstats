@@ -1,5 +1,6 @@
 """Unit tests for quickstats.interface.root.TFile."""
 import array
+from pathlib import Path
 
 import pytest
 
@@ -19,6 +20,42 @@ def write_tree(path, treename, values):
         tree.Fill()
     file.Write()
     file.Close()
+
+
+def test_tree_discovery_reads_only_tree_keys(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = str(tmp_path / "mixed.root")
+    with ROOT.TFile(path, "RECREATE"):
+        events = ROOT.TNtuple("events", "", "x")
+        events.Fill(1.0)
+        events.Fill(2.0)
+        events.Write("alias")
+        ROOT.TTree("metadata", "").Write()
+        # The latest cycle replaces an older tree with a workspace.
+        events.Write("model")
+        ROOT.RooWorkspace("w").Write("model")
+        ROOT.TNamed("unknown", "").Write()
+
+    get = ROOT.TFile.Get
+    class_name = ROOT.TKey.GetClassName
+
+    def read_tree(file: "ROOT.TFile", name: str) -> "ROOT.TTree":
+        assert name in {"alias", "metadata"}
+        return get(file, name)
+
+    def key_class(key: "ROOT.TKey") -> str:
+        return "UnknownClass" if key.GetName() == "unknown" else class_name(key)
+
+    monkeypatch.setattr(ROOT.TFile, "Get", read_tree)
+    monkeypatch.setattr(ROOT.TKey, "GetClassName", key_class)
+    with ROOT.TFile.Open(path) as file:
+        assert [tree.GetEntries() for tree in TFile.get_trees(file)] == [2, 0]
+        assert TFile.get_tree_names(file) == ["events", "metadata"]
+        assert TFile._get_main_treename(file) == "events"
+        assert file.IsOpen()
+    assert TFile.get_tree_names(path) == ["events", "metadata"]
+    assert TFile._get_main_treename(path) == "events"
 
 
 class TestGetTreeCompressionSummary:

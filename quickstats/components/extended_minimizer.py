@@ -20,7 +20,7 @@ from quickstats.interface.root.helper import preserve_ownership, take_ownership
 from quickstats.utils.common_utils import combine_dict
 from quickstats.utils.string_utils import split_str
 
-from .caching_nll_wrapper import CachingNLLWrapper
+from .caching_nll_wrapper import CachingNLLWrapper, get_cms_scope
 from .discrete_nuisance import DiscreteNuisance
 
 class RetryPolicy(DescriptiveEnum):
@@ -263,7 +263,8 @@ def configure_default_minimizer_options(
         The storage level for Minuit2.
     """
     ROOT = cached_import("ROOT")
-    minimizer_options = ROOT.Math.MinimizerOptions
+    # ROOT.Math first probes the missing global Math namespace on each call.
+    minimizer_options = cppyy.gbl.ROOT.Math.MinimizerOptions
 
     minimizer_options.SetDefaultMinimizer(minimizer_type, minimizer_algo)
     minimizer_options.SetDefaultStrategy(strategy)
@@ -409,7 +410,7 @@ class ExtendedMinimizer(AbstractObject):
     @property
     def cms_runtimedef(self) -> Optional["cppyy.gbl.namespace"]:
         """The CMS-specific runtime definition namespace."""
-        return getattr(cppyy.gbl, "runtimedef", None)
+        return get_cms_scope("runtimedef")
 
     def set_config(
         self, config: Optional[Union[MinimizerConfig, dict[str, Any]]] = None

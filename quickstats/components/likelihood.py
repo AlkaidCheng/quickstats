@@ -8,6 +8,7 @@ from quickstats.maths.numerics import pretty_value
 from quickstats.components.basics import WSArgument
 from quickstats.components import AnalysisObject
 from quickstats.utils.common_utils import parse_config, combine_dict
+from quickstats.interface.root import RooArgSet
 from quickstats.parsers import RooParamSetupParser
 
 class FitMode(DescriptiveEnum):
@@ -167,9 +168,9 @@ class Likelihood(AnalysisObject):
             # restore initial parameter values after each fit
             self.load_snapshot(snapshot_name["uncond"])
             # fix other pois if they are not studied
-            for poi in self.model.pois.get():
+            for poi in RooArgSet.iter_args(self.model.pois):
                 poi.setConstant(1)
-            for poi in pois.get():
+            for poi in RooArgSet.iter_args(pois):
                 poi.setConstant(0)
             if mode == FitMode.NOFIT:
                 self.minimizer.create_nll()
@@ -180,7 +181,7 @@ class Likelihood(AnalysisObject):
                 roofit_result['uncond'] = self.minimizer.fit_result
             self.save_snapshot("uncondFit", WSArgument.MUTABLE)
             nll_uncond = self.minimizer.nll.getVal()
-            for poi in pois.get():
+            for poi in RooArgSet.iter_args(pois):
                 poi_name = poi.GetName()
                 muhat[poi_name]       = poi.getVal()
                 muhat_errlo[poi_name] = poi.getErrorLo()
@@ -192,9 +193,9 @@ class Likelihood(AnalysisObject):
             self.load_snapshot(snapshot_name["cond"])
             poi_val = RooParamSetupParser.parse(pois, poi_val, fill_missing=True)
             # fix other pois if they are not studied
-            for poi in self.model.pois.get():
+            for poi in RooArgSet.iter_args(self.model.pois):
                 poi.setConstant(1)
-            for poi in pois.get():
+            for poi in RooArgSet.iter_args(pois):
                 val = poi_val[poi.GetName()]
                 # profiled poi
                 if val is None:

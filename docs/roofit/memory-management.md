@@ -23,14 +23,15 @@ Deleting the workspace while using those parameters can leave dangling pointers.
 ### Traversing collections in Python
 
 Keep the source collections and the owners of their members alive throughout
-the traversal. Use `.get()` for ordinary reads.
+the traversal. Use `RooArgSet.iter_args(args)` in repeated fits and scans.
 
 | Task | Pattern |
 |---|---|
 | Require exactly one argument and keep its original Python proxy | `arg = RooArgSet.get_single(args)` |
 | Unpack one argument when only the C++ object matters | `(arg,) = args.get()` |
 | Read the first available argument even if there are several | `arg = args.first()` and check for a null pointer if the set can be empty. |
-| Read one collection | `for arg in args.get():` |
+| Traverse a set repeatedly | `for arg in RooArgSet.iter_args(args):` |
+| Read a collection once | `for arg in args.get():` |
 | Read two aligned collections together | `for a, b in zip(left.get(), right.get()):` |
 | Read a variable number of aligned collections | `rows = zip(*(args.get() for args in argsets))` |
 | Remove members while traversing the original selection | Iterate over `list(args.get())` and remove from `args`. |
@@ -165,9 +166,19 @@ its Python proxy alive after the loop. This also affected comprehensions and
 loops inside the NumPy dataset reader. Even a loop that only reads names
 could retain one set per fit.
 
+Iterating over `args.get()` released the set on both ROOT 6.34.04 and
+6.40.02. However, each traversal of that vector triggered type lookups
+in cppyy. Native allocation stacks showed Cling retaining buffers for
+those lookups even when the count of live sets stayed flat.
+
+For repeated reads, `RooArgSet.iter_args(args)` visits each argument by
+index. It keeps the set alive during traversal and leaves ownership of
+each argument unchanged. To take a stable list of references in a loop,
+use `list(RooArgSet.iter_args(args))` before changing the set.
+
 ```python
 def parameter_names(args):
-    return [arg.GetName() for arg in args.get()]
+    return [arg.GetName() for arg in RooArgSet.iter_args(args)]
 
 
 assert parameter_names(working) == ["mu"]
@@ -515,6 +526,12 @@ set. They describe the tested bindings. Recheck them after a ROOT upgrade.
 | Extra sets after building `list(args.get())` for each set | 0 | 0 |
 | Extra sets after zipping five pairs of `.get()` vectors | 0 | 0 |
 
+These counts cover the sets themselves. In a separate macOS test, 1,000
+traversals of a one-member set with `args.get()` added about 0.44 MiB on
+ROOT 6.34.04 and 1.04 MiB on 6.40.02 after warm-up. Indexed traversal
+added zero bytes on both builds. The exact byte counts depend on the
+allocator and interpreter state.
+
 The regression tests run each workflow in a separate process. From the
 checkout root, run all six cases or select the cached scan alone.
 
@@ -564,3 +581,10 @@ inspect native allocation stacks. Compare with an otherwise identical
 process that skips the suspect operation. Whole-process totals include
 ROOT initialization and JIT compilation. Check the stacks and live counts
 before attributing a change to a particular call.
+
+An unsuccessful `hasattr` or `getattr` on a cppyy namespace can ask Cling
+to parse the name again on every fit. In the likelihood scan, those probes
+grew two Clang buffers without increasing the number of live allocations.
+Quickstats checks the optional CMS scopes once per interpreter state.
+The cache key includes `GetInterpreterStateMarker()` so a declaration
+made after a failed lookup can be seen by the next fit.

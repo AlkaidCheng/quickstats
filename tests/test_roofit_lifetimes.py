@@ -17,6 +17,15 @@ from tests.test_ws_combination import make_combiner  # noqa: E402
 REPO = Path(__file__).resolve().parents[1]
 
 
+def test_optional_scope_becomes_available_after_declaration() -> None:
+    from quickstats.components.caching_nll_wrapper import get_cms_scope
+
+    name = "QuickstatsLateScope"
+    assert get_cms_scope(name) is None
+    assert ROOT.gInterpreter.Declare(f"namespace {name} {{ int value = 42; }}")
+    assert get_cms_scope(name).value == 42
+
+
 def _cached_scan(directory: Path) -> None:
     from quickstats.clis import cli
 

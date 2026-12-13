@@ -3,12 +3,25 @@
 # Author: Alkaid Cheng
 # Email: chi.lung.cheng@cern.ch
 ##################################################################################################
-from typing import Optional, Union
+from functools import lru_cache
+from typing import Any, Optional, Union
 
 import cppyy
 
 from quickstats import semistaticmethod, AbstractObject
 from quickstats.interface.cppyy import cpp_define
+
+
+@lru_cache(maxsize=2)
+def _lookup_cms_scope(name: str, _state: int) -> Any:
+    return getattr(cppyy.gbl, name, None)
+
+
+def get_cms_scope(name: str) -> Any:
+    """Reuse CMS scope lookups until Cling sees a new declaration."""
+    # Repeated misses grow Clang buffers. A later Combine load can turn a miss into a hit.
+    return _lookup_cms_scope(name, cppyy.gbl.gInterpreter.GetInterpreterStateMarker())
+
 
 class CachingNLLWrapper(AbstractObject):
     """
@@ -26,7 +39,7 @@ class CachingNLLWrapper(AbstractObject):
 
     @semistaticmethod
     def is_defined_class(self):
-        return hasattr(cppyy.gbl, 'cacheutils::CachingSimNLL')
+        return get_cms_scope('cacheutils::CachingSimNLL') is not None
 
     @semistaticmethod
     def define_cast_function(self):

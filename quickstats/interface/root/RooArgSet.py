@@ -1,3 +1,4 @@
+from collections.abc import Iterator
 from contextlib import ExitStack
 from typing import Optional
 
@@ -29,6 +30,16 @@ class RooArgSet:
     def sort(argset:"ROOT.RooArgSet"):
         argset.sort()
         return argset
+
+    @staticmethod
+    def iter_args(argset: "ROOT.RooArgSet") -> Iterator["ROOT.RooAbsArg"]:
+        """Yield borrowed arguments without creating a C++ iterator.
+
+        Keep the arguments alive and the set membership fixed during traversal.
+        """
+        # Iterating argset.get() can leave type lookup buffers in Cling on every fit.
+        for index in range(argset.getSize()):
+            yield argset[index]
 
     @staticmethod
     def get_single(argset: "ROOT.RooArgSet") -> "ROOT.RooAbsArg":

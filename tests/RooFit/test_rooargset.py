@@ -9,6 +9,42 @@ from quickstats.interface.root.helper import take_ownership
 ROOT = pytest.importorskip("ROOT")
 
 
+@pytest.mark.parametrize("size", [0, 1, 3])
+def test_iter_args_releases_set_and_keeps_borrowed_arguments(size: int) -> None:
+    from tests.test_extended_model_workspace import native_ref
+
+    variables = [ROOT.RooRealVar(f"x{i}", "", float(i)) for i in range(size)]
+    args = ROOT.RooArgSet(*variables)
+    ref = native_ref(args)
+    expected = [args[i].GetName() for i in range(size)]
+    members = RooArgSet.iter_args(args)
+    del args
+
+    assert not is_null_ptr(ref.GetObject())
+    result = list(members)
+    gc.collect()
+
+    assert is_null_ptr(ref.GetObject())
+    assert [arg.GetName() for arg in result] == expected
+    assert all(arg.__python_owns__ for arg in variables)
+    for arg in result:
+        arg.setVal(10.0)
+    assert all(var.getVal() == 10.0 for var in variables)
+
+
+def test_iter_args_preserves_workspace_ownership() -> None:
+    ws = ROOT.RooWorkspace("w")
+    ws.factory("x[1,0,2]")
+    args = ROOT.RooArgSet(ws.var("x"))
+
+    (arg,) = RooArgSet.iter_args(args)
+    del args
+
+    assert not arg.__python_owns__
+    arg.setVal(1.5)
+    assert ws.var("x").getVal() == 1.5
+
+
 def test_get_single_returns_original_variable() -> None:
     x = ROOT.RooRealVar("x", "x", 1.0)
     args = ROOT.RooArgSet(x)

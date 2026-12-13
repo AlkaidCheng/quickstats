@@ -138,7 +138,7 @@ class RooAbsPdf(AbstractObject):
         Returns
         -------
         ROOT.RooArgSet
-            The set of observables common to both ``pdf`` and ``data``.
+            A Python-owned set borrowing the matching variables from the PDF.
             May be empty if ``require_single=False`` and no overlap exists.
 
         Raises
@@ -149,16 +149,16 @@ class RooAbsPdf(AbstractObject):
 
         Examples
         --------
-        Retrieve all shared observables without constraints:
+        Retrieve all the shared observables.
 
-        >>> obs = get_common_observables(pdf, data)
+        >>> obs = RooAbsPdf.get_common_observables(pdf, data)
 
-        Enforce a single shared observable (e.g., before calling ``observable.frame()``):
+        Require one observable and borrow it while the PDF is alive.
 
-        >>> obs = get_common_observables(pdf, data, require_single=True)
-        >>> x = obs.first()
+        >>> obs = RooAbsPdf.get_common_observables(pdf, data, require_single=True)
+        >>> (x,) = obs.get()
         """
-        shared_obs = pdf.getObservables(data.get())
+        shared_obs = take_ownership(pdf.getObservables(data.get()))
 
         if require_single:
             n = len(shared_obs)
@@ -171,7 +171,7 @@ class RooAbsPdf(AbstractObject):
                 raise ValueError(
                     f"PDF '{pdf.GetName()}' shares {n} observables with dataset "
                     f"'{data.GetName()}', but exactly one is required. "
-                    f"Found: {[obs.GetName() for obs in shared_obs]}."
+                    f"Found: {[obs.GetName() for obs in shared_obs.get()]}."
                 )
 
         return shared_obs
@@ -246,10 +246,11 @@ class RooAbsPdf(AbstractObject):
         else:
             from quickstats.interface.root.RooAbsBinning import RooAbsBinning
 
-            bin_ranges = [(obs_i.getMin(), obs_i.getMax()) for obs_i in obs]
+            variables = obs.get()
+            bin_ranges = [(var.getMin(), var.getMax()) for var in variables]
             binnings = Binning.create_many(bin_edges, len(obs), bin_ranges=bin_ranges)
             binning_name = unique_string()
-            for binning, obs_i in zip(binnings, obs):
+            for binning, obs_i in zip(binnings, variables):
                 obs_i.setBinning(RooAbsBinning.create(binning), binning_name)
 
         result = ROOT.RooFitUtils.PdfBinner.compute(
@@ -270,12 +271,12 @@ class RooAbsPdf(AbstractObject):
         mode = BinEvalMode.parse(mode)
 
         # the observables are needed for normalization
-        pdf_obs = pdf.getObservables(observables)
+        pdf_obs = take_ownership(pdf.getObservables(observables))
         if len(pdf_obs) != 1:
             raise ValueError(
                 f'pdf must depend on exactly one observable, found {len(pdf_obs)} instead.'
             )
-        target_obs = pdf_obs.first()
+        (target_obs,) = pdf_obs.get()
 
         binning = RooRealVar.parse_binning(target_obs, bin_range=bin_range, nbins=nbins)
         bin_edges = binning.bin_edges
@@ -825,13 +826,13 @@ class RooAbsPdf(AbstractObject):
         """
         from quickstats.interface.root.RooRealVar import RooRealVar
 
-        pdf_obs = pdf.getObservables(observables)
+        pdf_obs = take_ownership(pdf.getObservables(observables))
         if len(pdf_obs) != 1:
             raise ValueError(
                 f"to_histogram1d requires exactly one shared observable between "
                 f"the PDF and the provided observables, but found {len(pdf_obs)}."
             )
-        obs = pdf_obs.first()
+        (obs,) = pdf_obs.get()
 
         if bin_edges is None or isinstance(bin_edges, str):
             binning = RooRealVar.get_binning(obs, bin_edges)
@@ -898,7 +899,7 @@ class RooAbsPdf(AbstractObject):
             ``v`` is provided. Supported choices:
 
             * ``WALD``: Variance estimated as the observed count (``sigma^2 = y``),
-              equivalent to the normal approximation ``y ± sqrt(y)``. Simple and
+              equivalent to the normal approximation ``y +/- sqrt(y)``. Simple and
               fast but undefined at zero counts, where those bins are skipped.
             * ``GARWOOD``: Variance derived from the central Poisson confidence
               intervals via the Gamma distribution. Well-defined at the zero
@@ -929,7 +930,8 @@ class RooAbsPdf(AbstractObject):
                 f"data must be a ROOT.RooDataHist, got {type(data).__name__}."
             )
 
-        observable = RooAbsPdf.get_common_observables(pdf, data, require_single=True).first()
+        shared = RooAbsPdf.get_common_observables(pdf, data, require_single=True)
+        (observable,) = shared.get()
         is_extended = RooAbsPdf.resolve_extended_mode(pdf, extended)
 
         method = Chi2Method.parse(method)
@@ -961,10 +963,12 @@ class RooAbsPdf(AbstractObject):
             )
 
             n_obs = float(h_data.sum())
-            frac_integral = pdf.createIntegral(
-                obs_argset,
-                ROOT.RooFit.NormSet(obs_argset),
-                ROOT.RooFit.Range(range_str),
+            frac_integral = take_ownership(
+                pdf.createIntegral(
+                    obs_argset,
+                    ROOT.RooFit.NormSet(obs_argset),
+                    ROOT.RooFit.Range(range_str),
+                )
             )
             scale_factor = n_obs * (1 / frac_integral.getVal())
 
@@ -1002,10 +1006,8 @@ class RooAbsPdf(AbstractObject):
     ) -> dict[str, Any]:
         """Compute chi-squared goodness-of-fit statistics for a PDF and dataset.
 
-        When ``data`` is already a ``RooDataHist``, it is used directly and
-        ``binning`` is ignored — the number of bins is taken from the dataset's
-        own binning.  When ``data`` is a ``RooDataSet``, it is first converted
-        to a ``RooDataHist`` using ``binning``. Masked bins are excluded from both the
+        A ``RooDataHist`` uses its own binning. A ``RooDataSet`` is converted to
+        a histogram using ``binning``. Masked bins are excluded from both the
         chi-squared sum and the bin count used for the degrees of freedom.
 
         Parameters
@@ -1022,9 +1024,8 @@ class RooAbsPdf(AbstractObject):
             inputs.  Falls back to the observable's default binning when
             ``None``.
         n_float_params : int, optional
-            Number of floating parameters; reduces the degrees of freedom by
-            this amount plus one (for the internal normalisation constraint).
-            Default is ``0``.
+            Number of floating parameters to subtract from the number of
+            unmasked bins. Default is ``0``.
         bin_eval_mode : BinEvalMode, str, or int, optional
             How the PDF is evaluated within each bin.  Default is
             ``BinEvalMode.EXACT``.
@@ -1045,17 +1046,16 @@ class RooAbsPdf(AbstractObject):
         Returns
         -------
         dict[str, Any]
-            Dictionary with keys:
-
-            * ``"nbins"`` – number of bins used.
-            * ``"n_float_params"`` – number of floating parameters.
-            * ``"ndf"`` – degrees of freedom (``nbins - n_float_params - 1``).
-            * ``"chi2/ndf"`` – reduced chi-squared.
-            * ``"chi2"`` – raw chi-squared value.
-            * ``"pvalue"`` – p-value.
+            The result includes the total bin count (``nbins``), the unmasked
+            bin count (``nbins_eff``) and the number of floating parameters
+            (``n_float_params``). The degrees of freedom (``ndf``) equal
+            ``nbins_eff - n_float_params``. The remaining keys are ``chi2``
+            (chi-squared), ``chi2/ndf`` (reduced chi-squared) and ``pvalue``
+            (p-value).
         """
         ROOT = cached_import("ROOT")
-        observable = RooAbsPdf.get_common_observables(pdf, data, require_single=True).first()
+        shared = RooAbsPdf.get_common_observables(pdf, data, require_single=True)
+        (observable,) = shared.get()
 
         if isinstance(data, ROOT.RooDataHist):
             datahist = data

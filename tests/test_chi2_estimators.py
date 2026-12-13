@@ -7,8 +7,11 @@ Run with:  pytest tests/interface/root/test_chi2_estimators.py -v
 from __future__ import annotations
 
 import ctypes
+import gc
 import math
 from array import array
+from collections.abc import Callable
+from typing import Any
 
 import numpy as np
 import pytest
@@ -703,6 +706,57 @@ def test_bakercousins_weighted_raises(request, entry_point):
     """Baker-Cousins is rejected for weighted data at every entry point offering it."""
     with pytest.raises(ValueError, match="Baker-Cousins"):
         entry_point(request)
+
+
+class TestChi2Ownership:
+
+    @pytest.mark.parametrize("method", ["createChi2", "createIntegral"])
+    def test_releases_the_statistic_or_normalisation_integral(
+        self, roo_unweighted: tuple, method: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from tests.test_extended_model_workspace import native_ref
+
+        _, pdf, data = roo_unweighted
+        refs = []
+        create = getattr(pdf, method)
+
+        def track_result(*args: Any) -> ROOT.RooAbsReal:
+            result = create(*args)
+            refs.append(native_ref(result))
+            return result
+
+        monkeypatch.setattr(pdf, method, track_result)
+        if method == "createChi2":
+            value = compute_RooAbsReal_chi2(pdf, data)
+        else:
+            value = RooAbsPdf.compute_chi2(pdf, data, mask=(0.4, 0.6))
+        assert math.isfinite(value)
+        gc.collect()
+        assert refs and all(not ref.GetObject() for ref in refs)
+
+    @pytest.mark.parametrize(
+        "estimate", [compute_RooCurve_chi2, compute_RooCurve_chi2_impl]
+    )
+    def test_releases_the_curve_frame(
+        self,
+        roo_unweighted: tuple,
+        estimate: Callable[..., float],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from tests.test_extended_model_workspace import native_ref
+
+        _, pdf, data = roo_unweighted
+        refs = []
+        plot = pdf.plotOn
+
+        def track_frame(frame: ROOT.RooPlot, *args: Any) -> ROOT.RooPlot:
+            refs.append(native_ref(frame))
+            return plot(frame, *args)
+
+        monkeypatch.setattr(pdf, "plotOn", track_frame)
+        assert math.isfinite(estimate(pdf, data))
+        gc.collect()
+        assert refs and all(not ref.GetObject() for ref in refs)
 
 
 # ---------------------------------------------------------------------------

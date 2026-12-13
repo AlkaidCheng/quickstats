@@ -10,6 +10,7 @@ from quickstats.core.typing import ArrayLike
 from quickstats.interface.root import (
     RooRealVar, RooAbsPdf, RooFitResult, ExtendedMode
 )
+from quickstats.interface.root.helper import take_ownership
 from quickstats.maths.statistics import BinEvalMode, Chi2Method
 from quickstats.utils.string_utils import split_str
 
@@ -74,7 +75,8 @@ class PdfFitTool(AbstractObject):
         RuntimeError
             If a parameter name is not present in ``param_values``.
         """
-        for param in pdf.getParameters(observable):
+        parameters = take_ownership(pdf.getParameters(observable))
+        for param in parameters.get():
             name = param.GetName()
             if name not in param_values:
                 raise RuntimeError(f"Missing value for parameter: '{name}'")

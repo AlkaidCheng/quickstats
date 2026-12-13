@@ -4,10 +4,14 @@ Tests for quickstats/interface/root/RooAbsPdf.py
 
 from __future__ import annotations
 
+import gc
+
 import numpy as np
 import pytest
 
+from quickstats.components.modelling.pdf_fit_tool import PdfFitTool
 from quickstats.concepts import Binning
+from quickstats.interface.cppyy import is_null_ptr
 from quickstats.interface.root.RooAbsPdf import RooAbsPdf
 from quickstats.interface.root.RooDataSet import RooDataSet
 
@@ -24,6 +28,92 @@ def gaussian():
     sigma = ROOT.RooRealVar("sigma", "sigma", 1.0)
     pdf = ROOT.RooGaussian("gauss", "gauss", x, mean, sigma)
     return pdf, ROOT.RooArgSet(x), (x, mean, sigma)
+
+
+class TestObservableOwnership:
+
+    def test_shared_set_borrows_the_pdf_variable(self, gaussian: tuple) -> None:
+        from tests.test_extended_model_workspace import native_ref
+
+        pdf, observables, (x, _, _) = gaussian
+        data = ROOT.RooDataSet("data", "", observables)
+        shared = RooAbsPdf.get_common_observables(pdf, data, require_single=True)
+        ref = native_ref(shared)
+        assert [ROOT.addressof(var) for var in shared.get()] == [ROOT.addressof(x)]
+        del shared
+        gc.collect()
+
+        assert is_null_ptr(ref.GetObject())
+        assert pdf.dependsOn(x)
+
+    def test_fit_returns_the_original_observable(self, gaussian: tuple) -> None:
+        pdf, observables, (x, _, _) = gaussian
+        data = ROOT.RooDataSet("data", "", observables)
+        tool = PdfFitTool(pdf, data, verbosity="ERROR")
+        assert tool.get_observable(data) is x
+
+    @pytest.fixture
+    def selections(self, gaussian: tuple, monkeypatch: pytest.MonkeyPatch) -> list:
+        from tests.test_extended_model_workspace import native_ref
+
+        pdf, _, _ = gaussian
+        refs = []
+        get_observables = pdf.getObservables
+
+        def track_selection(args: ROOT.RooArgSet) -> ROOT.RooArgSet:
+            selected = get_observables(args)
+            refs.append(native_ref(selected))
+            return selected
+
+        monkeypatch.setattr(pdf, "getObservables", track_selection)
+        return refs
+
+    @pytest.mark.parametrize("count", [0, 2])
+    def test_rejected_selection_is_released(
+        self, gaussian: tuple, count: int, selections: list
+    ) -> None:
+        pdf, _, (x, mean, _) = gaussian
+        y = ROOT.RooRealVar("y", "", 0.0, 1.0)
+        variables = ROOT.RooArgSet(y) if count == 0 else ROOT.RooArgSet(x, mean)
+        data = ROOT.RooDataSet("data", "", variables)
+        message = "shares no observables" if count == 0 else "shares 2 observables"
+        with pytest.raises(ValueError, match=message):
+            RooAbsPdf.get_common_observables(pdf, data, require_single=True)
+        gc.collect()
+        # A live empty RooArgSet also evaluates to False.
+        assert selections and all(is_null_ptr(ref.GetObject()) for ref in selections)
+
+    def test_bin_evaluation_releases_selections(
+        self, gaussian: tuple, selections: list
+    ) -> None:
+        pdf, observables, _ = gaussian
+        values = RooAbsPdf.get_distribution_1d(pdf, observables, scale_by_expected=False)
+        hist = RooAbsPdf.to_histogram1d(pdf, observables, scale_by_expected=False)
+        gc.collect()
+        assert len(selections) == 2
+        assert all(is_null_ptr(ref.GetObject()) for ref in selections)
+        np.testing.assert_allclose(hist.bin_content, values["y"])
+
+    def test_parameter_error_releases_the_selection(
+        self, gaussian: tuple, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from tests.test_extended_model_workspace import native_ref
+
+        pdf, _, (x, mean, _) = gaussian
+        refs = []
+        get_parameters = pdf.getParameters
+
+        def track_parameters(observable: ROOT.RooRealVar) -> ROOT.RooArgSet:
+            parameters = get_parameters(observable)
+            refs.append(native_ref(parameters))
+            return parameters
+
+        monkeypatch.setattr(pdf, "getParameters", track_parameters)
+        with pytest.raises(RuntimeError, match="Missing value"):
+            PdfFitTool._set_pdf_param_values(pdf, x, {})
+        gc.collect()
+        assert refs and all(is_null_ptr(ref.GetObject()) for ref in refs)
+        assert pdf.dependsOn(mean)
 
 
 class TestGetDistribution1D:

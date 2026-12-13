@@ -4,6 +4,8 @@ Tests for quickstats/utils/roofit_utils.py
 
 from __future__ import annotations
 
+import gc
+
 import numpy as np
 import pytest
 
@@ -14,6 +16,7 @@ from quickstats.utils.roofit_utils import (
     get_gaus_response_variations,
     get_gaussian_pdf_attributes,
     get_poisson_pdf_attributes,
+    get_relevant_components,
     get_systematics_variations,
 )
 
@@ -34,6 +37,33 @@ def gaussian_and_data():
         x.setVal(value)
         dataset.add(ROOT.RooArgSet(x), 2.0)
     return pdf, dataset, (x, mean, sigma, weight)
+
+
+def test_relevant_components_keep_the_original_factors(
+    gaussian_and_data: tuple, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.test_extended_model_workspace import native_ref
+
+    pdf, _, (x, mean, _, _) = gaussian_and_data
+    product = ROOT.RooProdPdf("product", "", ROOT.RooArgList(pdf))
+    get_components = product.getComponents
+    refs = []
+
+    def track_components() -> ROOT.RooArgSet:
+        components = get_components()
+        refs.append(native_ref(components))
+        return components
+
+    monkeypatch.setattr(product, "getComponents", track_components)
+    matches = get_relevant_components(product, {pdf})
+    gc.collect()
+    assert refs and all(not ref.GetObject() for ref in refs)
+    assert ROOT.addressof(matches.find(pdf.GetName())) == ROOT.addressof(pdf)
+
+    factors = ROOT.RooProduct("factors", "", ROOT.RooArgList(x, mean))
+    selected = get_relevant_components(factors, {x})
+    assert selected.getSize() == 1
+    assert ROOT.addressof(selected.find(x.GetName())) == ROOT.addressof(x)
 
 
 def test_gaussian_pdf_attributes_as_dict(gaussian_and_data):

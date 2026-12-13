@@ -138,6 +138,55 @@ class TestExtendedModelModelConfigWorkspace(unittest.TestCase):
         self.assertIsNotNone(ExtendedModel(ws, mc_name="ModelConfig", verbosity="WARNING").pdf)
 
 
+def native_ref(ws: "ROOT.RooWorkspace") -> "ROOT.TRef":
+    """Track native destruction without letting TRef change PyROOT ownership."""
+    owned = ws.__python_owns__
+    ref = ROOT.TRef(ws)
+    ROOT.SetOwnership(ws, owned)
+    return ref
+
+
+def test_load_ws_config_keeps_its_workspace_alive(tmp_path: Path) -> None:
+    path = str(tmp_path / "model.root")
+    build_extended_workspace("w").writeToFile(path)
+    file, ws, config = ExtendedModel.load_ws(path)
+    file_ref = weakref.ref(file)
+    workspace_ref = native_ref(ws)
+    del file, ws
+    gc.collect()
+    assert file_ref() and file_ref().IsOpen()
+    assert workspace_ref.GetObject()
+    assert config.GetPdf().GetName() == "pdf"
+    assert config.GetParametersOfInterest().find("mu").getVal() == 5.0
+
+    del config
+    gc.collect()
+    assert not workspace_ref.GetObject()
+    assert file_ref() is None
+
+
+def test_failed_config_lookup_releases_workspace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = str(tmp_path / "missing.root")
+    build_workspace("w").writeToFile(path)
+    refs = []
+    get = ROOT.TFile.Get
+
+    def track_read(file: "ROOT.TFile", name: str) -> "ROOT.TObject":
+        obj = get(file, name)
+        if isinstance(obj, ROOT.RooWorkspace):
+            refs.append(native_ref(obj))
+        return obj
+
+    monkeypatch.setattr(ROOT.TFile, "Get", track_read)
+    with pytest.raises(RuntimeError, match="no ModelConfig"):
+        ExtendedModel.load_ws(path)
+    gc.collect()
+    assert len(refs) == 1
+    assert not refs[0].GetObject()
+
+
 def test_rebuild_preserves_snapshots_and_releases_workspaces(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -150,13 +199,6 @@ def test_rebuild_preserves_snapshots_and_releases_workspaces(
     for name, value in (("nominal", 1.0), ("shifted", 2.0)):
         model.workspace.var("mu").setVal(value)
         model.workspace.saveSnapshot(name, model.workspace.allVars())
-
-    # A weak reference to the proxy cannot detect a disowned native workspace.
-    def native_ref(ws: Any) -> "ROOT.TRef":
-        owned = ws.__python_owns__
-        ref = ROOT.TRef(ws)
-        ROOT.SetOwnership(ws, owned)
-        return ref
 
     original = native_ref(model.workspace)
     rebuilt = []
@@ -198,7 +240,8 @@ def build_extended_workspace(name):
     ws = ROOT.RooWorkspace(name)
     ws.factory("Gaussian::gauss(x[0,10], mu[5,0,10], sigma[1])")
     ws.factory("ExtendPdf::pdf(gauss, nevents[50,0,1000])")
-    model_config = ROOT.RooStats.ModelConfig("ModelConfig", ws)
+    model_config = ROOT.RooStats.ModelConfig("ModelConfig")
+    model_config.SetWS(ws)
     model_config.SetPdf("pdf")
     model_config.SetParametersOfInterest("mu")
     model_config.SetObservables("x")

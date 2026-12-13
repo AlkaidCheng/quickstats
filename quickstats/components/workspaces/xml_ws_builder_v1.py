@@ -15,7 +15,7 @@ from quickstats.components import ExtendedModel
 from quickstats.utils.xml_tools import TXMLTree
 from quickstats.utils.common_utils import remove_list_duplicates, format_delimiter_enclosed_text
 from quickstats.maths.numerics import is_float, pretty_value
-from quickstats.interface.root import RooAbsData, RooDataSet
+from quickstats.interface.root import RooAbsData, RooDataSet, RooWorkspace
 
 from quickstats.components.workspaces import XMLWSBase, Sample, Systematic
 from .settings import *
@@ -143,7 +143,7 @@ class XMLWSBuilder(XMLWSBase):
         ws_name = self.core_config['workspace_name']
         mc_name = self.core_config['model_config_name']
         self.comb_ws      = ROOT.RooWorkspace(ws_name)
-        self.model_config = ROOT.RooStats.ModelConfig(mc_name, self.comb_ws)
+        self.model_config = RooWorkspace.create_model_config(self.comb_ws, mc_name)
 
     def update_paths(self) -> None:
         self.path_manager.set_file("output", self.core_config["output_name"])

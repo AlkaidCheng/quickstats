@@ -3,6 +3,8 @@ import os
 import tempfile
 import unittest
 import weakref
+from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -70,6 +72,23 @@ class TestWorkspaceComponentTags(unittest.TestCase):
 
 class TestExtendedModelModelConfigWorkspace(unittest.TestCase):
 
+    def test_retained_config_keeps_its_workspace_alive(self) -> None:
+        from quickstats.interface.root import RooWorkspace
+
+        ws = build_workspace("w_config")
+        config = RooWorkspace.create_model_config(ws, "ModelConfig")
+        config.SetPdf("pdf")
+        workspace_ref = weakref.ref(ws)
+        self.assertTrue(ws.__python_owns__)
+
+        del ws
+        gc.collect()
+        self.assertIsNotNone(workspace_ref())
+        self.assertEqual(config.GetPdf().GetName(), "pdf")
+        del config
+        gc.collect()
+        self.assertIsNone(workspace_ref())
+
     def test_model_releases_the_workspace_loaded_from_a_file(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = os.path.join(directory, "model.root")
@@ -117,6 +136,48 @@ class TestExtendedModelModelConfigWorkspace(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "specify both explicitly"):
             ExtendedModel(ws, verbosity="WARNING")
         self.assertIsNotNone(ExtendedModel(ws, mc_name="ModelConfig", verbosity="WARNING").pdf)
+
+
+def test_rebuild_preserves_snapshots_and_releases_workspaces(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.test_ws_combination import write_channel_workspace
+
+    source = str(tmp_path / "source.root")
+    output = str(tmp_path / "rebuilt.root")
+    write_channel_workspace(source)
+    model = ExtendedModel(source, data_name="obsData", verbosity="ERROR")
+    for name, value in (("nominal", 1.0), ("shifted", 2.0)):
+        model.workspace.var("mu").setVal(value)
+        model.workspace.saveSnapshot(name, model.workspace.allVars())
+
+    # A weak reference to the proxy cannot detect a disowned native workspace.
+    def native_ref(ws: Any) -> "ROOT.TRef":
+        owned = ws.__python_owns__
+        ref = ROOT.TRef(ws)
+        ROOT.SetOwnership(ws, owned)
+        return ref
+
+    original = native_ref(model.workspace)
+    rebuilt = []
+    initialize = ROOT.RooWorkspace.__init__
+
+    def track_workspace(ws: Any, *args: object) -> None:
+        initialize(ws, *args)
+        rebuilt.append(native_ref(ws))
+
+    monkeypatch.setattr(ROOT.RooWorkspace, "__init__", track_workspace)
+    model.save(output)
+    gc.collect()
+    assert original.GetObject()
+    assert rebuilt and not any(ref.GetObject() for ref in rebuilt)
+    del model
+    gc.collect()
+    assert not original.GetObject()
+
+    saved = ExtendedModel(output, data_name="obsData", verbosity="ERROR")
+    assert saved.workspace.getSnapshot("nominal").find("mu").getVal() == 1.0
+    assert saved.workspace.getSnapshot("shifted").find("mu").getVal() == 2.0
 
 
 class TestUndefinedArgumentSets(unittest.TestCase):

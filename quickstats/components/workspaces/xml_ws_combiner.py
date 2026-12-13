@@ -21,7 +21,7 @@ from quickstats.utils.common_utils import format_delimiter_enclosed_text
 from quickstats.utils.serialization_utils import load_data_file
 from quickstats.maths.numerics import is_float
 from quickstats.components.workspaces import XMLWSBase, WSObjectType, BracketType
-from quickstats.interface.root import RooAbsData, RooDataSet
+from quickstats.interface.root import RooAbsData, RooDataSet, RooWorkspace
 from quickstats.components.discrete_nuisance import DiscreteNuisance
 
 class XMLWSCombiner(XMLWSBase):
@@ -566,10 +566,8 @@ class XMLWSCombiner(XMLWSBase):
         model = self._get_channel_model(channel_config)
         workspace = model.workspace
         variables = workspace.allVars()
-        allCompConst = workspace.components()
-        for comp in allCompConst:
-            if comp.InheritsFrom("RooConstVar"):
-                variables.add(comp)
+        for constant in RooWorkspace.iter_components(workspace, "RooConstVar"):
+            variables.add(constant)
         pdfs = workspace.allPdfs()
         functions = workspace.allFunctions()
         pdf_temp = model.pdf
@@ -913,8 +911,7 @@ class XMLWSCombiner(XMLWSBase):
             else:
                 self.stdout.warning(f'The POI "{poi_name}" does not exist in the combined model')
         mc_name = self.combination_config["model_config_name"]
-        model_config = ROOT.RooStats.ModelConfig(mc_name, self.comb_ws)
-        #model_config.SetWorkspace(self.com_ws)
+        model_config = RooWorkspace.create_model_config(self.comb_ws, mc_name)
         pdf_name  = self.KEYWORDS['comb_pdf_name']
         data_name = self.combination_config["data_name"]
         pdf = self.comb_ws.pdf(pdf_name)

@@ -1,5 +1,7 @@
 #include "RooFitExt.h"
 
+#include <memory>
+
 using QStringUtils::join;
 using QVecUtils::ptrToVec;
 using QVecUtils::vecNumToStr;
@@ -43,7 +45,7 @@ namespace RooFitExt{
         }
     }
     RooRealVar* isolateConstraintEx(const RooAbsPdf& pdf, const RooArgSet& constraints){
-        RooArgSet* components =  pdf.getComponents();
+        auto components = ensureUnique(pdf.getComponents());
         components->remove(pdf);
         if (components->getSize()){
             for (auto c1: *components){
@@ -74,10 +76,10 @@ namespace RooFitExt{
                                   const RooArgSet& globalObs){
         ConstraintSet ret;
         for (const auto pdf : constraintPdfs){
-            RooArgSet* dependentNuis = pdf->getObservables(nuisanceParams);
+            auto dependentNuis = ensureUnique(pdf->getObservables(nuisanceParams));
             if ((dependentNuis->size() > 1) || (dependentNuis->size() == 0))
                 throw std::runtime_error("failed to isolate proper nuisance parameter");
-            RooArgSet* dependentGlobs = pdf->getObservables(globalObs);
+            auto dependentGlobs = ensureUnique(pdf->getObservables(globalObs));
             if ((dependentGlobs->size() > 1) || (dependentGlobs->size() == 0))
                 throw std::runtime_error("failed to isolate proper global observables");
             ret.pdfs.add(*pdf);
@@ -98,7 +100,7 @@ namespace RooFitExt{
         
         for (const auto pdf : *constraintPdfs){
             bool isProperConstraintPdf = false;
-            for (const auto class_name : constrPdfClsList){
+            for (const auto& class_name : constrPdfClsList){
                 if (pdf->InheritsFrom(class_name.c_str())){
                     isProperConstraintPdf = true;
                     break;
@@ -180,7 +182,8 @@ namespace RooFitExt{
     
     std::string getCorrectPrintArgs(RooHistFunc& arg){
         // dependent variables
-        std::vector<std::string> depList = getArgNames(*arg.getVariables());
+        auto variables = ensureUnique(arg.getVariables());
+        std::vector<std::string> depList = getArgNames(*variables);
         // binnings
         RooDataHist dataHist = arg.dataHist();
         std::vector<std::string> binningList;

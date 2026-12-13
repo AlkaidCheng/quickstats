@@ -4,6 +4,7 @@ import numpy as np
 
 from quickstats.interface.cppyy.vectorize import list_to_vec, vec_to_array
 from quickstats import stdout, cached_import
+from .helper import preserve_ownership, take_ownership
 
 def unfold_constraints(constraint_pdfs:"ROOT.RooArgSet", observables:"ROOT.RooArgSet",
                        nuisance_parameters:"ROOT.RooArgSet", constraint_cls:Optional[list[str]]=None,
@@ -14,8 +15,11 @@ def unfold_constraints(constraint_pdfs:"ROOT.RooArgSet", observables:"ROOT.RooAr
         constraint_cls = ROOT.RooFitExt.kConstrPdfClsList
     else:
         constraint_cls = list_to_vec(constraint_cls)
-    ROOT.RooFitExt.unfoldConstraints(constraint_pdfs, observables, nuisance_parameters, result,
-                                     constraint_cls, 0, recursion_limit, strip_disconnected)
+    with preserve_ownership(result):
+        ROOT.RooFitExt.unfoldConstraints(
+            constraint_pdfs, observables, nuisance_parameters, result,
+            constraint_cls, 0, recursion_limit, strip_disconnected
+        )
     return result
 
 
@@ -29,10 +33,10 @@ def convert_argsets(*argsets, fmt:str="argset", to_str:bool=False):
         results = []
         if to_str:
             for argset in argsets:
-                results.append([i.GetName() for i in argset])
+                results.append([i.GetName() for i in argset.get()])
         else:
             for argset in argsets:
-                results.append([i for i in argset])
+                results.append([i for i in argset.get()])
         if fmt == "list":
             return tuple(results)
         elif fmt == "dict":
@@ -41,11 +45,10 @@ def convert_argsets(*argsets, fmt:str="argset", to_str:bool=False):
                 dict_result[argset.GetName()] = result
             return dict_result
     elif fmt == "series":
+        rows = zip(*(args.get() for args in argsets))
         if to_str:
-            result = [tuple([i.GetName() for i in items]) for items in zip(*argsets)]
-        else:
-            result = [tuple(items) for items in zip(*argsets)]
-        return result
+            return [tuple(arg.GetName() for arg in row) for row in rows]
+        return list(rows)
     else:
         raise ValueError(f"format '{fmt}' not supported")
 
@@ -74,33 +77,34 @@ def pair_constraints_base_component(constraint_pdfs:"ROOT.RooArgSet", nuisance_p
     paired_component = ROOT.RooArgSet("base_component")
     paired_globs     = ROOT.RooArgSet("globs")
 
-    for pdf in constraint_pdfs:
+    for pdf in constraint_pdfs.get():
         target_component   = None
         target_glob        = None
         pdf_name = pdf.GetName()
         # getting base pdf component
-        components = pdf.getComponents()
+        components = take_ownership(pdf.getComponents())
         components.remove(pdf)
         if components.getSize():
-            for c1 in components:
-                for c2 in components:
-                    if c1 == c2:
-                        continue
-                    if c2.dependsOn(c1):
-                        components.remove(c1)
+            # Removing members invalidates iterators over the underlying vector.
+            members = list(components.get())
+            for component in members:
+                if any(
+                    other != component and other.dependsOn(component) for other in members
+                ):
+                    components.remove(component)
             if (components.getSize() > 1):
                 raise RuntimeError("failed to isolate proper pdf base component")
             elif (components.getSize() == 1):
                 target_component = components.first()
         else:
-            for nuis in nuisance_parameters:
+            for nuis in nuisance_parameters.get():
                 if pdf.dependsOn(nuis):
                     target_component = nuis
                     break
         if not target_component:
             stdout.warning(f'WARNING: Could not find base component for the constraint: {pdf_name}')
             continue
-        for glob in global_observables:
+        for glob in global_observables.get():
             if pdf.dependsOn(glob):
                 target_glob = glob
                 break

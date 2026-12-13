@@ -320,6 +320,52 @@ def test_floating_parameter_set_releases_only_the_container() -> None:
     assert nll.getVal() > initial
 
 
+def test_unfolded_constraints_borrow_the_workspace_pdf(tmp_path: Path) -> None:
+    from tests.test_ws_combination import write_channel_workspace
+
+    path = str(tmp_path / "channel.root")
+    write_channel_workspace(path)
+    model = ExtendedModel(path, data_name="obsData", verbosity="ERROR")
+    constraints = model.unfold_constraints()
+    ref = native_ref(constraints)
+    assert ref.GetObject()
+    assert constraints.find("alpha_constraint")
+    del constraints
+    gc.collect()
+
+    assert not ref.GetObject()
+    pdfs, nuisances, globals_ = model.pair_constraints(fmt="list")
+    assert pdfs[0].dependsOn(nuisances[0])
+    assert pdfs[0].dependsOn(globals_[0])
+
+
+def test_matching_globals_releases_constraint_sets(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.test_ws_combination import write_channel_workspace
+
+    path = str(tmp_path / "channel.root")
+    write_channel_workspace(path)
+    model = ExtendedModel(path, data_name="obsData", verbosity="ERROR")
+    refs = []
+    unfold = model.unfold_constraints
+
+    def track_constraints() -> "ROOT.RooArgSet":
+        constraints = unfold()
+        refs.append(native_ref(constraints))
+        return constraints
+
+    monkeypatch.setattr(model, "unfold_constraints", track_constraints)
+    model.workspace.var("alpha").setVal(1.25)
+    model.match_globs()
+    pairs = model.pair_constraints(constraint_type="gaussian", fmt="series", to_str=True)
+    gc.collect()
+
+    assert model.workspace.var("glob_alpha").getVal() == 1.25
+    assert pairs == [("alpha_constraint", "alpha", "glob_alpha")]
+    assert len(refs) == 2 and all(not ref.GetObject() for ref in refs)
+
+
 class TestGenerateToys(unittest.TestCase):
 
     def test_generates_one_dataset_per_seed(self):

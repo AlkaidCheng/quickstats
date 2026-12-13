@@ -886,19 +886,19 @@ class ExtendedModel(AbstractObject):
         if pdf is None:
             pdf = self.pdf
         all_constraints = ROOT.RooArgSet()
-        obs_str = ":".join([obs.GetName() for obs in self.observables])
+        obs_str = ":".join(obs.GetName() for obs in self.observables.get())
         cache_name = f"CACHE_CONSTR_OF_PDF_{self.pdf.GetName()}_FOR_OBS_{obs_str}"
         constr_cache = self.workspace.set(cache_name)
         if constr_cache and cache:
             all_constraints.add(constr_cache)
         else:
-            obs = self.observables.Clone()
-            nuis = self.nuisance_parameters.Clone()
-            all_constraints = pdf.getAllConstraints(obs, nuis, ROOT.kFALSE)
+            obs = ROOT.RooArgSet(self.observables)
+            nuis = ROOT.RooArgSet(self.nuisance_parameters)
+            all_constraints = take_ownership(pdf.getAllConstraints(obs, nuis, ROOT.kFALSE))
             if pdf.ClassName() == "RooSimultaneousOpt":
                 extra_constraints = ROOT.RooArgSet(pdf.extraConstraints())
-                for extra_constraint in extra_constraints:
-                    components = extra_constraint.getComponents()
+                for extra_constraint in extra_constraints.get():
+                    components = take_ownership(extra_constraint.getComponents())
                     components.remove(extra_constraint)
                     all_constraints.add(components)
             if not constr_cache and cache:
@@ -928,8 +928,9 @@ class ExtendedModel(AbstractObject):
         ROOT.RooArgSet
             Unfolded constraints.
         """
+        ROOT = cached_import("ROOT")
         constraints = self.get_all_constraints()
-        nuisance_parameters_tmp = self.nuisance_parameters.Clone()
+        nuisance_parameters_tmp = ROOT.RooArgSet(self.nuisance_parameters)
         unfolded_constraints = rf_ext.unfold_constraints(
             constraints,
             self.observables,
@@ -974,7 +975,8 @@ class ExtendedModel(AbstractObject):
         if constraint_type is not None:
             constraint_type = ConstraintType.parse(constraint_type)
             constraint_pdfs = [
-                pdf for pdf in constraint_pdfs if pdf.InheritsFrom(constraint_type.classname)
+                pdf for pdf in constraint_pdfs.get()
+                if pdf.InheritsFrom(constraint_type.classname)
             ]
             constraint_pdfs = ROOT.RooArgSet(*constraint_pdfs)
         if base_component:
@@ -1047,7 +1049,7 @@ class ExtendedModel(AbstractObject):
             If True, fix the parameters as constant, by default False.
         """
         constrain_pdf, constrained_nuis, _ = self.pair_constraints(fmt="argset", sort=False)
-        for pdf, nuis in zip(constrain_pdf, constrained_nuis):
+        for pdf, nuis in zip(constrain_pdf.get(), constrained_nuis.get()):
             pdf_class = pdf.ClassName()
             if pdf_class in ["RooGaussian", "RooBifurGauss"]:
                 nuis.setVal(0)
@@ -1082,7 +1084,7 @@ class ExtendedModel(AbstractObject):
         nuip_nom = 0.0
         prefit_variation = 1.0
         constraint_type = None
-        for constraint in constraints:
+        for constraint in constraints.get():
             constr_name = constraint.GetName()
             if constraint.dependsOn(nuis):
                 constraint_type = 'unknown'
@@ -1315,7 +1317,7 @@ class ExtendedModel(AbstractObject):
         Match the values of nuisance parameters and the corresponding global observables.
         """
         _, components, globs = self.pair_constraints(fmt="argset", base_component=True, sort=True)
-        for component, glob in zip(components, globs):
+        for component, glob in zip(components.get(), globs.get()):
             glob.setVal(component.getVal())
             self.stdout.debug(f"set glob {glob.GetName()} to val {glob.getVal()}")
 

@@ -415,6 +415,62 @@ bool containsAny(const RooArgSet* args, const std::vector<std::string>& names) {
 
 ## Checking a suspected leak
 
+Start at the call that creates, returns or stores the object. Check the C++
+implementation for a copy, a borrowed reference or a transfer of ownership.
+Compare `obj.__python_owns__` before and after that call. The flag tells you
+whether Python will delete the object. It cannot identify a C++ owner.
+
+| Question | Diagnostic |
+|---|---|
+| Is Python still holding the proxy? | Use `weakref.ref(obj)`. Drop local references, including loop variables, then run `gc.collect()`. |
+| Did a particular C++ object survive? | Use a `ROOT.TRef` for a trackable `TObject`. Check `GetObject()` before calling any method on a borrowed result. |
+| Are hidden temporaries accumulating? | Count live objects by class with `ROOT.gObjectTable` before and after a repeat. |
+| Who deleted an object too early? | Break on its C++ destructor and inspect the stack. |
+| Why is the heap still growing? | Isolate the smallest operation that reproduces the growth and compare Python and native allocation traces. |
+
+### Track one object across the Python and C++ boundary
+
+Save this standalone check as `probe.py`. A new Python-owned workspace with
+no other users should lose both its proxy and its native object.
+
+```python
+import gc
+import weakref
+
+import ROOT
+
+ws = ROOT.RooWorkspace("example")
+proxy = weakref.ref(ws)
+owned = ws.__python_owns__
+native = ROOT.TRef(ws)
+ROOT.SetOwnership(ws, owned)
+assert owned and native.GetObject()
+
+del ws
+gc.collect()
+assert proxy() is None
+assert not native.GetObject()
+```
+
+Creating a `TRef` can change the ownership flag. Restore the saved value
+immediately, as `native_ref` in `tests/test_extended_model_workspace.py` does.
+If only the proxy disappears, check whether a C++ owner still needs the
+object. A borrowed workspace member should survive while the workspace owns
+it. A caller-owned allocation with no remaining owner is a leak.
+
+For a retained result, check both ends of its lifetime. For example, keep
+the NLL, drop local references to the minimizer and workspace, then verify
+the workspace is alive before changing a parameter. The NLL should respond.
+Release the NLL and check that both native objects disappear.
+
+For many workspaces, a C++ cleanup listener can record destruction without
+holding Python proxies. Register the listener with `gROOT->GetListOfCleanups()`,
+set `TObject::kMustCleanup` on each observed object and remove its address
+from the tracked set in `RecursiveRemove`. Verify the listener on one known
+Python-owned workspace first. Unregister it before destroying it.
+
+### Count live objects across repeated calls
+
 Use a fresh process for each comparison. Run `quickstats compile` after
 changing compiled code or ROOT environments. Warm up the workload once,
 release its results, then repeat it with the same inputs. Compare counts
@@ -459,16 +515,52 @@ set. They describe the tested bindings. Recheck them after a ROOT upgrade.
 | Extra sets after building `list(args.get())` for each set | 0 | 0 |
 | Extra sets after zipping five pairs of `.get()` vectors | 0 | 0 |
 
-A weak reference tracks a Python proxy. A disowned C++ object can survive
-even when that proxy is gone. Neither `del` nor `gc.collect()` can recover an
-allocation that no owner will delete. For an individual native object, the
-`native_ref` helper in `tests/test_extended_model_workspace.py` creates a
-`ROOT.TRef` and restores the original ownership flag because constructing
-the observer can itself change ownership.
+The regression tests run each workflow in a separate process. From the
+checkout root, run all six cases or select the cached scan alone.
 
-Check both sides of the lifetime contract. A retained result must still
-work after its creator goes away, and a discarded result must be destroyed.
-Include failed lookups and duplicate imports. Compare fit statuses, NLL
-values and generated data as well as object counts. A one-time rise from
-library initialization or allocator caching can leave resident memory high
-even after all temporary objects have been released.
+```bash
+python -m pytest -q tests/test_roofit_lifetimes.py
+python -m pytest -q tests/test_roofit_lifetimes.py -k cached_scan
+```
+
+Compare fit statuses, NLL values and generated data as well as object counts.
+An earlier cached scan matched the reference fits on ROOT 6.34.04 while
+retaining six more workspaces per repeat. Include failed lookups and duplicate
+imports, where an exception can bypass cleanup.
+
+### Find the deleter with LLDB
+
+On macOS, start the probe under the debugger in the active ROOT environment.
+
+```bash
+lldb --no-lldbinit -- "$(command -v python)" probe.py
+```
+
+At the LLDB prompt, set a breakpoint before running the script.
+
+```text
+breakpoint set -n "RooWorkspace::~RooWorkspace()"
+run
+bt 10
+breakpoint disable 1
+continue
+```
+
+The breakpoint can stay pending until ROOT loads the RooFit library. On
+ROOT 6.40.02 the probe stopped in the destructor with `CPyCppyy::op_dealloc`
+on the stack. That identifies Python proxy cleanup as the deletion path.
+For a premature deletion, look for the caller that releases the owner.
+
+### Investigate growth with stable object counts
+
+Resident memory can stay high after cleanup. Compare heap bytes in use
+after warm-up, then remove one step at a time. For toy generation, compare
+reusing a model, rebuilding it without toys and constructing the workspace
+alone. Growth in the last case narrows the search to workspace construction.
+
+Use `tracemalloc` snapshots to find growing Python allocations. On macOS,
+run a short reproducer with `leaks -quiet -atExit -- python probe.py` to
+inspect native allocation stacks. Compare with an otherwise identical
+process that skips the suspect operation. Whole-process totals include
+ROOT initialization and JIT compilation. Check the stacks and live counts
+before attributing a change to a particular call.

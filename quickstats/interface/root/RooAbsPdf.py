@@ -29,6 +29,7 @@ from .TH3 import TH3
 from .RooRealVar import RooRealVar
 from .RooDataSet import RooDataSet
 from .RooDataHist import RooDataHist
+from .helper import take_ownership
 
 class AsimovGenMethod(DescriptiveEnum):
 
@@ -419,7 +420,7 @@ class RooAbsPdf(AbstractObject):
             raise ValueError("This method should not be called from a simultaneous pdf")
 
         # generate observables defined by the pdf associated with this state
-        observables = pdf.getObservables(observables)
+        observables = take_ownership(pdf.getObservables(observables))
 
         weight_var = ROOT.RooRealVar(weight_name, weight_name, 1)
 
@@ -502,8 +503,8 @@ class RooAbsPdf(AbstractObject):
         bin_centers = {}
         bin_indices = {}
         bin_widths  = {}
-        observables = pdf.getObservables(observables)
-        for obs in observables:
+        observables = take_ownership(pdf.getObservables(observables))
+        for obs in observables.get():
             obs_name = obs.GetName()
             obs_binning = RooRealVar.get_binning(obs)
             bin_centers[obs_name] = obs_binning.bin_centers
@@ -603,7 +604,7 @@ class RooAbsPdf(AbstractObject):
             )
             return dataset
 
-        observables = pdf.getObservables(observables)
+        observables = take_ownership(pdf.getObservables(observables))
 
         dataset_map = {}
         category = pdf.indexCat()
@@ -629,7 +630,7 @@ class RooAbsPdf(AbstractObject):
             variables.add(category)
 
         # reset initial values of observables
-        for observable in variables:
+        for observable in variables.get():
             if not isinstance(observable, ROOT.RooRealVar):
                 continue
             observable.setBin(0)
@@ -708,7 +709,7 @@ class RooAbsPdf(AbstractObject):
         ndim = len(observables)
         if (ndim < 1) or (ndim > 3):
             raise ValueError('dimension not supported')
-        binnings = [observable.getBinning() for observable in observables]
+        binnings = [observables[i].getBinning() for i in range(ndim)]
         if dtype not in ["float", "double"]:
             raise RuntimeError('dtype must be "float" or "double"')
         if ndim == 1:

@@ -860,8 +860,8 @@ class ExtendedModel(AbstractObject):
         ROOT = cached_import("ROOT")
         if seed >= 0:
             ROOT.RooRandom.randomGenerator().SetSeed(seed)
-        pseudo_globs = pdf.generateSimGlobal(globs, 1)
-        pdf_vars = pdf.getVariables()
+        pseudo_globs = take_ownership(pdf.generateSimGlobal(globs, 1))
+        pdf_vars = take_ownership(pdf.getVariables())
         pdf_vars.assignValueOnly(pseudo_globs.get(0))
 
     def get_all_constraints(
@@ -1439,7 +1439,7 @@ class ExtendedModel(AbstractObject):
             if isinstance(poi_set, ROOT.RooRealVar):
                 poi_const_state[poi_set] = poi_set.isConstant()
             else:
-                for poi in poi_set:
+                for poi in poi_set.get():
                     poi_const_state[poi] = poi.isConstant()
 
         mutable_vars = self.get_variables(WSArgument.MUTABLE)
@@ -1690,7 +1690,7 @@ class ExtendedModel(AbstractObject):
         for i in range(n_toys):
             if randomize_globs:
                 self.randomize_globs(self.pdf, self.global_observables, seeds[i])
-            toy = self.pdf.generate(*args)
+            toy = take_ownership(self.pdf.generate(*args))
             toy_name = name.format(seed=seeds[i], index=i)
             toy.SetName(toy_name)
             if do_import:

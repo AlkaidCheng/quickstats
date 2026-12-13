@@ -246,6 +246,26 @@ class TestToRooDataHistNoBinning:
 class TestToRooDataHistBinningSpellings:
     """A Binning, an array, list or tuple of edges and a registered binning name select the same binning."""
 
+    def test_explicit_bins_are_local_to_each_histogram(
+        self, dataset_1d, nonuniform_binning, named_binning
+    ):
+        x = dataset_1d.get().find("x_ds")
+        names = set(x.getBinningNames())
+        default = RooRealVar.get_bin_edges(x).copy()
+        edges = nonuniform_binning.bin_edges
+        expected = RooDataSet.to_RooDataHist(dataset_1d, named_binning)
+        first = RooDataSet.to_RooDataHist(dataset_1d, edges)
+        second = RooDataSet.to_RooDataHist(dataset_1d, 5)
+        repeated = RooDataSet.to_RooDataHist(dataset_1d, edges)
+
+        assert set(x.getBinningNames()) == names
+        np.testing.assert_array_equal(RooRealVar.get_bin_edges(x), default)
+        np.testing.assert_allclose(_bin_edges_from_datahist(second), np.linspace(0, 1, 6))
+        for hist in (first, repeated):
+            np.testing.assert_allclose(_bin_edges_from_datahist(hist), edges)
+            for i in range(expected.numEntries()):
+                assert hist.weight(i) == expected.weight(i)
+
     SPELLING_SPECS = [
         pytest.param(lambda binning, name: binning, id="binning_object"),
         pytest.param(lambda binning, name: binning.bin_edges, id="numpy_edges"),

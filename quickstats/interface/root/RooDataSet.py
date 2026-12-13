@@ -5,7 +5,7 @@ import numpy as np
 from quickstats import semistaticmethod, AbstractObject, root_version, cached_import
 from quickstats.core.typing import ArrayLike
 from quickstats.concepts import Histogram1D, Binning
-from quickstats.utils.string_utils import split_str, unique_string
+from quickstats.utils.string_utils import split_str
 from quickstats.utils.data_blinder import (
     DataBlinder,
     ArrayBlindConditionType,
@@ -1806,24 +1806,20 @@ class RooDataSet(AbstractObject):
         if binning is None:
             return take_ownership(dataset.binnedClone(name, title))
 
-        obs  = dataset.get()
-        nobs = len(obs)
-
+        obs = dataset.get()
         if isinstance(binning, str):
-            binning_name = binning
+            datahist = ROOT.RooDataHist(name, title, obs, binning)
         else:
-            variables = obs.get()
-            bin_ranges = [(var.getMin(), var.getMax()) for var in variables]
-            binnings = Binning.create_many(binning, nobs, bin_ranges=bin_ranges)
-
             from quickstats.interface.root.RooAbsBinning import RooAbsBinning
 
-            binning_name = unique_string()
-            for obs_var, binning_obs in zip(variables, binnings):
-                rbinning = RooAbsBinning.create(binning_obs)
-                obs_var.setBinning(rbinning, binning_name)
+            # The dataset owns its row. Set default binnings only on private copies.
+            axes = take_ownership(obs.snapshot(False))
+            bin_ranges = [(var.getMin(), var.getMax()) for var in axes.get()]
+            binnings = Binning.create_many(binning, len(axes), bin_ranges=bin_ranges)
+            for var, spec in zip(axes.get(), binnings):
+                var.setBinning(RooAbsBinning.create(spec))
+            datahist = ROOT.RooDataHist(name, title, axes)
 
-        datahist = ROOT.RooDataHist(name, title, obs, binning_name)
         datahist.add(dataset)
         return datahist
 

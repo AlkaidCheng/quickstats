@@ -7,6 +7,7 @@
 #include <string>
 #include <stdexcept>
 #include <memory>
+#include "RooAbsBinning.h"
 #include "RooAbsPdf.h"
 #include "RooRealVar.h"
 #include "RooArgSet.h"
@@ -1084,13 +1085,14 @@ namespace RooFitUtils{
     * @endcode
     *
     * ### Binning
-    * Bin edges are taken directly from the observables' RooRealVar binnings.
-    * Either the default binning or a single named binning shared across all
-    * observables may be used. Configure binnings on the variables beforehand:
+    * computeWithBinnings() reads one supplied binning per axis without
+    * registering names on the observables. compute() uses the default
+    * binning or a name shared across all observables.
     * @code
     *   x.setBinning(RooBinning(50, 0., 10.), "fit");
     *   y.setBinning(RooBinning(30, -1., 1.), "fit");
-    *   auto result = PdfBinner::compute(pdf, RooArgSet(x, y), "fit", nEvents);
+    *   RooArgSet obs(x, y);
+    *   auto result = PdfBinner::compute(pdf, obs, "fit");
     * @endcode
     *
     * If a named binning is specified it must exist on every observable in the
@@ -1179,25 +1181,50 @@ namespace RooFitUtils{
             bool               scaleByExpected = false,
             double             scaleFactor     = 1.0)
         {
-            if (obs.empty())
-                throw std::invalid_argument("PdfBinner: obs must be non-empty.");
-        
+            validateObservables(obs);
             const char* bname = binningName.empty() ? nullptr : binningName.c_str();
-        
-            for (const RooAbsArg* arg : obs) {
-                if (!dynamic_cast<const RooRealVar*>(arg))
-                    throw std::invalid_argument(
-                        std::string("PdfBinner: non-RooRealVar in obs: ") + arg->GetName());
-                if (bname && !static_cast<const RooRealVar*>(arg)->hasBinning(bname))
+            std::vector<const RooAbsBinning*> binnings;
+            binnings.reserve(obs.size());
+            for (const auto* arg : obs) {
+                const auto* var = static_cast<const RooRealVar*>(arg);
+                if (bname && !var->hasBinning(bname)) {
                     throw std::invalid_argument(
                         std::string("PdfBinner: observable '") + arg->GetName()
                         + "' has no binning named '" + binningName + "'.");
+                }
+                binnings.push_back(&var->getBinning(bname));
             }
-        
-            if (obs.size() == 1)
-                return compute1D(pdf, obs, bname, method, scaleByExpected, scaleFactor);
-        
-            return computeND(pdf, obs, bname, method, scaleByExpected, scaleFactor);
+            return evaluate(pdf, obs, binnings, method, scaleByExpected, scaleFactor);
+        }
+
+        /**
+         * @brief Evaluate the PDF with one borrowed binning per observable.
+         *
+         * Supply @p binnings in the iteration order of @p obs and keep them
+         * alive for the duration of this call. Evaluation and scaling follow
+         * compute().
+         * @throws std::invalid_argument for invalid observables, a binning
+         *         count mismatch, a null binning or a binning with no bins.
+         */
+        static std::vector<double> computeWithBinnings(
+            RooAbsPdf& pdf,
+            RooArgSet& obs,
+            const std::vector<const RooAbsBinning*>& binnings,
+            Method method = Method::Simpson,
+            bool scaleByExpected = false,
+            double scaleFactor = 1.0)
+        {
+            validateObservables(obs);
+            if (binnings.size() != obs.size()) {
+                throw std::invalid_argument(
+                    "PdfBinner: expected one binning per observable.");
+            }
+            for (const auto* binning : binnings) {
+                if (!binning) {
+                    throw std::invalid_argument("PdfBinner: null binning.");
+                }
+            }
+            return evaluate(pdf, obs, binnings, method, scaleByExpected, scaleFactor);
         }
 
         static std::vector<double> compute(
@@ -1269,6 +1296,33 @@ namespace RooFitUtils{
         }
 
     private:
+        static void validateObservables(const RooArgSet& obs) {
+            if (obs.empty()) {
+                throw std::invalid_argument("PdfBinner: obs must be non-empty.");
+            }
+            for (const auto* arg : obs) {
+                if (!dynamic_cast<const RooRealVar*>(arg)) {
+                    throw std::invalid_argument(
+                        std::string("PdfBinner: non-RooRealVar in obs: ") + arg->GetName());
+                }
+            }
+        }
+
+        static std::vector<double> evaluate(
+            RooAbsPdf& pdf,
+            RooArgSet& obs,
+            const std::vector<const RooAbsBinning*>& binnings,
+            Method method,
+            bool scaleByExpected,
+            double scaleFactor)
+        {
+            if (obs.size() == 1) {
+                return compute1D(
+                    pdf, obs, *binnings.front(), method, scaleByExpected, scaleFactor);
+            }
+            return computeND(pdf, obs, binnings, method, scaleByExpected, scaleFactor);
+        }
+
         // -----------------------------------------------------------------------
         // 1D fast path
         // -----------------------------------------------------------------------
@@ -1276,21 +1330,20 @@ namespace RooFitUtils{
         static std::vector<double> compute1D(
             RooAbsPdf&  pdf,
             RooArgSet&  obs,
-            const char* binningName,
+            const RooAbsBinning& binning,
             Method      method,
             bool        scaleByExpected,
             double      scaleFactor)
         {
             RooRealVar& var = *static_cast<RooRealVar*>(obs.first());
         
-            const RooAbsBinning& b  = var.getBinning(binningName);
-            const int            nb = b.numBins();
+            const int nb = binning.numBins();
             if (nb < 1)
                 throw std::invalid_argument(
                     std::string("PdfBinner: observable '") + var.GetName()
                     + "' has fewer than 2 edges.");
         
-            const double* arr = b.array();
+            const double* arr = binning.array();
             const std::vector<double> edges(arr, arr + nb + 1);
             const size_t nBins = static_cast<size_t>(nb);
         
@@ -1346,7 +1399,7 @@ namespace RooFitUtils{
         static std::vector<double> computeND(
             RooAbsPdf&  pdf,
             RooArgSet&  obs,
-            const char* binningName,
+            const std::vector<const RooAbsBinning*>& binnings,
             Method      method,
             bool        scaleByExpected,
             double      scaleFactor)
@@ -1360,7 +1413,7 @@ namespace RooFitUtils{
             {
                 size_t k = 0;
                 for (const RooAbsArg* arg : obs) {
-                    const auto& b  = static_cast<const RooRealVar*>(arg)->getBinning(binningName);
+                    const auto& b  = *binnings[k];
                     const int   nb = b.numBins();
                     if (nb < 1) throw std::invalid_argument(
                         std::string("PdfBinner: observable '") + arg->GetName()

@@ -147,6 +147,26 @@ class TestGetDistribution1D:
 
 class TestGetBinValues:
 
+    @pytest.mark.parametrize("mode", ["CENTER", "SIMPSON", "EXACT"])
+    def test_explicit_bins_leave_registered_binnings_unchanged(self, gaussian, mode):
+        pdf, obs, (x, _, _) = gaussian
+        edges = np.array([0.0, 4.0, 6.0, 10.0])
+        x.setBinning(ROOT.RooBinning(3, edges), "coarse")
+        expected = RooAbsPdf.get_bin_values(pdf, obs, "coarse", mode=mode)
+        names = set(x.getBinningNames())
+
+        for spec in (edges, 5, edges, 5):
+            values = RooAbsPdf.get_bin_values(pdf, obs, spec, mode=mode)
+            if isinstance(spec, int):
+                assert values.shape == (5,)
+            else:
+                np.testing.assert_allclose(values, expected)
+
+        assert set(x.getBinningNames()) == names
+        assert x.getBins() == 20
+        assert x.getBins("coarse") == 3
+        assert (x.getMin("sub"), x.getMax("sub")) == (2.0, 6.0)
+
     @pytest.mark.parametrize(
         "bin_edges",
         [[0, 4, 6, 10], (0.0, 4.0, 6.0, 10.0), Binning([0.0, 4.0, 6.0, 10.0])],
@@ -178,6 +198,22 @@ class TestGetBinValues:
             pdf, observables, bin_edges=[[0.0, 5.0, 10.0], [0.0, 5.0, 10.0]]
         )
         np.testing.assert_allclose(values, expected)
+
+    def test_per_axis_binnings_match_the_named_grid(self):
+        x = ROOT.RooRealVar("x", "x", 0.0, 10.0)
+        y = ROOT.RooRealVar("y", "y", 0.0, 10.0)
+        obs = ROOT.RooArgSet(x, y)
+        pdf = ROOT.RooUniform("uniform", "", obs)
+        edges = [np.array([0.0, 2.0, 10.0]), np.array([0.0, 1.0, 4.0, 10.0])]
+        for var, axis in zip(obs.get(), edges):
+            var.setBinning(ROOT.RooBinning(len(axis) - 1, axis), "grid")
+        expected = RooAbsPdf.get_bin_values(pdf, obs, "grid")
+        names = [set(var.getBinningNames()) for var in obs.get()]
+
+        values = RooAbsPdf.get_bin_values(pdf, obs, edges)
+        assert values.shape == (2, 3)
+        np.testing.assert_allclose(values, expected)
+        assert [set(var.getBinningNames()) for var in obs.get()] == names
 
 
 class TestGetGofStats:

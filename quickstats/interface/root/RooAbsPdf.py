@@ -230,33 +230,34 @@ class RooAbsPdf(AbstractObject):
         """
         ROOT = cached_import("ROOT")
         mode = BinEvalMode.parse(mode)
+        binner = ROOT.RooFitUtils.PdfBinner
         cpp_method = {
-            BinEvalMode.CENTER:  ROOT.RooFitUtils.PdfBinner.Method.Center,
-            BinEvalMode.SIMPSON: ROOT.RooFitUtils.PdfBinner.Method.Simpson,
-            BinEvalMode.EXACT:   ROOT.RooFitUtils.PdfBinner.Method.Exact
+            BinEvalMode.CENTER: binner.Method.Center,
+            BinEvalMode.SIMPSON: binner.Method.Simpson,
+            BinEvalMode.EXACT: binner.Method.Exact,
         }[mode]
 
         if isinstance(obs, ROOT.RooRealVar):
             obs = ROOT.RooArgSet(obs)
 
-        if bin_edges is None:
-            binning_name = ""
-        elif isinstance(bin_edges, str):
-            binning_name = bin_edges
+        if bin_edges is None or isinstance(bin_edges, str):
+            binning_name = bin_edges or ""
+            result = binner.compute(
+                pdf, obs, binning_name, cpp_method, scale_by_expected, scale_factor
+            )
+            shape = tuple(vec_to_array(binner.binCounts(obs, binning_name)))
         else:
             from quickstats.interface.root.RooAbsBinning import RooAbsBinning
 
-            variables = obs.get()
-            bin_ranges = [(var.getMin(), var.getMax()) for var in variables]
+            bin_ranges = [(var.getMin(), var.getMax()) for var in obs.get()]
             binnings = Binning.create_many(bin_edges, len(obs), bin_ranges=bin_ranges)
-            binning_name = unique_string()
-            for binning, obs_i in zip(binnings, variables):
-                obs_i.setBinning(RooAbsBinning.create(binning), binning_name)
+            axes = [RooAbsBinning.create(binning) for binning in binnings]
+            result = binner.computeWithBinnings(
+                pdf, obs, axes, cpp_method, scale_by_expected, scale_factor
+            )
+            shape = tuple(axis.numBins() for axis in axes)
 
-        result = ROOT.RooFitUtils.PdfBinner.compute(
-            pdf, obs, binning_name, cpp_method, scale_by_expected, scale_factor)
-        bin_counts = ROOT.RooFitUtils.PdfBinner.binCounts(obs, binning_name)
-        return vec_to_array(result).reshape(*vec_to_array(bin_counts))
+        return vec_to_array(result).reshape(shape)
 
     @staticmethod
     def get_distribution_1d(

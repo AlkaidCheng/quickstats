@@ -409,6 +409,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `RooDataSet.from_RooDataHist` and `RooDataSet.to_RooDataHist` release temporary objects and discarded results after conversion. (!823)
 - `ExtendedModel.generate_asimov` releases temporary observable sets, and `generate_toys` releases discarded datasets while keeping imported copies available. (!821)
 - `WSBuilder` releases temporary variable sets and dataset copies and preserves bin weights when `GenHistData` is enabled. (!820)
 - `ExtendedModel.pair_constraints` and `NuisanceParameterRankingRunner` release temporary constraint and nuisance selections. (!819)

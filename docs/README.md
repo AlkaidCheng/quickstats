@@ -1,9 +1,12 @@
 # quickstats documentation
 
-Design notes and reference material for `quickstats`. The sources build into
-the documentation site: [index.md](index.md) holds the curated toctree — the
-plotting design notes under [plotting/](plotting/) plus the generated API
-reference.
+Design notes and reference material for `quickstats`. The [site index](index.md)
+organizes the following guides and reference pages.
+
+- [Memory management in PyROOT and RooFit](roofit/memory-management.md) covers
+  collection copies, borrowed objects, C++ ownership and leak checks.
+- [Plotting design notes](plotting/) describe the plotting module.
+- [API reference](api.md) lists the modules documented by Sphinx.
 
 ## Building the site
 

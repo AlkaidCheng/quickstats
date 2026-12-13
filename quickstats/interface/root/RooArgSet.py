@@ -8,6 +8,7 @@ from quickstats import cached_import
 from quickstats.concepts import RealVariableSet
 from quickstats.interface.cppyy.vectorize import array_to_vec
 from .RooRealVar import RooRealVar
+from .helper import preserve_ownership, take_ownership
 
 class RooArgSet:
 
@@ -52,8 +53,15 @@ class RooArgSet:
     def set_constant_state(argset:"ROOT.RooArgSet", value:bool=True):
         argset.setAttribAll('Constant', value)
 
+    @staticmethod
+    def remove_constant_parameters(argset: "ROOT.RooArgSet") -> None:
+        """Remove constants in place without transferring ownership to RooStats."""
+        ROOT = cached_import("ROOT")
+        with preserve_ownership(argset):
+            ROOT.RooStats.RemoveConstantParameters(argset)
+
     def select_by_constant_state(argset:"ROOT.RooArgSet", value:bool=True):
-        return argset.selectByAttrib('Constant', value)
+        return take_ownership(argset.selectByAttrib('Constant', value))
 
     def get_parameters_close_to_min(argset:"ROOT.RooArgSet", threshold:float=0.1):
         return cppyy.gbl.RooFitUtils.GetParametersCloseToMin(argset, threshold)

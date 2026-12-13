@@ -138,11 +138,11 @@ class TestExtendedModelModelConfigWorkspace(unittest.TestCase):
         self.assertIsNotNone(ExtendedModel(ws, mc_name="ModelConfig", verbosity="WARNING").pdf)
 
 
-def native_ref(ws: "ROOT.RooWorkspace") -> "ROOT.TRef":
+def native_ref(obj: "ROOT.TObject") -> "ROOT.TRef":
     """Track native destruction without letting TRef change PyROOT ownership."""
-    owned = ws.__python_owns__
-    ref = ROOT.TRef(ws)
-    ROOT.SetOwnership(ws, owned)
+    owned = obj.__python_owns__
+    ref = ROOT.TRef(obj)
+    ROOT.SetOwnership(obj, owned)
     return ref
 
 
@@ -277,6 +277,57 @@ class TestNLLLifetime(unittest.TestCase):
         self.assertIsNone(workspace_ref())
 
 
+def test_floating_parameter_set_releases_only_the_container() -> None:
+    ws = build_extended_workspace("w_parameters")
+    minimizer = ExtendedMinimizer(ws.pdf("pdf"), ws.data("combData"), verbosity="ERROR")
+    nll = minimizer.create_nll()
+    initial = nll.getVal()
+    parameters = minimizer.get_floating_nll_params()
+    ref = native_ref(parameters)
+    assert ref.GetObject()
+    assert not parameters.find("sigma")
+    parameters.find("mu").setVal(6.0)
+    del parameters
+    gc.collect()
+
+    assert not ref.GetObject()
+    assert ws.var("mu").getVal() == 6.0
+    assert nll.getVal() > initial
+
+
+def test_unfolded_constraints_borrow_the_workspace_pdf(tmp_path: Path) -> None:
+    from tests.test_ws_combination import write_channel_workspace
+
+    path = str(tmp_path / "channel.root")
+    write_channel_workspace(path)
+    model = ExtendedModel(path, data_name="obsData", verbosity="ERROR")
+    constraints = model.unfold_constraints()
+    ref = native_ref(constraints)
+    assert ref.GetObject()
+    assert constraints.find("alpha_constraint")
+    del constraints
+    gc.collect()
+
+    assert not ref.GetObject()
+    pdfs, nuisances, globals_ = model.pair_constraints(fmt="list")
+    assert pdfs[0].dependsOn(nuisances[0])
+    assert pdfs[0].dependsOn(globals_[0])
+
+
+@pytest.mark.parametrize("binned", [False, True])
+def test_imported_toy_survives_release_of_the_generated_dataset(binned: bool) -> None:
+    model = ExtendedModel(build_extended_workspace("w_import"), verbosity="ERROR")
+    toy, = model.generate_toys(n_toys=1, seed=42, binned=binned, randomize_globs=False, do_import=True)
+    ref = native_ref(toy)
+    name, count = toy.GetName(), toy.sumEntries()
+    assert count > 0 and ref.GetObject()
+    del toy
+    gc.collect()
+
+    assert not ref.GetObject()
+    assert model.workspace.data(name).sumEntries() == count
+
+
 class TestGenerateToys(unittest.TestCase):
 
     def test_generates_one_dataset_per_seed(self):
@@ -286,8 +337,13 @@ class TestGenerateToys(unittest.TestCase):
         toys = model.generate_toys(n_toys=2, seed=[1, 2], binned=False,
                                    randomize_globs=False, do_import=False)
         self.assertEqual(len(toys), 2)
-        for toy in toys:
-            self.assertGreater(toy.numEntries(), 0)
+        refs = [native_ref(toy) for toy in toys]
+        del model
+        gc.collect()
+        self.assertTrue(all(toy.numEntries() > 0 for toy in toys))
+        del toys
+        gc.collect()
+        self.assertTrue(all(not ref.GetObject() for ref in refs))
 
 
 if __name__ == "__main__":

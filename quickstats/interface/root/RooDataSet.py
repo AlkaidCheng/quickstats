@@ -272,6 +272,9 @@ class RooDataSet(AbstractObject):
             func = RooDataSet._from_numpy
         else:
             func = ROOT.RooDataSet.from_numpy
+            # The ROOT 6.34 NumPy reader iterates its input and retains the RooArgSet.
+            if root_version < (6, 36, 0) and isinstance(variables, ROOT.RooArgSet):
+                variables = list(variables.get())
         dataset = func(data, variables,
                        name=name,
                        title=title,

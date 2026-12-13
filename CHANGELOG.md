@@ -409,6 +409,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Repeated likelihood fits, cached scans, nuisance ranking and workspace building release temporary RooFit collections and dataset copies after use. (!817)
+- `ExtendedModel.generate_toys` releases discarded datasets while keeping imported copies available in the workspace. (!817)
 - `ExtendedModel.load_ws`, workspace combination and external XML model reads release loaded workspaces when their last user is gone. (!816)
 - Tree discovery and `root_to_dict` skip unrelated objects in ROOT files, including large workspaces. (!816)
 - `likelihood_scan --cache-ws`, workspace builders and snapshot operations release their temporary workspaces on ROOT 6.34. (!815)

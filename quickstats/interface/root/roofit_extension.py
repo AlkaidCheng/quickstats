@@ -4,6 +4,7 @@ import numpy as np
 
 from quickstats.interface.cppyy.vectorize import list_to_vec, vec_to_array
 from quickstats import stdout, cached_import
+from .helper import preserve_ownership, take_ownership
 
 def unfold_constraints(constraint_pdfs:"ROOT.RooArgSet", observables:"ROOT.RooArgSet",
                        nuisance_parameters:"ROOT.RooArgSet", constraint_cls:Optional[list[str]]=None,
@@ -14,8 +15,11 @@ def unfold_constraints(constraint_pdfs:"ROOT.RooArgSet", observables:"ROOT.RooAr
         constraint_cls = ROOT.RooFitExt.kConstrPdfClsList
     else:
         constraint_cls = list_to_vec(constraint_cls)
-    ROOT.RooFitExt.unfoldConstraints(constraint_pdfs, observables, nuisance_parameters, result,
-                                     constraint_cls, 0, recursion_limit, strip_disconnected)
+    with preserve_ownership(result):
+        ROOT.RooFitExt.unfoldConstraints(
+            constraint_pdfs, observables, nuisance_parameters, result,
+            constraint_cls, 0, recursion_limit, strip_disconnected
+        )
     return result
 
 
@@ -29,10 +33,10 @@ def convert_argsets(*argsets, fmt:str="argset", to_str:bool=False):
         results = []
         if to_str:
             for argset in argsets:
-                results.append([i.GetName() for i in argset])
+                results.append([i.GetName() for i in argset.get()])
         else:
             for argset in argsets:
-                results.append([i for i in argset])
+                results.append([i for i in argset.get()])
         if fmt == "list":
             return tuple(results)
         elif fmt == "dict":
@@ -79,7 +83,7 @@ def pair_constraints_base_component(constraint_pdfs:"ROOT.RooArgSet", nuisance_p
         target_glob        = None
         pdf_name = pdf.GetName()
         # getting base pdf component
-        components = pdf.getComponents()
+        components = take_ownership(pdf.getComponents())
         components.remove(pdf)
         if components.getSize():
             for c1 in components:

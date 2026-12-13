@@ -42,12 +42,9 @@ class NuisanceParameterRankingRunner(AbstractRunner):
                       exclude_expr:Optional[str]=None):
         model = ExtendedModel(self.attributes['filename'],
                               data_name=None, verbosity='ERROR')
-        # include constrained NPs only
-        if constrained_only:
-            nuis_list = [np.GetName() for np in model.get_variables("constrained_nuisance_parameter")]
-        # include all NPs
-        else:
-            nuis_list = [np.GetName() for np in model.get_variables("nuisance_parameter")]
+        variable_type = "constrained_nuisance_parameter" if constrained_only else "nuisance_parameter"
+        nuisances = model.get_variables(variable_type)
+        nuis_list = [nuis.GetName() for nuis in nuisances.get()]
         if filter_expr:
             include_patterns = split_str(filter_expr, sep=',', remove_empty=True)
             nuis_list = str_list_filter(nuis_list, include_patterns, inclusive=True)

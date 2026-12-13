@@ -326,7 +326,7 @@ namespace RooFitUtils{
      * @param args  Input parameter set.
      * @param nsigma  Number of sigma from the boundary (default 1.0).
      */
-    RooArgSet GetBoundaryParameters(RooArgSet* args, float nsigma=1.0){
+    RooArgSet GetBoundaryParameters(const RooArgSet* args, float nsigma=1.0){
         RooArgSet result;
         for (auto const *arg: *args)
             if (ParameterAtBoundary(static_cast<const RooRealVar*>(arg), nsigma))
@@ -399,7 +399,7 @@ namespace RooFitUtils{
      * @param args    Set of objects to rename.
      * @param suffix  Suffix string (without leading underscore).
      */
-    void RenameWithSuffix(RooArgSet* args, const char* suffix){
+    void RenameWithSuffix(const RooArgSet* args, const char* suffix){
         for (auto *arg: *args){
             std::string newName = std::string(arg->GetName()) + "_" + suffix;
             arg->SetName(newName.c_str());
@@ -415,7 +415,7 @@ namespace RooFitUtils{
      * @param classname  ROOT class name string (e.g. @c "RooRealVar").
      * @return           Subset whose objects inherit from @p classname.
      */
-    RooArgSet SelectByClass(RooArgSet* args, const char* classname){
+    RooArgSet SelectByClass(const RooArgSet* args, const char* classname){
         RooArgSet result;
         for (auto const* arg : *args)
             if (arg->IsA()->InheritsFrom(classname))
@@ -432,7 +432,7 @@ namespace RooFitUtils{
      * @param classname  ROOT class name string.
      * @return           Subset whose objects do @b not inherit from @p classname.
      */
-    RooArgSet ExcludeByClass(RooArgSet* args, const char* classname){
+    RooArgSet ExcludeByClass(const RooArgSet* args, const char* classname){
         RooArgSet result;
         for (auto const* arg : *args)
             if (!arg->IsA()->InheritsFrom(classname))
@@ -471,7 +471,7 @@ namespace RooFitUtils{
      * @param source  RooAbsArg whose dependency graph is queried.
      * @return        Subset of @p args that @p source depends on.
      */
-    RooArgSet SelectDependentParameters(RooArgSet* args, RooAbsArg* source){
+    RooArgSet SelectDependentParameters(const RooArgSet* args, const RooAbsArg* source){
         RooArgSet result;
         for (auto const *arg: *args)
             if (source->dependsOn(*arg))
@@ -486,7 +486,7 @@ namespace RooFitUtils{
      * @param args2  Set of objects to exclude.
      * @return       Objects in @p args1 that are not present in @p args2.
      */
-    RooArgSet GetSetDifference(RooArgSet* args1, RooArgSet* args2){
+    RooArgSet GetSetDifference(const RooArgSet* args1, const RooArgSet* args2){
         RooArgSet result;
         for (auto const *arg: *args1)
             if (!args2->find(*arg))

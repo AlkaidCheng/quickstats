@@ -1,8 +1,30 @@
+from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Optional
+from typing import Optional, TypeVar
 
 from quickstats import cached_import
+
+_T = TypeVar("_T")
+
+
+def take_ownership(obj: _T) -> _T:
+    """Give Python responsibility for deleting a newly allocated ROOT result."""
+    ROOT = cached_import("ROOT")
+    ROOT.SetOwnership(obj, True)
+    return obj
+
+
+@contextmanager
+def preserve_ownership(obj: "ROOT.TObject") -> Iterator[None]:
+    """Keep the original owner across a call that borrows a mutable pointer."""
+    ROOT = cached_import("ROOT")
+    owned = obj.__python_owns__
+    try:
+        yield
+    finally:
+        ROOT.SetOwnership(obj, owned)
+
 
 def set_multithread(multithread:bool):
     ROOT = cached_import("ROOT")

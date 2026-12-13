@@ -138,11 +138,11 @@ class TestExtendedModelModelConfigWorkspace(unittest.TestCase):
         self.assertIsNotNone(ExtendedModel(ws, mc_name="ModelConfig", verbosity="WARNING").pdf)
 
 
-def native_ref(ws: "ROOT.RooWorkspace") -> "ROOT.TRef":
+def native_ref(obj: "ROOT.TObject") -> "ROOT.TRef":
     """Track native destruction without letting TRef change PyROOT ownership."""
-    owned = ws.__python_owns__
-    ref = ROOT.TRef(ws)
-    ROOT.SetOwnership(ws, owned)
+    owned = obj.__python_owns__
+    ref = ROOT.TRef(obj)
+    ROOT.SetOwnership(obj, owned)
     return ref
 
 
@@ -275,6 +275,31 @@ class TestNLLLifetime(unittest.TestCase):
         del nll
         gc.collect()
         self.assertIsNone(workspace_ref())
+
+
+def test_expanded_bounds_release_snapshots_but_keep_parameters() -> None:
+    from quickstats.interface.root import RooArgSet
+
+    low = ROOT.RooRealVar("low", "low", 0.5, 0.0, 10.0)
+    high = ROOT.RooRealVar("high", "high", 9.5, 0.0, 10.0)
+    parameters = ROOT.RooArgSet(low, high)
+    outputs = [ROOT.RooArgSet() for _ in range(4)]
+    refs = [native_ref(args) for args in outputs]
+    RooArgSet.expand_parameters_range(parameters, 0.1, True, True, *outputs)
+
+    assert outputs[0].first().getMin() == 0.0
+    assert outputs[1].first().getMin() == -9.0
+    assert outputs[2].first().getMax() == 10.0
+    assert outputs[3].first().getMax() == 19.0
+    clones = [native_ref(args.first()) for args in outputs]
+    assert all(ref.GetObject() for ref in refs + clones)
+    del outputs
+    gc.collect()
+
+    assert all(not ref.GetObject() for ref in refs + clones)
+    assert parameters.find("low").getMin() == -9.0
+    assert parameters.find("high").getMax() == 19.0
+    assert parameters.__python_owns__
 
 
 class TestGenerateToys(unittest.TestCase):

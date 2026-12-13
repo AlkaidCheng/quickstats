@@ -1,3 +1,4 @@
+from contextlib import ExitStack
 from typing import Optional
 
 import numpy as np
@@ -8,6 +9,7 @@ from quickstats import cached_import
 from quickstats.concepts import RealVariableSet
 from quickstats.interface.cppyy.vectorize import array_to_vec
 from .RooRealVar import RooRealVar
+from .helper import preserve_ownership, take_ownership
 
 class RooArgSet:
 
@@ -52,8 +54,26 @@ class RooArgSet:
     def set_constant_state(argset:"ROOT.RooArgSet", value:bool=True):
         argset.setAttribAll('Constant', value)
 
+    @staticmethod
+    def remove_constant_parameters(argset: "ROOT.RooArgSet") -> None:
+        """Remove constant parameters in place and retain the set's owner.
+
+        Parameters
+        ----------
+        argset : ROOT.RooArgSet
+            Set to filter. The remaining parameters keep their original values.
+
+        Returns
+        -------
+        None
+            The supplied set contains only floating parameters.
+        """
+        ROOT = cached_import("ROOT")
+        with preserve_ownership(argset):
+            ROOT.RooStats.RemoveConstantParameters(argset)
+
     def select_by_constant_state(argset:"ROOT.RooArgSet", value:bool=True):
-        return argset.selectByAttrib('Constant', value)
+        return take_ownership(argset.selectByAttrib('Constant', value))
 
     def get_parameters_close_to_min(argset:"ROOT.RooArgSet", threshold:float=0.1):
         return cppyy.gbl.RooFitUtils.GetParametersCloseToMin(argset, threshold)
@@ -70,16 +90,39 @@ class RooArgSet:
                                 new_argset_at_min:Optional["ROOT.RooArgSet"]=None,
                                 orig_argset_at_max:Optional["ROOT.RooArgSet"]=None,
                                 new_argset_at_max:Optional["ROOT.RooArgSet"]=None,):
-        orig_argset_at_min = 0 if orig_argset_at_min is None else orig_argset_at_min
-        new_argset_at_min = 0 if new_argset_at_min is None else new_argset_at_min
-        orig_argset_at_max = 0 if orig_argset_at_max is None else orig_argset_at_max
-        new_argset_at_max = 0 if new_argset_at_max is None else new_argset_at_max
-        return cppyy.gbl.RooFitUtils.ExpandParametersRange(argset, threshold,
-                                                           expand_min, expand_max,
-                                                           orig_argset_at_min,
-                                                           new_argset_at_min,
-                                                           orig_argset_at_max,
-                                                           new_argset_at_max)
+        """Expand parameter ranges and record snapshots in the supplied sets.
+
+        Parameters
+        ----------
+        argset : ROOT.RooArgSet
+            Parameters whose ranges may change in place.
+        threshold : float, optional
+            Fraction of the range considered close to a bound.
+        expand_min, expand_max : bool, optional
+            Enable expansion at the lower and upper bounds, respectively.
+        orig_argset_at_min, new_argset_at_min : ROOT.RooArgSet, optional
+            Sets for snapshots before and after lower-bound expansion.
+        orig_argset_at_max, new_argset_at_max : ROOT.RooArgSet, optional
+            Sets for snapshots before and after upper-bound expansion.
+
+        Notes
+        -----
+        Each output set must be empty or own its members. It owns the clones
+        it receives. The caller retains ownership of the sets.
+        """
+        outputs = (
+            orig_argset_at_min, new_argset_at_min,
+            orig_argset_at_max, new_argset_at_max,
+        )
+        with ExitStack() as stack:
+            for output in outputs:
+                if output is not None:
+                    stack.enter_context(preserve_ownership(output))
+            cppyy.gbl.RooFitUtils.ExpandParametersRange(
+                argset, threshold, expand_min, expand_max,
+                *(output if output is not None else cppyy.nullptr for output in outputs),
+            )
+
     def set_category_indices(argset:"ROOT.RooArgSet", indices:np.ndarray):
         return cppyy.gbl.RooFitUtils.ArgSet.SetCategoryIndices(argset, array_to_vec(indices))
 

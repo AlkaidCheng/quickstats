@@ -1034,14 +1034,18 @@ class ExtendedMinimizer(AbstractObject):
             )
 
             threshold_pc = threshold * 100
-            for orig_poi, new_poi in zip(orig_pois_at_min, new_pois_at_min):
+            for index in range(orig_pois_at_min.getSize()):
+                orig_poi = orig_pois_at_min[index]
+                new_poi = new_pois_at_min[index]
                 expanded_bounds = True
                 self.stdout.info(
                     f"Parameter {orig_poi.GetName()} value {orig_poi.getVal()} is within "
                     f"{threshold_pc}% of low boundary {orig_poi.getMin()}. Enlarging range "
                     f"to [{new_poi.getMin()}, {new_poi.getMax()}]."
                 )
-            for orig_poi, new_poi in zip(orig_pois_at_max, new_pois_at_max):
+            for index in range(orig_pois_at_max.getSize()):
+                orig_poi = orig_pois_at_max[index]
+                new_poi = new_pois_at_max[index]
                 expanded_bounds = True
                 self.stdout.info(
                     f"Parameter {orig_poi.GetName()} value {orig_poi.getVal()} is within "

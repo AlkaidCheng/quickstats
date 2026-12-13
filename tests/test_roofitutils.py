@@ -292,6 +292,7 @@ class TestRenameWithSuffix:
         a    = ROOT.RooRealVar("rna", "rna", 0.0)
         args = ROOT.RooArgSet(a)
         RFU.ArgSet.RenameWithSuffix(args, "syst")
+        assert args.__python_owns__
         assert a.GetName() == "rna_syst"
 
 
@@ -354,6 +355,7 @@ class TestSetCategoryIndices:
         cats    = ROOT.RooArgList(cat)
         indices = ROOT.std.vector["int"]([1])
         changed = RFU.ArgSet.SetCategoryIndices(cats, indices)
+        assert cats.__python_owns__ and indices.__python_owns__
         assert cat.getIndex() == 1
         assert changed == 0  # index 0 in the list changed
 

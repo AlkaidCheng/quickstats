@@ -326,7 +326,7 @@ namespace RooFitUtils{
      * @param args  Input parameter set.
      * @param nsigma  Number of sigma from the boundary (default 1.0).
      */
-    RooArgSet GetBoundaryParameters(RooArgSet* args, float nsigma=1.0){
+    RooArgSet GetBoundaryParameters(const RooArgSet* args, float nsigma=1.0){
         RooArgSet result;
         for (auto const *arg: *args)
             if (ParameterAtBoundary(static_cast<const RooRealVar*>(arg), nsigma))
@@ -339,10 +339,10 @@ namespace RooFitUtils{
      *
      * For each parameter in @p args that is close to its minimum (or maximum),
      * the range is extended symmetrically by the same amount on the opposite side.
-     * Optional output RooArgSets capture snapshots of each affected parameter
-     * before and after the range change.
+     * Each output set must be empty or owning. It owns the snapshots added
+     * before or after expansion and deletes them when the set is destroyed.
      *
-     * @param args              Parameters to examine and potentially modify.
+     * @param args              The set is borrowed. Its parameters change in place.
      * @param threshold         Proximity threshold for ParameterCloseToMin/Max().
      * @param expand_min        If @c true, expand ranges for parameters near minimum.
      * @param expand_max        If @c true, expand ranges for parameters near maximum.
@@ -355,7 +355,7 @@ namespace RooFitUtils{
      * @param outNewArgsAtMax   If non-null, receives clones of parameters near max
      *                          after expansion.
      */
-    void ExpandParametersRange(RooArgSet* args, float threshold = 0.1,
+    void ExpandParametersRange(const RooArgSet* args, float threshold = 0.1,
                                bool expand_min = true, bool expand_max = true,
                                RooArgSet* outOrigArgsAtMin = nullptr,
                                RooArgSet* outNewArgsAtMin  = nullptr,
@@ -368,19 +368,23 @@ namespace RooFitUtils{
                 continue;
             if (expand_min && ParameterCloseToMin(param, threshold)){
                 const double val = param->getVal();
-                if (outOrigArgsAtMin != nullptr)
-                    outOrigArgsAtMin->add(*(RooRealVar*)param->Clone());
+                if (outOrigArgsAtMin != nullptr) {
+                    outOrigArgsAtMin->addClone(*param);
+                }
                 param->setMin(val - (param->getMax() - val));
-                if (outNewArgsAtMin != nullptr)
-                    outNewArgsAtMin->add(*(RooRealVar*)param->Clone());
+                if (outNewArgsAtMin != nullptr) {
+                    outNewArgsAtMin->addClone(*param);
+                }
             }
             else if (expand_max && ParameterCloseToMax(param, threshold)){
                 const double val = param->getVal();
-                if (outOrigArgsAtMax != nullptr)
-                    outOrigArgsAtMax->add(*(RooRealVar*)param->Clone());
+                if (outOrigArgsAtMax != nullptr) {
+                    outOrigArgsAtMax->addClone(*param);
+                }
                 param->setMax(val + (val - param->getMin()));
-                if (outNewArgsAtMax != nullptr)
-                    outNewArgsAtMax->add(*(RooRealVar*)param->Clone());
+                if (outNewArgsAtMax != nullptr) {
+                    outNewArgsAtMax->addClone(*param);
+                }
             }
         }
     }
@@ -394,12 +398,14 @@ namespace RooFitUtils{
     /**
      * @brief Append a suffix to the name of every object in a RooArgSet.
      *
-     * Names are modified in-place as @c "<original>_<suffix>".
+     * The set's membership is unchanged. Each borrowed member is renamed
+     * in place to @c "<original>_<suffix>", including in other sets that
+     * refer to the same object.
      *
      * @param args    Set of objects to rename.
      * @param suffix  Suffix string (without leading underscore).
      */
-    void RenameWithSuffix(RooArgSet* args, const char* suffix){
+    void RenameWithSuffix(const RooArgSet* args, const char* suffix){
         for (auto *arg: *args){
             std::string newName = std::string(arg->GetName()) + "_" + suffix;
             arg->SetName(newName.c_str());
@@ -415,7 +421,7 @@ namespace RooFitUtils{
      * @param classname  ROOT class name string (e.g. @c "RooRealVar").
      * @return           Subset whose objects inherit from @p classname.
      */
-    RooArgSet SelectByClass(RooArgSet* args, const char* classname){
+    RooArgSet SelectByClass(const RooArgSet* args, const char* classname){
         RooArgSet result;
         for (auto const* arg : *args)
             if (arg->IsA()->InheritsFrom(classname))
@@ -432,7 +438,7 @@ namespace RooFitUtils{
      * @param classname  ROOT class name string.
      * @return           Subset whose objects do @b not inherit from @p classname.
      */
-    RooArgSet ExcludeByClass(RooArgSet* args, const char* classname){
+    RooArgSet ExcludeByClass(const RooArgSet* args, const char* classname){
         RooArgSet result;
         for (auto const* arg : *args)
             if (!arg->IsA()->InheritsFrom(classname))
@@ -471,7 +477,7 @@ namespace RooFitUtils{
      * @param source  RooAbsArg whose dependency graph is queried.
      * @return        Subset of @p args that @p source depends on.
      */
-    RooArgSet SelectDependentParameters(RooArgSet* args, RooAbsArg* source){
+    RooArgSet SelectDependentParameters(const RooArgSet* args, const RooAbsArg* source){
         RooArgSet result;
         for (auto const *arg: *args)
             if (source->dependsOn(*arg))
@@ -486,7 +492,7 @@ namespace RooFitUtils{
      * @param args2  Set of objects to exclude.
      * @return       Objects in @p args1 that are not present in @p args2.
      */
-    RooArgSet GetSetDifference(RooArgSet* args1, RooArgSet* args2){
+    RooArgSet GetSetDifference(const RooArgSet* args1, const RooArgSet* args2){
         RooArgSet result;
         for (auto const *arg: *args1)
             if (!args2->find(*arg))
@@ -498,7 +504,7 @@ namespace RooFitUtils{
      * @brief Set the index of each RooCategory in a list from a parallel index vector.
      *
      * @tparam T         Integer type of the index values.
-     * @param cats       List of RooCategory objects to update.
+     * @param cats       Borrowed list whose categories change index in place.
      * @param indices    New index values, one per category.
      * @return           Index of the last category whose value actually changed,
      *                   or @c -1 if none changed.
@@ -507,7 +513,7 @@ namespace RooFitUtils{
      *         any element of @p cats is not a RooCategory.
      */
     template<typename T>
-    int SetCategoryIndices(RooArgList* cats, std::vector<T> *indices){
+    int SetCategoryIndices(const RooArgList* cats, const std::vector<T>* indices){
         int changedIndex = -1;
         if (cats->size() != indices->size())
             throw std::runtime_error("category index size mismatch");

@@ -15,7 +15,7 @@ from quickstats.utils.string_utils import split_str
 from quickstats.utils.common_utils import remove_list_duplicates
 from quickstats.components import ExtendedModel
 from quickstats.components.workspaces import XMLWSBase
-from quickstats.interface.root import RooAbsPdf, RooDataSet
+from quickstats.interface.root import RooAbsPdf, RooDataSet, RooWorkspace
 
 class WSDecomposer(XMLWSBase):
 
@@ -75,7 +75,7 @@ class WSDecomposer(XMLWSBase):
     ) -> list["ROOT.RooArgSet"]:
         if expr is None:
             if hasattr(ws, 'getSnapshots'):
-                return [snapshot for snapshot in ws.getSnapshots()]
+                return list(RooWorkspace.iter_snapshots(ws))
             else:
                 return []
         if isinstance(expr, str):
@@ -109,7 +109,6 @@ class WSDecomposer(XMLWSBase):
             new_ws  = ROOT.RooWorkspace(model.workspace.GetName(), model.workspace.GetTitle())
             new_cat = ROOT.RooCategory(orig_cat.GetName(), orig_cat.GetTitle())
             new_pdf = ROOT.RooSimultaneous(model.pdf.GetName(), model.pdf.GetTitle(), new_cat)
-            new_mc  = ROOT.RooStats.ModelConfig(model.model_config.GetName(), new_ws)
             argsets = {
                 'nuis' : ROOT.RooArgSet(),
                 'globs': ROOT.RooArgSet(),
@@ -164,7 +163,7 @@ class WSDecomposer(XMLWSBase):
             for snapshot in snapshots:
                 new_ws.saveSnapshot(snapshot.GetName(), snapshot, 1)
             # build import model config
-            new_mc.SetWorkspace(new_ws)
+            new_mc = RooWorkspace.create_model_config(new_ws, model.model_config.GetName())
             new_mc.SetPdf(new_pdf)
             new_mc.SetProtoData(proto_data)
             new_mc.SetObservables(argsets['obs'])

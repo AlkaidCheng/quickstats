@@ -9,7 +9,7 @@ from quickstats import timer, AbstractObject, GeneralEnum
 from quickstats.components import ExtendedModel
 from quickstats.core.logger import TextColors
 from quickstats.components.basics import WSArgument
-from quickstats.interface.root import RooDataSet
+from quickstats.interface.root import RooDataSet, RooWorkspace
 from quickstats.interface.root.roofit_extension import get_str_data
 
 #taken from https://root.cern.ch/doc/master/classRooPrintable.html
@@ -799,11 +799,9 @@ class WSComparer(AbstractObject):
         # getSnapshots needs ROOT 6.26; the warning branch serves older ROOT,
         # below ROOT_MIN_VERSION.
         if (quickstats.root_version >= (6, 26, 0)):
-            snapshots_1 = self.model_1.workspace.getSnapshots()
-            snapshots_2 = self.model_2.workspace.getSnapshots()
-            for snapshot in snapshots_1:
+            for snapshot in RooWorkspace.iter_snapshots(self.model_1.workspace):
                 data.add_single(name_1=snapshot.GetName())
-            for snapshot in snapshots_2:
+            for snapshot in RooWorkspace.iter_snapshots(self.model_2.workspace):
                 data.add_single(name_2=snapshot.GetName())
         else:
             self.stdout.warning("Snapshot listing is only available after ROOT 6.26/00")

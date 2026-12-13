@@ -337,6 +337,7 @@ class TestWSBuilderIntegration(unittest.TestCase):
         """
         config = Workspace(
             WorkspaceName="CountingWS",
+            GenHistData=True,
             POIs=["mu"],
             Categories=[
                 Category(
@@ -369,6 +370,9 @@ class TestWSBuilderIntegration(unittest.TestCase):
         ws = builder.build(saveas=self.out_filename)
 
         self.assertIsInstance(ws, ROOT.RooWorkspace)
+        hist = ws.data(config.datahist_name)
+        self.assertIsInstance(hist, ROOT.RooDataHist)
+        self.assertAlmostEqual(hist.sumEntries(), ws.data(config.dataset_name).sumEntries())
         mc = ws.obj("ModelConfig")
 
         poi = mc.GetParametersOfInterest().first()

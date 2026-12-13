@@ -302,6 +302,45 @@ def test_expanded_bounds_release_snapshots_but_keep_parameters() -> None:
     assert parameters.__python_owns__
 
 
+def test_ghost_and_blind_release_variables_after_histogram_import() -> None:
+    import numpy as np
+
+    from quickstats.interface.root import RooDataSet
+    from quickstats.workspace import WSBuilder
+    from quickstats.workspace.elements import Category, CountingData
+
+    observable = ROOT.RooRealVar("x", "x", 0.5, 0.0, 1.0)
+    observable.setBins(4)
+    variables = ROOT.RooArgSet(observable)
+    variables_ref = native_ref(variables)
+    data = RooDataSet.from_numpy(
+        {"x": np.array([0.1, 0.3, 0.8])},
+        variables,
+        apply_ghost=True,
+        blind_condition=lambda x: x > 0.7,
+    )
+    del variables
+    gc.collect()
+    assert not variables_ref.GetObject()
+    assert data.numEntries() == 3
+
+    category = Category(
+        Name="signal", Type="counting",
+        Data=CountingData(Type="counting", Observable="x[0,1]", NumData=3),
+    )
+    ws = ROOT.RooWorkspace("w_hist")
+    builder = WSBuilder(verbosity="ERROR", unlimited_stack=False)
+    hist = builder._build_category_datahist(category, ws, data)
+    hist_ref = native_ref(hist)
+    builder.import_object(ws, hist)
+    del hist
+    gc.collect()
+
+    assert not hist_ref.GetObject()
+    stored = ws.data(category.data.default_hist_dataset_name)
+    assert stored.sumEntries() == pytest.approx(data.sumEntries())
+
+
 def test_floating_parameter_set_releases_only_the_container() -> None:
     ws = build_extended_workspace("w_parameters")
     minimizer = ExtendedMinimizer(ws.pdf("pdf"), ws.data("combData"), verbosity="ERROR")

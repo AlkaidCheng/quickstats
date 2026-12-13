@@ -53,15 +53,20 @@ def get_variable_attributes(variable:"ROOT.RooAbsReal", asym_error:bool=False):
         }
     return attributes
 
-def variable_collection_to_dataframe(var_collection:Union[list, "ROOT.RooArgSet"],
-                                     asym_error:bool=False):
+def variable_collection_to_dataframe(
+    var_collection: Union[list, "ROOT.RooAbsCollection"], asym_error: bool = False
+) -> "pd.DataFrame":
+    """Return one row per variable in collection order."""
     import pandas as pd
-    data = []
-    for variable in var_collection:
-        attributes = get_variable_attributes(variable, asym_error=asym_error)
-        data.append(attributes)
-    df = pd.DataFrame(data)
-    return df
+
+    ROOT = cached_import("ROOT")
+    # Direct iteration can keep the collection alive through its element proxies.
+    variables = (
+        var_collection.get()
+        if isinstance(var_collection, ROOT.RooAbsCollection)
+        else var_collection
+    )
+    return pd.DataFrame([get_variable_attributes(var, asym_error=asym_error) for var in variables])
 
 def construct_categorized_pdf_dataset(
     pdf:"ROOT.RooAbsPdf",

@@ -18,6 +18,7 @@ from quickstats.utils.roofit_utils import (
     get_poisson_pdf_attributes,
     get_relevant_components,
     get_systematics_variations,
+    variable_collection_to_dataframe,
 )
 
 ROOT = pytest.importorskip("ROOT", reason="ROOT is not available in this environment")
@@ -37,6 +38,33 @@ def gaussian_and_data():
         x.setVal(value)
         dataset.add(ROOT.RooArgSet(x), 2.0)
     return pdf, dataset, (x, mean, sigma, weight)
+
+
+@pytest.mark.parametrize("collection_type", [ROOT.RooArgSet, ROOT.RooArgList])
+@pytest.mark.parametrize("asym_error", [False, True])
+def test_fit_table_releases_temporary_collection(
+    collection_type: type[ROOT.RooAbsCollection], asym_error: bool
+) -> None:
+    from tests.test_extended_model_workspace import native_ref
+
+    mu = ROOT.RooRealVar("mu", "mu", 1.0, 0.0, 5.0)
+    mu.setError(0.3)
+    mu.setAsymError(-0.2, 0.4)
+    alpha = ROOT.RooRealVar("alpha", "alpha", 0.0, -5.0, 5.0)
+    variables = [mu, alpha, mu] if collection_type is ROOT.RooArgList else [mu, alpha]
+    args = collection_type(*variables)
+    ref = native_ref(args)
+    table = variable_collection_to_dataframe(args, asym_error=asym_error)
+    del args
+    gc.collect()
+
+    assert not ref.GetObject()
+    assert table.equals(variable_collection_to_dataframe(variables, asym_error=asym_error))
+    assert table["name"].tolist() == [var.GetName() for var in variables]
+    if asym_error:
+        assert table.loc[0, ["errorlo", "errorhi"]].tolist() == [-0.2, 0.4]
+    else:
+        assert table.loc[0, "error"] == 0.3
 
 
 def test_relevant_components_keep_the_original_factors(

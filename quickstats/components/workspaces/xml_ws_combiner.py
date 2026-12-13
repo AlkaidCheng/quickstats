@@ -164,9 +164,7 @@ class XMLWSCombiner(XMLWSBase):
         if is_corrupt(file):
             raise RuntimeError(f'temporary workspace file "{filename}" is corrupted')
         workspace_name = self.combination_config["workspace_name"]
-        workspace = file.Get(workspace_name)
-        if not workspace:
-            raise RuntimeError(f'failed to load workspace "{workspace_name}"')
+        workspace = RooWorkspace.read_from_file(file, workspace_name)
         nuis_set_name = self.KEYWORDS['comb_nuis_name']
         glob_set_name = self.KEYWORDS['comb_glob_name']
         nuis_set = workspace.set(nuis_set_name)
@@ -191,14 +189,14 @@ class XMLWSCombiner(XMLWSBase):
             else:
                 self.constrpdf_list_all = ROOT.RooArgSet(self.cms_nuis_pdf_keyword)
         elif ws_type == "combine":
-            self.comb_file = file
-            self.comb_ws = workspace
-            self.tmp_nuis = nuis_set.snapshot()
-            self.tmp_glob = glob_set.snapshot()
             obs_set_name = self.KEYWORDS['comb_obs_name']
             obs_set = workspace.set(obs_set_name)
             if not obs_set:
                 raise RuntimeError(f'failed to load observable set "{obs_set_name}"')
+            self.comb_file = file
+            self.comb_ws = workspace
+            self.tmp_nuis = nuis_set.snapshot()
+            self.tmp_glob = glob_set.snapshot()
             self.comb_obs = obs_set
 
     def reset_comb_ws(self):

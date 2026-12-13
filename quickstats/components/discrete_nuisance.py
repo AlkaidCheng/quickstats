@@ -9,6 +9,7 @@ import numpy as np
 
 from quickstats import semistaticmethod, AbstractObject, cached_import
 from quickstats.interface.root import RooArgSet
+from quickstats.interface.root.helper import take_ownership
 from quickstats.utils.common_utils import combine_dict
 
 class DiscreteNuisance(AbstractObject):
@@ -49,7 +50,7 @@ class DiscreteNuisance(AbstractObject):
     def extract_discrete_variables(self, ws:"ROOT.RooWorkspace", pdf:"ROOT.RooAbsPdf",
                                    keyword:Optional[str]=None):
         ROOT = cached_import("ROOT")
-        all_cats = ws.allCats().Clone()
+        all_cats = ROOT.RooArgSet(ws.allCats())
         if pdf.InheritsFrom("RooSimultaneous"):
             index_cat = pdf.indexCat()
             if index_cat in all_cats:
@@ -78,13 +79,13 @@ class DiscreteNuisance(AbstractObject):
         valid_disc_pdfs = ROOT.RooArgList()
         valid_disc_params = ROOT.RooArgSet()
 
-        for cat in dpd_disc_cats:
+        for cat in dpd_disc_cats.get():
             clients = ROOT.RooArgSet()
             # avoid warning when multiple objects with same name is in clients
             for client in cat.clients():
                 if client not in clients:
                     clients.add(client)
-            candidate_pdfs = dpd_disc_pdfs.selectCommon(clients)
+            candidate_pdfs = take_ownership(dpd_disc_pdfs.selectCommon(clients))
             if len(candidate_pdfs) == 1:
                 valid_disc_cats.add(cat)
                 valid_disc_pdfs.add(candidate_pdfs)
@@ -92,11 +93,11 @@ class DiscreteNuisance(AbstractObject):
                 raise RuntimeError(f'failed to find multi pdf associated with the category "{cat.GetName()}"')
             else:
                 raise RuntimeError(f'failed to more than one multi pdfs associated with the category "{cat.GetName()}": '
-                                   f'{", ".join([pdf.GetName() for pdf in candidate_pdfs])}')
+                                   f'{", ".join([pdf.GetName() for pdf in candidate_pdfs.get()])}')
             disc_pdf = candidate_pdfs.first()
-            disc_params = disc_pdf.getParameters(0)
+            disc_params = take_ownership(disc_pdf.getParameters(0))
             disc_params = RooArgSet.select_by_class(disc_params, 'RooRealVar')
-            ROOT.RooStats.RemoveConstantParameters(disc_params)
+            RooArgSet.remove_constant_parameters(disc_params)
             valid_disc_params.add(disc_params)
         return valid_disc_cats, valid_disc_pdfs, valid_disc_params
 
@@ -132,7 +133,7 @@ class DiscreteNuisance(AbstractObject):
         if not self.has_discrete_nuisance():
             return
         self.stdout.info('Summary of multipdfs and their corresponding active pdfs:')
-        for multipdf, multipdf_cat in zip(self.multipdfs, self.multipdf_cats):
+        for multipdf, multipdf_cat in zip(self.multipdfs.get(), self.multipdf_cats.get()):
             multipdf_name = multipdf.GetName()
             current_pdf = multipdf.getCurrentPdf()
             current_pdf_name = current_pdf.GetName()
@@ -146,18 +147,14 @@ class DiscreteNuisance(AbstractObject):
         ROOT = cached_import("ROOT")
         if (not self.has_discrete_nuisance()) or (not self.freeze_flag):
             return None
-        multipdfs       = self.multipdfs
         multipdf_params = ROOT.RooArgSet(self.multipdf_params)
         # For each multiPdf, get the active pdf and remove its parameters
         # from this list of params and then freeze the remaining ones
-        for multipdf in multipdfs:
-            current_pdf = multipdf.getCurrentPdf()
-            pdf_params = current_pdf.getParameters(0)
-        for multipdf, multipdf_cat in zip(self.multipdfs, self.multipdf_cats):
+        for multipdf, multipdf_cat in zip(self.multipdfs.get(), self.multipdf_cats.get()):
             if not multipdf_cat.isConstant():
                 current_pdf = multipdf.getCurrentPdf()
-                pdf_params = current_pdf.getParameters(0)
-                ROOT.RooStats.RemoveConstantParameters(pdf_params)
+                pdf_params = take_ownership(current_pdf.getParameters(0))
+                RooArgSet.remove_constant_parameters(pdf_params)
                 multipdf_params.remove(pdf_params)
         num_params = len(multipdf_params)
         if freeze:
@@ -172,10 +169,10 @@ class DiscreteNuisance(AbstractObject):
         return np.zeros(len(self.multipdf_cats))
 
     def get_current_pdf_indices(self):
-        return np.array([cat.getCurrentIndex() for cat in self.multipdf_cats])
+        return np.array([cat.getCurrentIndex() for cat in self.multipdf_cats.get()])
 
     def get_pdf_sizes(self):
-        return np.array([len(cat) for cat in self.multipdf_cats])
+        return np.array([len(cat) for cat in self.multipdf_cats.get()])
 
     def get_n_orthogonal_combination(self):
         pdf_sizes = self.get_pdf_sizes()

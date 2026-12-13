@@ -1,8 +1,54 @@
+from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Optional
+from typing import Optional, TypeVar
 
 from quickstats import cached_import
+
+_T = TypeVar("_T")
+
+
+def take_ownership(obj: _T) -> _T:
+    """Give Python responsibility for deleting a newly allocated ROOT result.
+
+    Parameters
+    ----------
+    obj : ROOT.TObject
+        A result the caller must delete. Borrowed objects, such as variables
+        held by a workspace, must retain their original owner.
+
+    Returns
+    -------
+    ROOT.TObject
+        The same proxy with Python ownership enabled.
+    """
+    ROOT = cached_import("ROOT")
+    ROOT.SetOwnership(obj, True)
+    return obj
+
+
+@contextmanager
+def preserve_ownership(obj: "ROOT.TObject") -> Iterator[None]:
+    """Restore the original ownership flag after a borrowing call.
+
+    Parameters
+    ----------
+    obj : ROOT.TObject
+        An object passed to a C++ function that borrows a mutable pointer.
+        The function may modify the object but must not take ownership.
+
+    Yields
+    ------
+    None
+        The original flag is restored on exit, including when the call raises.
+    """
+    ROOT = cached_import("ROOT")
+    owned = obj.__python_owns__
+    try:
+        yield
+    finally:
+        ROOT.SetOwnership(obj, owned)
+
 
 def set_multithread(multithread:bool):
     ROOT = cached_import("ROOT")

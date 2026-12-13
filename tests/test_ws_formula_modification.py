@@ -112,6 +112,33 @@ class TestXMLWSModifierRenameVariables(unittest.TestCase):
         self.assertEqual(product_final.expression(), "@0*@1")
         self.assertEqual({v.GetName() for v in product_final.getVariables()}, {"x", "y_new"})
 
+    def test_renamed_snapshot_keeps_the_saved_nuisance_values(self) -> None:
+        source = self.ws_orig
+        source.var("y").setVal(3.0)
+        source.var("mean").setVal(1.5)
+        source.saveSnapshot("fit", source.allVars())
+        source.var("y").setVal(0.0)
+        target = ROOT.RooWorkspace("target")
+        target.factory("y_new[0,-10,10]")
+        target.factory("mean_new[0,-10,10]")
+        target.factory("sigma[1,0.1,10]")
+        target.factory("x[0,-10,10]")
+        config = ROOT.RooStats.ModelConfig("ModelConfig")
+        config.SetWS(target)
+
+        self.modifier.copy_snapshot_variables(
+            source, self.mc_orig, target, config, "fit", "nuisance_parameter",
+            {"y": "y_new", "mean": "mean_new"},
+        )
+
+        saved = target.getSnapshot("fit")
+        self.assertEqual(saved.find("y_new").getVal(), 3.0)
+        self.assertEqual(saved.find("mean_new").getVal(), 1.5)
+        self.assertEqual(saved.find("sigma").getVal(), 1.0)
+        self.assertFalse(saved.find("x"))
+        self.assertEqual(target.var("y_new").getVal(), 0.0)
+        self.assertEqual(source.getSnapshot("fit").find("y").getVal(), 3.0)
+
 
 if __name__ == "__main__":
     unittest.main()

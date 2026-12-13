@@ -19,7 +19,7 @@ from quickstats.utils.common_utils import format_delimiter_enclosed_text, remove
 from quickstats.utils.serialization_utils import load_data_file
 from quickstats.components.basics import WSArgument
 from quickstats.components.workspaces import XMLWSBase, WSObjectType, AsimovHandler
-from quickstats.interface.root import RooAbsPdf
+from quickstats.interface.root import RooAbsPdf, RooWorkspace
 from quickstats.components.discrete_nuisance import DiscreteNuisance
 
 class ModifierAction(GeneralEnum):
@@ -325,7 +325,7 @@ class XMLWSModifier(XMLWSBase):
             return formula, False, actual_vars
 
         formula_bak = formula
-        indexed_vars = [(i, var) for i, var in enumerate(actual_vars)]
+        indexed_vars = [(i, actual_vars[i]) for i in range(actual_vars.size())]
         sorted_vars = sorted(indexed_vars, key=lambda item: len(item[1].GetName()), reverse=True)
         for original_index, var in sorted_vars:
             formula = formula.replace(var.GetName(), f'@{original_index}')
@@ -350,27 +350,40 @@ class XMLWSModifier(XMLWSBase):
     def correct_formula(self, ws_orig, ws_tmp, rename_map):
         old_var_expr = ",".join(list(rename_map.keys()))
         new_var_expr = ",".join(list(rename_map.values()))
-        tested_vars = []
-        for component in ws_orig.components():
-            if isinstance(component, ROOT.RooFormulaVar):
-                formula, update_formula, actual_vars = self.correct_formula_once(component)
-                # Sometimes the input variables will be a function of other variables
-                for actual_var in actual_vars:
-                    if actual_var in tested_vars:
-                        continue
-                    tested_vars.append(actual_var)
-                    if isinstance(actual_var, ROOT.RooAddition):
-                        for add_component in actual_var.getComponents():
-                            if isinstance(add_component, ROOT.RooFormulaVar):
-                                add_formula, add_update_formula, add_actual_vars = self.correct_formula_once(add_component)
-                                if add_update_formula:
-                                    add_new_formula_var = ROOT.RooFormulaVar(add_component.GetName(), add_component.GetTitle(), add_formula, add_actual_vars)
-                                    getattr(ws_tmp, "import")(add_new_formula_var, ROOT.RooFit.RenameVariable(old_var_expr, new_var_expr), ROOT.RooFit.RecycleConflictNodes())
 
-                # Update the formula only if there is any change
-                if update_formula:
-                    new_formula_var = ROOT.RooFormulaVar(component.GetName(), component.GetTitle(), formula, actual_vars)
-                    getattr(ws_tmp, "import")(new_formula_var, ROOT.RooFit.RenameVariable(old_var_expr, new_var_expr), ROOT.RooFit.RecycleConflictNodes())
+        def import_formula(
+            source: "ROOT.RooFormulaVar", expression: str, dependents: "ROOT.RooAbsCollection"
+        ) -> None:
+            corrected = ROOT.RooFormulaVar(
+                source.GetName(), source.GetTitle(), expression, dependents
+            )
+            getattr(ws_tmp, "import")(
+                corrected,
+                ROOT.RooFit.RenameVariable(old_var_expr, new_var_expr),
+                ROOT.RooFit.RecycleConflictNodes(),
+            )
+
+        tested_sums = []
+        for component in RooWorkspace.iter_components(ws_orig, "RooFormulaVar"):
+            formula, update_formula, actual_vars = self.correct_formula_once(component)
+            # Import corrected terms before the formula that uses their sum.
+            for index in range(actual_vars.size()):
+                actual_var = actual_vars[index]
+                if not isinstance(actual_var, ROOT.RooAddition) or actual_var in tested_sums:
+                    continue
+                tested_sums.append(actual_var)
+                components = actual_var.getComponents()
+                ROOT.SetOwnership(components, True)
+                for i in range(components.size()):
+                    term = components[i]
+                    if not isinstance(term, ROOT.RooFormulaVar):
+                        continue
+                    expression, changed, dependents = self.correct_formula_once(term)
+                    if changed:
+                        import_formula(term, expression, dependents)
+
+            if update_formula:
+                import_formula(component, formula, actual_vars)
 
     def create_modified_workspace(self, infile:Optional[str]=None, outfile:Optional[str]=None, import_class_code:bool=True,
                                   recreate:bool=True, float_all_nuis:bool=False, remove_fixed_nuis:bool=False):
@@ -545,41 +558,52 @@ class XMLWSModifier(XMLWSBase):
         copied_variable.setError(old_variable.getError())
         return copied_variable
 
-    def copy_variables(self, variables:"ROOT.RooArgSet", new_ws:"ROOT.RooWorkspace", rename_map:Optional[dict]=None):
-        if rename_map is None:
-            rename_map = {}
-        renamed_variables_old = ROOT.RooArgSet()
-        renamed_variables_new = ROOT.RooArgSet()
-        for variable in variables:
+    def copy_variables(
+        self,
+        variables: "ROOT.RooArgSet",
+        new_ws: "ROOT.RooWorkspace",
+        rename_map: Optional[dict] = None,
+    ) -> None:
+        """Replace renamed variables with copies carrying their saved values."""
+        if not rename_map:
+            return
+        originals = ROOT.RooArgSet()
+        copies = []
+        for index in range(variables.size()):
+            variable = variables[index]
             name = variable.GetName()
-            if name in rename_map:
-                new_name = rename_map[name]
-                # note only renaming of RooRealVar instance will be considered
-                new_variable = new_ws.var(new_name)
-                if not new_variable:
-                    self.stdout.warning(f'The argset variable "{name}" not found in the new workspace. Skipped.')
-                # avoid modifying the original value
-                copied_variable = self.copy_variable(variable, new_variable)
-                renamed_variables_old.add(variable)
-                renamed_variables_new.add(copied_variable)
-        variables.remove(renamed_variables_old)
-        variables.add(renamed_variables_new)
+            if name not in rename_map:
+                continue
+            target = new_ws.var(rename_map[name])
+            if not target:
+                raise ReferenceError(
+                    f'Cannot copy "{name}" to missing variable "{rename_map[name]}".'
+                )
+            copied = self.copy_variable(variable, target)
+            ROOT.SetOwnership(copied, True)
+            copies.append(copied)
+            originals.add(variable)
+        if copies:
+            # RooArgSet.add borrows its arguments. Keep the clones with the set.
+            variables._renamed_copies = getattr(variables, "_renamed_copies", []) + copies
+            variables.remove(originals)
+            for copied in copies:
+                variables.add(copied)
 
     def copy_snapshot_variables(self, old_ws:"ROOT.RooWorkspace", old_mc:"ROOT.RooStats.ModelConfig",
                                 new_ws:"ROOT.RooWorkspace", new_mc:"ROOT.RooStats.ModelConfig",
                                 snapshot_name:str, variable_type:Optional[Union[WSArgument, str]]=None,
                                 rename_map:Optional[dict]=None):
         snapshot = old_ws.getSnapshot(snapshot_name)
-        if not snapshot:
-            self.stdout.warning(f"Snapshot {snapshot_name} not found in the original workspace")
-        # get variables from original workspace, make sure to make a clone
+        if snapshot == ROOT.nullptr:
+            raise ReferenceError(f'Snapshot "{snapshot_name}" not found in the original workspace')
+        # Only the membership changes during renaming. The source owns the values.
         if variable_type is None:
-            variables = snapshot.Clone()
+            variables = ROOT.RooArgSet(snapshot)
         else:
             target_variables = self.get_variables(old_mc, variable_type)
-            variables = snapshot.Clone().selectCommon(target_variables)
-        if rename_map is None:
-            rename_map = {}
+            variables = ROOT.RooArgSet()
+            snapshot.selectCommon(target_variables, variables)
         self.stdout.info(f"Copying snapshot \"{snapshot_name}\" from the original workspace "
                          "to the new workspace")
         self.copy_variables(variables, new_ws, rename_map)
@@ -651,9 +675,17 @@ class XMLWSModifier(XMLWSBase):
                                     'The object will not be imported to the new workspace')
                 continue
             self.stdout.info(f'Copying generic object "{name}" from the original workspace to the new workspace')
-            if all(isinstance(obj, ROOT.RooRealVar) for obj in generic_object):
-                argset = generic_object.Clone()
+            if all(
+                isinstance(generic_object[i], ROOT.RooRealVar)
+                for i in range(generic_object.size())
+            ):
+                argset = ROOT.RooArgSet(generic_object)
                 self.copy_variables(argset, new_ws, rename_map)
+                # Import copies the collection but borrows its renamed variables.
+                if hasattr(argset, "_renamed_copies"):
+                    if not hasattr(new_ws, "_generic_variable_refs"):
+                        new_ws._generic_variable_refs = {}
+                    new_ws._generic_variable_refs[name] = argset._renamed_copies
             else:
                 argset = self.recreate_argset(generic_object, new_ws, rename_map)
             new_ws.Import(argset, name, True)
@@ -691,7 +723,7 @@ class XMLWSModifier(XMLWSBase):
 
         # start preparing model config
         mc_name = old_mc.GetName()
-        mc = ROOT.RooStats.ModelConfig(mc_name, new_ws)
+        mc = RooWorkspace.create_model_config(new_ws, mc_name)
 
         # set pdf
         pdf_name = old_mc.GetPdf().GetName()

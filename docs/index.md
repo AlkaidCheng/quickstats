@@ -19,6 +19,13 @@ Source is hosted at
 releases are on [PyPI](https://pypi.org/project/quickstats/).
 
 ```{toctree}
+:caption: RooFit
+:maxdepth: 1
+
+roofit/memory-management
+```
+
+```{toctree}
 :caption: Plotting design
 :maxdepth: 1
 

@@ -26,12 +26,22 @@ the traversal. Use `.get()` for ordinary reads.
 
 | Task | Pattern |
 |---|---|
+| Require exactly one argument and keep its original Python proxy | `arg = RooArgSet.get_single(args)` |
+| Unpack one argument when only the C++ object matters | `(arg,) = args.get()` |
+| Read the first available argument even if there are several | `arg = args.first()` and check for a null pointer if the set can be empty. |
 | Read one collection | `for arg in args.get():` |
 | Read two aligned collections together | `for a, b in zip(left.get(), right.get()):` |
 | Read a variable number of aligned collections | `rows = zip(*(args.get() for args in argsets))` |
 | Remove members while traversing the original selection | Iterate over `list(args.get())` and remove from `args`. |
 | Call a reader that iterates its input and accepts a list | Pass `list(args.get())` before any preprocessing. |
 | Avoid creating a C++ iterator | Use `for i in range(args.getSize()):` and read `args[i]`. |
+
+Both `RooArgSet.get_single(args)` and `(arg,) = args.get()` raise `ValueError`
+for an empty set or multiple arguments. The Quickstats helper checks the size
+before calling `first()` and reports the actual count. On ROOT 6.34.04 and
+6.40.02, unpacking returned a different Python proxy for the same C++ object.
+Neither operation transfers ownership. If the set owns its members, keep the
+set alive while using the result.
 
 `zip` pairs members by position and stops at the shortest input. Use
 `strict=True` to catch unequal lengths. A `RooArgSet` has no guaranteed
@@ -79,7 +89,9 @@ source.setName("parameters")
 working = ROOT.RooArgSet(source)
 working.remove(sigma)
 assert source.getSize() == 2 and working.getSize() == 1
-working.find("mu").setVal(3.0)
+arg = RooArgSet.get_single(working)
+assert arg is mu
+arg.setVal(3.0)
 assert source.find("mu").getVal() == 3.0
 ```
 

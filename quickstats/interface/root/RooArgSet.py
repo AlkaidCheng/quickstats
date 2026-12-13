@@ -30,6 +30,30 @@ class RooArgSet:
         argset.sort()
         return argset
 
+    @staticmethod
+    def get_single(argset: "ROOT.RooArgSet") -> "ROOT.RooAbsArg":
+        """Return the sole argument without changing its ownership.
+
+        Parameters
+        ----------
+        argset : ROOT.RooArgSet
+            Set containing exactly one argument.
+
+        Returns
+        -------
+        ROOT.RooAbsArg
+            The original argument. Keep its owner alive while using it.
+
+        Raises
+        ------
+        ValueError
+            If the set is empty or contains more than one argument.
+        """
+        size = argset.getSize()
+        if size != 1:
+            raise ValueError(f"Expected exactly one argument, found {size}.")
+        return argset.first()
+
     def get_boundary_parameters(argset:"ROOT.RooArgSet"):
         return cppyy.gbl.RooFitUtils.GetBoundaryParameters(argset)
 

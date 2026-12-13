@@ -2402,8 +2402,8 @@ class ExtendedModel(AbstractObject):
     def _load_floating_auxiliary_variables(self) -> None:
         """Load auxiliary variables that are not constant."""
         aux_vars = self.get_variables(WSArgument.AUXILIARY)
-        floating_aux_vars = RooArgSet.from_list([v for v in aux_vars.get() if not v.isConstant()])
-        self._floating_auxiliary_variables = floating_aux_vars
+        RooArgSet.remove_constant_parameters(aux_vars)
+        self._floating_auxiliary_variables = aux_vars
 
     def get_variables(self, variable_type: Union[str, WSArgument], sort: bool = True) -> "ROOT.RooArgSet":
         """

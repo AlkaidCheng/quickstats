@@ -71,6 +71,12 @@ class TestRatioFrame:
         figure, (ax, ax_ratio) = ratio_frame()
         assert ax.figure is figure
 
+    def test_logy_scales_the_main_axis_and_logy_lower_the_ratio_axis(self):
+        _, (ax, ax_ratio) = ratio_frame(logy=True)
+        assert (ax.get_yscale(), ax_ratio.get_yscale()) == ('log', 'linear')
+        _, (ax, ax_ratio) = ratio_frame(logy=True, logy_lower=True)
+        assert (ax.get_yscale(), ax_ratio.get_yscale()) == ('log', 'log')
+
 
 class TestFormatAxisTicks:
     """format_axis_ticks validates the per-axis style mappings."""

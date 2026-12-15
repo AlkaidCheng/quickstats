@@ -332,6 +332,14 @@ class TestHistogramDraw:
         assert ax_ratio.get_ylabel() == 'Ratio'
         assert any(np.all(np.asarray(line.get_ydata()) == 1.0) for line in ax_ratio.lines)
 
+    def test_logy_puts_only_the_main_panel_on_a_log_scale(self):
+        """logy with a comparison panel scales the main axes; the comparison
+        panel stays linear around its reference value."""
+        plot = HistogramPlot({'A': poisson_hist(), 'B': poisson_hist()})
+        ax, ax_ratio = plot.draw(
+            logy=True, comparison_options={'components': [{'reference': 'A', 'target': 'B'}]})
+        assert (ax.get_yscale(), ax_ratio.get_yscale()) == ('log', 'linear')
+
 
 class TestDatasetErrorOptions:
     """A dataset reads error_on_top, isolate_error_legend and

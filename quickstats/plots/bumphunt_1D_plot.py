@@ -372,10 +372,7 @@ class BumpHunt1DPlot(AbstractPlot):
 
         draw_significance = show_significance and (sig_hist is not None)
         if draw_significance:
-            # the significance panel is signed and centered on zero, so it can
-            # never be log-scaled; logy applies to the main panel only
-            ax, ax_significance = self.draw_frame(frametype='ratio', logy=logy,
-                                                  logy_lower=False)
+            ax, ax_significance = self.draw_frame(frametype='ratio', logy=logy)
         else:
             ax = self.draw_frame(frametype='single', logy=logy)
             ax_significance = None

@@ -1114,7 +1114,7 @@ def single_frame(
 def ratio_frame(
     logx: bool = False,
     logy: bool = False,
-    logy_lower: Optional[bool] = None,
+    logy_lower: bool = False,
     styles: Optional[Union[dict[str, Any], str]] = None,
     styles_lower: Optional[Union[dict[str, Any], str]] = None,
     prop_cycle: Optional[list[str]] = None,
@@ -1130,7 +1130,7 @@ def ratio_frame(
         Use logarithmic x-axis
     logy : bool
         Use logarithmic y-axis for main plot
-    logy_lower : Optional[bool]
+    logy_lower : bool
         Use logarithmic y-axis for ratio plot
     styles : Optional[Union[Dict[str, Any], str]]
         Plot styles
@@ -1148,8 +1148,6 @@ def ratio_frame(
     Tuple[Figure, numpy.ndarray]
         The figure and the (main, ratio) axes.
     """
-    if logy_lower is None:
-        logy_lower = logy
     logys = (logy, logy_lower)
     ratio_axis_domain = AXES_DOMAIN_FMT.format(index=1)
     if styles_lower is not None:

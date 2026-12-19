@@ -424,6 +424,33 @@ bool containsAny(const RooArgSet* args, const std::vector<std::string>& names) {
   `const auto* pdf` copies only a pointer and gives read-only access to the
   pointed-to object. A reference to the pointer usually saves little.
 
+## Numerical results in likelihood scans
+
+A scan needs the minimum NLL, fit status and parameter estimates at each
+point. With the built-in minimizer, `likelihood_scan` skips the extra
+`RooFitResult` copy. Use `--cache-ws` to export the workspace with its
+post-fit snapshot. Custom minimizers retain their usual behavior.
+
+All five modes of `Likelihood.nll_fit` accept two independent options.
+Both default to true for standalone fits.
+
+| Needed after the fit | `save_snapshot` | `save_result` |
+| --- | --- | --- |
+| Numerical summary only | False | False |
+| Restore parameters or export the fitted workspace | True | False |
+| Inspect covariance or correlations | False | True |
+| Restore parameters and inspect fit diagnostics | True | True |
+
+With `save_snapshot=False`, the fit still loads its input snapshots and
+leaves existing output snapshots unchanged. Keep snapshots enabled if a
+hybrid fit starts its conditional step from the new `uncondFit` snapshot.
+With `save_result=False`, the corresponding entry in `likelihood.roofit_result`
+is `None` (the entire attribute for nominal fits). The `nofit` mode always
+skips minimization and never creates a `RooFitResult`.
+
+When calling `ExtendedMinimizer` directly, `minimize(save_result=False)`
+keeps the status and minimum NLL and leaves `fit_result` empty.
+
 ## Checking a suspected leak
 
 Start at the call that creates, returns or stores the object. Check the C++

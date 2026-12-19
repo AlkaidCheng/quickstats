@@ -1142,6 +1142,8 @@ class ExtendedMinimizer(AbstractObject):
         self,
         nll: Optional["ROOT.RooAbsReal"] = None,
         cascade: bool = True,
+        *,
+        save_result: bool = True,
         **kwargs: Any
     ) -> int:
         """Performs the minimization (fit).
@@ -1156,6 +1158,9 @@ class ExtendedMinimizer(AbstractObject):
             An existing NLL object to use. If None, a new one is created.
         cascade : bool
             Flag to enable cascade minimization.
+        save_result : bool, optional
+            Save a RooFitResult with copies of the fitted parameters. If false,
+            leave fit_result empty and keep the status and minimum NLL.
         **kwargs
             Additional configuration options passed to `self.configure`.
 
@@ -1172,6 +1177,7 @@ class ExtendedMinimizer(AbstractObject):
             self.stdout.info(
                 'Set optimize to 0 for RooFit PDF with discrete nuisances.')
 
+        self.fit_result = None
         self.nll = nll or self.create_nll()
         self.nom_nll = self.get_nll_val()
         self.min_nll = None
@@ -1225,7 +1231,7 @@ class ExtendedMinimizer(AbstractObject):
 
             if self.config.scan:
                 self.find_sigma()
-            if self.minimizer is not None:
+            if save_result and self.minimizer is not None:
                 self.save_fit_result()
             if self.cond_set:
                 nll_variables = take_ownership(self.nll.getVariables())

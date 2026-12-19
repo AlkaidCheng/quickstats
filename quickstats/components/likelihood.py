@@ -79,7 +79,10 @@ class Likelihood(AnalysisObject):
         poi_val:Optional[Union[dict[str, float], float]]=None,
         mode:Union[int, str, FitMode]="uncond",
         snapshot_name:Optional[str]=AnalysisObject.kCurrentSnapshotName,
-        do_minos:bool=False
+        do_minos:bool=False,
+        *,
+        save_snapshot: bool = True,
+        save_result: bool = True,
     ):
         """
         Perform a fit based on the Maximum Likelihood Estimate (MLE). In particular,
@@ -105,9 +108,18 @@ class Likelihood(AnalysisObject):
             can only be used if evaluation mode = "hybrid".
         do_minos: bool, default = False
             Evaluate minos error for all parameters of interest.
+        save_snapshot: bool, default = True
+            Write the named output snapshots for this mode. Set to False to
+            leave existing output snapshots unchanged. Input snapshots are
+            still loaded.
+        save_result: bool, default = True
+            Save a RooFitResult for each minimization. Set to False to keep
+            only the numerical summary and any requested snapshots. The
+            nofit mode never creates a RooFitResult.
         """
         ROOT = cached_import("ROOT")
         mode = FitMode.parse(mode)
+        fit_options = {} if save_result else {"save_result": False}
         if not isinstance(self.poi, ROOT.RooArgSet):
             pois = ROOT.RooArgSet(self.poi)
         else:
@@ -157,9 +169,10 @@ class Likelihood(AnalysisObject):
             self.load_snapshot(snapshot_name["cond"])
             self.minimizer.create_nll()
             prefit_nll = self.minimizer.nll.getVal()
-            fit_status = self.minimizer.minimize()
+            fit_status = self.minimizer.minimize(**fit_options)
             roofit_result = self.minimizer.fit_result
-            self.save_snapshot("nllFit", WSArgument.MUTABLE)
+            if save_snapshot:
+                self.save_snapshot("nllFit", WSArgument.MUTABLE)
             postfit_nll = self.minimizer.nll.getVal()
             fit_time = time.time() - start_time
 
@@ -177,9 +190,10 @@ class Likelihood(AnalysisObject):
                 fit_status_uncond = None
                 roofit_result['uncond'] = None
             else:
-                fit_status_uncond = self.minimizer.minimize()
+                fit_status_uncond = self.minimizer.minimize(**fit_options)
                 roofit_result['uncond'] = self.minimizer.fit_result
-            self.save_snapshot("uncondFit", WSArgument.MUTABLE)
+            if save_snapshot:
+                self.save_snapshot("uncondFit", WSArgument.MUTABLE)
             nll_uncond = self.minimizer.nll.getVal()
             for poi in RooArgSet.iter_args(pois):
                 poi_name = poi.GetName()
@@ -203,9 +217,10 @@ class Likelihood(AnalysisObject):
                 else:
                     poi.setConstant(1)
                     poi.setVal(val)
-            fit_status_cond = self.minimizer.minimize()
+            fit_status_cond = self.minimizer.minimize(**fit_options)
             roofit_result['cond'] = self.minimizer.fit_result
-            self.save_snapshot("condFit", WSArgument.MUTABLE)
+            if save_snapshot:
+                self.save_snapshot("condFit", WSArgument.MUTABLE)
             nll_cond = self.minimizer.nll.getVal()
         fit_time_cond = time.time() - fit_time_uncond - start_time
 

@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `quickstats.utils.hash_utils` provides SHA-256 digests for files and JSON values. Batch requests read each distinct file once. (!838)
 - `RooArgSet.add_snapshot(target, source)` adds independent copies to a Python-owned set that borrows its members. Existing names keep their original arguments. (!827)
 - `RooArgSet.get_single(args)` returns the sole argument without changing its ownership and raises `ValueError` if the set is empty or has multiple members. (!825)
 - RooAbsPdf.get_bin_values, RooAbsPdf.to_histogram1d, RooAbsPdf.get_gof_stats, TF1.to_histogram and DataModelling.create_histogram accept a number of bins, which divides the observable's or function's range. (!785)

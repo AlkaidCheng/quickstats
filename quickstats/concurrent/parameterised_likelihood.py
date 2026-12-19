@@ -10,6 +10,11 @@ from quickstats.concurrent import ParameterisedRunner
 from quickstats.utils.common_utils import save_json
 from quickstats.components import Likelihood
 
+
+def _workspace_path(outname: str) -> str:
+    return outname.removesuffix(".json") + ".root"
+
+
 class ParameterisedLikelihood(ParameterisedRunner):
 
     def __init__(self, input_path:str, param_expr:str, file_expr:Optional[str]=None,
@@ -52,6 +57,13 @@ class ParameterisedLikelihood(ParameterisedRunner):
             self.stdout.info(f"Evaluating conditional NLL {param_str} for the workspace {filename}")
         elif mode == 1:
             self.stdout.info(f"Evaluating unconditional NLL for the workspace {filename}")
+
+    def _cached_return(self, outname: str) -> dict:
+        if self.cache_ws:
+            workspace = _workspace_path(outname)
+            if not os.path.isfile(workspace):
+                raise FileNotFoundError(workspace)
+        return super()._cached_return(outname)
 
     def _is_valid_cache(self, cached_result):
         if (not self.allow_nan) and math.isnan(cached_result['nll']):
@@ -110,9 +122,7 @@ class ParameterisedLikelihood(ParameterisedRunner):
                 self.stdout.info(f'Saved NLL result to {outname}')
 
                 if self.cache_ws:
-                    # save snapshot
-                    outname_ws = outname.replace(".json", ".root")
-                    likelihood.save(outname_ws)
+                    likelihood.save(_workspace_path(outname))
 
             result = self._process_result(fit_result)
             return result
@@ -148,7 +158,7 @@ class ParameterisedLikelihood(ParameterisedRunner):
                 basename = f"{param_str}_{poi_names_text}_uncond"
             else:
                 basename = f"{poi_names_text}_uncond"
-            outnames.append(os.path.join(cache_dir, basename))
+            outnames.append(os.path.join(cache_dir, outname.format(param_str=basename)))
 
         n_unique_files = len(unique_filenames)
 

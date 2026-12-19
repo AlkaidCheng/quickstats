@@ -9,6 +9,11 @@ tmp
 .__*
 *_cxx.d
 *_cxx.so
+*_cxx.dll
+*_cxx.lib
+*_cxx.exp
+*_cxx.def
+*_cxx.rootmap
 *_cxx_ACLiC*
 deprecated
 .ipynb_checkpoints

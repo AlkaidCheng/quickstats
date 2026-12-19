@@ -6,6 +6,7 @@ retrieve configuration settings, and check ROOT features.
 
 import os
 import subprocess
+import sys
 from functools import lru_cache
 from typing import Optional
 from pathlib import Path
@@ -81,13 +82,14 @@ def get_config_cmd() -> Path:
 
     Notes
     -----
-    If ROOTSYS is set, looks for root-config in $ROOTSYS/bin,
-    otherwise assumes root-config is in PATH.
+    Use the batch file on Windows. ROOT also ships a Unix shell script
+    named root-config in the same directory.
     """
+    command = 'root-config.bat' if sys.platform == 'win32' else 'root-config'
     rootsys = get_rootsys()
     if rootsys is None:
-        return Path('root-config')
-    return rootsys / 'bin' / 'root-config'
+        return Path(command)
+    return rootsys / 'bin' / command
 
 def get_installed_version() -> ROOTVersion:
     """Get the version of ROOT installed on the system.

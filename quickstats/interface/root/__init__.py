@@ -1,7 +1,10 @@
-from quickstats.core.modules import require_module
-require_module("ROOT")
-
+import sys
 from pathlib import Path
+
+from quickstats import load_corelib
+from quickstats.core.modules import require_module
+
+require_module("ROOT")
 
 from .helper import load_macros
 from .TObject import TObject
@@ -29,7 +32,16 @@ from .RDataFrame import RDataFrame, RDataFrameBackend
 from .RooFitResult import RooFitResult
 
 _MACROS_DIR = Path(__file__).parent / "macros"
-load_macros(_MACROS_DIR)
+if sys.platform == "win32":
+    # Cling needs the workspace dictionaries before it parses the RooFit headers.
+    # Load them in the parent so spawned workers find the compiled DLLs.
+    from quickstats import get_workspace_extensions
+    from quickstats.utils.root_utils import load_macro as _load_extension
 
-from quickstats import load_corelib
-load_corelib()
+    load_corelib()
+    for _extension in get_workspace_extensions():
+        _load_extension(_extension)
+    load_macros(_MACROS_DIR)
+else:
+    load_macros(_MACROS_DIR)
+    load_corelib()

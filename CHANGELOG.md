@@ -411,6 +411,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- On native Windows, `likelihood_scan` finds PyROOT and loads the workspace DLLs before starting parallel fits. (!835)
 - `logy=True` with a comparison panel puts the main panel alone on a log scale instead of failing to draw. (!833)
 - Likelihood fits and scans avoid growing Cling buffers when reading parameters and checking for optional CMS classes. (!832)
 - `likelihood_scan` and other logged fits restore ROOT output without compiling a new function after every log. (!831)

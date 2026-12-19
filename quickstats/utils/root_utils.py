@@ -77,8 +77,15 @@ def compile_macro(name:str, opt:str="kfOc"):
         return -1
     apply_libcpp_fix()
     status = ROOT.gSystem.CompileMacro(macros_path, opt)
-    #status = ROOT.gROOT.LoadMacro('{}++'.format(macros_path))
     return status
+
+
+def _compiled_macro_path(name: str) -> str:
+    ROOT = cached_import("ROOT")
+    # ACLiC builds .dll files on Windows and typically .so files on Linux and macOS.
+    # Use ROOT's configured suffix so workers find the library without rebuilding it.
+    return os.path.join(get_macro_dir(name), f"{name}_cxx.{ROOT.gSystem.GetSoExt()}")
+
 
 def load_library(name:str):
     import cppyy
@@ -89,8 +96,8 @@ def load_library(name:str):
         raise FileNotFoundError(
             f'No macro named "{name}" was found. Possible location(s):\n{macros_dir}'
         )
-    macros_path = os.path.join(macros_dir, name + '_cxx')
-    if os.path.exists(macros_path + '.so'):
+    macros_path = _compiled_macro_path(name)
+    if os.path.exists(macros_path):
         try:
             return cppyy.load_library(macros_path)
         except RuntimeError:
@@ -109,9 +116,8 @@ def load_macro(name:str):
     class_loaded = hasattr(ROOT, name)
     if class_loaded:
         return None
-    macros_dir = os.path.join(quickstats.macro_path, name)
-    macros_path = os.path.join(macros_dir, name + '_cxx')
-    if not os.path.exists(macros_path + '.so'):
+    macros_path = _compiled_macro_path(name)
+    if not os.path.exists(macros_path):
         compile_macro(name)
     status_load = ROOT.gSystem.Load(macros_path)
     if (status_load != 0) and (status_load != 1):

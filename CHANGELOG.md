@@ -122,6 +122,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `likelihood_scan` skips unused `RooFitResult` copies with the built-in minimizer and saves post-fit snapshots only for `--cache-ws`. `Likelihood.nll_fit` now controls snapshots and results independently with `save_snapshot` and `save_result`. Both default to true. (!837)
 - array2root in quickstats.utils.data_conversion raises ModuleVersionError instead of RuntimeError when the installed uproot is older than 4.2.0. (!812)
 - Version in quickstats.core.versions reads, prints and orders versions as PEP 440 defines them, so require_module_version accepts installed versions such as 0.8.5.6 or 2.5.0rc1. (!810)
 - split_str in quickstats.utils.string_utils takes use_parentheses in place of the misspelled use_paranthesis keyword. (!805)

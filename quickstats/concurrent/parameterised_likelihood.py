@@ -8,7 +8,7 @@ from quickstats import semistaticmethod, cached_import
 from quickstats.parsers import ParamParser
 from quickstats.concurrent import ParameterisedRunner
 from quickstats.utils.common_utils import save_json
-from quickstats.components import Likelihood
+from quickstats.components import ExtendedMinimizer, Likelihood
 
 
 def _workspace_path(outname: str) -> str:
@@ -112,8 +112,14 @@ class ParameterisedLikelihood(ParameterisedRunner):
             do_minos = config.pop("do_minos", False)
             likelihood = Likelihood(filename=filename, poi_name=poi_name, data_name=data_name,
                                     **config)
-            fit_result = likelihood.nll_fit(poi_val, mode=mode, do_minos=do_minos,
-                                            snapshot_name=snapshot_name)
+            save_workspace = outname is not None and self.cache_ws
+            # Custom minimizers may not accept the save_result option.
+            custom_minimizer = type(likelihood.minimizer) is not ExtendedMinimizer
+            fit_result = likelihood.nll_fit(
+                poi_val, mode=mode, do_minos=do_minos, snapshot_name=snapshot_name,
+                save_snapshot=save_workspace or custom_minimizer,
+                save_result=custom_minimizer,
+            )
             # save results
             if outname is not None:
                 with open(outname, 'w') as outfile:
@@ -121,7 +127,7 @@ class ParameterisedLikelihood(ParameterisedRunner):
                     outfile.truncate()
                 self.stdout.info(f'Saved NLL result to {outname}')
 
-                if self.cache_ws:
+                if save_workspace:
                     likelihood.save(_workspace_path(outname))
 
             result = self._process_result(fit_result)
